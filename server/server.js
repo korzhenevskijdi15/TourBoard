@@ -79,6 +79,7 @@ function publicSettings(db,item){
  const organization=admin?orgSettingsFor(db,admin):{...defaultOrganization,...(db.organization||{})};
  const personal=managerSettingsFor(db,item);
  if(!organization.allowManagerSocials&&db.users?.[item.ownerId]?.role==="manager")["telegram","whatsapp","max","vk"].forEach(k=>personal[k]="");
+ if(!organization.allowManagerWelcomeText&&db.users?.[item.ownerId]?.role==="manager")personal.welcomeText="";
  const result={...organization,...personal};
  result.welcomeText=String(personal.welcomeText||"").trim()||String(organization.welcomeText||"").trim();
  for(const key of ["phone","email","telegram","whatsapp","max","vk"]){
