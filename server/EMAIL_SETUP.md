@@ -1,4 +1,4 @@
-# Подключение отправки Email в Tour Selection
+# Подключение отправки Email в TourBoard
 
 ## 1. Установить библиотеку на сервере
 
@@ -29,14 +29,14 @@ SMTP_PORT=465
 SMTP_SECURE=true
 SMTP_USER=offers@tourboard.online
 SMTP_PASS=ВАШ_ПАРОЛЬ_SMTP
-SMTP_FROM=Tour Selection <offers@tourboard.online>
+SMTP_FROM=TourBoard <offers@tourboard.online>
 ```
 
 Сохраните файл: Ctrl+O, Enter, Ctrl+X. Не публикуйте `.env` и не вставляйте пароль в браузер или расширение. Сервер автоматически читает этот файл при запуске.
 
 ## 3. Перезапустить сервер
 
-Перезапустите Tour Selection тем же способом, которым он сейчас запущен (systemd/PM2/ручной запуск). Если сервер работает через systemd, сначала найдите имя службы:
+Перезапустите TourBoard тем же способом, которым он сейчас запущен (systemd/PM2/ручной запуск). Если сервер работает через systemd, сначала найдите имя службы:
 
 ```bash
 systemctl list-units --type=service | grep -i tour
@@ -50,7 +50,7 @@ systemctl restart ИМЯ_СЛУЖБЫ
 
 ## 4. Отправить письмо
 
-1. Войдите в Tour Selection под аккаунтом администратора или менеджера.
+1. Войдите в TourBoard под аккаунтом администратора или менеджера.
 2. Откройте нужную подборку.
 3. Нажмите «Отправить по Email».
 4. Проверьте адрес, тему и содержимое письма (в том числе HTML-код, если редактировали его).
@@ -60,7 +60,7 @@ systemctl restart ИМЯ_СЛУЖБЫ
 
 ## Как настроена отправка
 
-- From: `Tour Selection <offers@tourboard.online>` (можно переопределить переменной `SMTP_FROM`).
+- From: `TourBoard <offers@tourboard.online>` (можно переопределить переменной `SMTP_FROM`).
 - Reply-To: Email организации из настроек админ-панели.
 - BCC: Email организации, если включён флажок «Отправлять скрытые копии подборок на указанную почту».
 - SMTP-пароль хранится только на сервере.
