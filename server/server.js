@@ -19,7 +19,7 @@ function write(db){const snapshot=JSON.parse(JSON.stringify(db));dbCache=snapsho
 function analyticsTokenHash(token){return crypto.createHash("sha256").update(String(token)).digest("hex")}
 function findAnalyticsShare(db,token){if(!/^[a-f0-9]{48}$/.test(String(token||"")))return null;const hash=analyticsTokenHash(token);return Object.values(db.analyticsShares||{}).find(x=>x.tokenHash===hash)||null}
 function recordAnalyticsEvent(db,share,type,details={}){db.analyticsEvents=db.analyticsEvents||[];db.analyticsEvents.push({id:crypto.randomBytes(10).toString("hex"),shareId:share.id,collectionId:share.collectionId,clientId:share.clientId,managerId:share.managerId||null,organizationId:share.organizationId||null,source:share.source,type,offerIndex:Number.isInteger(details.offerIndex)?details.offerIndex:null,createdAt:new Date().toISOString()});if(db.analyticsEvents.length>200000)db.analyticsEvents.splice(0,db.analyticsEvents.length-200000)}
-async function waitForDatabaseWrite(res){try{if(!(await waitForDatabaseWrite(res)))return;return true}catch(error){console.error("PostgreSQL persistence error:",error.message);if(!res.writableEnded){res.writeHead(503,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});res.end(JSON.stringify({error:"Не удалось сохранить данные в PostgreSQL"}))}return false}}
+async function waitForDatabaseWrite(res){try{await pendingDbWrite;return true}catch(error){console.error("PostgreSQL persistence error:",error.message);if(!res.writableEnded){res.writeHead(503,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});res.end(JSON.stringify({error:"Не удалось сохранить данные в PostgreSQL"}))}return false}}
 function send(res,status,obj,headers={}){pendingDbWrite.then(()=>{if(res.writableEnded)return;res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers});res.end(JSON.stringify(obj))}).catch(error=>{console.error("PostgreSQL persistence error:",error.message);if(!res.writableEnded){res.writeHead(503,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});res.end(JSON.stringify({error:"Не удалось сохранить данные в PostgreSQL"}))}})}
 function applyCors(req,res){
  const origin=req.headers.origin||"";
@@ -114,7 +114,7 @@ const app=http.createServer(async(req,res)=>{
  if(req.method==="GET"&&u.pathname.startsWith("/t/p/")){
   const token=decodeURIComponent(u.pathname.slice(5).replace(".gif","")),share=findAnalyticsShare(db,token);
   if(!share){res.writeHead(404,{"Cache-Control":"no-store"});return res.end()}
-  recordAnalyticsEvent(db,share,"email_open");write(db);await pendingDbWrite;
+  recordAnalyticsEvent(db,share,"email_open");write(db);if(!(await waitForDatabaseWrite(res)))return;
   const gif=Buffer.from("R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=","base64");res.writeHead(200,{"Content-Type":"image/gif","Content-Length":gif.length,"Cache-Control":"no-store, no-cache, must-revalidate","Pragma":"no-cache"});return res.end(gif);
  }
  if(req.method==="GET"&&u.pathname.startsWith("/s/")){
@@ -124,11 +124,11 @@ const app=http.createServer(async(req,res)=>{
   const booking=u.searchParams.get("booking")==="1",offerIndex=Number(u.searchParams.get("offerIndex"));
   if(booking&&Number.isInteger(offerIndex)&&offerIndex>=0){
    const collection=db.collections[share.collectionId];
-   if(!collection.offers||offerIndex>=collection.offers.length){write(db);await pendingDbWrite;res.writeHead(302,{Location:PUBLIC_URL+"/c/"+encodeURIComponent(share.collectionId)+"?tb="+encodeURIComponent(token),"Cache-Control":"no-store"});return res.end()}
-   recordAnalyticsEvent(db,share,"booking_click",{offerIndex});write(db);await pendingDbWrite;
+   if(!collection.offers||offerIndex>=collection.offers.length){write(db);if(!(await waitForDatabaseWrite(res)))return;res.writeHead(302,{Location:PUBLIC_URL+"/c/"+encodeURIComponent(share.collectionId)+"?tb="+encodeURIComponent(token),"Cache-Control":"no-store"});return res.end()}
+   recordAnalyticsEvent(db,share,"booking_click",{offerIndex});write(db);if(!(await waitForDatabaseWrite(res)))return;
    res.writeHead(302,{Location:PUBLIC_URL+"/booking?collectionId="+encodeURIComponent(share.collectionId)+"&offerIndex="+offerIndex+"&tb="+encodeURIComponent(token),"Cache-Control":"no-store","Referrer-Policy":"strict-origin-when-cross-origin"});return res.end();
   }
-  write(db);await pendingDbWrite;
+  write(db);if(!(await waitForDatabaseWrite(res)))return;
   res.writeHead(302,{Location:PUBLIC_URL+"/c/"+encodeURIComponent(share.collectionId)+"?tb="+encodeURIComponent(token),"Cache-Control":"no-store","Referrer-Policy":"strict-origin-when-cross-origin"});return res.end();
  }
  if(req.method==="GET"&&/^\/api\/analytics\/collection\/[^/]+$/.test(u.pathname)){
