@@ -159,7 +159,7 @@ const app=http.createServer(async(req,res)=>{
  if(req.method==="GET"&&u.pathname==="/api/organizations"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   const admins=Object.values(db.users||{}).filter(x=>x.role==="admin");
-  const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin);return {id:orgIdFor(admin),name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
+  const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),userCount=1+Object.values(db.users||{}).filter(x=>x.role==="manager"&&x.adminId===admin.id).length;return {id:orgIdFor(admin),name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
   return send(res,200,organizations)
  }
  if(req.method==="POST"&&u.pathname==="/api/organizations"){
