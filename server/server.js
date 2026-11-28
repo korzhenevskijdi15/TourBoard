@@ -380,27 +380,39 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    html=html.replace(/<\s*(script|iframe|object|embed|form|input|button|textarea|video|audio)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi,"").replace(/<\s*(script|iframe|object|embed|form|input|button|textarea|video|audio)[^>]*\/?\s*>/gi,"");
    html=html.replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi,"").replace(/(href|src)\s*=\s*(["'])\s*(javascript:|vbscript:)[\s\S]*?\2/gi,'$1="#"');
    const client=db.clients?.[item.clientId];if(!client)return send(res,400,{error:"У подборки должен быть привязанный клиент"});
-   const token=crypto.randomBytes(24).toString("hex"),trackingUrl=PUBLIC_URL+"/s/"+token,owner=db.users?.[item.ownerId],shareId="share_"+crypto.randomBytes(12).toString("hex");
-   const pendingShare={id:shareId,tokenHash:analyticsTokenHash(token),collectionId:id,clientId:item.clientId,managerId:owner?.role==="manager"?owner.id:(item.managerId||null),ownerId:item.ownerId,actorUserId:user.id,adminId:item.adminId,organizationId:collectionOrganizationId(db,item),source:"email",createdAt:new Date().toISOString()};
-   let bookingButtonIndex=0;
-   html=html.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi,(match,attrs,inner)=>{
-    const label=inner.replace(/<[^>]*>/g," ").replace(/&nbsp;/gi," ").replace(/\s+/g," ").trim();
-    if(!/забронировать/i.test(label))return match;
-    const hrefMatch=attrs.match(/\bhref\s*=\s*(["'])(.*?)\1/i),originalHref=hrefMatch?hrefMatch[2]:"";
-    const indexMatch=originalHref.match(/[?&]offerIndex=(\d+)/i),offerIndex=indexMatch?Number(indexMatch[1]):bookingButtonIndex;
-    bookingButtonIndex=Math.max(bookingButtonIndex+1,offerIndex+1);
-    const tracked=trackingUrl+"?booking=1&offerIndex="+encodeURIComponent(offerIndex);
-    if(hrefMatch)return "<a"+attrs.replace(hrefMatch[0],'href="'+tracked+'"')+">"+inner+"</a>";
-    return '<a href="'+tracked+'"'+attrs+">"+inner+"</a>";
-   });
-   const bookingTextHtml=html.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi,(match,attrs,inner)=>{const href=attrs.match(/\bhref\s*=\s*(["'])(.*?)\1/i);return inner.replace(/<[^>]*>/g," ").trim()+(href?" ("+href[2]+")":"")});
-   html+="<img src=\""+PUBLIC_URL+"/t/p/"+token+".gif\" width=\"1\" height=\"1\" alt=\"\" style=\"display:none!important;width:1px;height:1px;border:0\">";
    const adminId=user.role==="admin"?user.id:user.adminId,admin=db.users?.[adminId],settings=admin?orgSettingsFor(db,admin):{...defaultOrganization,...(db.organization||{})};
-   const from=process.env.SMTP_FROM||'Tour Selection <offers@tourboard.online>',replyTo=settings.email||undefined,bcc=settings.emailCollectionBcc&&settings.email?settings.email:undefined;
-   const text=bookingTextHtml.replace(/<\/\s*(p|div|tr|h[1-6])\s*>/gi,"\n").replace(/<br\s*\/?\s*>/gi,"\n").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/\s{2,}/g," ").trim();
-   const info=await mailTransport.sendMail({from,to,subject,html,text,replyTo,bcc});
-   db.analyticsShares=db.analyticsShares||{};db.analyticsShares[shareId]=pendingShare;recordAnalyticsEvent(db,pendingShare,"share_created");recordAnalyticsEvent(db,pendingShare,"email_sent");write(db);
-   return send(res,200,{ok:true,messageId:info.messageId,accepted:info.accepted});
+   const organizationEmail=String(settings.email||"").trim(),sameEmail=(a,b)=>String(a||"").trim().toLowerCase()===String(b||"").trim().toLowerCase();
+   const organizationRecipient=!!organizationEmail&&sameEmail(to,organizationEmail),sendOrganizationCopy=!!settings.emailCollectionBcc&&!!organizationEmail&&!organizationRecipient;
+   const organizationCopyHtml=html;
+   const token=organizationRecipient?null:crypto.randomBytes(24).toString("hex"),trackingUrl=token?PUBLIC_URL+"/s/"+token:null,owner=db.users?.[item.ownerId],shareId=token?"share_"+crypto.randomBytes(12).toString("hex"):null;
+   const pendingShare=token?{id:shareId,tokenHash:analyticsTokenHash(token),collectionId:id,clientId:item.clientId,managerId:owner?.role==="manager"?owner.id:(item.managerId||null),ownerId:item.ownerId,actorUserId:user.id,adminId:item.adminId,organizationId:collectionOrganizationId(db,item),source:"email",createdAt:new Date().toISOString()}:null;
+   if(token){
+    let bookingButtonIndex=0;
+    html=html.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi,(match,attrs,inner)=>{
+     const label=inner.replace(/<[^>]*>/g," ").replace(/&nbsp;/gi," ").replace(/\s+/g," ").trim();
+     if(!/забронировать/i.test(label))return match;
+     const hrefMatch=attrs.match(/\bhref\s*=\s*(["'])(.*?)\1/i),originalHref=hrefMatch?hrefMatch[2]:"";
+     const indexMatch=originalHref.match(/[?&]offerIndex=(\d+)/i),offerIndex=indexMatch?Number(indexMatch[1]):bookingButtonIndex;
+     bookingButtonIndex=Math.max(bookingButtonIndex+1,offerIndex+1);
+     const tracked=trackingUrl+"?booking=1&offerIndex="+encodeURIComponent(offerIndex);
+     if(hrefMatch)return "<a"+attrs.replace(hrefMatch[0],'href="'+tracked+'"')+">"+inner+"</a>";
+     return '<a href="'+tracked+'"'+attrs+">"+inner+"</a>";
+    });
+    html+="<img src=\""+PUBLIC_URL+"/t/p/"+token+".gif\" width=\"1\" height=\"1\" alt=\"\" style=\"display:none!important;width:1px;height:1px;border:0\">";
+   }
+   const from=process.env.SMTP_FROM||'Tour Selection <offers@tourboard.online>',replyTo=organizationEmail||undefined;
+   const plainFromHtml=source=>source.replace(/<\/\s*(p|div|tr|h[1-6])\s*>/gi,"\n").replace(/<br\s*\/?\s*>/gi,"\n").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/\s{2,}/g," ").trim();
+   const text=plainFromHtml(html);
+   const info=await mailTransport.sendMail({from,to,subject,html,text,replyTo});
+   if(pendingShare){
+    db.analyticsShares=db.analyticsShares||{};db.analyticsShares[shareId]=pendingShare;recordAnalyticsEvent(db,pendingShare,"share_created");recordAnalyticsEvent(db,pendingShare,"email_sent");write(db);
+   }
+   let organizationCopySent=true;
+   if(sendOrganizationCopy){
+    try{await mailTransport.sendMail({from,to:organizationEmail,subject,html:organizationCopyHtml,text:plainFromHtml(organizationCopyHtml),replyTo});}
+    catch(copyError){organizationCopySent=false;console.error("Organization copy email error:",copyError.code||"",copyError.message)}
+   }
+   return send(res,200,{ok:true,messageId:info.messageId,accepted:info.accepted,analyticsSkipped:organizationRecipient,organizationCopySent,warning:organizationCopySent?undefined:"Письмо туристу отправлено, но копию организации отправить не удалось."});
   }catch(e){console.error("Collection email error:",e.code||"",e.message);return send(res,502,{error:e.code==="EAUTH"?"SMTP не принял логин или пароль. Проверьте SMTP_USER и SMTP_PASS.":e.code==="ETIMEDOUT"||e.code==="ECONNECTION"?"Не удалось подключиться к SMTP-серверу. Проверьте SMTP_HOST, порт и TLS.":e.message||"Не удалось отправить письмо"})}
  }
  if(req.method==="POST"&&u.pathname==="/api/booking-request"){
