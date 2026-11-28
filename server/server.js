@@ -4,7 +4,7 @@ try{for(const line of fs.readFileSync(path.join(__dirname,".env"),"utf8").split(
 let mailTransport=null;
 const {promisify}=require("util");
 const scrypt=promisify(crypto.scrypt);
-const PORT=Number(process.env.PORT||8787),DATA=path.join(__dirname,"data.json"),PUBLIC_URL=String(process.env.PUBLIC_URL||"https://tourboard.online").replace(/\/$/,"");
+const PORT=Number(process.env.PORT||8787),HOST=String(process.env.HOST||"0.0.0.0"),DATA=path.join(__dirname,"data.json"),PUBLIC_URL=String(process.env.PUBLIC_URL||"https://tourboard.online").replace(/\/$/,"");
 const {PostgresStore}=require("./db/postgres-store");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
 const sessions=new Map(),SESSION_MS=12*60*60*1000;
 const defaultOrganization={emailCollectionBcc:false,companyName:"Рюкзак путешествий",logo:"https://content.btpanel.ru/storage/uploads/2026/11/25/6b06973cdf73b---11--02-1.webp",address:"Республика Крым, ул. Екатерининская, 48, 2 этаж",website:"https://bagtravels.ru/",phone:"+7 978 550-03-00",email:"",telegram:"https://qui-quo.ru/telegram-chat?user-name=%2B79785500300",whatsapp:"",max:"https://max.ru/u/f9LHodD0cOK8RdqaCnUtHKiJmyXJ0IAIXk5Vf3rNh9LRhvKIG94lDfi9ZBc",vk:"https://vk.com/bag_travels"};
@@ -522,6 +522,6 @@ async function start(){
  fs.writeFileSync(DATA,JSON.stringify(dbCache,null,2),"utf8");
  await provisionCreator();
  await pendingDbWrite;
- app.listen(PORT,()=>console.log(`TourBoard server: http://localhost:${PORT} (PostgreSQL)`));
+ app.listen(PORT,HOST,()=>console.log(`TourBoard server: http://${HOST}:${PORT} (PostgreSQL)`));
 }
 start().catch(e=>{console.error("PostgreSQL startup failed:",e.message);process.exit(1)});
