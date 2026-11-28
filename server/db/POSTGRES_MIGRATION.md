@@ -1,7 +1,7 @@
 # PostgreSQL migration — initial stage
 
 This repository now contains an initial PostgreSQL schema and a one-time importer.
-**The running application still uses `data.json`; this is intentional. Do not point production at PostgreSQL until the application database layer has been implemented and tested.**
+The PostgreSQL runtime adapter is now being developed on the `postgres-runtime-integration` branch. Do not deploy or restart production from this branch until CI and a staging cutover have been verified.
 
 ## Prerequisites
 - PostgreSQL 14+ recommended
@@ -43,5 +43,9 @@ The import is transactional and uses upserts, so rerunning it against the same s
 
 After import, compare the reported source counts with PostgreSQL counts in each table. Keep `data.json` untouched as the rollback source.
 
-## Current limitation
-This is the migration foundation only. The production server has not yet been switched to PostgreSQL. The next implementation stage is an asynchronous repository/database layer and route-by-route conversion, followed by verification and a planned cutover.
+## Runtime implementation and cutover caution
+The runtime adapter loads the full application state from PostgreSQL `app_state.runtime` at startup and persists changes transactionally to PostgreSQL. The normalized tables are synchronized in the same transaction; the legacy JSON file is not used for live reads or writes after the switch.
+
+The initial deployment must have the completed JSON import and a valid `DATABASE_URL`. The service should remain stopped until the runtime code is deployed. Keep the JSON backup and the separate pre-migration backup. After cutover, new changes are stored in PostgreSQL, so returning to the old JSON-only release requires exporting the latest runtime state from PostgreSQL first; simply restarting the old release would use stale JSON data.
+
+Before production cutover, verify syntax/CI, deploy during a maintenance window, confirm the service logs show `TourBoard PostgreSQL store initialized`, then test login, collections, editing, client pages, analytics, and email. Do not treat a successful initial import alone as proof that runtime cutover is complete.
