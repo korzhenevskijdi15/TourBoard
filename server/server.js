@@ -353,7 +353,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    html+="<div style=\"margin:24px 0;text-align:center\"><a href=\""+trackingUrl+"\" style=\"display:inline-block;padding:12px 22px;background:#1769b2;color:#ffffff;text-decoration:none;border-radius:6px\">Открыть подборку</a></div><img src=\""+PUBLIC_URL+"/t/p/"+token+".gif\" width=\"1\" height=\"1\" alt=\"\" style=\"display:none!important;width:1px;height:1px;border:0\">";
    const adminId=user.role==="admin"?user.id:user.adminId,admin=db.users?.[adminId],settings=admin?orgSettingsFor(db,admin):{...defaultOrganization,...(db.organization||{})};
    const from=process.env.SMTP_FROM||'Tour Selection <offers@tourboard.online>',replyTo=settings.email||undefined,bcc=settings.emailCollectionBcc&&settings.email?settings.email:undefined;
-   const text=html.replace(/<\/\s*(p|div|tr|h[1-6])\s*>/gi,"\n").replace(/<br\s*\/?\s*>/gi,"\n").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/\s{2,}/g," ").trim();
+   const text=html.replace(/<\/\s*(p|div|tr|h[1-6])\s*>/gi,"\n").replace(/<br\s*\/?\s*>/gi,"\n").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/\s{2,}/g," ").trim()+"\n\nОткрыть подборку: "+trackingUrl;
    const info=await mailTransport.sendMail({from,to,subject,html,text,replyTo,bcc});
    db.analyticsShares=db.analyticsShares||{};db.analyticsShares[shareId]=pendingShare;recordAnalyticsEvent(db,pendingShare,"share_created");recordAnalyticsEvent(db,pendingShare,"email_sent");write(db);
    return send(res,200,{ok:true,messageId:info.messageId,accepted:info.accepted});
