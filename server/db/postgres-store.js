@@ -68,26 +68,19 @@ class PostgresStore {
       await client.query("DELETE FROM collections");
       await client.query("DELETE FROM analytics_shares");
       await client.query("DELETE FROM analytics_events");
-      for (const [id, row] of entries(db.organizations)) {
-        await client.query("INSERT INTO organizations(id,admin_id,payload) VALUES($1,$2,$3::jsonb)", [String(row.id || id), row.adminId || null, JSON.stringify(row)]);
-      }
-      for (const [id, row] of entries(db.users)) {
-        await client.query("INSERT INTO users(id,organization_id,role,payload) VALUES($1,$2,$3,$4::jsonb)", [String(row.id || id), row.organizationId || row.adminId || (row.role === "admin" ? row.id || id : null), row.role || null, JSON.stringify(row)]);
-      }
-      for (const [id, row] of entries(db.clients)) {
-        await client.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,$3::jsonb)", [String(row.id || id), row.organizationId || row.adminId || null, JSON.stringify(row)]);
-      }
-      for (const [id, row] of entries(db.collections)) {
-        await client.query("INSERT INTO collections(id,organization_id,owner_id,client_id,created_at,payload) VALUES($1,$2,$3,$4,$5,$6::jsonb)", [String(row.id || id), row.organizationId || row.adminId || null, row.ownerId || null, row.clientId || null, validDate(row.createdAt), JSON.stringify(row)]);
-      }
-      for (const [id, row] of entries(db.analyticsShares)) {
-        await client.query("INSERT INTO analytics_shares(id,collection_id,organization_id,created_at,payload) VALUES($1,$2,$3,$4,$5::jsonb)", [String(row.id || id), row.collectionId || null, row.organizationId || null, validDate(row.createdAt), JSON.stringify(row)]);
-      }
+      const orgRows = entries(db.organizations).map(([id,row]) => ({id:String(row.id||id),admin_id:row.adminId||null,payload:row}));
+      const userRows = entries(db.users).map(([id,row]) => ({id:String(row.id||id),organization_id:row.organizationId||row.adminId||(row.role==="admin"?row.id||id:null),role:row.role||null,payload:row}));
+      const clientRows = entries(db.clients).map(([id,row]) => ({id:String(row.id||id),organization_id:row.organizationId||row.adminId||null,payload:row}));
+      const collectionRows = entries(db.collections).map(([id,row]) => ({id:String(row.id||id),organization_id:row.organizationId||row.adminId||null,owner_id:row.ownerId||null,client_id:row.clientId||null,created_at:validDate(row.createdAt),payload:row}));
+      const shareRows = entries(db.analyticsShares).map(([id,row]) => ({id:String(row.id||id),collection_id:row.collectionId||null,organization_id:row.organizationId||null,created_at:validDate(row.createdAt),payload:row}));
       const events = Array.isArray(db.analyticsEvents) ? db.analyticsEvents : [];
-      for (let index = 0; index < events.length; index++) {
-        const row = events[index] || {};
-        await client.query("INSERT INTO analytics_events(id,share_id,collection_id,organization_id,event_type,created_at,payload) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)", [eventId(row, index), row.shareId || null, row.collectionId || null, row.organizationId || null, row.type || null, validDate(row.createdAt), JSON.stringify(row)]);
-      }
+      const eventRows = events.map((row,index) => ({id:eventId(row||{},index),share_id:row?.shareId||null,collection_id:row?.collectionId||null,organization_id:row?.organizationId||null,event_type:row?.type||null,created_at:validDate(row?.createdAt),payload:row||{}}));
+      await client.query("INSERT INTO organizations(id,admin_id,payload) SELECT id,admin_id,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,admin_id text,payload jsonb)",[JSON.stringify(orgRows)]);
+      await client.query("INSERT INTO users(id,organization_id,role,payload) SELECT id,organization_id,role,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,organization_id text,role text,payload jsonb)",[JSON.stringify(userRows)]);
+      await client.query("INSERT INTO clients(id,organization_id,payload) SELECT id,organization_id,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,organization_id text,payload jsonb)",[JSON.stringify(clientRows)]);
+      await client.query("INSERT INTO collections(id,organization_id,owner_id,client_id,created_at,payload) SELECT id,organization_id,owner_id,client_id,created_at,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,organization_id text,owner_id text,client_id text,created_at timestamptz,payload jsonb)",[JSON.stringify(collectionRows)]);
+      await client.query("INSERT INTO analytics_shares(id,collection_id,organization_id,created_at,payload) SELECT id,collection_id,organization_id,created_at,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,collection_id text,organization_id text,created_at timestamptz,payload jsonb)",[JSON.stringify(shareRows)]);
+      await client.query("INSERT INTO analytics_events(id,share_id,collection_id,organization_id,event_type,created_at,payload) SELECT id,share_id,collection_id,organization_id,event_type,created_at,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,share_id text,collection_id text,organization_id text,event_type text,created_at timestamptz,payload jsonb)",[JSON.stringify(eventRows)]);
       await client.query("INSERT INTO app_state(id,payload,updated_at) VALUES('legacy',$1::jsonb,NOW()) ON CONFLICT(id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW()", [JSON.stringify(state)]);
       await client.query("COMMIT");
     } catch (error) {
