@@ -7,9 +7,9 @@ const scrypt=promisify(crypto.scrypt);
 const PORT=Number(process.env.PORT||8787),DATA=path.join(__dirname,"data.json"),PUBLIC_URL=String(process.env.PUBLIC_URL||"https://tourboard.online").replace(/\/$/,"");
 const sessions=new Map(),SESSION_MS=12*60*60*1000;
 const defaultOrganization={emailCollectionBcc:false,companyName:"Рюкзак путешествий",logo:"https://content.btpanel.ru/storage/uploads/2026/11/25/6b06973cdf73b---11--02-1.webp",address:"Республика Крым, ул. Екатерининская, 48, 2 этаж",website:"https://bagtravels.ru/",phone:"+7 978 550-03-00",email:"",telegram:"https://qui-quo.ru/telegram-chat?user-name=%2B79785500300",whatsapp:"",max:"https://max.ru/u/f9LHodD0cOK8RdqaCnUtHKiJmyXJ0IAIXk5Vf3rNh9LRhvKIG94lDfi9ZBc",vk:"https://vk.com/bag_travels"};
-const personalKeys=["name","phone","email","telegram","whatsapp","max","vk","managerPhoto"];
-const organizationKeys=["companyName","logo","address","website","phone","email","telegram","whatsapp","max","vk"];
-const organizationBoolKeys=["allowManagerSocials","emailCollectionBcc"];
+const personalKeys=["name","phone","email","telegram","whatsapp","max","vk","managerPhoto","welcomeText"];
+const organizationKeys=["companyName","logo","address","website","phone","email","telegram","whatsapp","max","vk","welcomeText"];
+const organizationBoolKeys=["allowManagerSocials","emailCollectionBcc","allowManagerWelcomeText"];
 function orgIdFor(user){return user.organizationId||user.id}
 function orgSettingsFor(db,user){const orgId=orgIdFor(user);return {...defaultOrganization,...(db.organizations?.[orgId]?.settings|| (user.role==="admin"?db.organization:null)||{})}}
 function ensureOrganization(db,adminId,settings){db.organizations=db.organizations||{};db.organizations[adminId]=db.organizations[adminId]||{id:adminId,adminId,settings:{...defaultOrganization,...(settings||{})}};db.users[adminId].organizationId=adminId;return db.organizations[adminId]}
@@ -80,6 +80,7 @@ function publicSettings(db,item){
  const personal=managerSettingsFor(db,item);
  if(!organization.allowManagerSocials&&db.users?.[item.ownerId]?.role==="manager")["telegram","whatsapp","max","vk"].forEach(k=>personal[k]="");
  const result={...organization,...personal};
+ result.welcomeText=String(personal.welcomeText||"").trim()||String(organization.welcomeText||"").trim();
  for(const key of ["phone","email","telegram","whatsapp","max","vk"]){
   const personalValue=String(personal[key]||"").trim(),organizationValue=String(organization[key]||"").trim();
   result[key]=personalValue||organizationValue;
@@ -235,7 +236,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
  }
  if(req.method==="POST"&&u.pathname==="/api/settings"){
   const user=requireUser(req,res);if(!user)return;
-  try{const input=await body(req);const allowedInput={...input};if(user.role==="manager"&&!orgSettingsFor(db,db.users?.[user.adminId]||user).allowManagerSocials){["telegram","whatsapp","max","vk"].forEach(k=>allowedInput[k]="")}
+  try{const input=await body(req);const allowedInput={...input};if(user.role==="manager"){const orgSettings=orgSettingsFor(db,db.users?.[user.adminId]||user);if(!orgSettings.allowManagerSocials)["telegram","whatsapp","max","vk"].forEach(k=>allowedInput[k]="");if(!orgSettings.allowManagerWelcomeText)allowedInput.welcomeText=""}
    db.users[user.id].settings=validSettings(allowedInput,personalKeys,{...Object.fromEntries(personalKeys.map(k=>[k,""])),...(db.users[user.id].settings||{})});write(db);return send(res,200,{ok:true,settings:db.users[user.id].settings})}catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="GET"&&u.pathname==="/api/organization"){
