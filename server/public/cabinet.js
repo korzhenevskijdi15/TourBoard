@@ -23,10 +23,11 @@ if(currentUser.role==="admin"){
  $("userCreationTab").hidden=true;$("userCreationTab").style.display="none";
  $("userCreationPanel").hidden=true;$("userCreationPanel").style.display="none";
 }else if(currentUser.role==="creator"){
- ["collectionsTab","organizationTab","managersTab"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
- ["collectionsPanel","organizationSettings","managersPanel"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
+ ["collectionsTab","clientsTab","organizationTab","managersTab"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
+ ["collectionsPanel","organizationSettings","managersPanel","clientsPanel"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
  $("organizationsTab").hidden=false;$("organizationsTab").style.display="";
  $("userCreationTab").hidden=false;$("userCreationTab").style.display="";
+ const tabs=$("cabinetTabs");tabs.append($("organizationsTab"),$("userCreationTab"),document.querySelector('[data-tab="managerSettings"]'));
  $("creatorAccountSettings").hidden=false;
 }else{
  $("clientsTab").hidden=false;$("clientsTab").style.display="";
