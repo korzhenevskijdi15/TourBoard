@@ -113,7 +113,7 @@ const app=http.createServer(async(req,res)=>{
  if(req.method==="GET"&&u.pathname.startsWith("/t/p/")){
   const token=decodeURIComponent(u.pathname.slice(5).replace(".gif","")),share=findAnalyticsShare(db,token);
   if(!share){res.writeHead(404,{"Cache-Control":"no-store"});return res.end()}
-  recordAnalyticsEvent(db,share,"email_open");write(db);
+  recordAnalyticsEvent(db,share,"email_open");write(db);await pendingDbWrite;
   const gif=Buffer.from("R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=","base64");res.writeHead(200,{"Content-Type":"image/gif","Content-Length":gif.length,"Cache-Control":"no-store, no-cache, must-revalidate","Pragma":"no-cache"});return res.end(gif);
  }
  if(req.method==="GET"&&u.pathname.startsWith("/s/")){
@@ -123,11 +123,11 @@ const app=http.createServer(async(req,res)=>{
   const booking=u.searchParams.get("booking")==="1",offerIndex=Number(u.searchParams.get("offerIndex"));
   if(booking&&Number.isInteger(offerIndex)&&offerIndex>=0){
    const collection=db.collections[share.collectionId];
-   if(!collection.offers||offerIndex>=collection.offers.length){write(db);res.writeHead(302,{Location:PUBLIC_URL+"/c/"+encodeURIComponent(share.collectionId)+"?tb="+encodeURIComponent(token),"Cache-Control":"no-store"});return res.end()}
-   recordAnalyticsEvent(db,share,"booking_click",{offerIndex});write(db);
+   if(!collection.offers||offerIndex>=collection.offers.length){write(db);await pendingDbWrite;res.writeHead(302,{Location:PUBLIC_URL+"/c/"+encodeURIComponent(share.collectionId)+"?tb="+encodeURIComponent(token),"Cache-Control":"no-store"});return res.end()}
+   recordAnalyticsEvent(db,share,"booking_click",{offerIndex});write(db);await pendingDbWrite;
    res.writeHead(302,{Location:PUBLIC_URL+"/booking?collectionId="+encodeURIComponent(share.collectionId)+"&offerIndex="+offerIndex+"&tb="+encodeURIComponent(token),"Cache-Control":"no-store","Referrer-Policy":"strict-origin-when-cross-origin"});return res.end();
   }
-  write(db);
+  write(db);await pendingDbWrite;
   res.writeHead(302,{Location:PUBLIC_URL+"/c/"+encodeURIComponent(share.collectionId)+"?tb="+encodeURIComponent(token),"Cache-Control":"no-store","Referrer-Policy":"strict-origin-when-cross-origin"});return res.end();
  }
  if(req.method==="GET"&&/^\/api\/analytics\/collection\/[^/]+$/.test(u.pathname)){
