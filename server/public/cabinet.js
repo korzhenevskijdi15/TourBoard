@@ -103,7 +103,7 @@ if(editRoute){
  }else if(currentUser.role==="creator"){activateCabinetTab("organizationsPanel");loadOrganizations();}
 else{activateCabinetTab("collectionsPanel");loadList();drawOffers();}
 // Version 0.10: manager contact settings
-const settingKeys=["name","phone","email","telegram","whatsapp","max","vk"];
+const settingKeys=["name","phone","email","telegram","whatsapp","max","vk","welcomeText"];
 let managerPhotoData="";
 function showManagerPhoto(data){
  managerPhotoData=data||"";
