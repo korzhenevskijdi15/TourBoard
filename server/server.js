@@ -127,6 +127,13 @@ const app=http.createServer(async(req,res)=>{
    recordAnalyticsEvent(db,share,"page_view");write(db);return send(res,200,{ok:true});
   }catch(e){return send(res,400,{error:"Не удалось записать событие"})}
  }
+ if(req.method==="POST"&&u.pathname==="/api/analytics/action"){
+  try{const input=await body(req),token=String(input.token||""),share=findAnalyticsShare(db,token),collectionId=String(input.collectionId||""),action=String(input.action||"");
+   if(!share||share.collectionId!==collectionId||!db.collections?.[collectionId])return send(res,404,{error:"Отслеживаемая ссылка не найдена"});
+   if(!["booking_click","contact_click","object_link_click","outbound_click"].includes(action))return send(res,400,{error:"Неизвестное событие"});
+   recordAnalyticsEvent(db,share,action);write(db);return send(res,200,{ok:true});
+  }catch(e){return send(res,400,{error:"Не удалось записать событие"})}
+ }
  if(req.method==="GET"&&u.pathname==="/api/auth/status")return send(res,200,{setupRequired:!Object.values(db.users||{}).some(x=>x.role==="admin")&&!Object.values(db.users||{}).some(x=>x.role==="creator")});
  if(req.method==="POST"&&u.pathname==="/api/auth/setup"){
   try{const input=await body(req);if(Object.values(db.users||{}).some(x=>x.role==="admin"))return send(res,409,{error:"Администратор уже создан. Войдите в систему."});
