@@ -5,6 +5,7 @@
 <form id="settingsForm">
 <div class="field-grid settings-grid">
 <label>Имя менеджера<input id="managerName" name="name" maxlength="150" required placeholder="Имя и фамилия"></label>
+<label class="welcome-text-field">Приветственный текст<textarea id="managerWelcomeText" name="welcomeText" rows="3" maxlength="2000" placeholder="Введите приветственный текст для подборок"></textarea><small class="settings-hint">Если оставить пустым, будет использоваться текст организации.</small></label>
 <label>Телефон<input id="managerPhone" name="phone" type="tel" maxlength="80" placeholder="+7 …"></label>
 <label>Email<input id="managerEmail" name="email" type="email" maxlength="150" placeholder="manager@example.ru"></label>
 <label class="manager-social-field">Telegram — ссылка<input id="managerTelegram" name="telegram" type="url" placeholder="https://t.me/username"></label>
@@ -48,6 +49,8 @@
 <label>VK<input id="orgVk" placeholder="https://vk.com/…"></label>
 <label>Адрес офиса<input id="orgAddress" maxlength="300" placeholder="Город, улица, дом"></label>
 <label>Сайт<input id="orgWebsite" placeholder="https://example.ru"></label>
+<label class="welcome-text-field">Приветственный текст <span class="tooltip-icon" tabindex="0" role="img" aria-label="Приветственный текст, который указывается в подборках, под именем менеджера" title="Приветственный текст, который указывается в подборках, под именем менеджера">ⓘ</span><textarea id="orgWelcomeText" rows="3" maxlength="2000" placeholder="Введите приветственный текст организации"></textarea></label>
+<label class="checkbox-setting"><input id="allowManagerWelcomeText" type="checkbox">Разрешить менеджерам менять приветственный текст в своих подборках</label>
 <label class="checkbox-setting">Дать возможность менеджерам указывать личные соц. сети<input id="allowManagerSocials" type="checkbox"></label>
 </div><div class="actions"><button type="submit">Сохранить настройки организации</button></div><div id="orgResult" class="result" aria-live="polite"></div></form></section>
 <section class="panel" id="clientsPanel" hidden><div class="toolbar"><div><h3>Клиенты</h3><p class="settings-hint">Клиенты вашей организации. Менеджеры и администратор видят общий список.</p></div><button type="button" id="createClientButton">+ Создать</button></div>
