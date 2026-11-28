@@ -63,12 +63,7 @@ class PostgresStore {
       await client.query("BEGIN");
       const state = { ...db };
       for (const key of ["organizations", "users", "clients", "collections", "analyticsShares", "analyticsEvents"]) delete state[key];
-      await client.query("DELETE FROM organizations");
-      await client.query("DELETE FROM users");
-      await client.query("DELETE FROM clients");
-      await client.query("DELETE FROM collections");
-      await client.query("DELETE FROM analytics_shares");
-      await client.query("DELETE FROM analytics_events");
+
       const orgRows = entries(db.organizations).map(([id,row]) => ({id:String(row.id||id),admin_id:row.adminId||null,payload:row}));
       const userRows = entries(db.users).map(([id,row]) => ({id:String(row.id||id),organization_id:row.organizationId||row.adminId||(row.role==="admin"?row.id||id:null),role:row.role||null,payload:row}));
       const clientRows = entries(db.clients).map(([id,row]) => ({id:String(row.id||id),organization_id:row.organizationId||row.adminId||null,payload:row}));
@@ -76,13 +71,59 @@ class PostgresStore {
       const shareRows = entries(db.analyticsShares).map(([id,row]) => ({id:String(row.id||id),collection_id:row.collectionId||null,organization_id:row.organizationId||null,created_at:validDate(row.createdAt),payload:row}));
       const events = Array.isArray(db.analyticsEvents) ? db.analyticsEvents : [];
       const eventRows = events.map((row,index) => ({id:eventId(row||{},index),share_id:row?.shareId||null,collection_id:row?.collectionId||null,organization_id:row?.organizationId||null,event_type:row?.type||null,created_at:validDate(row?.createdAt),payload:row||{}}));
-      await client.query("INSERT INTO organizations(id,admin_id,payload) SELECT id,admin_id,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,admin_id text,payload jsonb)",[JSON.stringify(orgRows)]);
-      await client.query("INSERT INTO users(id,organization_id,role,payload) SELECT id,organization_id,role,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,organization_id text,role text,payload jsonb)",[JSON.stringify(userRows)]);
-      await client.query("INSERT INTO clients(id,organization_id,payload) SELECT id,organization_id,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,organization_id text,payload jsonb)",[JSON.stringify(clientRows)]);
-      await client.query("INSERT INTO collections(id,organization_id,owner_id,client_id,created_at,payload) SELECT id,organization_id,owner_id,client_id,created_at,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,organization_id text,owner_id text,client_id text,created_at timestamptz,payload jsonb)",[JSON.stringify(collectionRows)]);
-      await client.query("INSERT INTO analytics_shares(id,collection_id,organization_id,created_at,payload) SELECT id,collection_id,organization_id,created_at,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,collection_id text,organization_id text,created_at timestamptz,payload jsonb)",[JSON.stringify(shareRows)]);
-      await client.query("INSERT INTO analytics_events(id,share_id,collection_id,organization_id,event_type,created_at,payload) SELECT id,share_id,collection_id,organization_id,event_type,created_at,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,share_id text,collection_id text,organization_id text,event_type text,created_at timestamptz,payload jsonb)",[JSON.stringify(eventRows)]);
-      await client.query("INSERT INTO app_state(id,payload,updated_at) VALUES('legacy',$1::jsonb,NOW()) ON CONFLICT(id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW()", [JSON.stringify(state)]);
+
+      // Upsert only changed records. Unchanged JSONB payloads and indexed columns
+      // are left untouched, preserving imported_at and avoiding needless writes.
+      await client.query(`
+        INSERT INTO organizations(id,admin_id,payload)
+        SELECT id,admin_id,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,admin_id text,payload jsonb)
+        ON CONFLICT(id) DO UPDATE SET admin_id=EXCLUDED.admin_id,payload=EXCLUDED.payload
+        WHERE (organizations.admin_id,organizations.payload) IS DISTINCT FROM (EXCLUDED.admin_id,EXCLUDED.payload)
+      `, [JSON.stringify(orgRows)]);
+      await client.query(`
+        INSERT INTO users(id,organization_id,role,payload)
+        SELECT id,organization_id,role,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,organization_id text,role text,payload jsonb)
+        ON CONFLICT(id) DO UPDATE SET organization_id=EXCLUDED.organization_id,role=EXCLUDED.role,payload=EXCLUDED.payload
+        WHERE (users.organization_id,users.role,users.payload) IS DISTINCT FROM (EXCLUDED.organization_id,EXCLUDED.role,EXCLUDED.payload)
+      `, [JSON.stringify(userRows)]);
+      await client.query(`
+        INSERT INTO clients(id,organization_id,payload)
+        SELECT id,organization_id,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,organization_id text,payload jsonb)
+        ON CONFLICT(id) DO UPDATE SET organization_id=EXCLUDED.organization_id,payload=EXCLUDED.payload
+        WHERE (clients.organization_id,clients.payload) IS DISTINCT FROM (EXCLUDED.organization_id,EXCLUDED.payload)
+      `, [JSON.stringify(clientRows)]);
+      await client.query(`
+        INSERT INTO collections(id,organization_id,owner_id,client_id,created_at,payload)
+        SELECT id,organization_id,owner_id,client_id,created_at,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,organization_id text,owner_id text,client_id text,created_at timestamptz,payload jsonb)
+        ON CONFLICT(id) DO UPDATE SET organization_id=EXCLUDED.organization_id,owner_id=EXCLUDED.owner_id,client_id=EXCLUDED.client_id,created_at=EXCLUDED.created_at,payload=EXCLUDED.payload
+        WHERE (collections.organization_id,collections.owner_id,collections.client_id,collections.created_at,collections.payload)
+          IS DISTINCT FROM (EXCLUDED.organization_id,EXCLUDED.owner_id,EXCLUDED.client_id,EXCLUDED.created_at,EXCLUDED.payload)
+      `, [JSON.stringify(collectionRows)]);
+      await client.query(`
+        INSERT INTO analytics_shares(id,collection_id,organization_id,created_at,payload)
+        SELECT id,collection_id,organization_id,created_at,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,collection_id text,organization_id text,created_at timestamptz,payload jsonb)
+        ON CONFLICT(id) DO UPDATE SET collection_id=EXCLUDED.collection_id,organization_id=EXCLUDED.organization_id,created_at=EXCLUDED.created_at,payload=EXCLUDED.payload
+        WHERE (analytics_shares.collection_id,analytics_shares.organization_id,analytics_shares.created_at,analytics_shares.payload)
+          IS DISTINCT FROM (EXCLUDED.collection_id,EXCLUDED.organization_id,EXCLUDED.created_at,EXCLUDED.payload)
+      `, [JSON.stringify(shareRows)]);
+      await client.query(`
+        INSERT INTO analytics_events(id,share_id,collection_id,organization_id,event_type,created_at,payload)
+        SELECT id,share_id,collection_id,organization_id,event_type,created_at,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,share_id text,collection_id text,organization_id text,event_type text,created_at timestamptz,payload jsonb)
+        ON CONFLICT(id) DO UPDATE SET share_id=EXCLUDED.share_id,collection_id=EXCLUDED.collection_id,organization_id=EXCLUDED.organization_id,event_type=EXCLUDED.event_type,created_at=EXCLUDED.created_at,payload=EXCLUDED.payload
+        WHERE (analytics_events.share_id,analytics_events.collection_id,analytics_events.organization_id,analytics_events.event_type,analytics_events.created_at,analytics_events.payload)
+          IS DISTINCT FROM (EXCLUDED.share_id,EXCLUDED.collection_id,EXCLUDED.organization_id,EXCLUDED.event_type,EXCLUDED.created_at,EXCLUDED.payload)
+      `, [JSON.stringify(eventRows)]);
+
+      // Remove only rows whose IDs disappeared from the in-memory snapshot.
+      // Empty ID arrays intentionally delete all rows in that specific table.
+      await client.query("DELETE FROM organizations WHERE NOT (id = ANY($1::text[]))", [orgRows.map(row => row.id)]);
+      await client.query("DELETE FROM users WHERE NOT (id = ANY($1::text[]))", [userRows.map(row => row.id)]);
+      await client.query("DELETE FROM clients WHERE NOT (id = ANY($1::text[]))", [clientRows.map(row => row.id)]);
+      await client.query("DELETE FROM collections WHERE NOT (id = ANY($1::text[]))", [collectionRows.map(row => row.id)]);
+      await client.query("DELETE FROM analytics_shares WHERE NOT (id = ANY($1::text[]))", [shareRows.map(row => row.id)]);
+      await client.query("DELETE FROM analytics_events WHERE NOT (id = ANY($1::text[]))", [eventRows.map(row => row.id)]);
+
+      await client.query("INSERT INTO app_state(id,payload,updated_at) VALUES('legacy',$1::jsonb,NOW()) ON CONFLICT(id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW() WHERE app_state.payload IS DISTINCT FROM EXCLUDED.payload", [JSON.stringify(state)]);
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK").catch(() => {});
