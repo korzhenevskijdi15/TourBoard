@@ -1,0 +1,28 @@
+name: Validate server JavaScript
+
+on:
+  pull_request:
+    paths:
+      - "server/**"
+      - ".github/workflows/validate-server.yml"
+  push:
+    branches:
+      - main
+    - "migration/**"
+    paths:
+      - "server/**"
+      - ".github/workflows/validate-server.yml"
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check server JavaScript syntax
+        run: |
+          node --check server/server.js
+          node --check server/db/postgres-store.js
+          node --check server/scripts/migrate-json-to-postgres.js
