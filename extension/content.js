@@ -123,7 +123,7 @@ function runSearchParser(){
     const {offers=[]}=await chrome.storage.local.get({offers:[]});
     if(!offers.some(x=>x.fingerprint===offer.fingerprint)){offers.push(offer);await chrome.storage.local.set({offers});}
     btn.textContent="✓ Добавлено";btn.classList.add("is-added");
-   }catch(err){console.error("[Tour Selection] save failed",err);btn.textContent="Ошибка сохранения";btn.title=String(err?.message||err);}
+   }catch(err){console.error("[TourBoard] save failed",err);btn.textContent="Ошибка сохранения";btn.title=String(err?.message||err);}
    setTimeout(()=>{btn.textContent="＋ В подборку";btn.classList.remove("is-added");btn.title="";},3500);
   });
   priceNode.insertAdjacentElement("afterend",btn); // Button immediately to the right of the price.
@@ -235,7 +235,7 @@ function runAleanParser(){
    const flight=parseTicket(ticket);
    document.querySelector(".opentip-container .ot-close")?.click();
    return flight;
-  }catch(e){console.warn("[Tour Selection] Alean flight parse",e);document.querySelector(".opentip-container .ot-close")?.click();return null;}
+  }catch(e){console.warn("[TourBoard] Alean flight parse",e);document.querySelector(".opentip-container .ot-close")?.click();return null;}
  }
  function offerData(target){
   const tour=getTour(target),offer=getOffer(target),room=getRoom(target);
@@ -265,7 +265,7 @@ function runAleanParser(){
     const {offers=[]}=await chrome.storage.local.get({offers:[]});
     if(!offers.some(x=>x.fingerprint===offer.fingerprint)){offers.push(offer);await chrome.storage.local.set({offers});}
     btn.textContent="✓ Добавлено";btn.classList.add("is-added");
-   }catch(err){console.error("[Tour Selection] Alean save failed",err);btn.textContent="Ошибка сохранения";btn.title=String(err?.message||err);}
+   }catch(err){console.error("[TourBoard] Alean save failed",err);btn.textContent="Ошибка сохранения";btn.title=String(err?.message||err);}
    finally{btn.disabled=false;setTimeout(()=>{btn.textContent="＋ В подборку";btn.classList.remove("is-added");btn.title="";},3500);}
   });
   target.append(btn);
@@ -495,7 +495,7 @@ function addButton(priceNode){
    if(!offers.some(x=>x.fingerprint===offer.fingerprint)){offers.push(offer);await chrome.storage.local.set({offers});}
    btn.textContent="✓ Добавлено";btn.classList.add("is-added");
   }catch(err){
-   console.error("[Tour Selection] Не удалось сохранить предложение:",err);
+   console.error("[TourBoard] Не удалось сохранить предложение:",err);
    const message=String(err?.message||err);
    if(message.includes("Extension context invalidated")||!globalThis.chrome?.runtime?.id){btn.textContent="Обновите страницу";btn.title="Расширение было обновлено или перезапущено. Обновите вкладку Дельфина (Ctrl+Shift+R) и попробуйте снова.";btn.classList.add("tsp-error");btn.disabled=true;}
    else{btn.textContent="Ошибка сохранения";btn.title=message;btn.classList.add("tsp-error");}
