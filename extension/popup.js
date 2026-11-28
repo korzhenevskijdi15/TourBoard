@@ -12,7 +12,7 @@ async function loadOrganizationBrand(){
   const settings=settingsResponse.ok?await settingsResponse.json():{};
   const company=document.getElementById("companyName"),manager=document.getElementById("managerName");
   const logo=document.getElementById("companyLogo"),wrap=document.getElementById("companyLogoWrap");
-  if(company)company.textContent=brand.companyName||"Tour Selection";
+  if(company)company.textContent=brand.companyName||"TourBoard";
   if(manager)manager.textContent=settings.name||me.user?.name||me.user?.username||"Менеджер";
   if(logo&&brand.logo){
    logo.src=brand.logo;logo.hidden=false;logo.alt=brand.companyName||"Логотип организации";
@@ -98,5 +98,5 @@ chrome.storage.onChanged.addListener((changes, areaName)=>{
 loadOrganizationBrand();
 render().catch(err=>{
  saveStatus.textContent="Не удалось загрузить предложения: "+(err?.message||err);
- console.error("[Tour Selection] popup render failed",err);
+ console.error("[TourBoard] popup render failed",err);
 });
