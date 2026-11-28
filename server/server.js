@@ -232,7 +232,9 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
  if(req.method==="GET"&&u.pathname==="/api/settings"){
   const user=requireUser(req,res);if(!user)return;
   const settings={...Object.fromEntries(personalKeys.map(k=>[k,""])),...(user.settings||{})};
-  settings.allowManagerSocials= user.role==="manager" ? !!orgSettingsFor(db,db.users?.[user.adminId]||user).allowManagerSocials : true;
+  const managerOrganizationSettings=orgSettingsFor(db,db.users?.[user.adminId]||user);
+  settings.allowManagerSocials=user.role==="manager"?!!managerOrganizationSettings.allowManagerSocials:true;
+  settings.allowManagerWelcomeText=user.role==="manager"?!!managerOrganizationSettings.allowManagerWelcomeText:true;
   return send(res,200,settings);
  }
  if(req.method==="POST"&&u.pathname==="/api/settings"){
