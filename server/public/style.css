@@ -829,7 +829,7 @@ header{gap:14px;align-items:center}
 #emailImageFile[hidden], .email-preview-form [hidden] { display: none !important; }
 
 
-/* v0.17.4: Universal collection template adapted to Tour Selection */
+/* v0.17.4: Universal collection template adapted to TourBoard */
 .client-template-detailed{background:#e9ebef;color:#14243b}
 .client-template-detailed .client-shell{width:min(100% - 32px,880px);margin:0 auto;padding:18px 0 34px}
 .client-template-detailed .client-header{background:#fff;border-top:5px solid #14243b;padding:26px 34px;margin-bottom:30px}
