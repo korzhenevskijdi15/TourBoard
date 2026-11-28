@@ -740,7 +740,7 @@ function render(c){
   : `<div class="client-offers-heading"><h2>Предложения для вас</h2><span>${offers.length} вариантов</span></div>`;
  const managerIntro=`<section class="client-manager-intro ${managerSettings.managerPhoto?"has-manager-photo":"no-manager-photo"}">
   ${managerSettings.managerPhoto?`<div class="client-manager-avatar manager-photo-avatar"><img src="${esc(managerSettings.managerPhoto)}" alt="Фото ${esc(managerSettings.name||"менеджера")}"></div>`:""}
-  <div class="client-manager-copy"><strong>${esc(managerSettings.name||"Ваш менеджер")}</strong><p>Помогу выбрать подходящий вариант и отвечу на вопросы. Если предложенные варианты не подошли, подберу другие.</p>
+  <div class="client-manager-copy"><strong>${esc(managerSettings.name||"Ваш менеджер")}</strong><p>${esc(value(managerSettings.welcomeText,"Помогу выбрать подходящий вариант и отвечу на вопросы. Если предложенные варианты не подошли, подберу другие."))}</p>
    <div class="client-manager-buttons">${managerContactLinks()}</div>
   </div>
  </section>`;
