@@ -1,4 +1,4 @@
-# Tour Selection — Delfin MVP 0.4
+# TourBoard — Delfin MVP 0.4
 
 ## Что добавлено
 - Название подборки.
