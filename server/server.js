@@ -512,7 +512,7 @@ async function provisionCreator(){
  if(!db.creatorAccountProvisioned){
   const desired="korzhenevskij.d.i15@gmail.com",collision=Object.values(db.users).find(x=>x.id!==creator.id&&x.username===desired);
   if(collision)throw new Error("Не удалось назначить стандартный логин Создателя: он занят другой учётной записью");
-  creator.username=desired;creator.passwordHash=await passwordHash("1234567890");db.creatorAccountProvisioned=true;write(db);
+  creator.username=desired;db.creatorAccountProvisioned=true;write(db);
  }
 }
 async function start(){
