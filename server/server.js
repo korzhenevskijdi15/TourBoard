@@ -15,6 +15,9 @@ function orgSettingsFor(db,user){const orgId=orgIdFor(user);return {...defaultOr
 function ensureOrganization(db,adminId,settings){db.organizations=db.organizations||{};db.organizations[adminId]=db.organizations[adminId]||{id:adminId,adminId,settings:{...defaultOrganization,...(settings||{})}};db.users[adminId].organizationId=adminId;return db.organizations[adminId]}
 function read(){try{return JSON.parse(fs.readFileSync(DATA,"utf8"))}catch{return {collections:{}}}}
 function write(db){const tmp=DATA+"."+process.pid+".tmp";fs.writeFileSync(tmp,JSON.stringify(db,null,2),"utf8");fs.renameSync(tmp,DATA)}
+function analyticsTokenHash(token){return crypto.createHash("sha256").update(String(token)).digest("hex")}
+function findAnalyticsShare(db,token){if(!/^[a-f0-9]{48}$/.test(String(token||"")))return null;const hash=analyticsTokenHash(token);return Object.values(db.analyticsShares||{}).find(x=>x.tokenHash===hash)||null}
+function recordAnalyticsEvent(db,share,type){db.analyticsEvents=db.analyticsEvents||[];db.analyticsEvents.push({id:crypto.randomBytes(10).toString("hex"),shareId:share.id,collectionId:share.collectionId,clientId:share.clientId,managerId:share.managerId||null,organizationId:share.organizationId||null,source:share.source,type,createdAt:new Date().toISOString()});if(db.analyticsEvents.length>200000)db.analyticsEvents.splice(0,db.analyticsEvents.length-200000)}
 function send(res,status,obj,headers={}){res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers});res.end(JSON.stringify(obj))}
 function applyCors(req,res){
  const origin=req.headers.origin||"";
@@ -106,6 +109,18 @@ const app=http.createServer(async(req,res)=>{
  applyCors(req,res);
  if(req.method==="OPTIONS"){res.writeHead(204);return res.end()}
  const u=new URL(req.url,"http://localhost"),db=read();
+ if(req.method==="GET"&&u.pathname.startsWith("/s/")){
+  const token=decodeURIComponent(u.pathname.slice(3)),share=findAnalyticsShare(db,token);
+  if(!share||!db.collections?.[share.collectionId]){res.writeHead(404,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"});return res.end("Ссылка не найдена или устарела")}
+  recordAnalyticsEvent(db,share,"share_click");write(db);
+  res.writeHead(302,{Location:`${PUBLIC_URL}/c/${encodeURIComponent(share.collectionId)}?tb=${encodeURIComponent(token)}`,"Cache-Control":"no-store","Referrer-Policy":"strict-origin-when-cross-origin"});return res.end();
+ }
+ if(req.method==="POST"&&u.pathname==="/api/analytics/view"){
+  try{const input=await body(req),token=String(input.token||""),share=findAnalyticsShare(db,token),collectionId=String(input.collectionId||"");
+   if(!share||share.collectionId!==collectionId||!db.collections?.[collectionId])return send(res,404,{error:"Отслеживаемая ссылка не найдена"});
+   recordAnalyticsEvent(db,share,"page_view");write(db);return send(res,200,{ok:true});
+  }catch(e){return send(res,400,{error:"Не удалось записать событие"})}
+ }
  if(req.method==="GET"&&u.pathname==="/api/auth/status")return send(res,200,{setupRequired:!Object.values(db.users||{}).some(x=>x.role==="admin")&&!Object.values(db.users||{}).some(x=>x.role==="creator")});
  if(req.method==="POST"&&u.pathname==="/api/auth/setup"){
   try{const input=await body(req);if(Object.values(db.users||{}).some(x=>x.role==="admin"))return send(res,409,{error:"Администратор уже создан. Войдите в систему."});
@@ -277,6 +292,19 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
   const clientId=decodeURIComponent(u.pathname.split("/").pop()),client=db.clients?.[clientId];if(!client)return send(res,404,{error:"Клиент не найден"});
   const adminId=user.role==="admin"?user.id:user.adminId;if(client.adminId!==adminId)return send(res,403,{error:"Нет доступа к этому клиенту"});
   try{const input=await body(req),collection=db.collections?.[String(input.collectionId||"")];if(!collection||collection.clientId!==clientId||!collectionOwnerAllowed(user,collection))return send(res,403,{error:"Клиент не связан с доступной вам подборкой"});const email=String(input.email||"").trim().slice(0,150);if(!email)return send(res,400,{error:"Укажите Email клиента"});if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return send(res,400,{error:"Проверьте Email клиента"});client.email=email;client.updatedAt=new Date().toISOString();write(db);return send(res,200,{id:client.id,name:client.name||"",phone:client.phone||"",email:client.email,updatedAt:client.updatedAt})}catch(e){return send(res,400,{error:e.message})}
+ }
+ if(req.method==="POST"&&/^\/api\/collections\/[^/]+\/shares$/.test(u.pathname)){
+  const user=requireUser(req,res);if(!user)return;
+  try{const collectionId=decodeURIComponent(u.pathname.split("/")[3]),item=db.collections?.[collectionId];
+   if(!item)return send(res,404,{error:"Подборка не найдена"});
+   if(!collectionOwnerAllowed(user,item,db))return send(res,403,{error:"Нет прав на создание ссылки для этой подборки"});
+   const client=db.clients?.[item.clientId];if(!client||client.adminId!==(item.adminId||user.adminId||user.id))return send(res,400,{error:"У подборки должен быть привязанный клиент"});
+   const input=await body(req),source=String(input.source||"");if(!["telegram","whatsapp","max","vk","email"].includes(source))return send(res,400,{error:"Неизвестный канал отправки"});
+   const token=crypto.randomBytes(24).toString("hex"),owner=db.users?.[item.ownerId],shareId="share_"+crypto.randomBytes(12).toString("hex");
+   const share={id:shareId,tokenHash:analyticsTokenHash(token),collectionId,clientId:item.clientId,managerId:owner?.role==="manager"?owner.id:(item.managerId||null),ownerId:item.ownerId,actorUserId:user.id,adminId:item.adminId,organizationId:collectionOrganizationId(db,item),source,createdAt:new Date().toISOString()};
+   db.analyticsShares=db.analyticsShares||{};db.analyticsShares[shareId]=share;recordAnalyticsEvent(db,share,"share_created");write(db);
+   return send(res,201,{id:shareId,source,trackingUrl:`${PUBLIC_URL}/s/${token}`,createdAt:share.createdAt});
+  }catch(e){return send(res,400,{error:e.message||"Не удалось создать отслеживаемую ссылку"})}
  }
  if(req.method==="POST"&&/^\/api\/collections\/[^/]+\/email$/.test(u.pathname)){
   const user=requireUser(req,res);if(!user)return;
