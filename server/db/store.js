@@ -93,7 +93,7 @@ async function persistSnapshot(snapshot) {
 function write(db) {
   cache = db;
   const snapshot = JSON.stringify(db);
-  writeQueue = writeQueue.then(() => persistSnapshot(snapshot));
+  writeQueue = writeQueue.catch(() => {}).then(() => persistSnapshot(snapshot));
   return writeQueue;
 }
 module.exports = { initStore, read, write };
