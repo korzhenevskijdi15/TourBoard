@@ -79,7 +79,7 @@ async function editCollection(id){try{const r=await fetch("/api/collections/"+id
   $("editor").hidden=false;
   $("formTitle").textContent="Не удалось открыть подборку";
   setResult("Ошибка загрузки подборки: "+e.message);
-  console.error("[Tour Selection] editCollection failed",e);
+  console.error("[TourBoard] editCollection failed",e);
  }}
 async function deleteCollection(id){if(!confirm("Удалить подборку? Клиентская ссылка перестанет работать."))return;try{const r=await fetch("/api/collections/"+id,{method:"DELETE"}),d=await r.json();if(!r.ok)throw Error(d.error);if(editingId===id)resetForm();loadList()}catch(e){alert("Ошибка удаления: "+e.message)}}
 async function submit(isUpdate){if(!offers.length){setResult("Добавьте хотя бы одно предложение.");return}if(["admin","manager"].includes(currentUser.role)&&$("collectionClientSelect")&&!$("collectionClientSelect").value){setResult("Выберите клиента для этой подборки.");return}collectionTemplate=$("collectionTemplate").value||"modern";const payload={title:$("title").value.trim()||"Моя подборка",template:collectionTemplate,offers,clientId:$("collectionClientSelect")?.value||""};setResult("Сохраняем…");try{const url=isUpdate?"/api/collections/"+editingId:"/api/collections";const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),d=await r.json();if(!r.ok)throw Error(d.error||"Ошибка сервера");editingId=d.id||editingId;const link=location.origin+"/c/"+editingId;$("formTitle").textContent="Редактирование подборки";$("create").hidden=true;$("save").hidden=false;setResult("Сохранено. Клиентская ссылка:",link);loadList()}catch(e){setResult("Не удалось сохранить: "+e.message)}}
