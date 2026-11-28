@@ -118,8 +118,16 @@ const app=http.createServer(async(req,res)=>{
  if(req.method==="GET"&&u.pathname.startsWith("/s/")){
   const token=decodeURIComponent(u.pathname.slice(3)),share=findAnalyticsShare(db,token);
   if(!share||!db.collections?.[share.collectionId]){res.writeHead(404,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"});return res.end("Ссылка не найдена или устарела")}
-  recordAnalyticsEvent(db,share,"share_click");write(db);
-  res.writeHead(302,{Location:`${PUBLIC_URL}/c/${encodeURIComponent(share.collectionId)}?tb=${encodeURIComponent(token)}`,"Cache-Control":"no-store","Referrer-Policy":"strict-origin-when-cross-origin"});return res.end();
+  recordAnalyticsEvent(db,share,"share_click");
+  const booking=u.searchParams.get("booking")==="1",offerIndex=Number(u.searchParams.get("offerIndex"));
+  if(booking&&Number.isInteger(offerIndex)&&offerIndex>=0){
+   const collection=db.collections[share.collectionId];
+   if(!collection.offers||offerIndex>=collection.offers.length){write(db);res.writeHead(302,{Location:PUBLIC_URL+"/c/"+encodeURIComponent(share.collectionId)+"?tb="+encodeURIComponent(token),"Cache-Control":"no-store"});return res.end()}
+   recordAnalyticsEvent(db,share,"booking_click");write(db);
+   res.writeHead(302,{Location:PUBLIC_URL+"/booking?collectionId="+encodeURIComponent(share.collectionId)+"&offerIndex="+offerIndex+"&tb="+encodeURIComponent(token),"Cache-Control":"no-store","Referrer-Policy":"strict-origin-when-cross-origin"});return res.end();
+  }
+  write(db);
+  res.writeHead(302,{Location:PUBLIC_URL+"/c/"+encodeURIComponent(share.collectionId)+"?tb="+encodeURIComponent(token),"Cache-Control":"no-store","Referrer-Policy":"strict-origin-when-cross-origin"});return res.end();
  }
  if(req.method==="POST"&&u.pathname==="/api/analytics/view"){
   try{const input=await body(req),token=String(input.token||""),share=findAnalyticsShare(db,token),collectionId=String(input.collectionId||"");
@@ -357,10 +365,22 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const client=db.clients?.[item.clientId];if(!client)return send(res,400,{error:"У подборки должен быть привязанный клиент"});
    const token=crypto.randomBytes(24).toString("hex"),trackingUrl=PUBLIC_URL+"/s/"+token,owner=db.users?.[item.ownerId],shareId="share_"+crypto.randomBytes(12).toString("hex");
    const pendingShare={id:shareId,tokenHash:analyticsTokenHash(token),collectionId:id,clientId:item.clientId,managerId:owner?.role==="manager"?owner.id:(item.managerId||null),ownerId:item.ownerId,actorUserId:user.id,adminId:item.adminId,organizationId:collectionOrganizationId(db,item),source:"email",createdAt:new Date().toISOString()};
-   html+="<div style=\"margin:24px 0;text-align:center\"><a href=\""+trackingUrl+"\" style=\"display:inline-block;padding:12px 22px;background:#1769b2;color:#ffffff;text-decoration:none;border-radius:6px\">Открыть подборку</a></div><img src=\""+PUBLIC_URL+"/t/p/"+token+".gif\" width=\"1\" height=\"1\" alt=\"\" style=\"display:none!important;width:1px;height:1px;border:0\">";
+   let bookingButtonIndex=0;
+   html=html.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi,(match,attrs,inner)=>{
+    const label=inner.replace(/<[^>]*>/g," ").replace(/&nbsp;/gi," ").replace(/\s+/g," ").trim();
+    if(!/забронировать/i.test(label))return match;
+    const hrefMatch=attrs.match(/\bhref\s*=\s*(["'])(.*?)\1/i),originalHref=hrefMatch?hrefMatch[2]:"";
+    const indexMatch=originalHref.match(/[?&]offerIndex=(\d+)/i),offerIndex=indexMatch?Number(indexMatch[1]):bookingButtonIndex;
+    bookingButtonIndex=Math.max(bookingButtonIndex+1,offerIndex+1);
+    const tracked=trackingUrl+"?booking=1&offerIndex="+encodeURIComponent(offerIndex);
+    if(hrefMatch)return "<a"+attrs.replace(hrefMatch[0],'href="'+tracked+'"')+">"+inner+"</a>";
+    return '<a href="'+tracked+'"'+attrs+">"+inner+"</a>";
+   });
+   const bookingTextHtml=html.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi,(match,attrs,inner)=>{const href=attrs.match(/\bhref\s*=\s*(["'])(.*?)\1/i);return inner.replace(/<[^>]*>/g," ").trim()+(href?" ("+href[2]+")":"")});
+   html+="<img src=\""+PUBLIC_URL+"/t/p/"+token+".gif\" width=\"1\" height=\"1\" alt=\"\" style=\"display:none!important;width:1px;height:1px;border:0\">";
    const adminId=user.role==="admin"?user.id:user.adminId,admin=db.users?.[adminId],settings=admin?orgSettingsFor(db,admin):{...defaultOrganization,...(db.organization||{})};
    const from=process.env.SMTP_FROM||'Tour Selection <offers@tourboard.online>',replyTo=settings.email||undefined,bcc=settings.emailCollectionBcc&&settings.email?settings.email:undefined;
-   const text=html.replace(/<\/\s*(p|div|tr|h[1-6])\s*>/gi,"\n").replace(/<br\s*\/?\s*>/gi,"\n").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/\s{2,}/g," ").trim()+"\n\nОткрыть подборку: "+trackingUrl;
+   const text=bookingTextHtml.replace(/<\/\s*(p|div|tr|h[1-6])\s*>/gi,"\n").replace(/<br\s*\/?\s*>/gi,"\n").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/\s{2,}/g," ").trim();
    const info=await mailTransport.sendMail({from,to,subject,html,text,replyTo,bcc});
    db.analyticsShares=db.analyticsShares||{};db.analyticsShares[shareId]=pendingShare;recordAnalyticsEvent(db,pendingShare,"share_created");recordAnalyticsEvent(db,pendingShare,"email_sent");write(db);
    return send(res,200,{ok:true,messageId:info.messageId,accepted:info.accepted});
