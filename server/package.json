@@ -2,9 +2,11 @@
   "name": "tour-selection-server",
   "version": "0.21.9",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "db:migrate-json": "node scripts/migrate-json-to-postgres.js"
   },
   "dependencies": {
-    "nodemailer": "^7.0.10"
+    "nodemailer": "^7.0.10",
+    "pg": "^8.16.3"
   }
 }
