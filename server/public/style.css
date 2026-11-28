@@ -1218,3 +1218,23 @@ header{gap:14px;align-items:center}
  .client-template-travel .client-hero-meta .travel-meta-arrival{max-width:60%!important;font-size:13px!important}
  .client-template-travel .client-hero-meta .travel-meta-nights{max-width:40%!important;margin-right:10px!important;font-size:13px!important}
 }
+
+
+/* Cards with scrolling: pin the price/booking panel to the bottom of each offer card. */
+.client-template-cards-scroll .client-offers-scroll{
+ align-items:stretch!important;
+}
+.client-template-cards-scroll .cards-scroll-offer{
+ align-self:stretch!important;
+ height:auto!important;
+}
+.client-template-cards-scroll .cards-scroll-body{
+ display:flex!important;
+ flex-direction:column!important;
+ flex:1 1 auto!important;
+ min-height:0!important;
+}
+.client-template-cards-scroll .cards-price-panel{
+ margin-top:auto!important;
+ margin-bottom:0!important;
+}
