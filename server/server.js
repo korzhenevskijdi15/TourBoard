@@ -17,7 +17,7 @@ function read(){try{return JSON.parse(fs.readFileSync(DATA,"utf8"))}catch{return
 function write(db){const tmp=DATA+"."+process.pid+".tmp";fs.writeFileSync(tmp,JSON.stringify(db,null,2),"utf8");fs.renameSync(tmp,DATA)}
 function analyticsTokenHash(token){return crypto.createHash("sha256").update(String(token)).digest("hex")}
 function findAnalyticsShare(db,token){if(!/^[a-f0-9]{48}$/.test(String(token||"")))return null;const hash=analyticsTokenHash(token);return Object.values(db.analyticsShares||{}).find(x=>x.tokenHash===hash)||null}
-function recordAnalyticsEvent(db,share,type){db.analyticsEvents=db.analyticsEvents||[];db.analyticsEvents.push({id:crypto.randomBytes(10).toString("hex"),shareId:share.id,collectionId:share.collectionId,clientId:share.clientId,managerId:share.managerId||null,organizationId:share.organizationId||null,source:share.source,type,createdAt:new Date().toISOString()});if(db.analyticsEvents.length>200000)db.analyticsEvents.splice(0,db.analyticsEvents.length-200000)}
+function recordAnalyticsEvent(db,share,type,details={}){db.analyticsEvents=db.analyticsEvents||[];db.analyticsEvents.push({id:crypto.randomBytes(10).toString("hex"),shareId:share.id,collectionId:share.collectionId,clientId:share.clientId,managerId:share.managerId||null,organizationId:share.organizationId||null,source:share.source,type,offerIndex:Number.isInteger(details.offerIndex)?details.offerIndex:null,createdAt:new Date().toISOString()});if(db.analyticsEvents.length>200000)db.analyticsEvents.splice(0,db.analyticsEvents.length-200000)}
 function send(res,status,obj,headers={}){res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers});res.end(JSON.stringify(obj))}
 function applyCors(req,res){
  const origin=req.headers.origin||"";
@@ -123,7 +123,7 @@ const app=http.createServer(async(req,res)=>{
   if(booking&&Number.isInteger(offerIndex)&&offerIndex>=0){
    const collection=db.collections[share.collectionId];
    if(!collection.offers||offerIndex>=collection.offers.length){write(db);res.writeHead(302,{Location:PUBLIC_URL+"/c/"+encodeURIComponent(share.collectionId)+"?tb="+encodeURIComponent(token),"Cache-Control":"no-store"});return res.end()}
-   recordAnalyticsEvent(db,share,"booking_click");write(db);
+   recordAnalyticsEvent(db,share,"booking_click",{offerIndex});write(db);
    res.writeHead(302,{Location:PUBLIC_URL+"/booking?collectionId="+encodeURIComponent(share.collectionId)+"&offerIndex="+offerIndex+"&tb="+encodeURIComponent(token),"Cache-Control":"no-store","Referrer-Policy":"strict-origin-when-cross-origin"});return res.end();
   }
   write(db);
