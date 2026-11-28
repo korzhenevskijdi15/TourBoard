@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Статистика подборки — TourBoard</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/analytics.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body class="analytics-page">
+<header class="analytics-header">
+ <div class="analytics-brand"><img src="/logo/tourboard-logo.png" alt="TourBoard"><span>Статистика подборки</span></div>
+ <a class="secondary analytics-back" href="/cabinet">← Мои подборки</a>
+</header>
+<main class="analytics-main">
+ <div class="analytics-title-row"><div><p class="analytics-eyebrow">АНАЛИТИКА</p><h1 id="analyticsTitle">Загрузка статистики…</h1><p id="analyticsMeta" class="analytics-muted"></p></div><button type="button" class="secondary" id="analyticsRefresh">Обновить</button></div>
+ <div id="analyticsStatus" class="analytics-status" role="status" aria-live="polite">Загружаем данные…</div>
+ <section id="analyticsContent" hidden>
+  <div class="analytics-metrics" id="analyticsMetrics"></div>
+  <section class="analytics-section"><div class="analytics-section-heading"><h2>Каналы отправки</h2><p>Созданные отслеживаемые ссылки и переходы по ним</p></div><div class="analytics-table-wrap"><table><thead><tr><th>Канал</th><th>Ссылок</th><th>Переходов</th><th>Просмотров</th><th>Письма отправлены</th></tr></thead><tbody id="analyticsSources"></tbody></table></div></section>
+  <section class="analytics-section"><div class="analytics-section-heading"><h2>Клики «Забронировать»</h2><p>Переходы по предложениям из отслеживаемых ссылок</p></div><div id="analyticsOffers" class="analytics-offers"></div></section>
+  <section class="analytics-section"><div class="analytics-section-heading"><h2>Динамика</h2><p>Последние 30 дней, в которые фиксировались события</p></div><div id="analyticsDaily" class="analytics-daily"></div></section>
+  <p class="analytics-note">Примечание: «Уникальные ссылки с просмотром» — количество разных отслеживаемых ссылок, по которым открывали подборку. Это не точное число уникальных людей. Открытия письма могут учитываться автоматически почтовыми сервисами, поэтому показатель приблизительный.</p>
+ </section>
+</main>
+<script src="/analytics.js?v=1.0.0"></script>
+</body>
+</html>
