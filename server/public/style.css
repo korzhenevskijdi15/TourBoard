@@ -1238,3 +1238,9 @@ header{gap:14px;align-items:center}
  margin-top:auto!important;
  margin-bottom:0!important;
 }
+
+
+/* «Морской бриз»: чуть более компактная ширина на десктопе; мобильная версия и email не затрагиваются */
+@media(min-width:900px){
+ .client-template-travel .client-shell{width:min(calc(100% - 64px),820px)}
+}
