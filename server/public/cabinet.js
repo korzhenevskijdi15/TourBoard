@@ -30,6 +30,7 @@ if(currentUser.role==="admin"){
  const tabs=$("cabinetTabs");tabs.append($("organizationsTab"),$("userCreationTab"),document.querySelector('[data-tab="managerSettings"]'));
  $("creatorAccountSettings").hidden=false;
 }else{
+ if(currentUser.role==="manager")document.querySelector('[data-tab="managerSettings"] span').textContent="Настройки";
  $("clientsTab").hidden=false;$("clientsTab").style.display="";
  ["organizationTab","managersTab","organizationsTab","userCreationTab"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
  ["organizationSettings","managersPanel","organizationsPanel","userCreationPanel"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
