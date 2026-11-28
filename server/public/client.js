@@ -684,6 +684,96 @@ function normalizeStrictEmailForMobile(html){
   if(Number.isFinite(attrWidth)&&attrWidth>160)el.setAttribute("width","100%");
  });
  doc.querySelectorAll("img").forEach(img=>{if(img.classList.contains("client-social-icon")){img.setAttribute("width","20");img.setAttribute("height","20");}});
+ // Final mobile-safe overrides for Strict email cards. Avoid width:100% plus
+ // horizontal padding on content-box clients (notably Gmail mobile), which makes
+ // the offer body exceed the message viewport.
+ page.querySelectorAll(".strict-offer").forEach(card=>{
+  card.style.setProperty("display","block","important");
+  card.style.setProperty("width","100%","important");
+  card.style.setProperty("max-width","100%","important");
+  card.style.setProperty("min-width","0","important");
+  card.style.setProperty("margin","0 0 16px","important");
+  card.style.setProperty("padding","0","important");
+  card.style.setProperty("box-sizing","border-box","important");
+  card.style.setProperty("overflow","hidden","important");
+ });
+ page.querySelectorAll(".strict-photo,.strict-photo a,.strict-photo img").forEach(el=>{
+  el.style.setProperty("display","block","important");
+  el.style.setProperty("width","100%","important");
+  el.style.setProperty("max-width","100%","important");
+  el.style.setProperty("height","auto","important");
+  el.style.setProperty("margin","0","important");
+  el.style.setProperty("box-sizing","border-box","important");
+ });
+ page.querySelectorAll(".strict-offer-body").forEach(body=>{
+  // auto width leaves room for left/right padding even when box-sizing is ignored.
+  body.style.setProperty("display","block","important");
+  body.style.setProperty("width","auto","important");
+  body.style.setProperty("max-width","100%","important");
+  body.style.setProperty("min-width","0","important");
+  body.style.setProperty("margin","0","important");
+  body.style.setProperty("padding","18px 14px 22px","important");
+  body.style.setProperty("box-sizing","border-box","important");
+  body.style.setProperty("overflow","hidden","important");
+  body.style.setProperty("white-space","normal","important");
+  body.style.setProperty("overflow-wrap","anywhere","important");
+  body.style.setProperty("word-break","break-word","important");
+ });
+ page.querySelectorAll(".strict-offer-body .client-offer-title-row,.strict-offer-body .client-offer-title-row h2,.strict-offer-body .client-offer-title-row a,.strict-offer-body .client-location,.strict-offer-body .strict-description,.strict-offer-body .strict-comment,.strict-offer-body .strict-terms,.strict-offer-body .strict-price-copy,.strict-offer-body .client-price,.strict-offer-body .client-price-caption").forEach(el=>{
+  el.style.setProperty("display","block","important");
+  el.style.setProperty("width","auto","important");
+  el.style.setProperty("max-width","100%","important");
+  el.style.setProperty("min-width","0","important");
+  el.style.setProperty("white-space","normal","important");
+  el.style.setProperty("overflow-wrap","anywhere","important");
+  el.style.setProperty("word-wrap","break-word","important");
+  el.style.setProperty("word-break","break-word","important");
+  el.style.setProperty("box-sizing","border-box","important");
+ });
+ page.querySelectorAll(".strict-details").forEach(table=>{
+  table.setAttribute("width","100%");
+  table.style.setProperty("display","table","important");
+  table.style.setProperty("width","100%","important");
+  table.style.setProperty("max-width","100%","important");
+  table.style.setProperty("min-width","0","important");
+  table.style.setProperty("table-layout","fixed","important");
+  table.style.setProperty("border-collapse","collapse","important");
+  table.querySelectorAll("td").forEach((td,index)=>{
+   td.style.setProperty("width",index%2===0?"30%":"70%","important");
+   td.style.setProperty("max-width","100%","important");
+   td.style.setProperty("min-width","0","important");
+   td.style.setProperty("white-space","normal","important");
+   td.style.setProperty("overflow-wrap","anywhere","important");
+   td.style.setProperty("word-wrap","break-word","important");
+   td.style.setProperty("word-break","break-word","important");
+   td.style.setProperty("box-sizing","border-box","important");
+  });
+ });
+ page.querySelectorAll(".strict-price-panel").forEach(panel=>{
+  panel.style.setProperty("display","block","important");
+  panel.style.setProperty("width","auto","important");
+  panel.style.setProperty("max-width","100%","important");
+  panel.style.setProperty("min-width","0","important");
+  panel.style.setProperty("margin","16px 0 0","important");
+  panel.style.setProperty("padding","12px 0 0","important");
+  panel.style.setProperty("box-sizing","border-box","important");
+  panel.style.setProperty("overflow","hidden","important");
+ });
+ page.querySelectorAll(".strict-price-copy,.strict-price-panel .client-cta").forEach(el=>{
+  el.style.setProperty("display","block","important");
+  el.style.setProperty("width","auto","important");
+  el.style.setProperty("max-width","100%","important");
+  el.style.setProperty("min-width","0","important");
+  el.style.setProperty("margin","0","important");
+  el.style.setProperty("white-space","normal","important");
+  el.style.setProperty("overflow-wrap","anywhere","important");
+  el.style.setProperty("word-break","break-word","important");
+  el.style.setProperty("box-sizing","border-box","important");
+ });
+ page.querySelectorAll(".strict-price-panel .client-cta").forEach(button=>{
+  button.style.setProperty("padding","13px 12px","important");
+  button.style.setProperty("text-align","center","important");
+ });
  // Put embedded responsive styles in the document head, like the reference email.
  doc.body.querySelectorAll("style").forEach(style=>doc.head.appendChild(style));
  return doc.head.innerHTML+doc.body.innerHTML;
