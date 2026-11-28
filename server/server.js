@@ -109,6 +109,12 @@ const app=http.createServer(async(req,res)=>{
  applyCors(req,res);
  if(req.method==="OPTIONS"){res.writeHead(204);return res.end()}
  const u=new URL(req.url,"http://localhost"),db=read();
+ if(req.method==="GET"&&u.pathname.startsWith("/t/p/")){
+  const token=decodeURIComponent(u.pathname.slice(5).replace(".gif","")),share=findAnalyticsShare(db,token);
+  if(!share){res.writeHead(404,{"Cache-Control":"no-store"});return res.end()}
+  recordAnalyticsEvent(db,share,"email_open");write(db);
+  const gif=Buffer.from("R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=","base64");res.writeHead(200,{"Content-Type":"image/gif","Content-Length":gif.length,"Cache-Control":"no-store, no-cache, must-revalidate","Pragma":"no-cache"});return res.end(gif);
+ }
  if(req.method==="GET"&&u.pathname.startsWith("/s/")){
   const token=decodeURIComponent(u.pathname.slice(3)),share=findAnalyticsShare(db,token);
   if(!share||!db.collections?.[share.collectionId]){res.writeHead(404,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"});return res.end("Ссылка не найдена или устарела")}
@@ -341,10 +347,15 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    // Aggregator photos remain HTTPS URLs in the HTML, not email attachments.
    html=html.replace(/<\s*(script|iframe|object|embed|form|input|button|textarea|video|audio)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi,"").replace(/<\s*(script|iframe|object|embed|form|input|button|textarea|video|audio)[^>]*\/?\s*>/gi,"");
    html=html.replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi,"").replace(/(href|src)\s*=\s*(["'])\s*(javascript:|vbscript:)[\s\S]*?\2/gi,'$1="#"');
+   const client=db.clients?.[item.clientId];if(!client)return send(res,400,{error:"У подборки должен быть привязанный клиент"});
+   const token=crypto.randomBytes(24).toString("hex"),trackingUrl=PUBLIC_URL+"/s/"+token,owner=db.users?.[item.ownerId],shareId="share_"+crypto.randomBytes(12).toString("hex");
+   const pendingShare={id:shareId,tokenHash:analyticsTokenHash(token),collectionId:id,clientId:item.clientId,managerId:owner?.role==="manager"?owner.id:(item.managerId||null),ownerId:item.ownerId,actorUserId:user.id,adminId:item.adminId,organizationId:collectionOrganizationId(db,item),source:"email",createdAt:new Date().toISOString()};
+   html+="<div style=\"margin:24px 0;text-align:center\"><a href=\""+trackingUrl+"\" style=\"display:inline-block;padding:12px 22px;background:#1769b2;color:#ffffff;text-decoration:none;border-radius:6px\">Открыть подборку</a></div><img src=\""+PUBLIC_URL+"/t/p/"+token+".gif\" width=\"1\" height=\"1\" alt=\"\" style=\"display:none!important;width:1px;height:1px;border:0\">";
    const adminId=user.role==="admin"?user.id:user.adminId,admin=db.users?.[adminId],settings=admin?orgSettingsFor(db,admin):{...defaultOrganization,...(db.organization||{})};
    const from=process.env.SMTP_FROM||'Tour Selection <offers@tourboard.online>',replyTo=settings.email||undefined,bcc=settings.emailCollectionBcc&&settings.email?settings.email:undefined;
    const text=html.replace(/<\/\s*(p|div|tr|h[1-6])\s*>/gi,"\n").replace(/<br\s*\/?\s*>/gi,"\n").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/\s{2,}/g," ").trim();
    const info=await mailTransport.sendMail({from,to,subject,html,text,replyTo,bcc});
+   db.analyticsShares=db.analyticsShares||{};db.analyticsShares[shareId]=pendingShare;recordAnalyticsEvent(db,pendingShare,"share_created");recordAnalyticsEvent(db,pendingShare,"email_sent");write(db);
    return send(res,200,{ok:true,messageId:info.messageId,accepted:info.accepted});
   }catch(e){console.error("Collection email error:",e.code||"",e.message);return send(res,502,{error:e.code==="EAUTH"?"SMTP не принял логин или пароль. Проверьте SMTP_USER и SMTP_PASS.":e.code==="ETIMEDOUT"||e.code==="ECONNECTION"?"Не удалось подключиться к SMTP-серверу. Проверьте SMTP_HOST, порт и TLS.":e.message||"Не удалось отправить письмо"})}
  }
