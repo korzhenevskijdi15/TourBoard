@@ -875,7 +875,7 @@ document.addEventListener("click",event=>{
  if(!trackingToken)return;
  const anchor=event.target.closest?.("a[href]");if(!anchor)return;
  let action="outbound_click";
- if(anchor.matches(".client-cta")||/\\/booking(?:[/?#]|$)/.test(anchor.getAttribute("href")||""))action="booking_click";
+ if(anchor.matches(".client-cta")||(anchor.getAttribute("href")||"").includes("/booking"))action="booking_click";
  else if(anchor.matches(".client-object-link"))action="object_link_click";
  else if(/^(?:tel:|mailto:)/i.test(anchor.getAttribute("href")||"")||/contact|social|telegram|whatsapp|footer/i.test((anchor.id||"")+" "+(anchor.className||"")))action="contact_click";
  fetch("/api/analytics/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:trackingToken,collectionId:id,action}),keepalive:true}).catch(()=>{});
