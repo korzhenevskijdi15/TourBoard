@@ -129,6 +129,23 @@ const app=http.createServer(async(req,res)=>{
   write(db);
   res.writeHead(302,{Location:PUBLIC_URL+"/c/"+encodeURIComponent(share.collectionId)+"?tb="+encodeURIComponent(token),"Cache-Control":"no-store","Referrer-Policy":"strict-origin-when-cross-origin"});return res.end();
  }
+ if(req.method==="GET"&&/^\/api\/analytics\/collection\/[^/]+$/.test(u.pathname)){
+  const user=requireUser(req,res);if(!user)return;
+  const collectionId=decodeURIComponent(u.pathname.split("/").pop()),collection=db.collections?.[collectionId];
+  if(!collection)return send(res,404,{error:"Подборка не найдена"});
+  if(!collectionOwnerAllowed(user,collection,db))return send(res,403,{error:"Нет доступа к статистике этой подборки"});
+  const shares=Object.values(db.analyticsShares||{}).filter(x=>x.collectionId===collectionId),shareIds=new Set(shares.map(x=>x.id));
+  const events=(db.analyticsEvents||[]).filter(x=>x.collectionId===collectionId&&shareIds.has(x.shareId));
+  const count=type=>events.filter(x=>x.type===type).length;
+  const viewedShares=new Set(events.filter(x=>x.type==="page_view").map(x=>x.shareId));
+  const sourceNames={telegram:"Telegram",whatsapp:"WhatsApp",max:"MAX",vk:"VK",email:"Email"};
+  const sources=Object.entries(sourceNames).map(([key,label])=>({source:key,label,links:shares.filter(x=>x.source===key).length,clicks:events.filter(x=>x.type==="share_click"&&x.source===key).length,views:events.filter(x=>x.type==="page_view"&&x.source===key).length,emailSent:events.filter(x=>x.type==="email_sent"&&x.source===key).length})).filter(x=>x.links||x.clicks||x.views||x.emailSent);
+  const offerClicks={};for(const event of events.filter(x=>x.type==="booking_click")){const key=Number.isInteger(event.offerIndex)?String(event.offerIndex):"unknown";offerClicks[key]=(offerClicks[key]||0)+1}
+  const offers=Object.entries(offerClicks).map(([key,clicks])=>({offerIndex:key==="unknown"?null:Number(key),title:key==="unknown"?"Предложение (номер не записан)":String(collection.offers?.[Number(key)]?.hotel||collection.offers?.[Number(key)]?.name||"Предложение "+(Number(key)+1)),clicks})).sort((a,b)=>b.clicks-a.clicks);
+  const days={};for(const event of events){if(!["page_view","share_click","booking_click"].includes(event.type))continue;const day=String(event.createdAt||"").slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(day))continue;days[day]=days[day]||{date:day,views:0,shareClicks:0,bookingClicks:0};if(event.type==="page_view")days[day].views++;if(event.type==="share_click")days[day].shareClicks++;if(event.type==="booking_click")days[day].bookingClicks++}
+  const daily=Object.values(days).sort((a,b)=>a.date.localeCompare(b.date)).slice(-30);
+  return send(res,200,{collection:{id:collection.id,title:collection.title,createdAt:collection.createdAt,updatedAt:collection.updatedAt,offerCount:(collection.offers||[]).length},summary:{links:shares.length,emailSent:count("email_sent"),shareClicks:count("share_click"),views:count("page_view"),uniqueShareViews:viewedShares.size,emailOpens:count("email_open"),bookingClicks:count("booking_click"),contactClicks:count("contact_click"),objectClicks:count("object_link_click"),outboundClicks:count("outbound_click")},sources,offers,daily,generatedAt:new Date().toISOString()});
+ }
  if(req.method==="POST"&&u.pathname==="/api/analytics/view"){
   try{const input=await body(req),token=String(input.token||""),share=findAnalyticsShare(db,token),collectionId=String(input.collectionId||"");
    if(!share||share.collectionId!==collectionId||!db.collections?.[collectionId])return send(res,404,{error:"Отслеживаемая ссылка не найдена"});
@@ -456,6 +473,13 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
  }
  if(req.method==="GET"&&u.pathname==="/login")return sendPage(res,"login.html");
  if(req.method==="GET"&&u.pathname==="/setup")return sendPage(res,Object.values(db.users||{}).some(x=>x.role==="creator")?"login.html":"setup.html");
+ if(req.method==="GET"&&/^\/analytics\/[^/]+$/.test(u.pathname)){
+  const user=currentUser(req);if(!user)return sendPage(res,"login.html");
+  const collectionId=decodeURIComponent(u.pathname.split("/").pop()),item=db.collections?.[collectionId];
+  if(!item)return sendPage(res,"cabinet.html");
+  if(!collectionOwnerAllowed(user,item,db)){res.writeHead(403,{"Content-Type":"text/html; charset=utf-8"});return res.end("Нет доступа к статистике этой подборки")}
+  return sendPage(res,"analytics.html");
+ }
  if(req.method==="GET"&&u.pathname==="/booking")return sendPage(res,"booking.html");
  if(req.method==="GET"&&u.pathname==="/social-templates")return sendPage(res,"social-templates.html");
  if(req.method==="GET"&&u.pathname.startsWith("/c/"))return sendPage(res,"client.html");
