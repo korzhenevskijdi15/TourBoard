@@ -871,6 +871,16 @@ function render(c){
 initEmailPreview();
 Promise.all([fetch("/api/collections/"+encodeURIComponent(id)).then(r=>{if(!r.ok)throw Error("Подборка не найдена или ссылка устарела");return r.json()}),fetch("/api/public/settings?collectionId="+encodeURIComponent(id)).then(r=>r.ok?r.json():{}).catch(()=>({})),fetch("/api/auth/me").then(r=>r.ok?r.json():null).catch(()=>null)]).then(([collection,settings,auth])=>{if(trackingToken)fetch("/api/analytics/view",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:trackingToken,collectionId:collection.id})}).catch(()=>{});managerSettings={...managerSettings,...settings};managerMode=!!auth&&["admin","manager"].includes(auth.user?.role);updateHeaderContacts();initCollectionControls(collection);render(collection)}).catch(e=>{app.innerHTML=`<div class="client-error"><h1>Не удалось открыть подборку</h1><p>${esc(e.message)}</p><a href="https://bagtravels.ru/">Перейти на сайт туроператора</a></div>`});
 
+document.addEventListener("click",event=>{
+ if(!trackingToken)return;
+ const anchor=event.target.closest?.("a[href]");if(!anchor)return;
+ let action="outbound_click";
+ if(anchor.matches(".client-cta")||/\\/booking(?:[/?#]|$)/.test(anchor.getAttribute("href")||""))action="booking_click";
+ else if(anchor.matches(".client-object-link"))action="object_link_click";
+ else if(/^(?:tel:|mailto:)/i.test(anchor.getAttribute("href")||"")||/contact|social|telegram|whatsapp|footer/i.test((anchor.id||"")+" "+(anchor.className||"")))action="contact_click";
+ fetch("/api/analytics/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:trackingToken,collectionId:id,action}),keepalive:true}).catch(()=>{});
+});
+
 // Booking inquiry page: open the selected offer in a separate tab/page.
 app.addEventListener("click",event=>{
  const button=event.target.closest(".client-offer .client-cta");
