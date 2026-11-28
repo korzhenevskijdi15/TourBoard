@@ -6,7 +6,7 @@ async function refreshBadge(){
   await chrome.action.setBadgeText({text:n?(n>99?"99+":String(n)):""});
   await chrome.action.setBadgeBackgroundColor({color:"#1769e0"});
   await chrome.action.setBadgeTextColor({color:"#ffffff"});
- }catch(e){console.warn("[Tour Selection] badge update failed",e);}
+ }catch(e){console.warn("[TourBoard] badge update failed",e);}
 }
 chrome.runtime.onInstalled.addListener(refreshBadge);
 chrome.runtime.onStartup.addListener(refreshBadge);
