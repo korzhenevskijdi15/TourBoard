@@ -214,7 +214,7 @@ function drawOrganizations(){
  const query=$("organizationSearch").value.trim().toLocaleLowerCase("ru-RU"),box=$("organizationList");
  const list=organizationsCache.filter(o=>String(o.name||"").toLocaleLowerCase("ru-RU").includes(query));
  if(!list.length){box.innerHTML='<div class="empty">Организации не найдены.</div>';return}
- box.innerHTML=list.map(o=>`<div class="organization-row"><div><h4>${esc(o.name)}</h4><div class="meta">Администратор: ${esc(o.adminName)} · логин: ${esc(o.adminUsername)}</div><div class="organization-contacts"><span>Телефон: ${esc(o.phone||"—")}</span><span>Email: ${esc(o.email||"—")}</span><span>Сайт: ${esc(o.website||"—")}</span><span>Telegram: ${esc(o.telegram||"—")}</span><span>WhatsApp: ${esc(o.whatsapp||"—")}</span><span>MAX: ${esc(o.max||"—")}</span><span>VK: ${esc(o.vk||"—")}</span></div></div></div>`).join("");
+ box.innerHTML=list.map(o=>`<div class="organization-row"><div><h4>${esc(o.name)}</h4><div class="meta">Администратор: ${esc(o.adminName)} · логин: ${esc(o.adminUsername)}</div><div class="meta">Количество пользователей: ${Number(o.userCount)||1}</div><div class="organization-contacts"><span>Телефон: ${esc(o.phone||"—")}</span><span>Email: ${esc(o.email||"—")}</span><span>Сайт: ${esc(o.website||"—")}</span><span>Telegram: ${esc(o.telegram||"—")}</span><span>WhatsApp: ${esc(o.whatsapp||"—")}</span><span>MAX: ${esc(o.max||"—")}</span><span>VK: ${esc(o.vk||"—")}</span></div></div></div>`).join("");
 }
 async function loadOrganizations(){
  const box=$("organizationList");box.textContent="Загружаем организации…";
