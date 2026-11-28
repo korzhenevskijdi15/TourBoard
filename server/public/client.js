@@ -808,7 +808,7 @@ function initEmailPreview(){
    if(currentTemplate==="simple")html=normalizeStrictEmailForMobile(html);
    const response=await fetch("/api/collections/"+encodeURIComponent(id)+"/email",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({to,subject,html})}),data=await response.json();
    if(!response.ok)throw Error(data.error||"Не удалось отправить письмо.");
-   status.textContent="Письмо успешно отправлено на "+to+".";
+   status.textContent=data.warning||("Письмо успешно отправлено на "+to+".");
   }catch(error){status.textContent=error.message||"Ошибка отправки письма.";}
   finally{submit.disabled=false;submit.textContent="Отправить";}
  });
