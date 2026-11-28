@@ -20,6 +20,7 @@ async function loadAnalytics(){
    metric("Письма отправлены",m.emailSent),
    metric("Открытия письма",m.emailOpens,"Оценочный показатель"),
    metric("Клики по контактам",m.contactClicks),
+   metric("Отслеживаемые ссылки",m.links,"Создано ссылок для отправки"),
    metric("Другие переходы",m.objectClicks+m.outboundClicks,"Ссылки на объекты и внешние сайты")
   ].join("");
   $("analyticsSources").innerHTML=data.sources.length?data.sources.map(x=>'<tr><td class="analytics-source-name">'+esc(x.label)+'</td><td>'+number(x.links)+'</td><td>'+number(x.clicks)+'</td><td>'+number(x.views)+'</td><td>'+number(x.emailSent)+'</td></tr>').join(""):'<tr><td colspan="5">Пока нет отправок с отслеживаемыми ссылками.</td></tr>';
