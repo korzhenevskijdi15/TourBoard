@@ -4,7 +4,8 @@ try{for(const line of fs.readFileSync(path.join(__dirname,".env"),"utf8").split(
 let mailTransport=null;
 const {promisify}=require("util");
 const scrypt=promisify(crypto.scrypt);
-const PORT=Number(process.env.PORT||8787),DATA=path.join(__dirname,"data.json"),PUBLIC_URL=String(process.env.PUBLIC_URL||"https://tourboard.online").replace(/\/$/,"");
+const PORT=Number(process.env.PORT||8787),HOST=String(process.env.HOST||"0.0.0.0"),DATA=path.join(__dirname,"data.json"),PUBLIC_URL=String(process.env.PUBLIC_URL||"https://tourboard.online").replace(/\/$/,"");
+const {PostgresStore}=require("./db/postgres-store");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
 const sessions=new Map(),SESSION_MS=12*60*60*1000;
 const defaultOrganization={emailCollectionBcc:false,companyName:"Рюкзак путешествий",logo:"https://content.btpanel.ru/storage/uploads/2026/11/25/6b06973cdf73b---11--02-1.webp",address:"Республика Крым, ул. Екатерининская, 48, 2 этаж",website:"https://bagtravels.ru/",phone:"+7 978 550-03-00",email:"",telegram:"https://qui-quo.ru/telegram-chat?user-name=%2B79785500300",whatsapp:"",max:"https://max.ru/u/f9LHodD0cOK8RdqaCnUtHKiJmyXJ0IAIXk5Vf3rNh9LRhvKIG94lDfi9ZBc",vk:"https://vk.com/bag_travels"};
 const personalKeys=["name","phone","email","telegram","whatsapp","max","vk","managerPhoto","welcomeText"];
@@ -13,12 +14,13 @@ const organizationBoolKeys=["allowManagerSocials","emailCollectionBcc","allowMan
 function orgIdFor(user){return user.organizationId||user.id}
 function orgSettingsFor(db,user){const orgId=orgIdFor(user);return {...defaultOrganization,...(db.organizations?.[orgId]?.settings|| (user.role==="admin"?db.organization:null)||{})}}
 function ensureOrganization(db,adminId,settings){db.organizations=db.organizations||{};db.organizations[adminId]=db.organizations[adminId]||{id:adminId,adminId,settings:{...defaultOrganization,...(settings||{})}};db.users[adminId].organizationId=adminId;return db.organizations[adminId]}
-function read(){try{return JSON.parse(fs.readFileSync(DATA,"utf8"))}catch{return {collections:{}}}}
-function write(db){const tmp=DATA+"."+process.pid+".tmp";fs.writeFileSync(tmp,JSON.stringify(db,null,2),"utf8");fs.renameSync(tmp,DATA)}
+function read(){if(dbCache)return dbCache;try{return JSON.parse(fs.readFileSync(DATA,"utf8"))}catch{return {collections:{}}}}
+function write(db){const snapshot=JSON.parse(JSON.stringify(db));dbCache=db;const tmp=DATA+"."+process.pid+".tmp";fs.writeFileSync(tmp,JSON.stringify(snapshot,null,2),"utf8");fs.renameSync(tmp,DATA);if(pgStore)pendingDbWrite=pendingDbWrite.catch(()=>{}).then(()=>pgStore.persist(snapshot));return pendingDbWrite}
 function analyticsTokenHash(token){return crypto.createHash("sha256").update(String(token)).digest("hex")}
 function findAnalyticsShare(db,token){if(!/^[a-f0-9]{48}$/.test(String(token||"")))return null;const hash=analyticsTokenHash(token);return Object.values(db.analyticsShares||{}).find(x=>x.tokenHash===hash)||null}
 function recordAnalyticsEvent(db,share,type,details={}){db.analyticsEvents=db.analyticsEvents||[];db.analyticsEvents.push({id:crypto.randomBytes(10).toString("hex"),shareId:share.id,collectionId:share.collectionId,clientId:share.clientId,managerId:share.managerId||null,organizationId:share.organizationId||null,source:share.source,type,offerIndex:Number.isInteger(details.offerIndex)?details.offerIndex:null,createdAt:new Date().toISOString()});if(db.analyticsEvents.length>200000)db.analyticsEvents.splice(0,db.analyticsEvents.length-200000)}
-function send(res,status,obj,headers={}){res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers});res.end(JSON.stringify(obj))}
+async function waitForDatabaseWrite(res){try{await pendingDbWrite;return true}catch(error){console.error("PostgreSQL persistence error:",error.message);if(!res.writableEnded){res.writeHead(503,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});res.end(JSON.stringify({error:"Не удалось сохранить данные в PostgreSQL"}))}return false}}
+function send(res,status,obj,headers={}){pendingDbWrite.then(()=>{if(res.writableEnded)return;res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers});res.end(JSON.stringify(obj))}).catch(error=>{console.error("PostgreSQL persistence error:",error.message);if(!res.writableEnded){res.writeHead(503,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});res.end(JSON.stringify({error:"Не удалось сохранить данные в PostgreSQL"}))}})}
 function applyCors(req,res){
  const origin=req.headers.origin||"";
  if(/^chrome-extension:\/\/[a-p]{32}$/.test(origin)||/^http:\/\/(?:localhost|127\.0\.0\.1):8787$/.test(origin)){
@@ -112,7 +114,7 @@ const app=http.createServer(async(req,res)=>{
  if(req.method==="GET"&&u.pathname.startsWith("/t/p/")){
   const token=decodeURIComponent(u.pathname.slice(5).replace(".gif","")),share=findAnalyticsShare(db,token);
   if(!share){res.writeHead(404,{"Cache-Control":"no-store"});return res.end()}
-  recordAnalyticsEvent(db,share,"email_open");write(db);
+  recordAnalyticsEvent(db,share,"email_open");write(db);if(!(await waitForDatabaseWrite(res)))return;
   const gif=Buffer.from("R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=","base64");res.writeHead(200,{"Content-Type":"image/gif","Content-Length":gif.length,"Cache-Control":"no-store, no-cache, must-revalidate","Pragma":"no-cache"});return res.end(gif);
  }
  if(req.method==="GET"&&u.pathname.startsWith("/s/")){
@@ -122,11 +124,11 @@ const app=http.createServer(async(req,res)=>{
   const booking=u.searchParams.get("booking")==="1",offerIndex=Number(u.searchParams.get("offerIndex"));
   if(booking&&Number.isInteger(offerIndex)&&offerIndex>=0){
    const collection=db.collections[share.collectionId];
-   if(!collection.offers||offerIndex>=collection.offers.length){write(db);res.writeHead(302,{Location:PUBLIC_URL+"/c/"+encodeURIComponent(share.collectionId)+"?tb="+encodeURIComponent(token),"Cache-Control":"no-store"});return res.end()}
-   recordAnalyticsEvent(db,share,"booking_click",{offerIndex});write(db);
+   if(!collection.offers||offerIndex>=collection.offers.length){write(db);if(!(await waitForDatabaseWrite(res)))return;res.writeHead(302,{Location:PUBLIC_URL+"/c/"+encodeURIComponent(share.collectionId)+"?tb="+encodeURIComponent(token),"Cache-Control":"no-store"});return res.end()}
+   recordAnalyticsEvent(db,share,"booking_click",{offerIndex});write(db);if(!(await waitForDatabaseWrite(res)))return;
    res.writeHead(302,{Location:PUBLIC_URL+"/booking?collectionId="+encodeURIComponent(share.collectionId)+"&offerIndex="+offerIndex+"&tb="+encodeURIComponent(token),"Cache-Control":"no-store","Referrer-Policy":"strict-origin-when-cross-origin"});return res.end();
   }
-  write(db);
+  write(db);if(!(await waitForDatabaseWrite(res)))return;
   res.writeHead(302,{Location:PUBLIC_URL+"/c/"+encodeURIComponent(share.collectionId)+"?tb="+encodeURIComponent(token),"Cache-Control":"no-store","Referrer-Policy":"strict-origin-when-cross-origin"});return res.end();
  }
  if(req.method==="GET"&&/^\/api\/analytics\/collection\/[^/]+$/.test(u.pathname)){
@@ -510,7 +512,16 @@ async function provisionCreator(){
  if(!db.creatorAccountProvisioned){
   const desired="korzhenevskij.d.i15@gmail.com",collision=Object.values(db.users).find(x=>x.id!==creator.id&&x.username===desired);
   if(collision)throw new Error("Не удалось назначить стандартный логин Создателя: он занят другой учётной записью");
-  creator.username=desired;creator.passwordHash=await passwordHash("1234567890");db.creatorAccountProvisioned=true;write(db);
+  creator.username=desired;db.creatorAccountProvisioned=true;write(db);
  }
 }
-provisionCreator().then(()=>app.listen(PORT,()=>console.log(`TourBoard server: http://localhost:${PORT}`))).catch(e=>{console.error("Creator account initialization failed:",e);process.exit(1)});
+async function start(){
+ pgStore=new PostgresStore(process.env.DATABASE_URL);
+ const schema=fs.readFileSync(path.join(__dirname,"db","schema.sql"),"utf8");
+ dbCache=await pgStore.initialize(schema);
+ fs.writeFileSync(DATA,JSON.stringify(dbCache,null,2),"utf8");
+ await provisionCreator();
+ await pendingDbWrite;
+ app.listen(PORT,HOST,()=>console.log(`TourBoard server: http://${HOST}:${PORT} (PostgreSQL)`));
+}
+start().catch(e=>{console.error("PostgreSQL startup failed:",e.message);process.exit(1)});
