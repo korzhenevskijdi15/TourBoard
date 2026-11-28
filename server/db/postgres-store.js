@@ -32,7 +32,8 @@ class PostgresStore {
     try {
       await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
       const stateResult = await client.query("SELECT payload FROM app_state WHERE id='legacy'");
-      const db = stateResult.rows[0]?.payload || {};
+      if (!stateResult.rows[0]) throw new Error("PostgreSQL is not initialized: app_state legacy row is missing. Import the verified JSON snapshot before starting TourBoard.");
+      const db = stateResult.rows[0].payload || {};
       const [orgs, users, clients, collections, shares, events] = await Promise.all([
         client.query("SELECT id,payload FROM organizations"),
         client.query("SELECT id,payload FROM users"),
