@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Tour Selection — Дельфин и Алеан",
+  "name": "TourBoard — Дельфин и Алеан",
   "version": "0.18.6",
-  "description": "Tour Selection: авторизация, роли администратора и менеджеров",
+  "description": "TourBoard: авторизация, роли администратора и менеджеров",
   "permissions": [
     "storage"
   ],
