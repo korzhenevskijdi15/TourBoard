@@ -42,7 +42,7 @@ ls -lh /opt/tourboard/backups/postgresql
 Then verify a backup (replace the filename with the exact file just created):
 
 ```bash
-sha256sum -c /opt/tourboard/backups/postgresql/EXACT_BACKUP_FILENAME.dump.sha256
+cd /opt/tourboard/backups/postgresql && sha256sum -c EXACT_BACKUP_FILENAME.dump.sha256
 /opt/tourboard/ops/postgres-restore-verify.sh /opt/tourboard/backups/postgresql/EXACT_BACKUP_FILENAME.dump
 ```
 
