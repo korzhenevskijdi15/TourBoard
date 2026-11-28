@@ -14,7 +14,7 @@ const organizationBoolKeys=["allowManagerSocials","emailCollectionBcc","allowMan
 function orgIdFor(user){return user.organizationId||user.id}
 function orgSettingsFor(db,user){const orgId=orgIdFor(user);return {...defaultOrganization,...(db.organizations?.[orgId]?.settings|| (user.role==="admin"?db.organization:null)||{})}}
 function ensureOrganization(db,adminId,settings){db.organizations=db.organizations||{};db.organizations[adminId]=db.organizations[adminId]||{id:adminId,adminId,settings:{...defaultOrganization,...(settings||{})}};db.users[adminId].organizationId=adminId;return db.organizations[adminId]}
-function read(){if(dbCache)return JSON.parse(JSON.stringify(dbCache));try{return JSON.parse(fs.readFileSync(DATA,"utf8"))}catch{return {collections:{}}}}
+function read(){if(dbCache)return dbCache;try{return JSON.parse(fs.readFileSync(DATA,"utf8"))}catch{return {collections:{}}}}
 function write(db){const snapshot=JSON.parse(JSON.stringify(db));dbCache=snapshot;const tmp=DATA+"."+process.pid+".tmp";fs.writeFileSync(tmp,JSON.stringify(snapshot,null,2),"utf8");fs.renameSync(tmp,DATA);if(pgStore)pendingDbWrite=pendingDbWrite.catch(()=>{}).then(()=>pgStore.persist(snapshot));return pendingDbWrite}
 function analyticsTokenHash(token){return crypto.createHash("sha256").update(String(token)).digest("hex")}
 function findAnalyticsShare(db,token){if(!/^[a-f0-9]{48}$/.test(String(token||"")))return null;const hash=analyticsTokenHash(token);return Object.values(db.analyticsShares||{}).find(x=>x.tokenHash===hash)||null}
