@@ -400,7 +400,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
     });
     html+="<img src=\""+PUBLIC_URL+"/t/p/"+token+".gif\" width=\"1\" height=\"1\" alt=\"\" style=\"display:none!important;width:1px;height:1px;border:0\">";
    }
-   const from=process.env.SMTP_FROM||'Tour Selection <offers@tourboard.online>',replyTo=organizationEmail||undefined;
+   const from=process.env.SMTP_FROM||'TourBoard <offers@tourboard.online>',replyTo=organizationEmail||undefined;
    const plainFromHtml=source=>source.replace(/<\/\s*(p|div|tr|h[1-6])\s*>/gi,"\n").replace(/<br\s*\/?\s*>/gi,"\n").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/\s{2,}/g," ").trim();
    const text=plainFromHtml(html);
    const info=await mailTransport.sendMail({from,to,subject,html,text,replyTo});
@@ -513,4 +513,4 @@ async function provisionCreator(){
   creator.username=desired;creator.passwordHash=await passwordHash("1234567890");db.creatorAccountProvisioned=true;write(db);
  }
 }
-provisionCreator().then(()=>app.listen(PORT,()=>console.log(`Tour Selection server: http://localhost:${PORT}`))).catch(e=>{console.error("Creator account initialization failed:",e);process.exit(1)});
+provisionCreator().then(()=>app.listen(PORT,()=>console.log(`TourBoard server: http://localhost:${PORT}`))).catch(e=>{console.error("Creator account initialization failed:",e);process.exit(1)});
