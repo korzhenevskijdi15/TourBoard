@@ -38,7 +38,8 @@ function validDate(value) {
 
 async function main() {
   loadLocalEnv();
-  if (!process.env.DATABASE_URL) {
+  const dryRun = process.argv.includes("--dry-run");
+  if (!dryRun && !process.env.DATABASE_URL) {
     throw new Error("DATABASE_URL is required. Set it in server/.env before running the migration.");
   }
   if (!fs.existsSync(DATA_FILE)) throw new Error("data.json was not found at " + DATA_FILE);
@@ -50,7 +51,6 @@ async function main() {
   const collections = entries(db.collections);
   const shares = entries(db.analyticsShares);
   const events = Array.isArray(db.analyticsEvents) ? db.analyticsEvents : [];
-  const dryRun = process.argv.includes("--dry-run");
 
   console.log("Source snapshot:", DATA_FILE);
   console.log("Organizations:", orgs.length);
