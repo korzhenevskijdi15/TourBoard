@@ -4,8 +4,11 @@
  const box=document.getElementById("socialTemplateCards"),heading=document.getElementById("socialTemplateTitle");
  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  if(!id){box.textContent="Не указана подборка.";return}
- fetch("/api/collections/"+encodeURIComponent(id)).then(r=>{if(!r.ok)throw Error("Подборка не найдена");return r.json()}).then(c=>{
-  const link=location.origin+"/c/"+encodeURIComponent(id),offers=c.offers||[],names=offers.slice(0,3).map(o=>o.hotel).filter(Boolean),objects=names.length?names.join(", "):"варианты отдыха",title=c.title||"Подборка отдыха";
+ box.textContent="Создаём отслеживаемую ссылку…";
+ fetch("/api/collections/"+encodeURIComponent(id)+"/shares",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source:network})})
+ .then(r=>r.json().then(data=>{if(!r.ok)throw Error(data.error||"Не удалось создать ссылку");return data}))
+ .then(share=>fetch("/api/collections/"+encodeURIComponent(id)).then(r=>{if(!r.ok)throw Error("Подборка не найдена");return r.json()}).then(c=>{
+  const link=share.trackingUrl,offers=c.offers||[],names=offers.slice(0,3).map(o=>o.hotel).filter(Boolean),objects=names.length?names.join(", "):"варианты отдыха",title=c.title||"Подборка отдыха";
   heading.textContent="Варианты текста · "+(labels[network]||"Соц. сеть");
   const variants=[
    {name:"Короткий",text:`Подобрали для вас варианты отдыха: ${objects}.\n\n${title}\n${link}`},
@@ -18,5 +21,5 @@
    try{await navigator.clipboard.writeText(text);status.textContent="Скопировано"}
    catch{const area=card.querySelector("textarea");area.focus();area.select();status.textContent="Выделите текст и скопируйте вручную"}
   }));
- }).catch(e=>{box.textContent=e.message});
+ })).catch(e=>{box.textContent=e.message});
 })();
