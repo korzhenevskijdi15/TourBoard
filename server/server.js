@@ -1,10 +1,11 @@
 const http=require("http"),fs=require("fs"),path=require("path"),crypto=require("crypto");
+const { initStore, read, write } = require("./db/store");
 // Load optional server/.env; SMTP credentials never leave the server.
 try{for(const line of fs.readFileSync(path.join(__dirname,".env"),"utf8").split(/\r?\n/)){const m=line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);if(m&&!process.env[m[1]])process.env[m[1]]=m[2].replace(/^(["'])(.*)\1$/,"$2")}}catch{}
 let mailTransport=null;
 const {promisify}=require("util");
 const scrypt=promisify(crypto.scrypt);
-const PORT=Number(process.env.PORT||8787),DATA=path.join(__dirname,"data.json"),PUBLIC_URL=String(process.env.PUBLIC_URL||"https://tourboard.online").replace(/\/$/,"");
+const PORT=Number(process.env.PORT||8787),PUBLIC_URL=String(process.env.PUBLIC_URL||"https://tourboard.online").replace(/\/$/,"");
 const sessions=new Map(),SESSION_MS=12*60*60*1000;
 const defaultOrganization={emailCollectionBcc:false,companyName:"Рюкзак путешествий",logo:"https://content.btpanel.ru/storage/uploads/2026/11/25/6b06973cdf73b---11--02-1.webp",address:"Республика Крым, ул. Екатерининская, 48, 2 этаж",website:"https://bagtravels.ru/",phone:"+7 978 550-03-00",email:"",telegram:"https://qui-quo.ru/telegram-chat?user-name=%2B79785500300",whatsapp:"",max:"https://max.ru/u/f9LHodD0cOK8RdqaCnUtHKiJmyXJ0IAIXk5Vf3rNh9LRhvKIG94lDfi9ZBc",vk:"https://vk.com/bag_travels"};
 const personalKeys=["name","phone","email","telegram","whatsapp","max","vk","managerPhoto","welcomeText"];
@@ -13,8 +14,7 @@ const organizationBoolKeys=["allowManagerSocials","emailCollectionBcc","allowMan
 function orgIdFor(user){return user.organizationId||user.id}
 function orgSettingsFor(db,user){const orgId=orgIdFor(user);return {...defaultOrganization,...(db.organizations?.[orgId]?.settings|| (user.role==="admin"?db.organization:null)||{})}}
 function ensureOrganization(db,adminId,settings){db.organizations=db.organizations||{};db.organizations[adminId]=db.organizations[adminId]||{id:adminId,adminId,settings:{...defaultOrganization,...(settings||{})}};db.users[adminId].organizationId=adminId;return db.organizations[adminId]}
-function read(){try{return JSON.parse(fs.readFileSync(DATA,"utf8"))}catch{return {collections:{}}}}
-function write(db){const tmp=DATA+"."+process.pid+".tmp";fs.writeFileSync(tmp,JSON.stringify(db,null,2),"utf8");fs.renameSync(tmp,DATA)}
+
 function analyticsTokenHash(token){return crypto.createHash("sha256").update(String(token)).digest("hex")}
 function findAnalyticsShare(db,token){if(!/^[a-f0-9]{48}$/.test(String(token||"")))return null;const hash=analyticsTokenHash(token);return Object.values(db.analyticsShares||{}).find(x=>x.tokenHash===hash)||null}
 function recordAnalyticsEvent(db,share,type,details={}){db.analyticsEvents=db.analyticsEvents||[];db.analyticsEvents.push({id:crypto.randomBytes(10).toString("hex"),shareId:share.id,collectionId:share.collectionId,clientId:share.clientId,managerId:share.managerId||null,organizationId:share.organizationId||null,source:share.source,type,offerIndex:Number.isInteger(details.offerIndex)?details.offerIndex:null,createdAt:new Date().toISOString()});if(db.analyticsEvents.length>200000)db.analyticsEvents.splice(0,db.analyticsEvents.length-200000)}
@@ -112,7 +112,7 @@ const app=http.createServer(async(req,res)=>{
  if(req.method==="GET"&&u.pathname.startsWith("/t/p/")){
   const token=decodeURIComponent(u.pathname.slice(5).replace(".gif","")),share=findAnalyticsShare(db,token);
   if(!share){res.writeHead(404,{"Cache-Control":"no-store"});return res.end()}
-  recordAnalyticsEvent(db,share,"email_open");write(db);
+  recordAnalyticsEvent(db,share,"email_open");await write(db);
   const gif=Buffer.from("R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=","base64");res.writeHead(200,{"Content-Type":"image/gif","Content-Length":gif.length,"Cache-Control":"no-store, no-cache, must-revalidate","Pragma":"no-cache"});return res.end(gif);
  }
  if(req.method==="GET"&&u.pathname.startsWith("/s/")){
@@ -122,11 +122,11 @@ const app=http.createServer(async(req,res)=>{
   const booking=u.searchParams.get("booking")==="1",offerIndex=Number(u.searchParams.get("offerIndex"));
   if(booking&&Number.isInteger(offerIndex)&&offerIndex>=0){
    const collection=db.collections[share.collectionId];
-   if(!collection.offers||offerIndex>=collection.offers.length){write(db);res.writeHead(302,{Location:PUBLIC_URL+"/c/"+encodeURIComponent(share.collectionId)+"?tb="+encodeURIComponent(token),"Cache-Control":"no-store"});return res.end()}
-   recordAnalyticsEvent(db,share,"booking_click",{offerIndex});write(db);
+   if(!collection.offers||offerIndex>=collection.offers.length){await write(db);res.writeHead(302,{Location:PUBLIC_URL+"/c/"+encodeURIComponent(share.collectionId)+"?tb="+encodeURIComponent(token),"Cache-Control":"no-store"});return res.end()}
+   recordAnalyticsEvent(db,share,"booking_click",{offerIndex});await write(db);
    res.writeHead(302,{Location:PUBLIC_URL+"/booking?collectionId="+encodeURIComponent(share.collectionId)+"&offerIndex="+offerIndex+"&tb="+encodeURIComponent(token),"Cache-Control":"no-store","Referrer-Policy":"strict-origin-when-cross-origin"});return res.end();
   }
-  write(db);
+  await write(db);
   res.writeHead(302,{Location:PUBLIC_URL+"/c/"+encodeURIComponent(share.collectionId)+"?tb="+encodeURIComponent(token),"Cache-Control":"no-store","Referrer-Policy":"strict-origin-when-cross-origin"});return res.end();
  }
  if(req.method==="GET"&&/^\/api\/analytics\/collection\/[^/]+$/.test(u.pathname)){
@@ -149,14 +149,14 @@ const app=http.createServer(async(req,res)=>{
  if(req.method==="POST"&&u.pathname==="/api/analytics/view"){
   try{const input=await body(req),token=String(input.token||""),share=findAnalyticsShare(db,token),collectionId=String(input.collectionId||"");
    if(!share||share.collectionId!==collectionId||!db.collections?.[collectionId])return send(res,404,{error:"Отслеживаемая ссылка не найдена"});
-   recordAnalyticsEvent(db,share,"page_view");write(db);return send(res,200,{ok:true});
+   recordAnalyticsEvent(db,share,"page_view");await write(db);return send(res,200,{ok:true});
   }catch(e){return send(res,400,{error:"Не удалось записать событие"})}
  }
  if(req.method==="POST"&&u.pathname==="/api/analytics/action"){
   try{const input=await body(req),token=String(input.token||""),share=findAnalyticsShare(db,token),collectionId=String(input.collectionId||""),action=String(input.action||"");
    if(!share||share.collectionId!==collectionId||!db.collections?.[collectionId])return send(res,404,{error:"Отслеживаемая ссылка не найдена"});
    if(!["booking_click","contact_click","object_link_click","outbound_click"].includes(action))return send(res,400,{error:"Неизвестное событие"});
-   recordAnalyticsEvent(db,share,action);write(db);return send(res,200,{ok:true});
+   recordAnalyticsEvent(db,share,action);await write(db);return send(res,200,{ok:true});
   }catch(e){return send(res,400,{error:"Не удалось записать событие"})}
  }
  if(req.method==="GET"&&u.pathname==="/api/auth/status")return send(res,200,{setupRequired:!Object.values(db.users||{}).some(x=>x.role==="admin")&&!Object.values(db.users||{}).some(x=>x.role==="creator")});
@@ -167,7 +167,7 @@ const app=http.createServer(async(req,res)=>{
    if(!passwordValid(input.password))return send(res,400,{error:"Пароль должен содержать не менее 10 символов"});
    db.users=db.users||{};const id="admin";const user={id,username:input.username.toLowerCase(),passwordHash:await passwordHash(input.password),role:"admin",managerId:null,adminId:null,organizationId:id,name:String(input.name||"Администратор").trim().slice(0,150),settings:{...Object.fromEntries(personalKeys.map(k=>[k,(db.settings?.[k]??defaultOrganization[k]??"")])),name:String(input.name||db.settings?.name||"").trim()},createdAt:new Date().toISOString()};
    if(Object.values(db.users).some(x=>x.username===user.username))return send(res,409,{error:"Такой логин уже существует"});
-   db.users[id]=user;migrateLegacy(db,id);write(db);setSession(res,user);return send(res,201,{user:safeUser(user)});
+   db.users[id]=user;migrateLegacy(db,id);await write(db);setSession(res,user);return send(res,201,{user:safeUser(user)});
   }catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="POST"&&u.pathname==="/api/auth/login"){
@@ -199,14 +199,14 @@ const app=http.createServer(async(req,res)=>{
     const admin={id,username,passwordHash:await passwordHash(input.password),role:"admin",managerId:null,adminId:null,organizationId:id,name,settings:{...Object.fromEntries(personalKeys.map(k=>[k,""])),name},createdAt};
     db.users=db.users||{};db.users[id]=admin;
     db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,settings:{...defaultOrganization,companyName}};
-    write(db);return send(res,201,{user:safeUser(admin)})
+    await write(db);return send(res,201,{user:safeUser(admin)})
    }
    const adminId=String(input.adminId||"").trim(),admin=db.users?.[adminId];
    if(!admin||admin.role!=="admin")return send(res,400,{error:"Укажите действующий ID администратора"});
    let managerId="M-"+crypto.randomBytes(4).toString("hex").toUpperCase();
    while(Object.values(db.users||{}).some(x=>x.managerId===managerId))managerId="M-"+crypto.randomBytes(4).toString("hex").toUpperCase();
    const manager={id,username,passwordHash:await passwordHash(input.password),role:"manager",managerId,adminId:admin.id,name,settings:{...Object.fromEntries(personalKeys.map(k=>[k,""])),name},createdAt};
-   db.users=db.users||{};db.users[id]=manager;write(db);return send(res,201,{user:safeUser(manager)})
+   db.users=db.users||{};db.users[id]=manager;await write(db);return send(res,201,{user:safeUser(manager)})
   }catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="GET"&&u.pathname==="/api/organizations"){
@@ -224,7 +224,7 @@ const app=http.createServer(async(req,res)=>{
    if(Object.values(db.users||{}).some(x=>x.username===username))return send(res,409,{error:"Такой логин уже существует"});
    const id="admin_"+crypto.randomBytes(12).toString("hex"),settings=validSettings(input,organizationKeys,{...defaultOrganization,companyName:String(input.companyName).trim()});
    const admin={id,username,passwordHash:await passwordHash(input.password),role:"admin",managerId:null,adminId:null,organizationId:id,name,settings:{...Object.fromEntries(personalKeys.map(k=>[k,""])),name},createdAt:new Date().toISOString()};
-   db.users=db.users||{};db.users[id]=admin;db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,settings:{...settings,allowManagerSocials:!!input.allowManagerSocials}};write(db);return send(res,201,{id,organization:db.organizations[id]});
+   db.users=db.users||{};db.users[id]=admin;db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,settings:{...settings,allowManagerSocials:!!input.allowManagerSocials}};await write(db);return send(res,201,{id,organization:db.organizations[id]});
   }catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="GET"&&u.pathname==="/api/managers"){
@@ -240,7 +240,7 @@ if(req.method==="DELETE"&&managerDeleteMatch){
  }
  delete db.users[manager.id];
  for(const [token,session] of sessions){if(session.userId===manager.id)sessions.delete(token)}
- write(db);return send(res,200,{ok:true});
+ await write(db);return send(res,200,{ok:true});
 }
 if(req.method==="POST"&&u.pathname==="/api/managers"){
   const admin=requireAdmin(req,res);if(!admin)return;
@@ -250,7 +250,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    if(Object.values(db.users||{}).some(x=>x.username===username))return send(res,409,{error:"Такой логин уже существует"});
    const id="manager_"+crypto.randomBytes(12).toString("hex");let managerId="M-"+crypto.randomBytes(4).toString("hex").toUpperCase();while(Object.values(db.users||{}).some(x=>x.managerId===managerId))managerId="M-"+crypto.randomBytes(4).toString("hex").toUpperCase();
    const manager={id,username,passwordHash:await passwordHash(input.password),role:"manager",managerId,adminId:admin.id,name,settings:{...Object.fromEntries(personalKeys.map(k=>[k,""])),name},createdAt:new Date().toISOString()};
-   db.users[id]=manager;write(db);return send(res,201,{user:safeUser(manager)});
+   db.users[id]=manager;await write(db);return send(res,201,{user:safeUser(manager)});
   }catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="GET"&&u.pathname==="/api/extension/branding"){
@@ -265,7 +265,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    if(!validateUsername(username))return send(res,400,{error:"Логин: 3–40 символов или корректный Email"});
    if(Object.values(db.users||{}).some(x=>x.id!==user.id&&x.username===username))return send(res,409,{error:"Такой логин уже существует"});
    if(newPassword&&!passwordValid(newPassword))return send(res,400,{error:"Новый пароль должен содержать не менее 10 символов"});
-   const stored=db.users[user.id];stored.username=username;if(newPassword)stored.passwordHash=await passwordHash(newPassword);write(db);for(const [token,session] of sessions){if(session.userId===user.id)sessions.delete(token)}setSession(res,stored);return send(res,200,{ok:true,user:safeUser(stored)});
+   const stored=db.users[user.id];stored.username=username;if(newPassword)stored.passwordHash=await passwordHash(newPassword);await write(db);for(const [token,session] of sessions){if(session.userId===user.id)sessions.delete(token)}setSession(res,stored);return send(res,200,{ok:true,user:safeUser(stored)});
   }catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="POST"&&u.pathname==="/api/account/password"){
@@ -277,7 +277,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    if(!passwordValid(newPassword))return send(res,400,{error:"Новый пароль должен содержать от 10 до 200 символов"});
    if(newPassword!==confirmPassword)return send(res,400,{error:"Новые пароли не совпадают"});
    const stored=db.users?.[user.id];if(!stored)return send(res,404,{error:"Пользователь не найден"});
-   stored.passwordHash=await passwordHash(newPassword);write(db);
+   stored.passwordHash=await passwordHash(newPassword);await write(db);
    for(const [token,session] of sessions){if(session.userId===user.id)sessions.delete(token)}
    setSession(res,stored);return send(res,200,{ok:true});
   }catch(e){return send(res,400,{error:e.message})}
@@ -293,14 +293,14 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
  if(req.method==="POST"&&u.pathname==="/api/settings"){
   const user=requireUser(req,res);if(!user)return;
   try{const input=await body(req);const allowedInput={...input};if(user.role==="manager"){const orgSettings=orgSettingsFor(db,db.users?.[user.adminId]||user);if(!orgSettings.allowManagerSocials)["telegram","whatsapp","max","vk"].forEach(k=>allowedInput[k]="");if(!orgSettings.allowManagerWelcomeText)allowedInput.welcomeText=""}
-   db.users[user.id].settings=validSettings(allowedInput,personalKeys,{...Object.fromEntries(personalKeys.map(k=>[k,""])),...(db.users[user.id].settings||{})});write(db);return send(res,200,{ok:true,settings:db.users[user.id].settings})}catch(e){return send(res,400,{error:e.message})}
+   db.users[user.id].settings=validSettings(allowedInput,personalKeys,{...Object.fromEntries(personalKeys.map(k=>[k,""])),...(db.users[user.id].settings||{})});await write(db);return send(res,200,{ok:true,settings:db.users[user.id].settings})}catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="GET"&&u.pathname==="/api/organization"){
   const user=requireAdmin(req,res);if(!user)return;return send(res,200,orgSettingsFor(db,user));
  }
  if(req.method==="POST"&&u.pathname==="/api/organization"){
   const user=requireAdmin(req,res);if(!user)return;
-  try{const input=await body(req);const settings=validSettings(input,organizationKeys,orgSettingsFor(db,user));organizationBoolKeys.forEach(k=>settings[k]=!!input[k]);const org=ensureOrganization(db,user.id,settings);org.settings=settings;db.organization=settings;write(db);return send(res,200,{ok:true,settings})}catch(e){return send(res,400,{error:e.message})}
+  try{const input=await body(req);const settings=validSettings(input,organizationKeys,orgSettingsFor(db,user));organizationBoolKeys.forEach(k=>settings[k]=!!input[k]);const org=ensureOrganization(db,user.id,settings);org.settings=settings;db.organization=settings;await write(db);return send(res,200,{ok:true,settings})}catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="GET"&&u.pathname==="/api/public/settings"){
   const id=u.searchParams.get("collectionId"),item=db.collections?.[id];if(!item)return send(res,404,{error:"Подборка не найдена"});return send(res,200,publicSettings(db,item))
@@ -322,14 +322,14 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const adminId=user.role==="admin"?user.id:user.adminId;
    if(!adminId||!db.users?.[adminId]||db.users[adminId].role!=="admin")return send(res,400,{error:"Не удалось определить организацию клиента"});
    db.clients=db.clients||{};const id="client_"+crypto.randomBytes(12).toString("hex"),client={id,adminId,name,phone,email,createdBy:user.id,createdAt:new Date().toISOString()};
-   db.clients[id]=client;write(db);return send(res,201,{id,name,phone,email,createdAt:client.createdAt});
+   db.clients[id]=client;await write(db);return send(res,201,{id,name,phone,email,createdAt:client.createdAt});
   }catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="PATCH"&&u.pathname.startsWith("/api/clients/")){
   const user=requireUser(req,res);if(!user)return;if(!["admin","manager"].includes(user.role))return send(res,403,{error:"Раздел доступен Менеджеру и Администратору"});
   const clientId=decodeURIComponent(u.pathname.split("/").pop()),client=db.clients?.[clientId];if(!client)return send(res,404,{error:"Клиент не найден"});
   const adminId=user.role==="admin"?user.id:user.adminId;if(client.adminId!==adminId)return send(res,403,{error:"Нет доступа к этому клиенту"});
-  try{const input=await body(req),collection=db.collections?.[String(input.collectionId||"")];if(!collection||collection.clientId!==clientId||!collectionOwnerAllowed(user,collection))return send(res,403,{error:"Клиент не связан с доступной вам подборкой"});const email=String(input.email||"").trim().slice(0,150);if(!email)return send(res,400,{error:"Укажите Email клиента"});if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return send(res,400,{error:"Проверьте Email клиента"});client.email=email;client.updatedAt=new Date().toISOString();write(db);return send(res,200,{id:client.id,name:client.name||"",phone:client.phone||"",email:client.email,updatedAt:client.updatedAt})}catch(e){return send(res,400,{error:e.message})}
+  try{const input=await body(req),collection=db.collections?.[String(input.collectionId||"")];if(!collection||collection.clientId!==clientId||!collectionOwnerAllowed(user,collection))return send(res,403,{error:"Клиент не связан с доступной вам подборкой"});const email=String(input.email||"").trim().slice(0,150);if(!email)return send(res,400,{error:"Укажите Email клиента"});if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return send(res,400,{error:"Проверьте Email клиента"});client.email=email;client.updatedAt=new Date().toISOString();await write(db);return send(res,200,{id:client.id,name:client.name||"",phone:client.phone||"",email:client.email,updatedAt:client.updatedAt})}catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="POST"&&/^\/api\/collections\/[^/]+\/shares$/.test(u.pathname)){
   const user=requireUser(req,res);if(!user)return;
@@ -340,7 +340,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const input=await body(req),source=String(input.source||"");if(!["telegram","whatsapp","max","vk","email"].includes(source))return send(res,400,{error:"Неизвестный канал отправки"});
    const token=crypto.randomBytes(24).toString("hex"),owner=db.users?.[item.ownerId],shareId="share_"+crypto.randomBytes(12).toString("hex");
    const share={id:shareId,tokenHash:analyticsTokenHash(token),collectionId,clientId:item.clientId,managerId:owner?.role==="manager"?owner.id:(item.managerId||null),ownerId:item.ownerId,actorUserId:user.id,adminId:item.adminId,organizationId:collectionOrganizationId(db,item),source,createdAt:new Date().toISOString()};
-   db.analyticsShares=db.analyticsShares||{};db.analyticsShares[shareId]=share;recordAnalyticsEvent(db,share,"share_created");write(db);
+   db.analyticsShares=db.analyticsShares||{};db.analyticsShares[shareId]=share;recordAnalyticsEvent(db,share,"share_created");await write(db);
    return send(res,201,{id:shareId,source,trackingUrl:`${PUBLIC_URL}/s/${token}`,createdAt:share.createdAt});
   }catch(e){return send(res,400,{error:e.message||"Не удалось создать отслеживаемую ссылку"})}
  }
@@ -405,7 +405,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const text=plainFromHtml(html);
    const info=await mailTransport.sendMail({from,to,subject,html,text,replyTo});
    if(pendingShare){
-    db.analyticsShares=db.analyticsShares||{};db.analyticsShares[shareId]=pendingShare;recordAnalyticsEvent(db,pendingShare,"share_created");recordAnalyticsEvent(db,pendingShare,"email_sent");write(db);
+    db.analyticsShares=db.analyticsShares||{};db.analyticsShares[shareId]=pendingShare;recordAnalyticsEvent(db,pendingShare,"share_created");recordAnalyticsEvent(db,pendingShare,"email_sent");await write(db);
    }
    let organizationCopySent=true;
    if(sendOrganizationCopy){
@@ -456,13 +456,13 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
  if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
   const user=requireUser(req,res);if(!user)return;const id=decodeURIComponent(u.pathname.split("/").pop()),item=db.collections[id];
   if(!item)return send(res,404,{error:"Подборка не найдена"});if(!collectionOwnerAllowed(user,item,db))return send(res,403,{error:"Нет прав на эту подборку"});
-  delete db.collections[id];write(db);return send(res,200,{ok:true});
+  delete db.collections[id];await write(db);return send(res,200,{ok:true});
  }
  if(req.method==="POST"&&u.pathname==="/api/collections"){
   const user=requireUser(req,res);if(!user)return;
   try{const input=await body(req),id=crypto.randomBytes(6).toString("hex"),allowedTemplates=["detailed","simple","tearoff","cards-scroll","modern","travel"];
    if(["admin","manager"].includes(user.role)&&!input.clientId)return send(res,400,{error:"Выберите клиента для подборки"});const clientId=validateCollectionClient(db,user,input.clientId);const item={id,title:String(input.title||"Моя подборка").slice(0,150),clientId,template:allowedTemplates.includes(input.template)?input.template:"modern",offers:Array.isArray(input.offers)?input.offers:[],ownerId:user.id,adminId:user.role==="admin"?user.id:user.adminId,organizationId:orgIdFor(user.role==="admin"?user:(db.users?.[user.adminId]||user)),managerId:user.managerId||null,createdBy:user.id,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
-   db.collections=db.collections||{};db.collections[id]=item;write(db);return send(res,201,{id,url:`${PUBLIC_URL}/c/${id}`,collection:item})
+   db.collections=db.collections||{};db.collections[id]=item;await write(db);return send(res,201,{id,url:`${PUBLIC_URL}/c/${id}`,collection:item})
   }catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="GET"&&u.pathname.startsWith("/api/collections/")){
@@ -471,12 +471,12 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
  if(req.method==="PATCH"&&u.pathname.startsWith("/api/collections/")&&u.pathname!=="/api/collections/"){
   const user=requireUser(req,res);if(!user)return;if(!["admin","manager"].includes(user.role))return send(res,403,{error:"Изменять шаблон могут Менеджер и Администратор"});
   const id=decodeURIComponent(u.pathname.split("/").pop()),item=db.collections?.[id];if(!item)return send(res,404,{error:"Подборка не найдена"});if(!collectionOwnerAllowed(user,item,db))return send(res,403,{error:"Нет прав на эту подборку"});
-  try{const input=await body(req),allowedTemplates=["detailed","simple","tearoff","cards-scroll","modern","travel"];if(!allowedTemplates.includes(input.template))return send(res,400,{error:"Неизвестный шаблон"});item.template=input.template;item.updatedAt=new Date().toISOString();write(db);return send(res,200,{ok:true,template:item.template,updatedAt:item.updatedAt})}catch(e){return send(res,400,{error:e.message})}
+  try{const input=await body(req),allowedTemplates=["detailed","simple","tearoff","cards-scroll","modern","travel"];if(!allowedTemplates.includes(input.template))return send(res,400,{error:"Неизвестный шаблон"});item.template=input.template;item.updatedAt=new Date().toISOString();await write(db);return send(res,200,{ok:true,template:item.template,updatedAt:item.updatedAt})}catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="POST"&&u.pathname.startsWith("/api/collections/")){
   const user=requireUser(req,res);if(!user)return;const id=decodeURIComponent(u.pathname.split("/").pop());
   try{const input=await body(req),item=db.collections?.[id];if(!item)return send(res,404,{error:"Подборка не найдена"});if(!collectionOwnerAllowed(user,item,db))return send(res,403,{error:"Нет прав на эту подборку"});
-   item.title=String(input.title||item.title).slice(0,150);if(Object.prototype.hasOwnProperty.call(input,"clientId")){if(["admin","manager"].includes(user.role)&&!input.clientId)return send(res,400,{error:"Выберите клиента для подборки"});item.clientId=validateCollectionClient(db,user,input.clientId);}const allowedTemplates=["detailed","simple","tearoff","cards-scroll","modern","travel"];if(allowedTemplates.includes(input.template))item.template=input.template;item.offers=Array.isArray(input.offers)?input.offers:item.offers;item.updatedAt=new Date().toISOString();write(db);return send(res,200,item)
+   item.title=String(input.title||item.title).slice(0,150);if(Object.prototype.hasOwnProperty.call(input,"clientId")){if(["admin","manager"].includes(user.role)&&!input.clientId)return send(res,400,{error:"Выберите клиента для подборки"});item.clientId=validateCollectionClient(db,user,input.clientId);}const allowedTemplates=["detailed","simple","tearoff","cards-scroll","modern","travel"];if(allowedTemplates.includes(input.template))item.template=input.template;item.offers=Array.isArray(input.offers)?input.offers:item.offers;item.updatedAt=new Date().toISOString();await write(db);return send(res,200,item)
   }catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="GET"&&(u.pathname==="/"||u.pathname==="/cabinet"||u.pathname==="/edit"||u.pathname.startsWith("/edit/"))){
@@ -505,12 +505,12 @@ async function provisionCreator(){
  if(!creator){
   const id="creator_master";
   creator={id,username:"korzhenevskij.d.i15@gmail.com",passwordHash:await passwordHash("1234567890"),role:"creator",managerId:null,adminId:null,organizationId:null,name:"Создатель",settings:{},createdAt:new Date().toISOString()};
-  db.users[id]=creator;db.creatorAccountProvisioned=true;write(db);return;
+  db.users[id]=creator;db.creatorAccountProvisioned=true;await write(db);return;
  }
  if(!db.creatorAccountProvisioned){
   const desired="korzhenevskij.d.i15@gmail.com",collision=Object.values(db.users).find(x=>x.id!==creator.id&&x.username===desired);
   if(collision)throw new Error("Не удалось назначить стандартный логин Создателя: он занят другой учётной записью");
-  creator.username=desired;creator.passwordHash=await passwordHash("1234567890");db.creatorAccountProvisioned=true;write(db);
+  creator.username=desired;creator.passwordHash=await passwordHash("1234567890");db.creatorAccountProvisioned=true;await write(db);
  }
 }
-provisionCreator().then(()=>app.listen(PORT,()=>console.log(`TourBoard server: http://localhost:${PORT}`))).catch(e=>{console.error("Creator account initialization failed:",e);process.exit(1)});
+initStore().then(()=>provisionCreator()).then(()=>app.listen(PORT,()=>console.log(`TourBoard server: http://localhost:${PORT}`))).catch(e=>{console.error("TourBoard PostgreSQL initialization failed:",e);process.exit(1)});

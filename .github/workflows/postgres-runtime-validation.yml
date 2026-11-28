@@ -1,0 +1,45 @@
+name: PostgreSQL runtime validation
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: tourboard_test
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: tourboard_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tourboard_test -d tourboard_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://tourboard_test:test_password@127.0.0.1:5432/tourboard_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install server dependencies
+        working-directory: server
+        run: npm install --no-audit --no-fund
+      - name: Check server syntax
+        run: |
+          node --check server/server.js
+          node --check server/db/store.js
+          node --check server/scripts/migrate-json-to-postgres.js
+      - name: Test PostgreSQL store round trip
+        working-directory: server
+        run: node db/store.integration.test.js
