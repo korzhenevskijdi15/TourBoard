@@ -1,26 +1,40 @@
 const list=document.getElementById("list"),empty=document.getElementById("empty"),count=document.getElementById("count");
 const titleInput=document.getElementById("collectionTitle"),saveStatus=document.getElementById("saveStatus");
+const API_BASE="https://tourboard.online";
+let isAuthenticated=false;
 async function loadOrganizationBrand(){
+ const company=document.getElementById("companyName"),manager=document.getElementById("managerName");
+ const logo=document.getElementById("companyLogo"),wrap=document.getElementById("companyLogoWrap");
+ const cabinetButton=document.getElementById("cabinet");
+ const applyLogo=src=>{
+  if(!logo)return;
+  logo.src=src;logo.hidden=false;
+  logo.onerror=()=>{
+   if(logo.dataset.fallback!=="1"){
+    logo.dataset.fallback="1";logo.src=API_BASE+"/logo/tourboard-logo.png";
+   }else{logo.hidden=true;if(wrap)wrap.classList.remove("has-company-logo");}
+  };
+  logo.onload=()=>{logo.style.width=Math.min(logo.naturalWidth||150,150)+"px";logo.style.height="auto";};
+  if(wrap)wrap.classList.add("has-company-logo");
+ };
  try{
-  const [brandResponse,meResponse,settingsResponse]=await Promise.all([
-   fetch("https://tourboard.online/api/extension/branding",{credentials:"include"}),
-   fetch("https://tourboard.online/api/auth/me",{credentials:"include"}),
-   fetch("https://tourboard.online/api/settings",{credentials:"include"})
-  ]);
-  const brand=brandResponse.ok?await brandResponse.json():{};
-  const me=meResponse.ok?await meResponse.json():{};
-  const settings=settingsResponse.ok?await settingsResponse.json():{};
-  const company=document.getElementById("companyName"),manager=document.getElementById("managerName");
-  const logo=document.getElementById("companyLogo"),wrap=document.getElementById("companyLogoWrap");
+  const response=await fetch(API_BASE+"/api/extension/branding",{credentials:"include",cache:"no-store"});
+  const brand=response.ok?await response.json():{authenticated:false};
+  isAuthenticated=!!brand.authenticated;
   if(company)company.textContent=brand.companyName||"TourBoard";
-  if(manager)manager.textContent=settings.name||me.user?.name||me.user?.username||"Менеджер";
-  if(logo&&brand.logo){
-   logo.src=brand.logo;logo.hidden=false;logo.alt=brand.companyName||"Логотип организации";
-   logo.onload=()=>{logo.style.width=Math.min(logo.naturalWidth||150,150)+"px";logo.style.height="auto";};
-   logo.onerror=()=>{logo.hidden=true;if(wrap)wrap.classList.remove("has-company-logo");};
-   if(wrap)wrap.classList.add("has-company-logo");
+  if(manager)manager.textContent=isAuthenticated?(brand.user?.name||brand.user?.username||"Менеджер"):"";
+  if(cabinetButton){
+   cabinetButton.textContent=isAuthenticated?"В личный кабинет":"Войти";
+   cabinetButton.title=isAuthenticated?"Открыть веб-кабинет":"Войти в TourBoard";
   }
- }catch(e){/* If the local server is offline, retain the neutral fallback brand. */}
+  applyLogo(brand.logo?new URL(brand.logo,API_BASE).href:API_BASE+"/logo/tourboard-logo.png");
+ }catch(e){
+  isAuthenticated=false;
+  if(company)company.textContent="TourBoard";
+  if(manager)manager.textContent="";
+  if(cabinetButton){cabinetButton.textContent="Войти";cabinetButton.title="Войти в TourBoard";}
+  applyLogo(API_BASE+"/logo/tourboard-logo.png");
+ }
 }
 function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 
@@ -122,7 +136,35 @@ document.getElementById("cancelClientModal").addEventListener("click",()=>{clien
 confirmSave.addEventListener("click",async()=>{if(!clientSelect.value){clientModalStatus.textContent="Выберите клиента.";return}confirmSave.disabled=true;saveButton.disabled=true;clientModalStatus.textContent="Сохраняем подборку…";try{const result=await syncCollection(clientSelect.value);clientModal.hidden=true;await chrome.storage.local.set({offers:[],serverCollectionId:null,collectionTitle:"Моя подборка"});titleInput.value="Моя подборка";saveStatus.textContent="Подборка сохранена. Открываем подборку…";await render();try{await chrome.tabs.create({url:`https://tourboard.online/c/${encodeURIComponent(result.id)}`})}catch(tabError){saveStatus.textContent="Подборка сохранена, но редактор не открылся. Откройте её из веб-кабинета."}}catch(e){clientModalStatus.textContent="Не удалось сохранить подборку: "+e.message}finally{confirmSave.disabled=!clientSelect.value;saveButton.disabled=false}});
 saveButton.addEventListener("click",openClientModal);
 // Быстрый переход в веб-кабинет в новой вкладке Chrome.
-document.getElementById("cabinet").addEventListener("click",()=>{chrome.tabs.create({url:"https://tourboard.online/cabinet"});});
+document.getElementById("cabinet").addEventListener("click",()=>{
+ if(isAuthenticated){chrome.tabs.create({url:API_BASE+"/cabinet"});return;}
+ const modal=document.getElementById("loginModal");
+ const status=document.getElementById("loginStatus");
+ if(status)status.textContent="";
+ if(modal)modal.hidden=false;
+ document.getElementById("loginUsername")?.focus();
+});
+const loginModal=document.getElementById("loginModal");
+const loginForm=document.getElementById("loginForm");
+document.getElementById("cancelLogin")?.addEventListener("click",()=>{loginModal.hidden=true;loginForm?.reset();});
+loginModal?.addEventListener("click",e=>{if(e.target===loginModal)loginModal.hidden=true;});
+loginForm?.addEventListener("submit",async e=>{
+ e.preventDefault();
+ const submit=loginForm.querySelector('button[type="submit"]');
+ const status=document.getElementById("loginStatus");
+ const username=loginForm.elements.username.value.trim();
+ const password=loginForm.elements.password.value;
+ if(!username||!password){status.textContent="Введите логин и пароль.";return;}
+ submit.disabled=true;submit.textContent="Входим…";status.textContent="";
+ try{
+  const response=await fetch(API_BASE+"/api/auth/login",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({username,password})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||"Не удалось выполнить вход.");
+  loginModal.hidden=true;loginForm.reset();
+  await loadOrganizationBrand();
+ }catch(error){status.textContent=error.message||"Ошибка авторизации.";}
+ finally{submit.disabled=false;submit.textContent="Войти";}
+});
 
 // При каждом открытии popup заново читаем локальный черновик, чтобы предложения
 // не оставались невидимыми до следующего изменения.
