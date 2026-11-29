@@ -1302,3 +1302,15 @@ body.modal-open{overflow:hidden}
 .database-metric strong{font-size:18px;color:#19283d;white-space:nowrap}
 #databaseControlUpdated{margin-top:18px}
 @media(max-width:650px){.database-control-layout{grid-template-columns:1fr;gap:24px}.database-usage-ring{width:210px}.database-primary-metric,.database-metric{align-items:flex-start;flex-direction:column;gap:4px}.database-primary-metric small{text-align:left}}
+
+
+/* Organization user-limit controls layout */
+.organization-limit-form{display:grid;grid-template-columns:minmax(180px,1fr) auto;grid-template-areas:"title title" "input input" "unlimited save" "result result";align-items:center;column-gap:14px;row-gap:10px}
+.organization-limit-title{grid-area:title;font-size:13px;color:#50617a}
+.organization-limit-input{grid-area:input}
+.organization-limit-input input[type=number]{width:130px}
+.organization-limit-unlimited{grid-area:unlimited;justify-self:start}
+.organization-limit-save{grid-area:save;justify-self:end;opacity:.82}
+.organization-limit-save:hover{opacity:1}
+.organization-limit-result{grid-area:result}
+@media(max-width:480px){.organization-limit-form{grid-template-columns:1fr;grid-template-areas:"title" "input" "unlimited" "save" "result"}.organization-limit-save{justify-self:start}}
