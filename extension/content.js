@@ -522,7 +522,7 @@ function runMultitourParser(){
   const priceLabel=container.querySelector(".avk-hotel-price-item-comment,.avk-turs-list-line-price-ruble");
   if(priceLabel)priceLabel.insertAdjacentElement("afterend",btn);else container.append(btn);
  }
- function scan(){[...document.querySelectorAll(".avk-hotel-price-item-price,.avk-turs-list-line-price-ruble")].filter(visible).forEach(bindPrice);}
+ function scan(){[...document.querySelectorAll(".avk-hotel-price-item-price")].filter(visible).forEach(bindPrice);}
  let timer;const observer=new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(scan,300);});
  scan();observer.observe(document.documentElement,{childList:true,subtree:true});
 }
