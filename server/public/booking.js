@@ -2,6 +2,8 @@ const params=new URLSearchParams(location.search);
 const collectionId=params.get("collectionId")||"";
 const offerIndex=Number.parseInt(params.get("offerIndex")||"",10);
 const summary=document.getElementById("bookingSummary");
+const brandLogo=document.getElementById("bookingBrandLogo");
+brandLogo.addEventListener("error",()=>{brandLogo.onerror=null;brandLogo.src="/logo/tourboard-logo.png";});
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const text=(value,fallback="Не указано")=>String(value??"").trim()||fallback;
 function row(label,value){return `<div class="booking-detail-row"><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;}
@@ -46,6 +48,7 @@ async function load(){
   const response=await fetch("/api/collections/"+encodeURIComponent(collectionId));
   if(!response.ok)throw Error("Подборка не найдена или ссылка устарела.");
   const collection=await response.json(),offer=collection.offers?.[offerIndex];
+  if(collection.organizationLogo)brandLogo.src=collection.organizationLogo;
   if(!offer)throw Error("Выбранный вариант не найден в подборке.");
   renderOffer(collection,offer);
  }catch(error){summary.innerHTML='<div class="booking-error">'+esc(error.message||"Не удалось загрузить вариант.")+'</div>';}

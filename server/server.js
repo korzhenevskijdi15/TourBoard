@@ -523,7 +523,11 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
   }catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="GET"&&u.pathname.startsWith("/api/collections/")){
-  const id=decodeURIComponent(u.pathname.split("/").pop()),item=db.collections?.[id];return item?send(res,200,item):send(res,404,{error:"Подборка не найдена"})
+  const id=decodeURIComponent(u.pathname.split("/").pop()),item=db.collections?.[id];
+  if(!item)return send(res,404,{error:"Подборка не найдена"});
+  const organizationId=collectionOrganizationId(db,item),admin=db.users?.[organizationId];
+  const organization=admin?.role==="admin"?orgSettingsFor(db,admin):null;
+  return send(res,200,{...item,organizationLogo:String(organization?.logo||"").trim()||"/logo/tourboard-logo.png"});
  }
  if(req.method==="PATCH"&&u.pathname.startsWith("/api/collections/")&&u.pathname!=="/api/collections/"){
   const user=requireUser(req,res);if(!user)return;if(!["admin","manager"].includes(user.role))return send(res,403,{error:"Изменять шаблон могут Менеджер и Администратор"});
