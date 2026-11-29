@@ -134,7 +134,7 @@ function imageOf(card) {
 
   for (const node of backgroundNodes) {
     const css = getComputedStyle(node).backgroundImage || node.style.backgroundImage || "";
-    const match = css.match(/url\\((?:["']?)(.*?)["']?\\)/i);
+    const match = css.match(/url\((.*?)\)/i);
     const url = imageUrl(match?.[1] || "");
     if (url && !/logo|icon|avatar|flag/i.test(url)) return url;
   }
