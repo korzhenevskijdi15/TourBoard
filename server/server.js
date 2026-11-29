@@ -218,7 +218,7 @@ const app=http.createServer(async(req,res)=>{
     if(!companyName)return send(res,400,{error:"Укажите название организации администратора"});
     const admin={id,username,passwordHash:await passwordHash(input.password),role:"admin",managerId:null,adminId:null,organizationId:id,name,settings:{...Object.fromEntries(personalKeys.map(k=>[k,""])),name},createdAt};
     db.users=db.users||{};db.users[id]=admin;
-    db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,settings:{...defaultOrganization,companyName}};
+    db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,userLimit:null,settings:{...defaultOrganization,companyName}};
     write(db);return send(res,201,{user:safeUser(admin)})
    }
    const adminId=String(input.adminId||"").trim(),admin=db.users?.[adminId];
@@ -236,7 +236,7 @@ const app=http.createServer(async(req,res)=>{
   const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),userCount=organizationUserCount(db,admin.id),userLimit=organizationUserLimit(db,admin.id);return {id:orgIdFor(admin),name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,userLimit,unlimited:userLimit===null,overLimit:userLimit!==null&&userCount>userLimit,phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
   return send(res,200,organizations)
  }
- const organizationLimitMatch=u.pathname.match(/^\\/api\\/organizations\\/([^/]+)\\/limit$/);
+ const organizationLimitMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/limit$/);
  if(req.method==="POST"&&organizationLimitMatch){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   try{const organizationId=decodeURIComponent(organizationLimitMatch[1]),admin=db.users?.[organizationId];if(!admin||admin.role!=="admin")return send(res,404,{error:"Организация не найдена"});
