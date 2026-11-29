@@ -480,6 +480,25 @@ function runMultitourParser(){
   const childAges=ages.map(age=>{const n=Number(age);if(!Number.isFinite(n))return age;const m10=n%10,m100=n%100;return n+" "+(m10===1&&m100!==11?"год":m10>=2&&m10<=4&&!(m100>=12&&m100<=14)?"года":"лет");});
   return {date,nights,adults,children,childAges};
  };
+ const hotelImages=()=>{
+  // Multitour keeps full-size gallery URLs in anchor href attributes.
+  // The corresponding thumbnail img elements can be lazy-loaded or hidden,
+  // so do not require visibility/naturalWidth for these anchors.
+  const gallery=document.querySelector("#hotel .hotel-image, #hotel [class*='hotel-image'], .hotel-image");
+  const urls=[];
+  if(gallery){
+   for(const anchor of gallery.querySelectorAll("a[href*='/files/imgs/hotel_']")){
+    const url=httpsImageUrl(anchor.getAttribute("href"),location.origin);
+    if(url&&!urls.includes(url))urls.push(url);
+   }
+   for(const img of gallery.querySelectorAll("img[src],img[data-src],img[data-original]")){
+    const raw=img.getAttribute("data-original")||img.getAttribute("data-src")||img.currentSrc||img.getAttribute("src");
+    const url=httpsImageUrl(raw,location.origin);
+    if(url&&/\/files\/imgs\/hotel_/i.test(url)&&!urls.includes(url))urls.push(url);
+   }
+  }
+  return urls.slice(0,20);
+ };
  const offerContainerFor=priceNode=>{
   const exact=priceNode.closest(".hotel-rooms-info__row");
   if(exact)return exact;
@@ -522,7 +541,8 @@ function runMultitourParser(){
   btn.addEventListener("click",async e=>{
    e.preventDefault();e.stopPropagation();btn.disabled=true;
    const trip=tripData(),room=roomName(container),tariff=tariffOf(container),food=mealAndOccupancy(container);
-   const offer={source:API_SOURCE,sourceUrl:location.href,hotel:titleOf(),location:"",price,date:trip.date,nights:trip.nights,adults:trip.adults,children:trip.children,childAges:trip.childAges,tariff,room,meal:food.meal,description:descriptionOf(),descriptionLink:"",comment:"",image:"",sourceImage:"",customImage:"",flightIncluded:"",cancellation:"",offerText:textOf(container).slice(0,1800),createdAt:new Date().toISOString()};
+     const images=hotelImages();
+   const offer={source:API_SOURCE,sourceUrl:location.href,hotel:titleOf(),location:"",price,date:trip.date,nights:trip.nights,adults:trip.adults,children:trip.children,childAges:trip.childAges,tariff,room,meal:food.meal,description:descriptionOf(),descriptionLink:"",comment:"",image:images[0]||"",images,sourceImage:images[0]||"",customImage:"",flightIncluded:"",cancellation:"",offerText:textOf(container).slice(0,1800),createdAt:new Date().toISOString()};
    if(food.occupancy&&!offer.adults&&!offer.children){const m=food.occupancy.match(/(\d+)\s*взр\s*\+\s*(\d+)\s*реб/i);if(m){offer.adults=m[1];offer.children=m[2];}}
    offer.fingerprint=[location.href,offer.hotel,offer.date,offer.nights,offer.adults,offer.children,offer.room,offer.meal,offer.tariff,offer.price].join("|");
    try{
