@@ -372,13 +372,17 @@ function runBagtravelsParser(){
  const parseData=el=>{try{return JSON.parse(el?.getAttribute("data-value")||"")}catch{return null}};
  const dateValue=(...keys)=>{for(const key of keys){const value=params.get(key);if(value)return value;}return ""};
  function offerData(priceNode,block){
-  const bookingData=parseData(block.querySelector("[data-value]"))||{};
+  const bookingData=parseData(block.querySelector("[data-value]"))||
+   parseData(block.closest('[class*="Room_List_roomItem"]')?.querySelector("[data-value]"))||{};
   const tariffRow=priceNode.closest('[class*="Prices_priceItem"]')||priceNode.parentElement;
   const tariffNode=tariffRow?.querySelector("span.fw-bold")||tariffRow?.querySelector("span");
   const tariff=textOf(tariffNode);
   const priceText=textOf(priceNode);
-  const priceMatch=priceText.match(/(?:\d[\d\s\u00a0]*)(?:[.,]\d{1,2})?\s*(?:руб\.?|₽)/i);
-  const price=priceMatch?priceMatch[0].replace(/\s+/g," ").trim():priceText;
+  // The structured data-value payload is the source of truth for price/currency.
+  // Visible text remains a fallback for markup variants without that payload.
+  const rawPrice=bookingData.price??priceText;
+  const priceMatch=String(rawPrice).match(/(?:\d[\d\s\u00a0\u202f]*)(?:[.,]\d{1,2})?/);
+  const price=priceMatch?priceMatch[0].replace(/[\s\u00a0\u202f]+/g," ").trim():priceText;
   const roomRoot=priceNode.closest('[class*="Room_List_roomItem"]')||block.closest('[class*="Room_List_roomItem"]')||block.parentElement;
   const roomHeading=roomRoot?.querySelector("p.fs-5, p[class*='fs-5'], [class*='roomHeading'] p")||roomRoot?.querySelector("p");
   const room=textOf(roomHeading)||String(bookingData.roomType||"");
@@ -424,7 +428,7 @@ function runBagtravelsParser(){
   const mealMatch=tariff.match(/(?:\d[\s-]*х?\s*)?разов\w*\s+питан\w*|завтрак\w*|полупансион\w*|полный пансион\w*|всё включено|все включено/i);
   const meal=mealMatch?mealMatch[0]:"";
   return {source:"Рюкзак путешествий",sourceUrl:location.href,hotel:hotel||"Объект размещения",location:locationText,
-   price,currency:currencyFromText(priceText)||"RUB",date:checkin&&checkout?checkin+" — "+checkout:checkin,checkOutDate:checkout,nights,adults:guests.adults,children:guests.children,childAges:guests.childAges,
+   price,currency:currencyFromText(bookingData.currency)||currencyFromText(priceText)||"RUB",date:checkin&&checkout?checkin+" — "+checkout:checkin,checkOutDate:checkout,nights,adults:guests.adults,children:guests.children,childAges:guests.childAges,
    room,tariff,meal,description,descriptionLink:"",comment:"",image,sourceImage:image,customImage:"",
    offerText:[hotel,room,tariff,price,checkin,checkout?"Выезд: "+checkout:""].filter(Boolean).join("\n").slice(0,1800),
    createdAt:new Date().toISOString()};
