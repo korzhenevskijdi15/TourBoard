@@ -331,7 +331,17 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
   const user=requireUser(req,res);if(!user)return;if(!["admin","manager"].includes(user.role))return send(res,403,{error:"Раздел доступен Менеджеру и Администратору"});
   const clientId=decodeURIComponent(u.pathname.split("/").pop()),client=db.clients?.[clientId];if(!client)return send(res,404,{error:"Клиент не найден"});
   const adminId=user.role==="admin"?user.id:user.adminId;if(client.adminId!==adminId)return send(res,403,{error:"Нет доступа к этому клиенту"});
-  try{const input=await body(req),collection=db.collections?.[String(input.collectionId||"")];if(!collection||collection.clientId!==clientId||!collectionOwnerAllowed(user,collection))return send(res,403,{error:"Клиент не связан с доступной вам подборкой"});const email=String(input.email||"").trim().slice(0,150);if(!email)return send(res,400,{error:"Укажите Email клиента"});if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return send(res,400,{error:"Проверьте Email клиента"});client.email=email;client.updatedAt=new Date().toISOString();write(db);return send(res,200,{id:client.id,name:client.name||"",phone:client.phone||"",email:client.email,updatedAt:client.updatedAt})}catch(e){return send(res,400,{error:e.message})}
+  try{
+   const input=await body(req);
+   if(input.collectionId){const collection=db.collections?.[String(input.collectionId)];if(!collection||collection.clientId!==clientId||!collectionOwnerAllowed(user,collection))return send(res,403,{error:"Клиент не связан с доступной вам подборкой"});}
+   const name=Object.prototype.hasOwnProperty.call(input,"name")?String(input.name||"").trim().slice(0,150):client.name||"";
+   const phone=Object.prototype.hasOwnProperty.call(input,"phone")?String(input.phone||"").trim().slice(0,80):client.phone||"";
+   const email=Object.prototype.hasOwnProperty.call(input,"email")?String(input.email||"").trim().slice(0,150):client.email||"";
+   if(!name&&!phone&&!email)return send(res,400,{error:"Заполните хотя бы одно поле: имя, телефон или Email"});
+   if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return send(res,400,{error:"Проверьте Email клиента"});
+   client.name=name;client.phone=phone;client.email=email;client.updatedAt=new Date().toISOString();write(db);
+   return send(res,200,{id:client.id,name:client.name,phone:client.phone,email:client.email,updatedAt:client.updatedAt});
+  }catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="POST"&&/^\/api\/collections\/[^/]+\/shares$/.test(u.pathname)){
   const user=requireUser(req,res);if(!user)return;
