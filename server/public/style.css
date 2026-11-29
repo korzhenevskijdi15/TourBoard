@@ -1260,3 +1260,26 @@ header{gap:14px;align-items:center}
 .client-edit-close{font-size:24px;line-height:1;min-width:38px;padding:5px}
 body.modal-open{overflow:hidden}
 @media(max-width:600px){.client-row{align-items:flex-start}.client-row-actions{flex-direction:column;align-items:flex-end;gap:8px}.client-edit-dialog{padding:18px}}
+
+
+/* Creator database usage dashboard */
+.database-control-layout{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:34px;align-items:center;margin-top:24px}
+.database-usage-chart{display:flex;flex-direction:column;align-items:center;gap:16px}
+.database-usage-ring{width:min(100%,250px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#1769e0 0%,#e8eef6 0%);position:relative}
+.database-usage-ring:before{content:"";position:absolute;inset:17%;border-radius:50%;background:#fff}
+.database-usage-center{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px}
+.database-usage-center strong{font-size:30px;line-height:1.2;color:#19283d}
+.database-usage-center span{font-size:13px;color:#718096}
+.database-usage-legend{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;font-size:13px;color:#718096}
+.database-usage-legend span{display:flex;align-items:center;gap:6px}
+.database-usage-legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.database-legend-used{background:#1769e0}.database-legend-free{background:#e8eef6}
+.database-control-metrics{display:grid;gap:10px}
+.database-primary-metric,.database-metric{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 16px;border:1px solid #e0e8f2;border-radius:11px}
+.database-primary-metric{background:#f5f8fc;border-color:#d5e3f5}
+.database-primary-metric span,.database-metric span{font-size:14px;color:#50617a}
+.database-primary-metric strong{font-size:23px;color:#1769e0;white-space:nowrap}
+.database-primary-metric small{font-size:11px;color:#718096;text-align:right}
+.database-metric strong{font-size:18px;color:#19283d;white-space:nowrap}
+#databaseControlUpdated{margin-top:18px}
+@media(max-width:650px){.database-control-layout{grid-template-columns:1fr;gap:24px}.database-usage-ring{width:210px}.database-primary-metric,.database-metric{align-items:flex-start;flex-direction:column;gap:4px}.database-primary-metric small{text-align:left}}
