@@ -13,7 +13,9 @@ const organizationKeys=["companyName","logo","address","website","phone","email"
 const organizationBoolKeys=["allowManagerSocials","emailCollectionBcc","allowManagerWelcomeText"];
 function orgIdFor(user){return user.organizationId||user.id}
 function orgSettingsFor(db,user){const orgId=orgIdFor(user);return {...defaultOrganization,...(db.organizations?.[orgId]?.settings|| (user.role==="admin"?db.organization:null)||{})}}
-function ensureOrganization(db,adminId,settings){db.organizations=db.organizations||{};db.organizations[adminId]=db.organizations[adminId]||{id:adminId,adminId,settings:{...defaultOrganization,...(settings||{})}};db.users[adminId].organizationId=adminId;return db.organizations[adminId]}
+function ensureOrganization(db,adminId,settings){db.organizations=db.organizations||{};db.organizations[adminId]=db.organizations[adminId]||{id:adminId,adminId,userLimit:null,settings:{...defaultOrganization,...(settings||{})}};db.users[adminId].organizationId=adminId;return db.organizations[adminId]}
+function organizationUserCount(db,adminId){return Object.values(db.users||{}).filter(item=>(item.role==="admin"&&item.id===adminId)||(item.role==="manager"&&item.adminId===adminId)).length}
+function organizationUserLimit(db,adminId){const value=db.organizations?.[adminId]?.userLimit;return Number.isInteger(value)&&value>=1?value:null}
 function read(){if(dbCache)return dbCache;try{return JSON.parse(fs.readFileSync(DATA,"utf8"))}catch{return {collections:{}}}}
 function write(db){const snapshot=JSON.parse(JSON.stringify(db));dbCache=db;const tmp=DATA+"."+process.pid+".tmp";fs.writeFileSync(tmp,JSON.stringify(snapshot,null,2),"utf8");fs.renameSync(tmp,DATA);if(pgStore)pendingDbWrite=pendingDbWrite.catch(()=>{}).then(()=>pgStore.persist(snapshot));return pendingDbWrite}
 function analyticsTokenHash(token){return crypto.createHash("sha256").update(String(token)).digest("hex")}
@@ -216,7 +218,7 @@ const app=http.createServer(async(req,res)=>{
     if(!companyName)return send(res,400,{error:"Укажите название организации администратора"});
     const admin={id,username,passwordHash:await passwordHash(input.password),role:"admin",managerId:null,adminId:null,organizationId:id,name,settings:{...Object.fromEntries(personalKeys.map(k=>[k,""])),name},createdAt};
     db.users=db.users||{};db.users[id]=admin;
-    db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,settings:{...defaultOrganization,companyName}};
+    db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,userLimit:null,settings:{...defaultOrganization,companyName}};
     write(db);return send(res,201,{user:safeUser(admin)})
    }
    const adminId=String(input.adminId||"").trim(),admin=db.users?.[adminId];
@@ -224,14 +226,25 @@ const app=http.createServer(async(req,res)=>{
    let managerId="M-"+crypto.randomBytes(4).toString("hex").toUpperCase();
    while(Object.values(db.users||{}).some(x=>x.managerId===managerId))managerId="M-"+crypto.randomBytes(4).toString("hex").toUpperCase();
    const manager={id,username,passwordHash:await passwordHash(input.password),role:"manager",managerId,adminId:admin.id,name,settings:{...Object.fromEntries(personalKeys.map(k=>[k,""])),name},createdAt};
+   if(organizationUserLimit(db,admin.id)!==null&&organizationUserCount(db,admin.id)>=organizationUserLimit(db,admin.id))return send(res,409,{error:"Достигнут лимит пользователей организации. Обратитесь к Создателю для увеличения лимита."});
    db.users=db.users||{};db.users[id]=manager;write(db);return send(res,201,{user:safeUser(manager)})
   }catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="GET"&&u.pathname==="/api/organizations"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   const admins=Object.values(db.users||{}).filter(x=>x.role==="admin");
-  const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),userCount=1+Object.values(db.users||{}).filter(x=>x.role==="manager"&&x.adminId===admin.id).length;return {id:orgIdFor(admin),name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
+  const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),userCount=organizationUserCount(db,admin.id),userLimit=organizationUserLimit(db,admin.id);return {id:orgIdFor(admin),name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,userLimit,unlimited:userLimit===null,overLimit:userLimit!==null&&userCount>userLimit,phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
   return send(res,200,organizations)
+ }
+ const organizationLimitMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/limit$/);
+ if(req.method==="POST"&&organizationLimitMatch){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  try{const organizationId=decodeURIComponent(organizationLimitMatch[1]),admin=db.users?.[organizationId];if(!admin||admin.role!=="admin")return send(res,404,{error:"Организация не найдена"});
+   const input=await body(req),unlimited=input.unlimited===true,raw=input.userLimit;
+   if(!unlimited&&(!Number.isInteger(raw)||raw<1||raw>10000))return send(res,400,{error:"Лимит должен быть целым числом от 1 до 10 000"});
+   const org=ensureOrganization(db,admin.id,orgSettingsFor(db,admin));org.userLimit=unlimited?null:raw;write(db);
+   const userCount=organizationUserCount(db,admin.id);return send(res,200,{ok:true,userLimit:org.userLimit,unlimited:org.userLimit===null,userCount,overLimit:org.userLimit!==null&&userCount>org.userLimit});
+  }catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="POST"&&u.pathname==="/api/organizations"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
@@ -242,7 +255,7 @@ const app=http.createServer(async(req,res)=>{
    if(Object.values(db.users||{}).some(x=>x.username===username))return send(res,409,{error:"Такой логин уже существует"});
    const id="admin_"+crypto.randomBytes(12).toString("hex"),settings=validSettings(input,organizationKeys,{...defaultOrganization,companyName:String(input.companyName).trim()});
    const admin={id,username,passwordHash:await passwordHash(input.password),role:"admin",managerId:null,adminId:null,organizationId:id,name,settings:{...Object.fromEntries(personalKeys.map(k=>[k,""])),name},createdAt:new Date().toISOString()};
-   db.users=db.users||{};db.users[id]=admin;db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,settings:{...settings,allowManagerSocials:!!input.allowManagerSocials}};write(db);return send(res,201,{id,organization:db.organizations[id]});
+   db.users=db.users||{};db.users[id]=admin;db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,userLimit:null,settings:{...settings,allowManagerSocials:!!input.allowManagerSocials}};write(db);return send(res,201,{id,organization:db.organizations[id]});
   }catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="GET"&&u.pathname==="/api/managers"){
@@ -268,6 +281,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    if(Object.values(db.users||{}).some(x=>x.username===username))return send(res,409,{error:"Такой логин уже существует"});
    const id="manager_"+crypto.randomBytes(12).toString("hex");let managerId="M-"+crypto.randomBytes(4).toString("hex").toUpperCase();while(Object.values(db.users||{}).some(x=>x.managerId===managerId))managerId="M-"+crypto.randomBytes(4).toString("hex").toUpperCase();
    const manager={id,username,passwordHash:await passwordHash(input.password),role:"manager",managerId,adminId:admin.id,name,settings:{...Object.fromEntries(personalKeys.map(k=>[k,""])),name},createdAt:new Date().toISOString()};
+   if(organizationUserLimit(db,admin.id)!==null&&organizationUserCount(db,admin.id)>=organizationUserLimit(db,admin.id))return send(res,409,{error:"Достигнут лимит пользователей организации. Обратитесь к Создателю для увеличения лимита."});
    db.users[id]=manager;write(db);return send(res,201,{user:safeUser(manager)});
   }catch(e){return send(res,400,{error:e.message})}
  }
@@ -314,7 +328,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    db.users[user.id].settings=validSettings(allowedInput,personalKeys,{...Object.fromEntries(personalKeys.map(k=>[k,""])),...(db.users[user.id].settings||{})});write(db);return send(res,200,{ok:true,settings:db.users[user.id].settings})}catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="GET"&&u.pathname==="/api/organization"){
-  const user=requireAdmin(req,res);if(!user)return;return send(res,200,orgSettingsFor(db,user));
+  const user=requireAdmin(req,res);if(!user)return;const adminId=orgIdFor(user),userCount=organizationUserCount(db,adminId),userLimit=organizationUserLimit(db,adminId);return send(res,200,{...orgSettingsFor(db,user),userUsage:{userCount,userLimit,unlimited:userLimit===null,remaining:userLimit===null?null:Math.max(0,userLimit-userCount),overLimit:userLimit!==null&&userCount>userLimit}});
  }
  if(req.method==="POST"&&u.pathname==="/api/organization"){
   const user=requireAdmin(req,res);if(!user)return;
