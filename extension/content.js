@@ -360,19 +360,29 @@ function runBagtravelsParser(){
   const checkin=String(bookingData.checkinDt||dateValue("checkIn","checkin","checkinDt","date")||"");
   const checkout=String(bookingData.checkOutDt||dateValue("checkOut","checkout","checkoutDt")||"");
   const nights=String(bookingData.nights||dateValue("nights","night")||"");
-  let guests=delfinGuestData(params,visible);
-  const guestText=[...document.querySelectorAll("button,[role='button'],input,[class*='Guest'],[class*='guest']")].filter(visible).map(el=>textOf(el)||String(el.value||"")).find(t=>/\d+\s*взросл\w*.*\d+\s*дет/i.test(t));
-  if(guestText){
-   const adults=guestText.match(/(\d+)\s*взросл/i)?.[1],children=guestText.match(/(\d+)\s*дет/i)?.[1];
-   guests={adults:guests.adults||adults||"",children:guests.children||children||"0",childAges:guests.childAges||[]};
+  const indexedKids=[...params.entries()].filter(([key,value])=>/^kids\[\d+\]$/i.test(key)&&value.trim()!=="")
+   .sort((a,b)=>Number((a[0].match(/\[(\d+)\]/)||[])[1])-Number((b[0].match(/\[(\d+)\]/)||[])[1])).map(([,value])=>value);
+  const repeatedKids=params.getAll("kids").filter(value=>value.trim()!=="");
+  const russianAge=n=>{const n10=n%10,n100=n%100;return n10===1&&n100!==11?"год":n10>=2&&n10<=4&&!(n100>=12&&n100<=14)?"года":"лет";};
+  let childAges=(indexedKids.length?indexedKids:repeatedKids).map(raw=>/^\d+$/.test(raw.trim())?raw.trim()+" "+russianAge(Number(raw)):raw.trim());
+  const guestRoot=[...document.querySelectorAll('[class*="NewGuestsForm"]')].filter(visible).sort((a,b)=>textOf(b).length-textOf(a).length)[0];
+  const guestText=textOf(guestRoot);
+  if(!childAges.length&&guestText){
+   childAges=[...guestText.matchAll(/Реб[её]нок\s*,?\s*(\d+)\s*(лет|года?|год|месяц(?:а|ев)?)/gi)].map(match=>match[1]+" "+match[2].toLowerCase());
   }
+  const guestAdults=guestText.match(/(\d+)\s*взросл/i)?.[1]||"";
+  const guestChildren=guestText.match(/(\d+)\s*дет/i)?.[1]||"";
+  const guests={adults:params.get("adults")||guestAdults,children:childAges.length?String(childAges.length):(guestChildren||params.get("children")||"0"),childAges};
   const descriptionRoot=document.querySelector("#description")||document.querySelector('[id*="description"]')||document.querySelector('[class*="description"]');
   const description=textOf(descriptionRoot).slice(0,5000);
   const addressNode=[...document.querySelectorAll("p")].find(el=>visible(el)&&/^(?:Адрес|Расположение)\s*:/i.test(textOf(el)));
   const locationText=textOf(addressNode).replace(/^(?:Адрес|Расположение)\s*:\s*/i,"");
+  const primaryGalleryImage=document.querySelector('.image-gallery-slide[aria-label="Go to Slide 1"] img')||
+   document.querySelector('.image-gallery-center img')||document.querySelector('.image-gallery-slide img');
   const images=[...document.querySelectorAll("main img, #main img, [class*='gallery'] img, [class*='Gallery'] img")].filter(img=>visible(img)&&img.naturalWidth>=100&&img.naturalHeight>=60&&!/logo|icon|avatar|flag|banner/i.test(img.alt+" "+img.src));
   images.sort((a,b)=>b.naturalWidth*b.naturalHeight-a.naturalWidth*a.naturalHeight);
-  const image= httpsImageUrl(images[0]?.currentSrc||images[0]?.src||"");
+  const preferredImage=primaryGalleryImage&&primaryGalleryImage.naturalWidth>=100&&primaryGalleryImage.naturalHeight>=60?primaryGalleryImage:images[0];
+  const image=httpsImageUrl(preferredImage?.currentSrc||preferredImage?.src||"");
   const mealMatch=tariff.match(/(?:\d[\s-]*х?\s*)?разов\w*\s+питан\w*|завтрак\w*|полупансион\w*|полный пансион\w*|всё включено|все включено/i);
   const meal=mealMatch?mealMatch[0]:"";
   return {source:"Рюкзак путешествий",sourceUrl:location.href,hotel:hotel||"Объект размещения",location:locationText,
