@@ -5,6 +5,19 @@ if (document.documentElement.dataset.tourboardTourvisorLoaded) return;
 document.documentElement.dataset.tourboardTourvisorLoaded = "1";
 
 const BUTTON_CLASS = "tsp-add-button";
+
+// /search and /search.php are Tourvisor's flight-tour results pages.
+// /poisk-otelej remains the separate hotel-only search flow.
+const isFlightSearch = /^\/search(?:\.php)?\/?$/i.test(location.pathname);
+
+function departureCityOf() {
+  if (!isFlightSearch) return "";
+  const node = document.querySelector(
+    ".TVDepartureSelect .TVMainSelectContent, .TVDepartureSelect [title], .TVDepartureSelect"
+  );
+  return norm(node?.getAttribute("title") || text(node));
+}
+
 const norm = value => String(value || "").replace(/\u00a0/g, " ").replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
 const text = el => norm(el?.innerText || el?.textContent || "");
 const visible = el => {
@@ -180,6 +193,7 @@ function offerData(row) {
     source:"Турвизор", sourceUrl:location.href, hotel, location:locationOf(card),
     description, descriptionLink:"", adults:guests.adults, children:guests.children,
     childAges:guests.childAges, date:dates.date, endDate:dates.endDate, nights:dates.nights,
+    departureCity:departureCityOf(), flightIncluded:isFlightSearch ? "yes" : "",
     room, meal, tariff:"", price, currency:"RUB", operator,
     comment:"", image, sourceImage:image, customImage:"",
     offerText:text(row).slice(0,1800), createdAt:new Date().toISOString()
