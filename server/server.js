@@ -11,7 +11,7 @@ function resetMailTransport(){
  mailTransport=nodemailer.createTransport({host:process.env.SMTP_HOST||"smtp.spaceweb.ru",port:Number(process.env.SMTP_PORT||465),secure:String(process.env.SMTP_SECURE||"true").toLowerCase()==="true",auth:{user:process.env.SMTP_USER||"offers@tourboard.online",pass:smtpPass},connectionTimeout:15000,greetingTimeout:15000,socketTimeout:30000});
  return mailTransport;
 }
-function resetEmailFor(db,user){return String(user.settings?.email||orgSettingsFor(db,user).email||"").trim().toLowerCase()}
+function resetEmailFor(db,user){const personal=String(user.settings?.email||"").trim();return String(personal||orgSettingsFor(db,user).email||"").trim().toLowerCase()}
 function cleanupPasswordResets(){const now=Date.now();for(const [key,value] of passwordResetCodes)if(value.expiresAt<=now)passwordResetCodes.delete(key);for(const [key,value] of passwordResetTokens)if(value.expiresAt<=now)passwordResetTokens.delete(key);for(const [key,value] of passwordResetRequests)if(value<=now)passwordResetRequests.delete(key)}
 const {promisify}=require("util");
 const scrypt=promisify(crypto.scrypt);
