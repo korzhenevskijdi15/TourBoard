@@ -474,7 +474,16 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const manager=owner?.role==="manager"?owner:owner?.role==="admin"?owner:(item.managerId?Object.values(db.users||{}).find(x=>x.managerId===item.managerId&&x.role==="manager"):admin);
    const managerName=manager?(manager.name||manager.username||"Администратор"):"Администратор";
    const val=v=>String(v??"").trim()||"Не указано";
-   const guests=[offer.adults?val(offer.adults)+" взрослых":"",offer.children?val(offer.children)+" детей":""].filter(Boolean).join(" · ")||"Не указано";
+   const guestParts=[];
+   if(offer.adults)guestParts.push(val(offer.adults)+" взрослых");
+   const childCount=Number(offer.children||0);
+   if(childCount>0){
+    const mod10=childCount%10,mod100=childCount%100;
+    const childNoun=mod10===1&&mod100!==11?"ребёнок":mod10>=2&&mod10<=4&&!(mod100>=12&&mod100<=14)?"ребёнка":"детей";
+    const childAges=Array.isArray(offer.childAges)?offer.childAges.map(x=>String(x??"").trim()).filter(Boolean):[];
+    guestParts.push(childCount+" "+childNoun+(childAges.length?" ("+childAges.join(", ")+")":""));
+   }
+   const guests=guestParts.join(" · ")||"Не указано";
    const booking=[["Объект",val(offer.hotel||offer.name)],["Адрес",val(offer.address||offer.location)],["Дата заезда",val(offer.date)],["Количество ночей",offer.nights?val(offer.nights)+" ночей":"Не указано"],["Состав гостей",guests],["Номер",val(offer.room)],["Питание",val(offer.meal)],["Цена",val(offer.price)]];
    const escHtml=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
    const table=rows=>rows.map(([label,value])=>'<tr><td style="padding:9px 12px;color:#68788c;border-bottom:1px solid #e7edf4;width:38%">'+escHtml(label)+'</td><td style="padding:9px 12px;font-weight:600;border-bottom:1px solid #e7edf4">'+escHtml(value)+'</td></tr>').join("");
