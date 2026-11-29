@@ -28,12 +28,11 @@ function formatPrice(value){
  const raw=String(value??"").trim();
  if(!raw)return "—";
  const clean=raw.replace(/(?:руб(?:лей|ля|ль)?\.?|₽)/gi,"").trim();
- const compact=clean.replace(/[\s\u00a0\u202f]/g,"");
- const match=compact.match(/^(.*?)(\d+)([.,]\d{1,2})?$/);
+ const match=clean.match(/^(.*?)(\d[\d\s\u00a0\u202f]*)([.,]\d{1,2})?$/);
  if(!match)return clean||"—";
- const prefix=match[1];
- const integer=match[2].replace(/\B(?=(\d{3})+(?!\d))/g," ");
- return prefix+integer+(match[3]||"");
+ const prefix=match[1].trim();
+ const integer=match[2].replace(/\D/g,"").replace(/\B(?=(\d{3})+(?!\d))/g," ");
+ return (prefix?prefix+" ":"")+integer+(match[3]||"");
 }
 function childrenLabel(o){
  const n=Number(o.children||0);if(!n)return "";
