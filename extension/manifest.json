@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "TourBoard — Дельфин, Алеан и Турвизор",
-  "version": "0.18.13",
-  "description": "TourBoard: авторизация, роли администратора и менеджеров",
+  "name": "TourBoard — Дельфин, Алеан, Турвизор и Рюкзак путешествий",
+  "version": "0.18.14",
+  "description": "TourBoard: сбор предложений с сайтов туроператоров",
   "permissions": [
     "storage"
   ],
@@ -18,7 +18,11 @@
     "https://tourvisor.ru/*",
     "https://www.tourvisor.ru/*",
     "http://tourvisor.ru/*",
-    "http://www.tourvisor.ru/*"
+    "http://www.tourvisor.ru/*",
+    "https://bagtravels.ru/*",
+    "https://www.bagtravels.ru/*",
+    "http://bagtravels.ru/*",
+    "http://www.bagtravels.ru/*"
   ],
   "content_scripts": [
     {
@@ -27,7 +31,11 @@
         "https://alean.ru/*",
         "https://www.alean.ru/*",
         "http://alean.ru/*",
-        "http://www.alean.ru/*"
+        "http://www.alean.ru/*",
+        "https://bagtravels.ru/*",
+        "https://www.bagtravels.ru/*",
+        "http://bagtravels.ru/*",
+        "http://www.bagtravels.ru/*"
       ],
       "js": [
         "content.js"
