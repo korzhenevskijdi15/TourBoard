@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TourBoard — Дельфин, Алеан и Турвизор",
-  "version": "0.18.8",
+  "version": "0.18.9",
   "description": "TourBoard: авторизация, роли администратора и менеджеров",
   "permissions": [
     "storage"
