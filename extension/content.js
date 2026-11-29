@@ -336,6 +336,85 @@ function runAleanParser(){
  scan();observer.observe(document.documentElement,{childList:true,subtree:true});
 }
 
+
+function runBagtravelsParser(){
+ const BUTTON_CLASS="tsp-add-button";
+ const params=new URL(location.href).searchParams;
+ const norm=s=>String(s||"").replace(/\u00a0/g," ").replace(/[ \t]+/g," ").replace(/\s*\n\s*/g,"\n").trim();
+ const textOf=el=>norm(el?.innerText||el?.textContent||"");
+ const visible=el=>{if(!el)return false;const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.height>0&&s.display!=="none"&&s.visibility!=="hidden";};
+ const parseData=el=>{try{return JSON.parse(el?.getAttribute("data-value")||"")}catch{return null}};
+ const dateValue=(...keys)=>{for(const key of keys){const value=params.get(key);if(value)return value;}return ""};
+ function offerData(priceNode,block){
+  const bookingData=parseData(block.querySelector("[data-value]"))||{};
+  const tariffRow=priceNode.closest('[class*="Prices_priceItem"]')||priceNode.parentElement;
+  const tariffNode=tariffRow?.querySelector("span.fw-bold")||tariffRow?.querySelector("span");
+  const tariff=textOf(tariffNode);
+  const priceText=textOf(priceNode);
+  const priceMatch=priceText.match(/(?:\d[\d\s\u00a0]*)(?:[.,]\d{1,2})?\s*(?:руб\.?|₽)/i);
+  const price=priceMatch?priceMatch[0].replace(/\s+/g," ").trim():priceText;
+  const roomRoot=priceNode.closest('[class*="Room_List_roomItem"]')||block.closest('[class*="Room_List_roomItem"]')||block.parentElement;
+  const roomHeading=roomRoot?.querySelector("p.fs-5, p[class*='fs-5'], [class*='roomHeading'] p")||roomRoot?.querySelector("p");
+  const room=textOf(roomHeading)||String(bookingData.roomType||"");
+  const hotel=textOf(document.querySelector("h1.page-title,h1[class*='page-title'],main h1,h1"))||String(bookingData.hotelName||document.title||"");
+  const checkin=String(bookingData.checkinDt||dateValue("checkIn","checkin","checkinDt","date")||"");
+  const checkout=String(bookingData.checkOutDt||dateValue("checkOut","checkout","checkoutDt")||"");
+  const nights=String(bookingData.nights||dateValue("nights","night")||"");
+  let guests=delfinGuestData(params,visible);
+  const guestText=[...document.querySelectorAll("button,[role='button'],input,[class*='Guest'],[class*='guest']")].filter(visible).map(el=>textOf(el)||String(el.value||"")).find(t=>/\d+\s*взросл\w*.*\d+\s*дет/i.test(t));
+  if(guestText){
+   const adults=guestText.match(/(\d+)\s*взросл/i)?.[1],children=guestText.match(/(\d+)\s*дет/i)?.[1];
+   guests={adults:guests.adults||adults||"",children:guests.children||children||"0",childAges:guests.childAges||[]};
+  }
+  const descriptionRoot=document.querySelector("#description")||document.querySelector('[id*="description"]')||document.querySelector('[class*="description"]');
+  const description=textOf(descriptionRoot).slice(0,5000);
+  const addressNode=[...document.querySelectorAll("p")].find(el=>visible(el)&&/^(?:Адрес|Расположение)\s*:/i.test(textOf(el)));
+  const locationText=textOf(addressNode).replace(/^(?:Адрес|Расположение)\s*:\s*/i,"");
+  const images=[...document.querySelectorAll("main img, #main img, [class*='gallery'] img, [class*='Gallery'] img")].filter(img=>visible(img)&&img.naturalWidth>=100&&img.naturalHeight>=60&&!/logo|icon|avatar|flag|banner/i.test(img.alt+" "+img.src));
+  images.sort((a,b)=>b.naturalWidth*b.naturalHeight-a.naturalWidth*a.naturalHeight);
+  const image= httpsImageUrl(images[0]?.currentSrc||images[0]?.src||"");
+  const mealMatch=tariff.match(/(?:\d[\s-]*х?\s*)?разов\w*\s+питан\w*|завтрак\w*|полупансион\w*|полный пансион\w*|всё включено|все включено/i);
+  const meal=mealMatch?mealMatch[0]:"";
+  return {source:"Рюкзак путешествий",sourceUrl:location.href,hotel:hotel||"Объект размещения",location:locationText,
+   price,date:checkin,nights,adults:guests.adults,children:guests.children,childAges:guests.childAges,
+   room,tariff,meal,description,descriptionLink:"",comment:"",image,sourceImage:image,customImage:"",
+   offerText:[hotel,room,tariff,price,checkin,checkout?"Выезд: "+checkout:""].filter(Boolean).join("\n").slice(0,1800),
+   createdAt:new Date().toISOString()};
+ }
+ function bindPrice(priceNode){
+  if(priceNode.dataset.tspBagtravelsBound||priceNode.closest("."+BUTTON_CLASS))return;
+  const block=priceNode.closest('[class*="Prices_tariffBlock"]');
+  if(!block)return;
+  const price=offerData(priceNode,block).price;if(!price)return;
+  priceNode.dataset.tspBagtravelsBound="1";
+  const btn=document.createElement("button");btn.type="button";btn.className=BUTTON_CLASS;btn.textContent="＋ В подборку";
+  btn.addEventListener("click",async e=>{
+   e.preventDefault();e.stopPropagation();btn.disabled=true;btn.textContent="Добавление...";
+   try{
+    const offer=offerData(priceNode,block);
+    offer.fingerprint=[offer.sourceUrl,offer.hotel,offer.date,offer.nights,offer.room,offer.tariff,offer.price].join("|");
+    const {offers=[]}=await chrome.storage.local.get({offers:[]});
+    if(!offers.some(x=>x.fingerprint===offer.fingerprint)){offers.push(offer);await chrome.storage.local.set({offers});}
+    btn.textContent="✓ Добавлено";btn.classList.add("is-added");
+   }catch(err){
+    console.error("[TourBoard] Bagtravels save failed",err);
+    const message=String(err?.message||err);
+    if(message.includes("Extension context invalidated")||!globalThis.chrome?.runtime?.id){btn.textContent="Обновите страницу";btn.title="Расширение было обновлено или перезапущено. Обновите вкладку (Ctrl+Shift+R) и попробуйте снова.";btn.classList.add("tsp-error");btn.disabled=true;}
+    else{btn.textContent="Ошибка сохранения";btn.title=message;btn.classList.add("tsp-error");}
+   }
+   if(!btn.disabled)setTimeout(()=>{btn.textContent="＋ В подборку";btn.classList.remove("is-added","tsp-error");btn.title="";},3500);
+  });
+  priceNode.insertAdjacentElement("afterend",btn);
+ }
+ function scan(){
+  const prices=[...document.querySelectorAll('[class*="Prices_total"]')].filter(visible);
+  prices.forEach(bindPrice);
+ }
+ let timer;const observer=new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(scan,300);});
+ scan();observer.observe(document.documentElement,{childList:true,subtree:true});
+}
+
+if(/(^|\.)bagtravels\.ru$/i.test(location.hostname)){runBagtravelsParser();return;}
 if(/(^|\.)alean\.ru$/i.test(location.hostname)){runAleanParser();return;}
 
 if(location.pathname.startsWith("/search/")){ runSearchParser(); return; }
