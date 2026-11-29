@@ -452,6 +452,72 @@ function runBagtravelsParser(){
 }
 
 if(/(^|\.)bagtravels\.ru$/i.test(location.hostname)){runBagtravelsParser();return;}
+function runMultitourParser(){
+ const BUTTON_CLASS="tsp-add-button tsp-multitour-button",API_SOURCE="Мультитур";
+ const norm=s=>String(s||"").replace(/\u00a0/g," ").replace(/[ \t]+/g," ").replace(/\s*\n\s*/g,"\n").trim();
+ const textOf=el=>norm(el?.innerText||el?.textContent||"");
+ const visible=el=>{if(!el)return false;const r=el.getBoundingClientRect(),st=getComputedStyle(el);return r.width>0&&r.height>0&&st.display!=="none"&&st.visibility!=="hidden";};
+ const params=new URL(location.href).searchParams;
+ const cleanPrice=s=>{const raw=norm(s).replace(/(?:цена за номер|руб(?:лей|ля|ль)?\.?|₽)/gi,"").trim();const m=raw.match(/[0-9][0-9\s\u00a0\u202f]*(?:[.,][0-9]{1,2})?/);return m?m[0].replace(/\s+/g," ").trim():"";};
+ const titleOf=()=>{
+  for(const el of document.querySelectorAll("#hotel h1,#hotel h2,.hotel-head h1,.hotel-head h2,.hotel-title,h1[itemprop='name'],h1")){
+   if(!visible(el))continue;const t=textOf(el);
+   if(t.length>=3&&t.length<=200&&!/забронировать|цены и бронирование/i.test(t))return t;
+  }
+  return textOf(document.querySelector("#hotel .hotel-name"))||document.title.replace(/\s*[|—-].*$/,"").trim()||"Отель";
+ };
+ const descriptionOf=()=>{
+  const nodes=[...document.querySelectorAll("#dtab-description .hotel-description-short-content,#dtab-description .hotel-description-full-content,#dtab-description [itemprop='description']")].filter(visible);
+  return [...new Set(nodes.map(textOf).filter(t=>t.length>40))].join("\n\n").slice(0,5000);
+ };
+ const tripData=()=>{
+  const values=name=>[...params.getAll(name)].filter(Boolean);
+  const date=values("dates[]")[0]||document.querySelector('input[name="dates[]"]')?.value||"";
+  const nights=values("days[]")[0]||document.querySelector('select[name="days[]"] option:checked')?.value||"";
+  const adults=params.get("adult")||document.querySelector('select[name="adult"] option:checked')?.value||"";
+  const ages=values("ages[]");
+  const children=ages.length?String(ages.length):(document.querySelector('select[name="children"] option:checked')?.value||"");
+  const childAges=ages.map(age=>{const n=Number(age);if(!Number.isFinite(n))return age;const m10=n%10,m100=n%100;return n+" "+(m10===1&&m100!==11?"год":m10>=2&&m10<=4&&!(m100>=12&&m100<=14)?"года":"лет");});
+  return {date,nights,adults,children,childAges};
+ };
+ const roomName=container=>textOf(container.querySelector(".avk-hotel-price-item-room,.hotel-rooms-info__item--room-name,.hotel-rooms-info__item-room-name"));
+ const tariffOf=container=>textOf(container.querySelector(".avk-hotel-price-item-farif,.hotel-rooms-info__item--tariff,.hotel-rooms-info__item-tariff")).replace(/^Тариф\s*:\s*/i,"").trim();
+ const mealAndOccupancy=container=>{
+  const raw=textOf(container.querySelector(".avk-hotel-price-item-pansion,.hotel-rooms-info__item-pansion,.hotel-rooms-info__item-meal"));
+  const match=raw.match(/(?:\d+\s*взр\s*\+\s*\d+\s*реб[^,;.]*)/i);
+  const meal=raw.replace(/^\d+\s*взр\s*\+\s*\d+\s*реб\s*,?\s*/i,"").replace(/^питание\s*:?\s*/i,"").trim();
+  return {occupancy:match?match[0].trim():"",meal};
+ };
+ function bindPrice(priceNode){
+  if(priceNode.dataset.tspMultitourBound||priceNode.closest(".tsp-multitour-button"))return;
+  const price=cleanPrice(textOf(priceNode));if(!price)return;
+  const container=priceNode.closest(".hotel-rooms-info__item")||priceNode.closest(".avk-hotel-price-item-hotel-rooms-info")||priceNode.closest(".avk-hotel-price-item")||priceNode.parentElement;
+  if(!container)return;
+  priceNode.dataset.tspMultitourBound="1";
+  const btn=document.createElement("button");btn.type="button";btn.className=BUTTON_CLASS;btn.textContent="＋ В подборку";
+  btn.addEventListener("click",async e=>{
+   e.preventDefault();e.stopPropagation();btn.disabled=true;
+   const trip=tripData(),room=roomName(container),tariff=tariffOf(container),food=mealAndOccupancy(container);
+   const offer={source:API_SOURCE,sourceUrl:location.href,hotel:titleOf(),location:"",price,date:trip.date,nights:trip.nights,adults:trip.adults,children:trip.children,childAges:trip.childAges,tariff,room,meal:food.meal,description:descriptionOf(),descriptionLink:"",comment:"",image:"",sourceImage:"",customImage:"",flightIncluded:"",cancellation:"",offerText:textOf(container).slice(0,1800),createdAt:new Date().toISOString()};
+   if(food.occupancy&&!offer.adults&&!offer.children){const m=food.occupancy.match(/(\d+)\s*взр\s*\+\s*(\d+)\s*реб/i);if(m){offer.adults=m[1];offer.children=m[2];}}
+   offer.fingerprint=[location.href,offer.hotel,offer.date,offer.nights,offer.adults,offer.children,offer.room,offer.meal,offer.tariff,offer.price].join("|");
+   try{
+    if(!globalThis.chrome?.storage?.local)throw new Error("Chrome Storage API недоступен. Перезагрузите расширение.");
+    const {offers=[]}=await chrome.storage.local.get({offers:[]});
+    if(!offers.some(x=>x.fingerprint===offer.fingerprint)){offers.push(offer);await chrome.storage.local.set({offers});}
+    btn.textContent="✓ Добавлено";btn.classList.add("is-added");
+   }catch(err){console.error("[TourBoard] Multitour save failed",err);btn.textContent="Ошибка сохранения";btn.title=String(err?.message||err);}
+   finally{btn.disabled=false;setTimeout(()=>{btn.textContent="＋ В подборку";btn.classList.remove("is-added","tsp-error");btn.title="";},3500);}
+  });
+  const priceLabel=container.querySelector(".avk-hotel-price-item-comment,.avk-turs-list-line-price-ruble");
+  if(priceLabel)priceLabel.insertAdjacentElement("afterend",btn);else container.append(btn);
+ }
+ function scan(){[...document.querySelectorAll(".avk-hotel-price-item-price,.avk-turs-list-line-price-ruble")].filter(visible).forEach(bindPrice);}
+ let timer;const observer=new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(scan,300);});
+ scan();observer.observe(document.documentElement,{childList:true,subtree:true});
+}
+
+if(/(^|\.)multitour\.ru$/i.test(location.hostname)){runMultitourParser();return;}
 if(/(^|\.)alean\.ru$/i.test(location.hostname)){runAleanParser();return;}
 
 if(location.pathname.startsWith("/search/")){ runSearchParser(); return; }
