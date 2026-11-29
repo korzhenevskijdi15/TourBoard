@@ -20,8 +20,11 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Validate client JavaScript
-        run: node --check server/public/client.js
+      - name: Validate server and browser JavaScript
+        run: |
+          node --check server/server.js
+          node --check server/public/client.js
+          node --check server/public/cabinet.js
 
       - name: Create release ZIP
         run: git archive --format=zip --output=tourboard_${GITHUB_SHA}.zip ${GITHUB_SHA}
