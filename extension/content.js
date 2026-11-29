@@ -284,7 +284,7 @@ function runAleanParser(){
     const data=offerData(target);
     const flight=await retrieveFlight(data.tour);
     const offer={source:"Алеан",sourceUrl:location.href,hotel:data.hotel,location:data.location,price:data.price,currency:data.currency,
-     date:data.date,nights:data.nights,adults:data.adults,children:data.children,room:data.roomType,meal:data.meal,tariff:"",
+     date:data.date,nights:data.nights,adults:data.adults,children:data.children,childAges:data.childAges,room:data.roomType,meal:data.meal,tariff:"",
      flight:flight,flightIncluded:flight?"yes":"",description:data.description,descriptionLink:"",comment:"",image:data.images[0]||"",sourceImage:data.images[0]||"",images:data.images,customImage:"",
      offerText:data.offerText,createdAt:new Date().toISOString()};
     offer.fingerprint=[location.href,offer.hotel,offer.price,offer.room,offer.meal].join("|");
