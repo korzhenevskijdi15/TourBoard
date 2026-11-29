@@ -15,7 +15,7 @@ function departureCityOf() {
   const node = document.querySelector(
     ".TVDepartureSelect .TVMainSelectContent, .TVDepartureSelect [title], .TVDepartureSelect"
   );
-  return norm(node?.getAttribute("title") || text(node));
+  return norm(node?.getAttribute("title") || text(node)).replace(/^Город\s+вылета\s*/i, "").trim();
 }
 
 const norm = value => String(value || "").replace(/\u00a0/g, " ").replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
