@@ -33,7 +33,7 @@ function delfinGuestData(params,visibleFn){
 function runSearchParser(){
  const BUTTON_CLASS="tsp-add-button", PRICE_RE=/(?:\d[\s\u00a0]?){4,}\s?₽/;
  const params=new URL(location.href).searchParams;
- const queryDate=params.get("date")||"",queryNights=params.get("nights[0]")||params.get("nights")||"",guests=delfinGuestData(params,visible),queryAdults=guests.adults,queryChildren=guests.children;
+ const queryDate=params.get("date")||"",queryNights=params.get("nights[0]")||params.get("nights")||"",guests=delfinGuestData(params),queryAdults=guests.adults,queryChildren=guests.children;
  const norm=s=>(s||"").replace(/\u00a0/g," ").replace(/[ \t]+/g," ").replace(/\s*\n\s*/g,"\n").trim();
  const visible=el=>{if(!el)return false;const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.height>0&&s.display!=="none"&&s.visibility!=="hidden";};
  const priceFrom=s=>{const m=norm(s).match(/(?:\d[\s]?){4,}\s?₽/);return m?m[0].replace(/\s+/g," ").trim():"";};
