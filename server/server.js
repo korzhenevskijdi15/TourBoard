@@ -286,8 +286,11 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
   }catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="GET"&&u.pathname==="/api/extension/branding"){
-  const organization={...defaultOrganization,...(db.organization||{})};
-  return send(res,200,{companyName:organization.companyName||"",logo:organization.logo||""});
+  const user=currentUser(req);
+  if(!user)return send(res,200,{authenticated:false,companyName:"TourBoard",logo:"/logo/tourboard-logo.png"});
+  const organizationOwner=user.role==="manager"?(db.users?.[user.adminId]||user):user;
+  const organization=orgSettingsFor(db,organizationOwner);
+  return send(res,200,{authenticated:true,companyName:organization.companyName||"TourBoard",logo:organization.logo||"/logo/tourboard-logo.png",user:safeUser(user)});
  }
  if(req.method==="POST"&&u.pathname==="/api/account"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Изменять логин и пароль может только Создатель"});
