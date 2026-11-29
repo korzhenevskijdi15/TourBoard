@@ -45,10 +45,10 @@ function parseDateRange(value) {
 function pseudoText(el, pseudo) {
   if (!el) return "";
   const value = getComputedStyle(el, pseudo).content || "";
-  return value.replace(/^["']|["']$/g, "").replace(/\\\\(["'])/g, "$1").trim();
+  return value.replace(/^["']|["']$/g, "").trim();
 }
 function guestData() {
-  // Tourvisor renders the selected passenger labels through CSS pseudo-elements:
+  // Tourvisor renders passenger labels through CSS pseudo-elements:
   // adults in .TVTouristCount::after and child ages in .TVTouristChild::before.
   const tooltip = document.querySelector(
     ".TVTooltipTip.TVTouristsSelectTooltip, .TVTouristsSelectTooltip, .TVTouristsSelectTooltipContent"
@@ -66,7 +66,7 @@ function guestData() {
   ];
   let adults = "";
   for (const value of adultCandidates) {
-    const match = value.match(/(\\d+)\\s*взросл/i);
+    const match = value.match(/(\d+)\s*взросл/i);
     if (match) { adults = match[1]; break; }
   }
 
@@ -82,16 +82,16 @@ function guestData() {
       text(item)
     ];
     for (const value of candidates) {
-      const match = value.match(/(\\d+)\\s*(лет|года?|год|месяц(?:а|ев)?)/i);
+      const match = value.match(/(\d+)\s*(лет|года?|год|месяц(?:а|ев)?)/i);
       if (match) return match[1] + " " + match[2].toLowerCase();
     }
     return "";
   }).filter(Boolean);
 
   const summary = text(document.querySelector(".TVMainSelectContent"));
-  const summaryChildren = summary.match(/(\\d+)\\s*(?:реб[её]?н|дет)/i)?.[1] || "";
+  const summaryChildren = summary.match(/(\d+)\s*(?:реб[её]?н|дет)/i)?.[1] || "";
   const dynamicText = text(root.querySelector(".TVTouristDynamic"));
-  const dynamicCount = dynamicText.match(/\\d+/)?.[0] || "";
+  const dynamicCount = dynamicText.match(/\d+/)?.[0] || "";
   const childCount = Math.max(childItems.length, childAges.length, Number(summaryChildren), Number(dynamicCount));
   return {
     adults,
