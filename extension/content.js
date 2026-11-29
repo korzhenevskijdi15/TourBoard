@@ -360,21 +360,32 @@ function runBagtravelsParser(){
   const checkin=String(bookingData.checkinDt||dateValue("checkIn","checkin","checkinDt","date")||"");
   const checkout=String(bookingData.checkOutDt||dateValue("checkOut","checkout","checkoutDt")||"");
   const nights=String(bookingData.nights||dateValue("nights","night")||"");
-  const indexedKids=[...params.entries()].filter(([key,value])=>/^kids\[\d+\]$/i.test(key)&&value.trim()!=="")
-   .sort((a,b)=>Number((a[0].match(/\[(\d+)\]/)||[])[1])-Number((b[0].match(/\[(\d+)\]/)||[])[1])).map(([,value])=>value);
-  const repeatedKids=params.getAll("kids").filter(value=>value.trim()!=="");
   const russianAge=n=>{const n10=n%10,n100=n%100;return n10===1&&n100!==11?"год":n10>=2&&n10<=4&&!(n100>=12&&n100<=14)?"года":"лет";};
-  let childAges=(indexedKids.length?indexedKids:repeatedKids).map(raw=>/^\d+$/.test(raw.trim())?raw.trim()+" "+russianAge(Number(raw)):raw.trim());
+  const formatAge=raw=>/^\d+$/.test(String(raw).trim())?String(Number(raw)).trim()+" "+russianAge(Number(raw)):String(raw).trim();
+  // The operator renders the selected children as hidden inputs in #mainForm.
+  // Prefer those live form values, but retain URL values as a fallback.
+  const guestForm=document.querySelector("#mainForm")||document.querySelector("form");
+  const formKidValues=[...(guestForm?.querySelectorAll('input[name="kids"],input[name^="kids["]')||[])]
+   .map(input=>String(input.value||"").trim()).filter(Boolean);
+  const queryKidEntries=[...params.entries()].filter(([key,value])=>/^kids(?:\[\d*\])?$/i.test(key)&&value.trim()!=="");
+  queryKidEntries.sort((a,b)=>{
+   const ai=Number((a[0].match(/\[(\d+)\]/)||[])[1]??0),bi=Number((b[0].match(/\[(\d+)\]/)||[])[1]??0);
+   return ai-bi;
+  });
+  const queryKidValues=queryKidEntries.map(([,value])=>value);
+  let rawKidValues=formKidValues.length>=queryKidValues.length?formKidValues:queryKidValues;
   const guestRoot=[...document.querySelectorAll('[class*="NewGuestsForm"]')].filter(visible).sort((a,b)=>textOf(b).length-textOf(a).length)[0];
   const guestText=textOf(guestRoot);
-  if(!childAges.length&&guestText){
-   childAges=[...guestText.matchAll(/Реб[её]нок\s*,?\s*(\d+)\s*(лет|года?|год|месяц(?:а|ев)?)/gi)].map(match=>match[1]+" "+match[2].toLowerCase());
+  if(!rawKidValues.length&&guestText){
+   rawKidValues=[...guestText.matchAll(/Реб[её]нок\s*,?\s*(\d+)\s*(лет|года?|год|месяц(?:а|ев)?)/gi)].map(match=>match[1]);
   }
+  const childAges=rawKidValues.map(formatAge);
   const guestAdults=guestText.match(/(\d+)\s*взросл/i)?.[1]||"";
   const guestChildren=guestText.match(/(\d+)\s*дет/i)?.[1]||"";
   const guests={adults:params.get("adults")||guestAdults,children:childAges.length?String(childAges.length):(guestChildren||params.get("children")||"0"),childAges};
-  const descriptionRoot=document.querySelector("#description")||document.querySelector('[id*="description"]')||document.querySelector('[class*="description"]');
-  const description=textOf(descriptionRoot).slice(0,5000);
+  const descriptionRoot=document.querySelector("#description");
+  const descriptionParagraphs=descriptionRoot?[...descriptionRoot.querySelectorAll(":scope > p")].map(textOf).filter(text=>text.length>30):[];
+  const description=(descriptionParagraphs.length?descriptionParagraphs:textOf(descriptionRoot).replace(/^О\s+санатории\s+["«][^"»]+["»]\s*/i,"")).join("\n").trim().slice(0,5000);
   const addressNode=[...document.querySelectorAll("p")].find(el=>visible(el)&&/^(?:Адрес|Расположение)\s*:/i.test(textOf(el)));
   const locationText=textOf(addressNode).replace(/^(?:Адрес|Расположение)\s*:\s*/i,"");
   const primaryGalleryImage=document.querySelector('.image-gallery-slide[aria-label="Go to Slide 1"] img')||
