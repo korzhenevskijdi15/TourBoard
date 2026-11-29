@@ -105,8 +105,12 @@ function collectionOwnerAllowed(user,item,db){
  if(user.role==="admin")return true;
  return user.role==="manager"&&(item.ownerId===user.id||(!item.ownerId&&item.adminId===user.adminId));
 }
-function safeCollectionList(item,db){const owner=db.users?.[item.ownerId],client=db.clients?.[item.clientId];return {id:item.id,title:item.title,offerCount:(item.offers||[]).length,createdAt:item.createdAt,updatedAt:item.updatedAt,managerId:item.managerId||null,managerName:owner?.role==="manager"?(owner.name||owner.username):"Администратор",clientId:item.clientId||null,client:client?{id:client.id,name:client.name||"",phone:client.phone||"",email:client.email||""}:null}}
+function safeCollectionList(item,db){const owner=db.users?.[item.ownerId],client=db.clients?.[item.clientId];return {id:item.id,title:item.title,offerCount:(item.offers||[]).length,createdAt:item.createdAt,updatedAt:item.updatedAt,archivedAt:item.archivedAt||null,managerId:item.managerId||null,managerName:owner?.role==="manager"?(owner.name||owner.username):"Администратор",clientId:item.clientId||null,client:client?{id:client.id,name:client.name||"",phone:client.phone||"",email:client.email||""}:null}}
 function validateCollectionClient(db,user,clientId){if(!clientId)return null;const adminId=user.role==="admin"?user.id:user.adminId,client=db.clients?.[clientId];if(!client||client.adminId!==adminId)throw Error("Выберите клиента из списка вашей организации");return clientId}
+const ARCHIVE_AFTER_MS=45*24*60*60*1000,DELETE_ARCHIVE_AFTER_MS=90*24*60*60*1000;
+function collectionLastActivity(db,item){const dates=[item.updatedAt,item.createdAt,...Object.values(db.analyticsShares||{}).filter(x=>x.collectionId===item.id).map(x=>x.createdAt),...(db.analyticsEvents||[]).filter(x=>x.collectionId===item.id).map(x=>x.createdAt)].map(x=>new Date(x||0).getTime()).filter(Number.isFinite);return dates.length?Math.max(...dates):0}
+function pruneCollectionAnalytics(db,id){for(const [shareId,share] of Object.entries(db.analyticsShares||{}))if(share.collectionId===id)delete db.analyticsShares[shareId];db.analyticsEvents=(db.analyticsEvents||[]).filter(event=>event.collectionId!==id)}
+function runCollectionRetention(){const db=read(),now=Date.now();let changed=false;for(const item of Object.values(db.collections||{})){if(item.archivedAt){const archivedAt=new Date(item.archivedAt).getTime();if(Number.isFinite(archivedAt)&&now-archivedAt>=DELETE_ARCHIVE_AFTER_MS){pruneCollectionAnalytics(db,item.id);delete db.collections[item.id];changed=true}}else{const lastActivity=collectionLastActivity(db,item);if(lastActivity&&now-lastActivity>=ARCHIVE_AFTER_MS){item.archivedAt=new Date(now).toISOString();changed=true}}}if(changed)write(db)}
 const app=http.createServer(async(req,res)=>{
  applyCors(req,res);
  if(req.method==="OPTIONS"){res.writeHead(204);return res.end()}
@@ -462,10 +466,13 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
  if(req.method==="GET"&&u.pathname==="/api/collections"){
   const user=requireUser(req,res);if(!user)return;
   const organizationId=orgIdFor(user.role==="admin"?user:(db.users?.[user.adminId]||user));
-  const items=Object.values(db.collections||{}).filter(x=>user.role==="creator"||(collectionOrganizationId(db,x)===organizationId&&(user.role==="admin"||x.ownerId===user.id))).sort((a,b)=>String(b.updatedAt||b.createdAt).localeCompare(String(a.updatedAt||a.createdAt)));
+  const archived=u.searchParams.get("status")==="archived";const items=Object.values(db.collections||{}).filter(x=>(archived?!!x.archivedAt:!x.archivedAt)&&(user.role==="creator"||(collectionOrganizationId(db,x)===organizationId&&(user.role==="admin"||x.ownerId===user.id)))).sort((a,b)=>String(b.archivedAt||b.updatedAt||b.createdAt).localeCompare(String(a.archivedAt||a.updatedAt||a.createdAt)));
   return send(res,200,items.map(item=>safeCollectionList(item,db)))
  }
- if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
+ if(req.method==="POST"&&u.pathname.startsWith("/api/collections/")&&u.pathname.endsWith("/restore")){
+ const user=requireUser(req,res);if(!user)return;const id=decodeURIComponent(u.pathname.split("/")[3]||""),item=db.collections?.[id];if(!item)return send(res,404,{error:"Подборка не найдена"});if(!collectionOwnerAllowed(user,item,db))return send(res,403,{error:"Нет прав на эту подборку"});delete item.archivedAt;item.updatedAt=new Date().toISOString();write(db);return send(res,200,{ok:true});
+}
+if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
   const user=requireUser(req,res);if(!user)return;const id=decodeURIComponent(u.pathname.split("/").pop()),item=db.collections[id];
   if(!item)return send(res,404,{error:"Подборка не найдена"});if(!collectionOwnerAllowed(user,item,db))return send(res,403,{error:"Нет прав на эту подборку"});
   delete db.collections[id];write(db);return send(res,200,{ok:true});
@@ -488,7 +495,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
  if(req.method==="POST"&&u.pathname.startsWith("/api/collections/")){
   const user=requireUser(req,res);if(!user)return;const id=decodeURIComponent(u.pathname.split("/").pop());
   try{const input=await body(req),item=db.collections?.[id];if(!item)return send(res,404,{error:"Подборка не найдена"});if(!collectionOwnerAllowed(user,item,db))return send(res,403,{error:"Нет прав на эту подборку"});
-   item.title=String(input.title||item.title).slice(0,150);if(Object.prototype.hasOwnProperty.call(input,"clientId")){if(["admin","manager"].includes(user.role)&&!input.clientId)return send(res,400,{error:"Выберите клиента для подборки"});item.clientId=validateCollectionClient(db,user,input.clientId);}const allowedTemplates=["detailed","simple","tearoff","cards-scroll","modern","travel"];if(allowedTemplates.includes(input.template))item.template=input.template;item.offers=Array.isArray(input.offers)?input.offers:item.offers;item.updatedAt=new Date().toISOString();write(db);return send(res,200,item)
+   delete item.archivedAt;item.title=String(input.title||item.title).slice(0,150);if(Object.prototype.hasOwnProperty.call(input,"clientId")){if(["admin","manager"].includes(user.role)&&!input.clientId)return send(res,400,{error:"Выберите клиента для подборки"});item.clientId=validateCollectionClient(db,user,input.clientId);}const allowedTemplates=["detailed","simple","tearoff","cards-scroll","modern","travel"];if(allowedTemplates.includes(input.template))item.template=input.template;item.offers=Array.isArray(input.offers)?input.offers:item.offers;item.updatedAt=new Date().toISOString();write(db);return send(res,200,item)
   }catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="GET"&&(u.pathname==="/"||u.pathname==="/cabinet"||u.pathname==="/edit"||u.pathname.startsWith("/edit/"))){
@@ -533,6 +540,8 @@ async function start(){
  dbCache=await pgStore.initialize(schema);
  fs.writeFileSync(DATA,JSON.stringify(dbCache,null,2),"utf8");
  await provisionCreator();
+ runCollectionRetention();
+ const retentionTimer=setInterval(runCollectionRetention,24*60*60*1000);retentionTimer.unref();
  await pendingDbWrite;
  app.listen(PORT,HOST,()=>console.log(`TourBoard server: http://${HOST}:${PORT} (PostgreSQL)`));
 }
