@@ -41,15 +41,37 @@ function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&l
 function formatPrice(value){
  const raw=String(value??"").trim();
  if(!raw)return "—";
- const clean=raw.replace(/(?:руб(?:лей|ля|ль)?\.?|₽)/gi,"").trim();
+ const clean=raw.replace(/(?:руб(?:лей|ля|ль)?\.?|р\.?|₽|RUB|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH|\$|€|₸|₺|₾|֏|د\.إ)/gi," ").trim();
  const match=clean.match(/^(.*?)(\d[\d\s\u00a0\u202f]*)([.,]\d{1,2})?$/);
  if(!match)return clean||"—";
  const prefix=match[1].trim();
  const integer=match[2].replace(/\D/g,"").replace(/\B(?=(\d{3})+(?!\d))/g," ");
  return (prefix?prefix+" ":"")+integer+(match[3]||"");
 }
-function currencyLabel(code){const labels={RUB:"руб.",USD:"$",EUR:"€",KZT:"₸",BYN:"Br",TRY:"₺",AED:"د.إ",GEL:"₾",AMD:"֏",UAH:"₴"};return labels[String(code||"").toUpperCase()]||String(code||"");}
-function formatOfferPrice(o){const raw=String(o?.price??"").trim(),formatted=formatPrice(raw);if(!raw)return "—";if(/₽|руб(?:лей|ля|ль)?\.?/i.test(raw))return formatted+" руб.";if(/[$€₸₺₾֏]|\b(?:RUB|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)\b/i.test(raw))return formatted;const suffix=currencyLabel(o?.currency);return [formatted,suffix].filter(Boolean).join(" ");}
+function normalizeCurrency(value){
+ const raw=String(value??"").trim().toUpperCase();
+ if(/^(RUB|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)$/.test(raw))return raw;
+ if(/₽|руб|р\.?/.test(raw))return "RUB";
+ if(/\$|USD/.test(raw))return "USD";
+ if(/€|EUR/.test(raw))return "EUR";
+ if(/₸|KZT/.test(raw))return "KZT";
+ if(/BYN|\bBR\b/.test(raw))return "BYN";
+ if(/₺|TRY/.test(raw))return "TRY";
+ if(/د\.إ|AED/.test(raw))return "AED";
+ if(/₾|GEL/.test(raw))return "GEL";
+ if(/֏|AMD/.test(raw))return "AMD";
+ if(/₴|UAH/.test(raw))return "UAH";
+ return "";
+}
+function currencyLabel(code){const labels={RUB:"руб.",USD:"$",EUR:"€",KZT:"₸",BYN:"Br",TRY:"₺",AED:"د.إ",GEL:"₾",AMD:"֏",UAH:"₴"};const normalized=normalizeCurrency(code);return normalized?labels[normalized]||normalized:"";}
+function formatOfferPrice(o){
+ const raw=String(o?.price??"").trim();
+ if(!raw)return "—";
+ const formatted=formatPrice(raw);
+ const currency=normalizeCurrency(o?.currency)||normalizeCurrency(raw);
+ const suffix=currencyLabel(currency);
+ return suffix?formatted+" "+suffix:formatted;
+}
 function childrenLabel(o){
  const n=Number(o.children||0);if(!n)return "";
  const mod10=n%10,mod100=n%100;
