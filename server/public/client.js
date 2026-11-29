@@ -174,8 +174,7 @@ function cardsScrollOffer(o,i){
  const image=value(o.customImage||o.image||o.sourceImage);
  const hotel=value(o.hotel,"Вариант размещения");
  const price=formatOfferPrice(o);
- const priceHasCurrency=/₽|руб/i.test(price);
- const priceMarkup=`${esc(price)}${priceHasCurrency?"":' <span class="cards-currency">₽</span>'}`;
+ const priceMarkup=esc(price);
  const description=value(o.description);
  const excerpt=description.length>176?description.slice(0,173).trimEnd()+"…":description;
  const detail=o.comment?`<div class="client-manager-note"><strong>Информация от менеджера</strong><div>${esc(o.comment)}</div></div>`:"";
