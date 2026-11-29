@@ -169,7 +169,8 @@ document.getElementById("cabinet").addEventListener("click",()=>{
  document.getElementById("loginUsername")?.focus();
 });
 const loginModal=document.getElementById("loginModal");
-const loginForm=document.getElementById("loginForm");\ndocument.getElementById("recoverPasswordLink")?.addEventListener("click",e=>{e.preventDefault();chrome.tabs.create({url:API_BASE+"/password-recovery"});});
+const loginForm=document.getElementById("loginForm");
+document.getElementById("recoverPasswordLink")?.addEventListener("click",e=>{e.preventDefault();chrome.tabs.create({url:API_BASE+"/password-recovery"});});
 document.getElementById("cancelLogin")?.addEventListener("click",()=>{loginModal.hidden=true;loginForm?.reset();});
 loginModal?.addEventListener("click",e=>{if(e.target===loginModal)loginModal.hidden=true;});
 loginForm?.addEventListener("submit",async e=>{
