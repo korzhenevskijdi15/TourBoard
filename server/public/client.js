@@ -23,7 +23,7 @@ function childrenLabel(o){
 }const value=(s,fallback="")=>String(s??fallback).trim();
 function formatOfferPrice(o){
  const raw=value(o?.price,"Цена уточняется"),currency=String(o?.currency||"").trim().toUpperCase();
- if(!currency||/₽|руб(?:лей|ля|ль)?\\.?|[$€₸₺₾֏]|\\b(?:RUB|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)\\b/i.test(raw))return raw;
+ if(!currency||/₽|руб(?:лей|ля|ль)?\.?|[$€₸₺₾֏]|\b(?:RUB|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)\b/i.test(raw))return raw;
  const labels={RUB:"₽",USD:"$",EUR:"€",KZT:"₸",BYN:"Br",TRY:"₺",AED:"د.إ",GEL:"₾",AMD:"֏",UAH:"₴"};
  return raw+" "+(labels[currency]||currency);
 }
