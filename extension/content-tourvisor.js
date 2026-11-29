@@ -63,13 +63,15 @@ function readTourvisorGuestDom() {
       return match ? match[0].trim() : "";
     }).filter(Boolean);
 
-    return {adults, children:String(childNodes.length), childAges};
+    return {
+      score: (visible(container) ? 1000 : 0) + (adults ? 10 : 0) + childAges.length,
+      adults,
+      children:String(childNodes.length),
+      childAges
+    };
   });
 
-  parsed.sort((a, b) =>
-    (Number(Boolean(b.adults)) + b.childAges.length) -
-    (Number(Boolean(a.adults)) + a.childAges.length)
-  );
+  parsed.sort((a, b) => b.score - a.score);
   return parsed[0] || null;
 }
 
@@ -83,9 +85,7 @@ function updateTourvisorGuestCache() {
     cachedTourvisorGuests = {
       adults: current.adults || cachedTourvisorGuests.adults,
       children: current.children,
-      childAges: current.childAges.length
-        ? current.childAges
-        : cachedTourvisorGuests.childAges
+      childAges: current.childAges
     };
   }
 }
