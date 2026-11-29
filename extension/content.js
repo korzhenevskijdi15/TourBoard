@@ -480,6 +480,16 @@ function runMultitourParser(){
   const childAges=ages.map(age=>{const n=Number(age);if(!Number.isFinite(n))return age;const m10=n%10,m100=n%100;return n+" "+(m10===1&&m100!==11?"год":m10>=2&&m10<=4&&!(m100>=12&&m100<=14)?"года":"лет");});
   return {date,nights,adults,children,childAges};
  };
+ const offerContainerFor=priceNode=>{
+  let node=priceNode;
+  for(let i=0;i<9&&node&&node!==document.body;i++,node=node.parentElement){
+   const hasRoom=node.querySelector(".avk-hotel-price-item-room,.hotel-rooms-info__item--room-name,.hotel-rooms-info__item-room-name");
+   const hasTariff=node.querySelector(".avk-hotel-price-item-farif,.hotel-rooms-info__item--tariff,.hotel-rooms-info__item-tariff");
+   const hasMeal=node.querySelector(".avk-hotel-price-item-pansion,.hotel-rooms-info__item-pansion,.hotel-rooms-info__item-meal");
+   if(hasRoom&&hasTariff&&hasMeal)return node;
+  }
+  return priceNode.closest(".hotel-rooms-info__row")||priceNode.closest(".avk-hotel-price-item")||priceNode.parentElement;
+ };
  const roomName=container=>textOf(container.querySelector(".avk-hotel-price-item-room,.hotel-rooms-info__item--room-name,.hotel-rooms-info__item-room-name"));
  const tariffOf=container=>textOf(container.querySelector(".avk-hotel-price-item-farif,.hotel-rooms-info__item--tariff,.hotel-rooms-info__item-tariff")).replace(/^Тариф\s*:\s*/i,"").trim();
  const mealAndOccupancy=container=>{
@@ -491,7 +501,7 @@ function runMultitourParser(){
  function bindPrice(priceNode){
   if(priceNode.dataset.tspMultitourBound||priceNode.closest(".tsp-multitour-button"))return;
   const price=cleanPrice(textOf(priceNode));if(!price)return;
-  const container=priceNode.closest(".hotel-rooms-info__item")||priceNode.closest(".avk-hotel-price-item-hotel-rooms-info")||priceNode.closest(".avk-hotel-price-item")||priceNode.parentElement;
+  const container=offerContainerFor(priceNode);
   if(!container)return;
   priceNode.dataset.tspMultitourBound="1";
   const btn=document.createElement("button");btn.type="button";btn.className=BUTTON_CLASS;btn.textContent="＋ В подборку";
