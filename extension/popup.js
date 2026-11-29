@@ -52,7 +52,7 @@ async function render(){
  <div class="offer-head"><h3>${esc(o.hotel||"Отель")}</h3><div class="card-tools"><button class="move" data-move="-1" data-index="${i}" ${i===0?"disabled":""} title="Выше">↑</button><button class="move" data-move="1" data-index="${i}" ${i===offers.length-1?"disabled":""} title="Ниже">↓</button><button class="remove" data-remove="${i}" title="Удалить">✕</button></div></div>
  <div class="offer-data">
  <p class="trip-meta"><b>Дата:</b> ${esc(o.date||"—")} · <b>Ночей:</b> ${esc(o.nights||"—")} · <b>Туристы:</b> ${esc(o.adults||"—")} взрослых${childrenLabel(o)?`, ${esc(childrenLabel(o))}`:""}</p>
- <p><b>Стоимость:</b> ${esc((o.price||"—").replace(/\s*₽?$/,""))} руб.</p>
+ <p><b>Стоимость:</b> ${esc((o.price||"—").replace(/\s*(?:₽|руб\.?)\s*$/i,""))} руб.</p>
  <p><b>Тариф:</b> ${esc(o.tariff||"—")}</p><p><b>Номер:</b> ${esc(o.room||"—")}</p><p><b>Питание:</b> ${esc(o.meal||"—")}</p>${o.departureCity?`<p><b>Город вылета:</b> ${esc(o.departureCity)}</p>`:""}<p><b>Перелёт:</b> ${o.flightIncluded==="yes"?"С перелётом":o.flightIncluded==="no"?"Без перелёта":"Не указано"}</p>
 
  ${o.comment?`<p><b>Комментарий:</b> ${esc(o.comment)}</p>`:""}
