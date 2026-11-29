@@ -123,8 +123,11 @@ function runSearchParser(){
  function fields(node){
   const tariff=labeled(node,"Тариф")||fieldFromLines(node,"Тариф");
   const room=labeled(node,"Номер")||fieldFromLines(node,"Номер");
-  const meal=labeled(node,"Питание")||fieldFromLines(node,"Питание");
-  const conditions=(node.innerText||"").split(/\n+/).map(norm).find(x=>/^(Условия оплаты и отмены|Условия отмены|Условия)\s*:/i.test(x))||"";
+  const rawMeal=labeled(node,"Питание")||fieldFromLines(node,"Питание");
+  // "info Условия отмены" is a separate hint/link that may be rendered
+  // inline on the same visual line as the meal. Do not save it as meal text.
+  const meal=norm(rawMeal.replace(/\\s*info\\s+Условия(?: оплаты и)? отмены.*$/i,""));
+  const conditions=(node.innerText||"").split(/\\n+/).map(norm).find(x=>/^(Условия оплаты и отмены|Условия отмены|Условия)\\s*:/i.test(x))||"";
   return {tariff,room,meal,cancellation:conditions};
  }
  function imageOf(card){
