@@ -7,12 +7,13 @@ const scrypt=promisify(crypto.scrypt);
 const PORT=Number(process.env.PORT||8787),HOST=String(process.env.HOST||"0.0.0.0"),DATA=path.join(__dirname,"data.json"),PUBLIC_URL=String(process.env.PUBLIC_URL||"https://tourboard.online").replace(/\/$/,"");
 const {PostgresStore}=require("./db/postgres-store");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
 const sessions=new Map(),SESSION_MS=12*60*60*1000;
-const defaultOrganization={emailCollectionBcc:false,companyName:"Рюкзак путешествий",logo:"https://content.btpanel.ru/storage/uploads/2026/11/25/6b06973cdf73b---11--02-1.webp",address:"Республика Крым, ул. Екатерининская, 48, 2 этаж",website:"https://bagtravels.ru/",phone:"+7 978 550-03-00",email:"",telegram:"",whatsapp:"",max:"https://max.ru/u/f9LHodD0cOK8RdqaCnUtHKiJmyXJ0IAIXk5Vf3rNh9LRhvKIG94lDfi9ZBc",vk:"https://vk.com/bag_travels"};
+const defaultOrganization={emailCollectionBcc:false,companyName:"Рюкзак путешествий",logo:"",address:"Республика Крым, ул. Екатерининская, 48, 2 этаж",website:"https://bagtravels.ru/",phone:"+7 978 550-03-00",email:"",telegram:"",whatsapp:"",max:"https://max.ru/u/f9LHodD0cOK8RdqaCnUtHKiJmyXJ0IAIXk5Vf3rNh9LRhvKIG94lDfi9ZBc",vk:"https://vk.com/bag_travels"};
 const personalKeys=["name","phone","email","telegram","whatsapp","max","vk","managerPhoto","welcomeText"];
 const organizationKeys=["companyName","logo","address","website","phone","email","telegram","whatsapp","max","vk","welcomeText"];
 const organizationBoolKeys=["allowManagerSocials","emailCollectionBcc","allowManagerWelcomeText"];
 function orgIdFor(user){return user.organizationId||user.id}
-function orgSettingsFor(db,user){const orgId=orgIdFor(user);return {...defaultOrganization,...(db.organizations?.[orgId]?.settings|| (user.role==="admin"?db.organization:null)||{})}}
+const LEGACY_DEFAULT_ORGANIZATION_LOGO="https://content.btpanel.ru/storage/uploads/2026/11/25/6b06973cdf73b---11--02-1.webp";
+function orgSettingsFor(db,user){const orgId=orgIdFor(user),settings={...defaultOrganization,...(db.organizations?.[orgId]?.settings|| (user.role==="admin"?db.organization:null)||{})};if(settings.logo===LEGACY_DEFAULT_ORGANIZATION_LOGO)settings.logo="";return settings}
 function ensureOrganization(db,adminId,settings){db.organizations=db.organizations||{};db.organizations[adminId]=db.organizations[adminId]||{id:adminId,adminId,userLimit:null,settings:{...defaultOrganization,...(settings||{})}};db.users[adminId].organizationId=adminId;return db.organizations[adminId]}
 function organizationUserCount(db,adminId){return Object.values(db.users||{}).filter(item=>(item.role==="admin"&&item.id===adminId)||(item.role==="manager"&&item.adminId===adminId)).length}
 function organizationUserLimit(db,adminId){const value=db.organizations?.[adminId]?.userLimit;return Number.isInteger(value)&&value>=1?value:null}
