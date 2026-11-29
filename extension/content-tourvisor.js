@@ -42,34 +42,69 @@ function parseDateRange(value) {
   }
   return {date:first, endDate:second};
 }
-function guestData() {
-  // Tourvisor stores selected passenger values as real DOM text.
-  // Read selected children only, excluding the age-picker option list.
-  const container =
-    document.querySelector(".TVTouristsSelectTooltipContent .TVTouristStatic") ||
-    document.querySelector(".TVTouristStatic");
-
-  if (!container) return {adults:"", children:"", childAges:[]};
-
-  const adultsText = container.querySelector(
-    ".TVTouristCount.TVTouristAll"
-  )?.textContent || "";
-  const adultsMatch = adultsText.match(/\d+/);
-  const adults = adultsMatch ? adultsMatch[0] : "";
-
-  const childNodes = [...container.querySelectorAll(
-    ".TVTouristChildItem .TVTouristChild"
+function readTourvisorGuestDom() {
+  const containers = [...document.querySelectorAll(
+    ".TVTouristsSelectTooltipContent .TVTouristStatic, .TVTouristStatic"
   )];
-  const childAges = childNodes.map(node => {
-    const value = (node.textContent || "").replace(/\u00a0/g, " ").trim();
-    const match = value.match(/\d+\s*(?:лет|года?|год|месяца?|месяцев)?/i);
-    return match ? match[0].trim() : "";
-  }).filter(Boolean);
+
+  const parsed = containers.map(container => {
+    const adultsText = container.querySelector(
+      ".TVTouristCount.TVTouristAll"
+    )?.textContent || "";
+    const adultsMatch = adultsText.match(/\d+/);
+    const adults = adultsMatch ? adultsMatch[0] : "";
+
+    const childNodes = [...container.querySelectorAll(
+      ".TVTouristChildItem .TVTouristChild"
+    )];
+    const childAges = childNodes.map(node => {
+      const value = (node.textContent || "").replace(/\u00a0/g, " ").trim();
+      const match = value.match(/\d+\s*(?:лет|года?|год|месяца?|месяцев)?/i);
+      return match ? match[0].trim() : "";
+    }).filter(Boolean);
+
+    return {adults, children:String(childNodes.length), childAges};
+  });
+
+  parsed.sort((a, b) =>
+    (Number(Boolean(b.adults)) + b.childAges.length) -
+    (Number(Boolean(a.adults)) + a.childAges.length)
+  );
+  return parsed[0] || null;
+}
+
+let cachedTourvisorGuests = {adults:"", children:"", childAges:[]};
+
+function updateTourvisorGuestCache() {
+  const current = readTourvisorGuestDom();
+  if (!current) return;
+
+  if (current.adults || Number(current.children) > 0 || current.childAges.length) {
+    cachedTourvisorGuests = {
+      adults: current.adults || cachedTourvisorGuests.adults,
+      children: current.children,
+      childAges: current.childAges.length
+        ? current.childAges
+        : cachedTourvisorGuests.childAges
+    };
+  }
+}
+
+function guestData() {
+  updateTourvisorGuestCache();
+
+  const summary = [...document.querySelectorAll(".TVMainSelectContent")]
+    .map(node => text(node)).join(" ");
+
+  const adultFromSummary =
+    summary.match(/(\d+)\s*(?:взросл(?:ых|ый|ого)?|взр\.?)/i)?.[1] || "";
+  const childrenFromSummary =
+    summary.match(/(\d+)\s*(?:реб[её]?н(?:ок|ка)?|дет(?:ей|и)?|реб\.?)/i)?.[1] || "";
 
   return {
-    adults,
-    children: String(childNodes.length),
-    childAges
+    adults: cachedTourvisorGuests.adults || adultFromSummary,
+    children: cachedTourvisorGuests.children || childrenFromSummary,
+    childAges: [...cachedTourvisorGuests.childAges]
   };
 }
 function hotelFor(row) {
@@ -173,9 +208,15 @@ function scan() {
 }
 let timer;
 const observer = new MutationObserver(() => {
+  updateTourvisorGuestCache();
   clearTimeout(timer);
   timer = setTimeout(scan, 300);
 });
+updateTourvisorGuestCache();
 scan();
-observer.observe(document.documentElement, {childList:true, subtree:true});
+observer.observe(document.documentElement, {
+  childList:true,
+  characterData:true,
+  subtree:true
+});
 })();
