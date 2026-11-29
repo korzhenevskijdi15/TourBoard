@@ -2,7 +2,14 @@ const id=location.pathname.split("/").filter(Boolean).pop();
 const trackingToken=new URLSearchParams(location.search).get("tb")||"";
 const app=document.getElementById("app");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const value=(s,fallback="")=>String(s??fallback).trim();
+
+function childrenLabel(o){
+ const n=Number(o.children||0);if(!n)return "";
+ const mod10=n%10,mod100=n%100;
+ const word=mod10===1&&mod100!==11?"ребёнок":mod10>=2&&mod10<=4&&!(mod100>=12&&mod100<=14)?"ребёнка":"детей";
+ const ages=Array.isArray(o.childAges)?o.childAges.filter(Boolean):[];
+ return `${n} ${word}${ages.length?" ("+ages.join(", ")+")":""}`;
+}const value=(s,fallback="")=>String(s??fallback).trim();
 function objectDescriptionUrl(o){
  const specified=value(o.descriptionLink);
  if(/^https?:\/\//i.test(specified))return specified;
@@ -15,7 +22,7 @@ function chips(o){
  const items=[];
  if(o.date)items.push(`<span class="client-chip">${esc(o.date)}</span>`);
  if(o.nights)items.push(`<span class="client-chip"><b>${esc(o.nights)} ночей</b></span>`);
- if(o.adults)items.push(`<span class="client-chip">${esc(o.adults)} взрослых${o.children?` · ${esc(o.children)} детей`:""}</span>`);
+ if(o.adults)items.push(`<span class="client-chip">${esc(o.adults)} взрослых${childrenLabel(o)?` · ${esc(childrenLabel(o))}`:""}</span>`);
  if(o.meal)items.push(`<span class="client-chip">Питание: ${esc(o.meal)}</span>`);
  if(o.flightIncluded==="yes")items.push(`<span class="client-chip">С перелётом</span>`);
  if(o.flightIncluded==="no")items.push(`<span class="client-chip">Без перелёта</span>`);
@@ -71,7 +78,7 @@ function offerCard(o,i){
    ${detail}
    ${cancellation}
    <div class="client-price-panel">
-    <div class="client-price-block"><div class="client-price">${esc(price)}</div><div class="client-price-caption">${o.nights?`за ${esc(o.nights)} ночей`:"Стоимость проживания"}${o.adults?`, ${esc(o.adults)} взрослых`:""}${o.children?` + ${esc(o.children)} детей`:""}${o.meal?`, питание: ${esc(o.meal).toLowerCase()}`:""}</div></div>
+    <div class="client-price-block"><div class="client-price">${esc(price)}</div><div class="client-price-caption">${o.nights?`за ${esc(o.nights)} ночей`:"Стоимость проживания"}${o.adults?`, ${esc(o.adults)} взрослых`:""}${childrenLabel(o)?` + ${esc(childrenLabel(o))}`:""}${o.meal?`, питание: ${esc(o.meal).toLowerCase()}`:""}</div></div>
     <a class="client-cta" href="${contactHref}" target="_blank" rel="noopener">Забронировать <span aria-hidden="true">↗</span></a>
    </div>
   </div>
@@ -88,7 +95,7 @@ function travelOffer(o,i){
  const cleanMeal=meal.replace(/\s*\binfo\b[\s\S]*$/i,"").replace(/[\s|,;·-]+$/,"").trim();
  const mealRow=cleanMeal?'<div class="travel-object-detail"><span>Питание</span><strong>'+esc(cleanMeal)+'</strong></div>':"";
  const roomRow=room?'<div class="travel-object-detail"><span>Номер</span><strong>'+esc(room)+'</strong></div>':"";
- const priceCaption=(nights?'за '+esc(nights)+' ночей':'Стоимость проживания')+(o.adults?', '+esc(o.adults)+' взрослых':'')+(o.children?' + '+esc(o.children)+' детей':'');
+ const priceCaption=(nights?'за '+esc(nights)+' ночей':'Стоимость проживания')+(o.adults?', '+esc(o.adults)+' взрослых':'')+(childrenLabel(o)?' + '+esc(childrenLabel(o)):'');
  return '<article class="client-offer travel-object-card">'+
  (image?'<div class="client-photo-wrap travel-object-photo"><a class="client-object-link client-photo-link" href="'+esc(objectDescriptionUrl(o))+'" target="_blank" rel="noopener"><img class="client-photo" src="'+esc(image)+'" alt="'+esc(hotel)+'" loading="'+(i>0?"lazy":"eager")+'" onerror="this.closest(\'.client-photo-wrap\').classList.add(\'image-error\');this.style.display=\'none\'"></a><div class="client-photo-fallback">Фото отеля</div></div>':"")+
  '<div class="client-offer-body travel-object-body"><div class="client-offer-title-row"><h2>'+objectTitleLink(o,hotel)+'</h2></div>'+
@@ -103,7 +110,7 @@ function universalOffer(o,i){
  const price=value(o.price,"Цена уточняется"),locationText=value(o.location),nights=value(o.nights);
  const date=value(o.date),room=value(o.room),meal=value(o.meal),comment=value(o.comment);
  const adults=value(o.adults),children=value(o.children);
- const guests=[adults?`${adults} взрослых`:"",children?`${children} детей`:""].filter(Boolean).join(" + ");
+ const guests=[adults?`${adults} взрослых`:"",childrenLabel(o)].filter(Boolean).join(" + ");
  const extras=[["Состав туристов",guests],["Перелёт",o.flightIncluded==="yes"?"С перелётом":o.flightIncluded==="no"?"Без перелёта":""],["Тариф",o.tariff]].filter(([,v])=>value(v));
  const row=(label,v)=>value(v)?`<tr><td style="padding:8px 12px;border-bottom:1px solid #dce2e9;color:#68788c;font:14px Arial,sans-serif;width:35%;vertical-align:top">${esc(label)}</td><td style="padding:8px 12px;border-bottom:1px solid #dce2e9;color:#14243b;font:bold 14px Arial,sans-serif;vertical-align:top">${esc(v)}</td></tr>`:"";
  const extraRows=extras.map(([label,v])=>row(label,v)).join("");
@@ -136,7 +143,7 @@ function strictOffer(o,i){
  const descriptionMarkup=description?'<p class="client-description strict-description" data-full="'+esc(description)+'">'+esc(excerpt)+'</p>'+(description.length>360?'<button type="button" class="client-description-toggle" aria-expanded="false">подробное описание</button>':""):"";
  const detail=o.comment?'<div class="strict-comment"><strong>Комментарий менеджера:</strong> '+esc(o.comment)+'</div>':"";
  const terms=o.cancellation?'<div class="strict-comment strict-terms"><strong>Условия:</strong> '+esc(o.cancellation)+'</div>':"";
- const fields=[["Номер",o.room],["Питание",o.meal],["Тариф",o.tariff],["Начало тура",o.date],["Ночей",o.nights],["Туристы",[o.adults?o.adults+" взрослых":"",o.children?o.children+" детей":""].filter(Boolean).join(" + ")],["Перелёт",o.flightIncluded==="yes"?"С перелётом":o.flightIncluded==="no"?"Без перелёта":""]].filter(([,v])=>value(v));
+ const fields=[["Номер",o.room],["Питание",o.meal],["Тариф",o.tariff],["Начало тура",o.date],["Ночей",o.nights],["Туристы",[o.adults?o.adults+" взрослых":"",childrenLabel(o)].filter(Boolean).join(" + ")],["Перелёт",o.flightIncluded==="yes"?"С перелётом":o.flightIncluded==="no"?"Без перелёта":""]].filter(([,v])=>value(v));
  const rows=fields.map(([label,v])=>'<tr><td>'+esc(label)+'</td><td><strong>'+esc(v)+'</strong></td></tr>').join("");
  return '<article class="client-offer strict-offer">'+
   (image?'<div class="client-photo-wrap strict-photo"><a class="client-object-link client-photo-link" href="'+esc(objectDescriptionUrl(o))+'" target="_blank" rel="noopener"><img class="client-photo" src="'+esc(image)+'" alt="'+esc(hotel)+'" loading="'+(i>0?"lazy":"eager")+'" onerror="this.closest(\'.client-photo-wrap\').classList.add(\'image-error\');this.style.display=\'none\'"></a><div class="client-photo-fallback">Фото отеля</div></div>':"")+
@@ -156,7 +163,7 @@ function cardsScrollOffer(o,i){
  const detail=o.comment?`<div class="client-manager-note"><strong>Информация от менеджера</strong><div>${esc(o.comment)}</div></div>`:"";
  const cancellation=o.cancellation?`<div class="client-terms"><strong>Условия</strong><div>${esc(o.cancellation)}</div></div>`:"";
  const location=value(o.location);
- const occupants=[o.adults?`${esc(o.adults)} взрослых`:"",o.children?`${esc(o.children)} детей`:""].filter(Boolean).join(" · ");
+ const occupants=[o.adults?`${esc(o.adults)} взрослых`:"",childrenLabel(o)?esc(childrenLabel(o)):""].filter(Boolean).join(" · ");
  const room=value(o.room),meal=value(o.meal),tariff=value(o.tariff);
  const info=[meal?`<div><strong>Питание:</strong> ${esc(meal)}</div>`:"",room?`<div><strong>Номер:</strong> ${esc(room)}</div>`:"",tariff?`<div><strong>Тариф:</strong> ${esc(tariff)}</div>`:"",occupants?`<span class="cards-occupants">👥 ${occupants}</span>`:""].filter(Boolean).join("");
  return `<article class="client-offer cards-scroll-offer">
@@ -264,7 +271,7 @@ function modernEmailBodyHtml(collection){
   const hotel=value(o.hotel,"Вариант размещения"),image=emailImageUrl(o.customImage||o.image||o.sourceImage),price=value(o.price,"Цена уточняется"),locationText=value(o.location),description=value(o.description),comment=value(o.comment),terms=value(o.cancellation);
   const descriptionChars=Array.from(description),emailDescription=descriptionChars.length>400?`${descriptionChars.slice(0,399).join("").trimEnd()}…`:description;
   const descriptionHtml=emailDescription?`<div style="margin:14px 0 0;font:14px/1.65 Arial,Helvetica,sans-serif;color:#59677c">${emailLineText(emailDescription)}</div>`:"";
-  const detailRows=[ ["Даты",o.date], ["Ночей",o.nights], ["Номер",o.room], ["Питание",o.meal], ["Туристы",[o.adults?`${o.adults} взрослых`:"",o.children?`${o.children} детей`:""].filter(Boolean).join(" + ")], ["Перелёт",o.flightIncluded==="yes"?"С перелётом":o.flightIncluded==="no"?"Без перелёта":""], ["Тариф",o.tariff] ].filter(([,v])=>value(v));
+  const detailRows=[ ["Даты",o.date], ["Ночей",o.nights], ["Номер",o.room], ["Питание",o.meal], ["Туристы",[o.adults?`${o.adults} взрослых`:"",childrenLabel(o)].filter(Boolean).join(" + ")], ["Перелёт",o.flightIncluded==="yes"?"С перелётом":o.flightIncluded==="no"?"Без перелёта":""], ["Тариф",o.tariff] ].filter(([,v])=>value(v));
   const rows=detailRows.map(([label,v])=>`<tr><td width="34%" valign="top" style="width:34%;padding:8px 10px 8px 0;border-bottom:1px solid #e8edf4;font:12px/1.45 Arial,Helvetica,sans-serif;color:#71839a">${esc(label)}</td><td valign="top" style="padding:8px 0;border-bottom:1px solid #e8edf4;font:bold 13px/1.45 Arial,Helvetica,sans-serif;color:#263b59;overflow-wrap:anywhere">${emailLineText(value(v))}</td></tr>`).join("");
   const photo=image?`<tr><td style="padding:0"><a href="${emailSafeHref(objectDescriptionUrl(o))}" style="text-decoration:none"><img src="${image}" width="560" alt="${esc(hotel)}" style="display:block;width:100%;max-width:560px;height:auto;border:0;border-radius:14px 14px 0 0"></a></td></tr>`:"";
   const contact=bookingInquiryUrl(i);
