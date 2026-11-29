@@ -251,14 +251,14 @@ function runAleanParser(){
     const view=picker.querySelector(".iPassengersPicker-view")||picker;
     const adultsText=textOf(picker.querySelector(".iPassengersPicker-pluralAdults"))||textOf(view);
     const childrenText=textOf(picker.querySelector(".iPassengersPicker-pluralChildren"))||textOf(view);
-    const adults=adultsText.match(/(\\d+)\\s*взросл/i)?.[1]||"";
-    const children=childrenText.match(/(\\d+)\\s*(?:реб[её]?н|дет)/i)?.[1]||"";
+    const adults=adultsText.match(/(\d+)\\s*взросл/i)?.[1]||"";
+    const children=childrenText.match(/(\d+)\\s*(?:реб[её]?н|дет)/i)?.[1]||"";
     if(adults||children)return {adults:adults||params.get("adults")||"",children:children||"0"};
    }
    // Compatibility fallback for older Alean pages and URL-driven searches.
    const legacy=textOf(document.querySelector(".field-passengers .text,.field-passengers input"));
-   const adults=legacy.match(/(\\d+)\\s*взросл/i)?.[1]||params.get("adults")||"";
-   const children=legacy.match(/(\\d+)\\s*(?:реб[её]?н|дет)/i)?.[1]||params.get("children")||"";
+   const adults=legacy.match(/(\d+)\\s*взросл/i)?.[1]||params.get("adults")||"";
+   const children=legacy.match(/(\d+)\\s*(?:реб[её]?н|дет)/i)?.[1]||params.get("children")||"";
    return {adults,children};
   }
   const occupancy=occupancyOf();
