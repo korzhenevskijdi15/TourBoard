@@ -402,12 +402,10 @@ function runBagtravelsParser(){
    offerText:[hotel,room,tariff,price,checkin,checkout?"Выезд: "+checkout:""].filter(Boolean).join("\n").slice(0,1800),
    createdAt:new Date().toISOString()};
  }
- function bindPrice(priceNode){
-  if(priceNode.dataset.tspBagtravelsBound||priceNode.closest("."+BUTTON_CLASS))return;
-  const block=priceNode.closest('[class*="Prices_tariffBlock"]');
-  if(!block)return;
-  const price=offerData(priceNode,block).price;if(!price)return;
-  priceNode.dataset.tspBagtravelsBound="1";
+ function bindPrice(priceNode,block){
+  if(!priceNode||!block||priceNode.dataset.tspBagtravelsBound||block.querySelector("."+BUTTON_CLASS))return;
+  const price=offerData(priceNode,block).price;
+  if(!price||!/\d/.test(price))return;
   const btn=document.createElement("button");btn.type="button";btn.className=BUTTON_CLASS;btn.textContent="＋ В подборку";
   btn.addEventListener("click",async e=>{
    e.preventDefault();e.stopPropagation();btn.disabled=true;btn.textContent="Добавление...";
@@ -425,11 +423,28 @@ function runBagtravelsParser(){
    }
    if(!btn.disabled)setTimeout(()=>{btn.textContent="＋ В подборку";btn.classList.remove("is-added","tsp-error");btn.title="";},3500);
   });
+  // Put the control directly after the price in the tariff row.
   priceNode.insertAdjacentElement("afterend",btn);
+  priceNode.dataset.tspBagtravelsBound="1";
  }
  function scan(){
-  const prices=[...document.querySelectorAll('[class*="Prices_total"]')].filter(visible);
-  prices.forEach(bindPrice);
+  const blocks=[...document.querySelectorAll('[class*="Prices_tariffBlock"]')].filter(visible);
+  for(const block of blocks){
+   if(block.querySelector("."+BUTTON_CLASS))continue;
+   let priceNodes=[...block.querySelectorAll('[class*="Prices_total"]')].filter(visible);
+   if(!priceNodes.length){
+    // CSS-module names can change; find the visible price text inside this tariff.
+    priceNodes=[...block.querySelectorAll("div,span,strong,b,p")]
+     .filter(el=>visible(el)&&el.children.length===0&&/(?:\d[\d\s\u00a0]*)(?:[.,]\d{1,2})?\s*(?:руб\.?|₽)/i.test(textOf(el)));
+   }
+   if(!priceNodes.length){
+    // Last-resort fallback for markup where the amount is wrapped in a nested element.
+    priceNodes=[...block.querySelectorAll("div,span,strong,b,p")]
+     .filter(el=>visible(el)&&/(?:\d[\d\s\u00a0]*)(?:[.,]\d{1,2})?\s*(?:руб\.?|₽)/i.test(textOf(el)))
+     .sort((x,y)=>textOf(x).length-textOf(y).length).slice(0,1);
+   }
+   if(priceNodes.length)bindPrice(priceNodes[0],block);
+  }
  }
  let timer;const observer=new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(scan,300);});
  scan();observer.observe(document.documentElement,{childList:true,subtree:true});
