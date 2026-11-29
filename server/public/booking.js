@@ -5,11 +5,23 @@ const summary=document.getElementById("bookingSummary");
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const text=(value,fallback="Не указано")=>String(value??"").trim()||fallback;
 function row(label,value){return `<div class="booking-detail-row"><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;}
+function guestComposition(offer){
+ const parts=[];
+ if(offer.adults)parts.push(text(offer.adults)+" взрослых");
+ const count=Number(offer.children||0);
+ if(count>0){
+  const mod10=count%10,mod100=count%100;
+  const noun=mod10===1&&mod100!==11?"ребёнок":mod10>=2&&mod10<=4&&!(mod100>=12&&mod100<=14)?"ребёнка":"детей";
+  const ages=Array.isArray(offer.childAges)?offer.childAges.map(x=>String(x??"").trim()).filter(Boolean):[];
+  parts.push(count+" "+noun+(ages.length?" ("+ages.join(", ")+")":""));
+ }
+ return parts.join(" · ")||"Не указано";
+}
 function renderOffer(collection,offer){
  const hotel=text(offer.hotel,"Объект размещения");
  const date=text(offer.date);
  const nights=text(offer.nights);
- const guests=[offer.adults?text(offer.adults)+" взрослых":"",offer.children?text(offer.children)+" детей":""].filter(Boolean).join(" · ")||"Не указано";
+ const guests=guestComposition(offer);
  const price=text(offer.price,"Цена уточняется");
  const image=text(offer.customImage||offer.image||offer.sourceImage,"");
  const location=text(offer.address||offer.location,"");
