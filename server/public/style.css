@@ -1244,3 +1244,19 @@ header{gap:14px;align-items:center}
 @media(min-width:900px){
  .client-template-travel .client-shell{width:min(calc(100% - 64px),820px)}
 }
+
+
+/* Client directory edit modal */
+.client-row{display:flex;align-items:center;justify-content:space-between;gap:18px}
+.client-row-info{min-width:0;flex:1 1 auto}
+.client-row-actions{display:flex;align-items:center;gap:12px;flex:0 0 auto}
+.client-row-actions small{white-space:nowrap;color:var(--muted,#788695)}
+.client-edit-button{white-space:nowrap}
+.client-edit-modal{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,28,43,.58);overflow-y:auto}
+.client-edit-modal[hidden]{display:none}
+.client-edit-dialog{width:min(100%,620px);max-height:calc(100vh - 40px);overflow-y:auto;background:var(--panel,#fff);color:inherit;border-radius:18px;padding:24px;box-shadow:0 24px 80px rgba(0,0,0,.24)}
+.client-edit-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px}
+.client-edit-heading h3{margin:0}
+.client-edit-close{font-size:24px;line-height:1;min-width:38px;padding:5px}
+body.modal-open{overflow:hidden}
+@media(max-width:600px){.client-row{align-items:flex-start}.client-row-actions{flex-direction:column;align-items:flex-end;gap:8px}.client-edit-dialog{padding:18px}}
