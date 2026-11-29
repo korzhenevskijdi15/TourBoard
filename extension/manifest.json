@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TourBoard — Дельфин, Алеан, Турвизор и Рюкзак путешествий",
-  "version": "0.18.20",
+  "version": "0.18.21",
   "description": "TourBoard: сбор предложений с сайтов туроператоров",
   "permissions": [
     "storage"
@@ -22,7 +22,9 @@
     "https://bagtravels.ru/*",
     "https://www.bagtravels.ru/*",
     "http://bagtravels.ru/*",
-    "http://www.bagtravels.ru/*"
+    "http://www.bagtravels.ru/*",
+    "https://multitour.ru/*",
+    "https://www.multitour.ru/*"
   ],
   "content_scripts": [
     {
@@ -35,7 +37,9 @@
         "https://bagtravels.ru/*",
         "https://www.bagtravels.ru/*",
         "http://bagtravels.ru/*",
-        "http://www.bagtravels.ru/*"
+        "http://www.bagtravels.ru/*",
+        "https://multitour.ru/*",
+        "https://www.multitour.ru/*"
       ],
       "js": [
         "content.js"
