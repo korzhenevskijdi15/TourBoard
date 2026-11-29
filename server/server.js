@@ -200,7 +200,7 @@ const app=http.createServer(async(req,res)=>{
    const user=Object.values(db.users||{}).find(x=>x.username===username&&!x.disabled),storedEmail=user?resetEmailFor(db,user):"";
    if(user&&storedEmail&&storedEmail===email){
     const code=String(crypto.randomInt(0,1000000)).padStart(6,"0"),key=user.id;
-    passwordResetCodes.set(key,{codeHash:crypto.createHash("sha256").update(code).digest("hex"),expiresAt:Date.now()+PASSWORD_RESET_CODE_TTL,attempts:0});
+    const resetRecord={codeHash:crypto.createHash("sha256").update(code).digest("hex"),expiresAt:Date.now()+PASSWORD_RESET_CODE_TTL,attempts:0};passwordResetCodes.set(key,resetRecord);setTimeout(()=>{if(passwordResetCodes.get(key)===resetRecord)passwordResetCodes.delete(key)},PASSWORD_RESET_CODE_TTL);
     for(const [token,value] of passwordResetTokens)if(value.userId===user.id)passwordResetTokens.delete(token);
     const transport=resetMailTransport(),from=process.env.SMTP_FROM||"TourBoard <offers@tourboard.online>";
     const html='<div style="font-family:Arial,sans-serif;color:#20344d;max-width:560px;margin:auto"><h2 style="color:#1769b2">Восстановление пароля TourBoard</h2><p>Код для восстановления пароля:</p><div style="font-size:32px;font-weight:700;letter-spacing:8px;padding:16px 20px;background:#f1f6fc;border-radius:10px;text-align:center">'+code+'</div><p>Код действует 3 минуты. Если вы не запрашивали восстановление пароля, просто проигнорируйте это письмо.</p></div>';
@@ -226,7 +226,7 @@ const app=http.createServer(async(req,res)=>{
    }
    passwordResetCodes.delete(user.id);
    const resetToken=crypto.randomBytes(32).toString("hex");
-   passwordResetTokens.set(resetToken,{userId:user.id,expiresAt:Date.now()+PASSWORD_RESET_TOKEN_TTL});
+   const grant={userId:user.id,expiresAt:Date.now()+PASSWORD_RESET_TOKEN_TTL};passwordResetTokens.set(resetToken,grant);setTimeout(()=>{if(passwordResetTokens.get(resetToken)===grant)passwordResetTokens.delete(resetToken)},PASSWORD_RESET_TOKEN_TTL);
    return send(res,200,{ok:true,resetToken});
   }catch(e){return send(res,400,{error:"Не удалось проверить код"})}
  }
