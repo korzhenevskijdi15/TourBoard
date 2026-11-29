@@ -24,6 +24,17 @@ async function loadOrganizationBrand(){
 }
 function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 
+function formatPrice(value){
+ const raw=String(value??"").trim();
+ if(!raw)return "—";
+ const clean=raw.replace(/(?:руб(?:лей|ля|ль)?\.?|₽)/gi,"").trim();
+ const compact=clean.replace(/[\s\u00a0\u202f]/g,"");
+ const match=compact.match(/^(.*?)(\d+)([.,]\d{1,2})?$/);
+ if(!match)return clean||"—";
+ const prefix=match[1];
+ const integer=match[2].replace(/\B(?=(\d{3})+(?!\d))/g," ");
+ return prefix+integer+(match[3]||"");
+}
 function childrenLabel(o){
  const n=Number(o.children||0);if(!n)return "";
  const mod10=n%10,mod100=n%100;
@@ -52,7 +63,7 @@ async function render(){
  <div class="offer-head"><h3>${esc(o.hotel||"Отель")}</h3><div class="card-tools"><button class="move" data-move="-1" data-index="${i}" ${i===0?"disabled":""} title="Выше">↑</button><button class="move" data-move="1" data-index="${i}" ${i===offers.length-1?"disabled":""} title="Ниже">↓</button><button class="remove" data-remove="${i}" title="Удалить">✕</button></div></div>
  <div class="offer-data">
  <p class="trip-meta"><b>Дата:</b> ${esc(o.date||"—")} · <b>Ночей:</b> ${esc(o.nights||"—")} · <b>Туристы:</b> ${esc(o.adults||"—")} взрослых${childrenLabel(o)?`, ${esc(childrenLabel(o))}`:""}</p>
- <p><b>Стоимость:</b> ${esc((o.price||"—").replace(/\s*(?:₽|руб\.?)\s*$/i,""))} руб.</p>
+ <p><b>Стоимость:</b> ${esc(formatPrice(o.price))} руб.</p>
  <p><b>Тариф:</b> ${esc(o.tariff||"—")}</p><p><b>Номер:</b> ${esc(o.room||"—")}</p><p><b>Питание:</b> ${esc(o.meal||"—")}</p>${o.departureCity?`<p><b>Город вылета:</b> ${esc(o.departureCity)}</p>`:""}<p><b>Перелёт:</b> ${o.flightIncluded==="yes"?"С перелётом":o.flightIncluded==="no"?"Без перелёта":"Не указано"}</p>
 
  ${o.comment?`<p><b>Комментарий:</b> ${esc(o.comment)}</p>`:""}
