@@ -1,10 +1,39 @@
 (() => {
 "use strict";
 function httpsImageUrl(raw,base=location.href){if(!raw)return "";const value=String(raw).trim();if(!value||/^(?:data:|blob:|javascript:)/i.test(value))return "";try{const url=new URL(value,base);if(!/^https?:$/i.test(url.protocol))return "";url.protocol="https:";return url.href;}catch{return ""}}
+function delfinGuestData(params,visibleFn){
+ const ageEntries=[...params.entries()]
+  .map(([key,value])=>({key,value,index:Number((key.match(/^kids\[(\d+)\]$/i)||[])[1])}))
+  .filter(x=>Number.isInteger(x.index)&&x.value!=="")
+  .sort((a,b)=>a.index-b.index);
+ const russianAge=n=>{
+  const n10=n%10,n100=n%100;
+  return n10===1&&n100!==11?"год":n10>=2&&n10<=4&&!(n100>=12&&n100<=14)?"года":"лет";
+ };
+ let childAges=ageEntries.map(x=>{
+  const raw=String(x.value).trim();
+  if(/^\d+$/.test(raw)){const n=Number(raw);return n+" "+russianAge(n);}
+  return raw;
+ });
+ if(!childAges.length&&typeof visibleFn==="function"){
+  const found=[...document.querySelectorAll("p, [class*='child'], [class*='Child']")]
+   .filter(el=>visibleFn(el))
+   .map(el=>(el.innerText||el.textContent||"").replace(/\s+/g," ").trim())
+   .map(t=>{
+    const m=t.match(/^Реб[её]нок\s*,?\s*(\d+)\s*(лет|года?|год|месяц(?:а|ев)?)$/i);
+    return m?m[1]+" "+m[2].toLowerCase():"";
+   }).filter(Boolean);
+  childAges=[...new Set(found)];
+ }
+ const fallbackCount=Number(params.get("children")||0);
+ const children=childAges.length||fallbackCount;
+ return {adults:params.get("adults")||"",children:children?String(children):"",childAges:children?childAges:[]};
+}
+
 function runSearchParser(){
  const BUTTON_CLASS="tsp-add-button", PRICE_RE=/(?:\d[\s\u00a0]?){4,}\s?₽/;
  const params=new URL(location.href).searchParams;
- const queryDate=params.get("date")||"",queryNights=params.get("nights[0]")||params.get("nights")||"",queryAdults=params.get("adults")||"",queryChildren=params.get("children")||"";
+ const queryDate=params.get("date")||"",queryNights=params.get("nights[0]")||params.get("nights")||"",guests=delfinGuestData(params,visible),queryAdults=guests.adults,queryChildren=guests.children;
  const norm=s=>(s||"").replace(/\u00a0/g," ").replace(/[ \t]+/g," ").replace(/\s*\n\s*/g,"\n").trim();
  const visible=el=>{if(!el)return false;const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.height>0&&s.display!=="none"&&s.visibility!=="hidden";};
  const priceFrom=s=>{const m=norm(s).match(/(?:\d[\s]?){4,}\s?₽/);return m?m[0].replace(/\s+/g," ").trim():"";};
@@ -116,7 +145,7 @@ function runSearchParser(){
    const date=text.match(/\d{2}\.\d{2}\.\d{4}/),nights=text.match(/\d+\s*ночей?/i),img=imageOf(card);
    const offer={source:"Дельфин",sourceUrl:location.href,hotel:hotel||"Отель",location:locationText,
     price,date:queryDate||(date?date[0]:""),nights:queryNights||(nights?(nights[0].match(/\d+/)||[])[0]:""),
-    adults:queryAdults,children:queryChildren,tariff:f.tariff,room:f.room,meal:f.meal,cancellation:f.cancellation,
+    adults:queryAdults,children:queryChildren,childAges:guests.childAges,tariff:f.tariff,room:f.room,meal:f.meal,cancellation:f.cancellation,
     description:"",descriptionLink:"",comment:"",image:img,sourceImage:img,customImage:"",offerText:text.slice(0,1200),createdAt:new Date().toISOString()};
    offer.fingerprint=[location.href,offer.hotel,offer.price,offer.room,offer.tariff,offer.meal].join("|");
    try{
@@ -310,7 +339,7 @@ if(location.pathname.startsWith("/search/")){ runSearchParser(); return; }
 const BUTTON_CLASS="tsp-add-button";
 const PRICE_RE=/(?:\d[\s\u00a0]?){4,}\s?₽/;
 const url=new URL(location.href), params=url.searchParams;
-const queryDate=params.get("date")||"", queryNights=params.get("nights[0]")||params.get("nights")||"", queryAdults=params.get("adults")||"", queryChildren=params.get("children")||"";
+const queryDate=params.get("date")||"", queryNights=params.get("nights[0]")||params.get("nights")||"", guests=delfinGuestData(params,visible), queryAdults=guests.adults, queryChildren=guests.children;
 const PAGE_TITLE=(document.querySelector("h1")?.innerText||document.title||"").trim();
 const HOTEL_TITLE_SELECTORS=[
  "h2","h3","h4",".hotel-title",".hotel__title",".hotel-name",".hotel__name",
@@ -496,7 +525,7 @@ function extractOffer(node,priceNode){
   price:priceFrom(priceNode.innerText||priceNode.textContent),
   date:queryDate|| (dateLine?dateLine[0]:""),
   nights:queryNights|| (nightsLine?(nightsLine[0].match(/\d+/)||[])[0]:""),
-  adults:queryAdults,children:queryChildren,
+  adults:queryAdults,children:queryChildren,childAges:guests.childAges,
   tariff:fields.tariff,room:fields.room,meal:fields.meal,
   cancellation:fields.cancellation,description:extractHotelDescription(hotelContainer),
   descriptionLink:"",comment:"",image:img,sourceImage:img,customImage:"",
