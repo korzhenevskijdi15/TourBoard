@@ -481,17 +481,31 @@ function runMultitourParser(){
   return {date,nights,adults,children,childAges};
  };
  const offerContainerFor=priceNode=>{
+  const exact=priceNode.closest(".hotel-rooms-info__row");
+  if(exact)return exact;
   let node=priceNode;
   for(let i=0;i<9&&node&&node!==document.body;i++,node=node.parentElement){
-   const hasRoom=node.querySelector(".avk-hotel-price-item-room,.hotel-rooms-info__item--room-name,.hotel-rooms-info__item-room-name");
-   const hasTariff=node.querySelector(".avk-hotel-price-item-farif,.hotel-rooms-info__item--tariff,.hotel-rooms-info__item-tariff");
+   const hasRoom=node.querySelector(".avk-hotel-price-item-room,meta[itemprop='description']");
+   const hasTariff=node.querySelector(".avk-hotel-price-item-tarif,.hotel-rooms-info__item--tariff,.hotel-rooms-info__item-tariff");
    const hasMeal=node.querySelector(".avk-hotel-price-item-pansion,.hotel-rooms-info__item-pansion,.hotel-rooms-info__item-meal");
    if(hasRoom&&hasTariff&&hasMeal)return node;
   }
-  return priceNode.closest(".hotel-rooms-info__row")||priceNode.closest(".avk-hotel-price-item")||priceNode.parentElement;
+  return priceNode.closest(".avk-hotel-price-item")||priceNode.parentElement;
  };
- const roomName=container=>textOf(container.querySelector(".avk-hotel-price-item-room,.hotel-rooms-info__item--room-name,.hotel-rooms-info__item-room-name"));
- const tariffOf=container=>textOf(container.querySelector(".avk-hotel-price-item-farif,.hotel-rooms-info__item--tariff,.hotel-rooms-info__item-tariff")).replace(/^Тариф\s*:\s*/i,"").trim();
+ const roomName=container=>{
+  const room=container.querySelector(".avk-hotel-price-item-room");
+  if(room){const value=textOf(room);if(value)return value;}
+  const meta=container.querySelector("meta[itemprop='description'][content]");
+  if(meta?.content)return norm(meta.content);
+  const fallback=container.querySelector(".hotel-rooms-info__item--room-name .hotel-rooms-info__item-value");
+  return textOf(fallback);
+ };
+ const tariffOf=container=>{
+  const name=container.querySelector(".avk-hotel-price-item-tarif span.text-danger,.avk-hotel-price-item-tarif .font-weight-bold");
+  if(name){const value=textOf(name);if(value)return value.replace(/^🔥\s*/,"").trim();}
+  const tariff=container.querySelector(".avk-hotel-price-item-tarif,.hotel-rooms-info__item--tariff,.hotel-rooms-info__item-tariff");
+  return textOf(tariff).replace(/^.*?Тариф\s*:\s*/i,"").replace(/^🔥\s*/,"").trim();
+ };
  const mealAndOccupancy=container=>{
   const raw=textOf(container.querySelector(".avk-hotel-price-item-pansion,.hotel-rooms-info__item-pansion,.hotel-rooms-info__item-meal"));
   const match=raw.match(/(?:\d+\s*взр\s*\+\s*\d+\s*реб[^,;.]*)/i);
