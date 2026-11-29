@@ -41,7 +41,7 @@ function childrenLabel(o){
   }else ageText=ages.length===2?ages.join(" и "):ages.slice(0,-1).join(", ")+" и "+ages[ages.length-1];
  }
  return `${n} ${word}${ageText?" ("+ageText+")":""}`;
-}const editable=[["price","Стоимость"],["tariff","Тариф"],["room","Номер"],["meal","Питание"],["flightIncluded","Перелёт"],["description","Описание"],["descriptionLink","Ссылка на описание"]];
+}const editable=[["price","Стоимость"],["tariff","Тариф"],["room","Номер"],["meal","Питание"],["departureCity","Город вылета"],["flightIncluded","Перелёт"],["description","Описание"],["descriptionLink","Ссылка на описание"]];
 async function render(){
  const {offers=[],collectionTitle="Моя подборка"}=await chrome.storage.local.get({offers:[],collectionTitle:"Моя подборка"});
  if(document.activeElement!==titleInput)titleInput.value=collectionTitle;
@@ -53,7 +53,7 @@ async function render(){
  <div class="offer-data">
  <p class="trip-meta"><b>Дата:</b> ${esc(o.date||"—")} · <b>Ночей:</b> ${esc(o.nights||"—")} · <b>Туристы:</b> ${esc(o.adults||"—")} взрослых${childrenLabel(o)?`, ${esc(childrenLabel(o))}`:""}</p>
  <p><b>Стоимость:</b> ${esc((o.price||"—").replace(/\s*₽?$/,""))} руб.</p>
- <p><b>Тариф:</b> ${esc(o.tariff||"—")}</p><p><b>Номер:</b> ${esc(o.room||"—")}</p><p><b>Питание:</b> ${esc(o.meal||"—")}</p><p><b>Перелёт:</b> ${o.flightIncluded==="yes"?"С перелётом":o.flightIncluded==="no"?"Без перелёта":"Не указано"}</p>
+ <p><b>Тариф:</b> ${esc(o.tariff||"—")}</p><p><b>Номер:</b> ${esc(o.room||"—")}</p><p><b>Питание:</b> ${esc(o.meal||"—")}</p>${o.departureCity?`<p><b>Город вылета:</b> ${esc(o.departureCity)}</p>`:""}<p><b>Перелёт:</b> ${o.flightIncluded==="yes"?"С перелётом":o.flightIncluded==="no"?"Без перелёта":"Не указано"}</p>
 
  ${o.comment?`<p><b>Комментарий:</b> ${esc(o.comment)}</p>`:""}
  ${o.cancellation?`<p><b>Условия:</b> ${esc(o.cancellation)}</p>`:""}
