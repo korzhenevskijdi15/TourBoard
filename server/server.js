@@ -184,6 +184,18 @@ const app=http.createServer(async(req,res)=>{
  }
  if(req.method==="POST"&&u.pathname==="/api/auth/logout"){clearSession(req,res);return send(res,200,{ok:true})}
  if(req.method==="GET"&&u.pathname==="/api/auth/me"){const user=currentUser(req);return user?send(res,200,{user:safeUser(user)}):send(res,401,{error:"Не авторизован"})}
+ if(req.method==="GET"&&u.pathname==="/api/database-control"){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  try{
+   const sizeResult=await pgStore.pool.query("SELECT pg_database_size(current_database())::bigint AS bytes");
+   const bytes=Number(sizeResult.rows[0]?.bytes||0),limitMb=2048,sizeMb=bytes/1024/1024;
+   const collections=Object.keys(db.collections||{}).length;
+   const organizations=Object.keys(db.organizations||{}).length;
+   const users=Object.values(db.users||{}).filter(x=>x.role!=="creator").length;
+   const emailSent=(db.analyticsEvents||[]).filter(x=>x.type==="email_sent").length;
+   return send(res,200,{sizeBytes:bytes,sizeMb:Number(sizeMb.toFixed(2)),limitMb,collections,organizations,users,emailSent,generatedAt:new Date().toISOString()});
+  }catch(error){console.error("Database control query error:",error.message);return send(res,503,{error:"Не удалось получить размер базы PostgreSQL"})}
+ }
  if(req.method==="GET"&&u.pathname==="/api/users"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   const users=Object.values(db.users||{}).filter(x=>x.role==="admin"||x.role==="manager").map(x=>({...safeUser(x),adminName:x.role==="manager"?(db.users?.[x.adminId]?.name||db.users?.[x.adminId]?.username||""): ""}));
