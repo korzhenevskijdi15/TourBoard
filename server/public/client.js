@@ -11,9 +11,9 @@ function childrenLabel(o){
  let ageText="";
  if(ages.length===1)ageText=ages[0];
  else if(ages.length>1){
-  const last=ages[ages.length-1].match(/^(\\d+)\\s*(.*)$/);
+  const last=ages[ages.length-1].match(/^(\d+)\s*(.*)$/);
   const unit=last?.[2]||"лет";
-  const numbers=ages.map(age=>age.match(/^(\\d+)/)?.[1]).filter(Boolean);
+  const numbers=ages.map(age=>age.match(/^(\d+)/)?.[1]).filter(Boolean);
   if(numbers.length===ages.length){
    const joined=numbers.length===2?numbers.join(" и "):numbers.slice(0,-1).join(", ")+" и "+numbers[numbers.length-1];
    ageText=joined+" "+unit;
