@@ -1,6 +1,20 @@
 (() => {
 "use strict";
 function httpsImageUrl(raw,base=location.href){if(!raw)return "";const value=String(raw).trim();if(!value||/^(?:data:|blob:|javascript:)/i.test(value))return "";try{const url=new URL(value,base);if(!/^https?:$/i.test(url.protocol))return "";url.protocol="https:";return url.href;}catch{return ""}}
+function currencyFromText(raw){
+ const text=String(raw||"").replace(/\u00a0/g," ").toLowerCase();
+ if(/₽|руб(?:лей|ля|ль)?\.?|(?:^|\s)р\.(?:\s|$)/i.test(text))return "RUB";
+ if(/\$|\busd\b|доллар/i.test(text))return "USD";
+ if(/€|\beur\b|евро/i.test(text))return "EUR";
+ if(/₸|\bkzt\b|тенге/i.test(text))return "KZT";
+ if(/\bbyn\b|бел(?:орус)?\.?\s*руб|\bbr\b/i.test(text))return "BYN";
+ if(/₺|\btry\b|лир/i.test(text))return "TRY";
+ if(/د\.إ|\baed\b|дирхам/i.test(text))return "AED";
+ if(/₾|\bgel\b|лари/i.test(text))return "GEL";
+ if(/֏|\bamd\b|драм/i.test(text))return "AMD";
+ if(/₴|\buah\b|гривн/i.test(text))return "UAH";
+ return "";
+}
 function delfinGuestData(params,visibleFn){
  const ageEntries=[...params.entries()]
   .map(([key,value])=>({key,value,index:Number((key.match(/^kids\[(\d+)\]$/i)||[])[1])}))
@@ -31,12 +45,12 @@ function delfinGuestData(params,visibleFn){
 }
 
 function runSearchParser(){
- const BUTTON_CLASS="tsp-add-button", PRICE_RE=/(?:\d[\s\u00a0]?){4,}\s?₽/;
+ const BUTTON_CLASS="tsp-add-button", PRICE_RE=/(?:\d[\d\s\u00a0\u202f]*)(?:[.,]\d{1,2})?\s*(?:₽|руб(?:лей|ля|ль)?\.?|р\.|\$|€|₸|₺|₾|֏|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)/i;
  const params=new URL(location.href).searchParams;
  const queryDate=params.get("date")||"",queryNights=params.get("nights[0]")||params.get("nights")||"",guests=delfinGuestData(params),queryAdults=guests.adults,queryChildren=guests.children;
  const norm=s=>(s||"").replace(/\u00a0/g," ").replace(/[ \t]+/g," ").replace(/\s*\n\s*/g,"\n").trim();
  const visible=el=>{if(!el)return false;const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.height>0&&s.display!=="none"&&s.visibility!=="hidden";};
- const priceFrom=s=>{const m=norm(s).match(/(?:\d[\s]?){4,}\s?₽/);return m?m[0].replace(/\s+/g," ").trim():"";};
+ const priceFrom=s=>{const m=norm(s).match(/(?:\d[\d\s\u00a0\u202f]*)(?:[.,]\d{1,2})?\s*(?:₽|руб(?:лей|ля|ль)?\.?|р\.|\$|€|₸|₺|₾|֏|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)/i);return m?m[0].replace(/\s+/g," ").trim():"";};
  const generic=/^(цены и бронирование|показать все результаты|показать все|цены|бронирование|отели|санатории|результаты поиска|объект размещения)$/i;
  function goodTitle(s){const t=norm(s);return t.length>=3&&t.length<=180&&!generic.test(t)&&!/тариф|номер|питание|условия|комиссия|забронировать|в подборку|₽|руб\./i.test(t);}
  function offerNodeFor(priceNode){
@@ -147,7 +161,7 @@ function runSearchParser(){
    const f=fields(offerNode),text=norm(offerNode.innerText||offerNode.textContent),hotel=titleOf(card),locationText=locationOf(card);
    const date=text.match(/\d{2}\.\d{2}\.\d{4}/),nights=text.match(/\d+\s*ночей?/i),img=imageOf(card);
    const offer={source:"Дельфин",sourceUrl:location.href,hotel:hotel||"Отель",location:locationText,
-    price,date:queryDate||(date?date[0]:""),nights:queryNights||(nights?(nights[0].match(/\d+/)||[])[0]:""),
+    price,currency:currencyFromText(price)||"RUB",date:queryDate||(date?date[0]:""),nights:queryNights||(nights?(nights[0].match(/\d+/)||[])[0]:""),
     adults:queryAdults,children:queryChildren,childAges:guests.childAges,tariff:f.tariff,room:f.room,meal:f.meal,cancellation:f.cancellation,
     description:"",descriptionLink:"",comment:"",image:img,sourceImage:img,customImage:"",offerText:text.slice(0,1200),createdAt:new Date().toISOString()};
    offer.fingerprint=[location.href,offer.hotel,offer.price,offer.room,offer.tariff,offer.meal].join("|");
@@ -187,9 +201,9 @@ function runAleanParser(){
   if(!digits)return "";
   const amount=Number(digits);
   if(!Number.isFinite(amount))return "";
-  return amount.toLocaleString("ru-RU").replace(/\u00a0/g," ")+" ₽";
+  return amount.toLocaleString("ru-RU").replace(/\u00a0/g," ");
 };
- const currencyOf=t=>{const c=norm(t).replace(/[\d\s.,]+/g,"").trim();return /₽|р\.|руб/i.test(c)?"RUB":c||"RUB";};
+ const currencyOf=t=>currencyFromText(t)||"RUB";
  const addYear=raw=>{const m=norm(raw).match(/(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?/);if(!m)return "";let y=m[3]||String(new Date().getFullYear());if(y.length===2)y="20"+y;return `${m[1].padStart(2,"0")}.${m[2].padStart(2,"0")}.${y}`;};
  function datesOf(tour){
   let ds=[...(tour||document).querySelectorAll("[ng-bind*='Begin|simDate'],[ng-bind*='End|simDate']")].map(textOf).filter(Boolean);
@@ -398,7 +412,7 @@ function runBagtravelsParser(){
   const mealMatch=tariff.match(/(?:\d[\s-]*х?\s*)?разов\w*\s+питан\w*|завтрак\w*|полупансион\w*|полный пансион\w*|всё включено|все включено/i);
   const meal=mealMatch?mealMatch[0]:"";
   return {source:"Рюкзак путешествий",sourceUrl:location.href,hotel:hotel||"Объект размещения",location:locationText,
-   price,date:checkin&&checkout?checkin+" — "+checkout:checkin,checkOutDate:checkout,nights,adults:guests.adults,children:guests.children,childAges:guests.childAges,
+   price,currency:currencyFromText(priceText)||"RUB",date:checkin&&checkout?checkin+" — "+checkout:checkin,checkOutDate:checkout,nights,adults:guests.adults,children:guests.children,childAges:guests.childAges,
    room,tariff,meal,description,descriptionLink:"",comment:"",image,sourceImage:image,customImage:"",
    offerText:[hotel,room,tariff,price,checkin,checkout?"Выезд: "+checkout:""].filter(Boolean).join("\n").slice(0,1800),
    createdAt:new Date().toISOString()};
@@ -542,7 +556,7 @@ function runMultitourParser(){
    e.preventDefault();e.stopPropagation();btn.disabled=true;
    const trip=tripData(),room=roomName(container),tariff=tariffOf(container),food=mealAndOccupancy(container);
      const images=hotelImages();
-   const offer={source:API_SOURCE,sourceUrl:location.href,hotel:titleOf(),location:"",price,date:trip.date,nights:trip.nights,adults:trip.adults,children:trip.children,childAges:trip.childAges,tariff,room,meal:food.meal,description:descriptionOf(),descriptionLink:"",comment:"",image:images[0]||"",images,sourceImage:images[0]||"",customImage:"",flightIncluded:"",cancellation:"",offerText:textOf(container).slice(0,1800),createdAt:new Date().toISOString()};
+   const offer={source:API_SOURCE,sourceUrl:location.href,hotel:titleOf(),location:"",price,currency:currencyFromText(textOf(priceNode))||"RUB",date:trip.date,nights:trip.nights,adults:trip.adults,children:trip.children,childAges:trip.childAges,tariff,room,meal:food.meal,description:descriptionOf(),descriptionLink:"",comment:"",image:images[0]||"",images,sourceImage:images[0]||"",customImage:"",flightIncluded:"",cancellation:"",offerText:textOf(container).slice(0,1800),createdAt:new Date().toISOString()};
    if(food.occupancy&&!offer.adults&&!offer.children){const m=food.occupancy.match(/(\d+)\s*взр\s*\+\s*(\d+)\s*реб/i);if(m){offer.adults=m[1];offer.children=m[2];}}
    offer.fingerprint=[location.href,offer.hotel,offer.date,offer.nights,offer.adults,offer.children,offer.room,offer.meal,offer.tariff,offer.price].join("|");
    try{
@@ -566,7 +580,7 @@ if(/(^|\.)alean\.ru$/i.test(location.hostname)){runAleanParser();return;}
 
 if(location.pathname.startsWith("/search/")){ runSearchParser(); return; }
 const BUTTON_CLASS="tsp-add-button";
-const PRICE_RE=/(?:\d[\s\u00a0]?){4,}\s?₽/;
+const PRICE_RE=/(?:\d[\d\s\u00a0\u202f]*)(?:[.,]\d{1,2})?\s*(?:₽|руб(?:лей|ля|ль)?\.?|р\.|\$|€|₸|₺|₾|֏|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)/i;
 const url=new URL(location.href), params=url.searchParams;
 const queryDate=params.get("date")||"", queryNights=params.get("nights[0]")||params.get("nights")||"", guests=delfinGuestData(params,visible), queryAdults=guests.adults, queryChildren=guests.children;
 const PAGE_TITLE=(document.querySelector("h1")?.innerText||document.title||"").trim();
@@ -578,7 +592,7 @@ const HOTEL_TITLE_SELECTORS=[
 ];
 function visible(el){if(!el)return false;const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.height>0&&s.display!=="none"&&s.visibility!=="hidden";}
 function norm(s){return (s||"").replace(/\u00a0/g," ").replace(/[ \t]+/g," ").replace(/\s*\n\s*/g,"\n").trim();}
-function priceFrom(s){const m=norm(s).match(/(?:\d[\s]?){4,}\s?₽/);return m?m[0].replace(/\s+/g," ").trim():"";}
+function priceFrom(s){const m=norm(s).match(/(?:\d[\d\s\u00a0\u202f]*)(?:[.,]\d{1,2})?\s*(?:₽|руб(?:лей|ля|ль)?\.?|р\.|\$|€|₸|₺|₾|֏|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)/i);return m?m[0].replace(/\s+/g," ").trim():"";}
 function linesOf(node){return (node?.innerText||"").split(/\n+/).map(norm).filter(Boolean);}
 function hasPrice(node){return !!priceFrom(node?.innerText||node?.textContent||"");}
 function hasRoomTariff(node){
@@ -752,6 +766,7 @@ function extractOffer(node,priceNode){
  const offer={
   source:"Дельфин",sourceUrl:location.href,hotel,location:hotelDetailLocation(),
   price:priceFrom(priceNode.innerText||priceNode.textContent),
+  currency:currencyFromText(priceNode.innerText||priceNode.textContent)||"RUB",
   date:queryDate|| (dateLine?dateLine[0]:""),
   nights:queryNights|| (nightsLine?(nightsLine[0].match(/\d+/)||[])[0]:""),
   adults:queryAdults,children:queryChildren,childAges:guests.childAges,

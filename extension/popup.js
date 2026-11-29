@@ -48,6 +48,8 @@ function formatPrice(value){
  const integer=match[2].replace(/\D/g,"").replace(/\B(?=(\d{3})+(?!\d))/g," ");
  return (prefix?prefix+" ":"")+integer+(match[3]||"");
 }
+function currencyLabel(code){const labels={RUB:"руб.",USD:"$",EUR:"€",KZT:"₸",BYN:"Br",TRY:"₺",AED:"د.إ",GEL:"₾",AMD:"֏",UAH:"₴"};return labels[String(code||"").toUpperCase()]||String(code||"");}
+function formatOfferPrice(o){const raw=String(o?.price??"").trim(),formatted=formatPrice(raw);if(!raw)return "—";if(/₽|руб(?:лей|ля|ль)?\.?/i.test(raw))return formatted+" руб.";if(/[$€₸₺₾֏]|\b(?:RUB|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)\b/i.test(raw))return formatted;const suffix=currencyLabel(o?.currency);return [formatted,suffix].filter(Boolean).join(" ");}
 function childrenLabel(o){
  const n=Number(o.children||0);if(!n)return "";
  const mod10=n%10,mod100=n%100;
@@ -73,7 +75,7 @@ function childrenLabel(o){
  }
  return `${n} ${word}${ageText?" ("+ageText+")":""}`;
 }
-const editable=[["price","Стоимость"],["tariff","Тариф"],["room","Номер"],["meal","Питание"],["departureCity","Город вылета"],["flightIncluded","Перелёт"],["description","Описание"],["descriptionLink","Ссылка на описание"]];
+const editable=[["price","Стоимость"],["currency","Валюта (код: RUB, USD, EUR…)"],["tariff","Тариф"],["room","Номер"],["meal","Питание"],["departureCity","Город вылета"],["flightIncluded","Перелёт"],["description","Описание"],["descriptionLink","Ссылка на описание"]];
 async function render(){
  const {offers=[],collectionTitle="Моя подборка"}=await chrome.storage.local.get({offers:[],collectionTitle:"Моя подборка"});
  if(document.activeElement!==titleInput)titleInput.value=collectionTitle;
@@ -84,7 +86,7 @@ async function render(){
  <div class="offer-head"><h3>${esc(o.hotel||"Отель")}</h3><div class="card-tools"><button class="move" data-move="-1" data-index="${i}" ${i===0?"disabled":""} title="Выше">↑</button><button class="move" data-move="1" data-index="${i}" ${i===offers.length-1?"disabled":""} title="Ниже">↓</button><button class="remove" data-remove="${i}" title="Удалить">✕</button></div></div>
  <div class="offer-data">
  <p class="trip-meta"><b>Дата:</b> ${esc(o.date||"—")} · <b>Ночей:</b> ${esc(o.nights||"—")} · <b>Туристы:</b> ${esc(o.adults||"—")} взрослых${childrenLabel(o)?`, ${esc(childrenLabel(o))}`:""}</p>
- <p><b>Стоимость:</b> ${esc(formatPrice(o.price))} руб.</p>
+ <p><b>Стоимость:</b> ${esc(formatOfferPrice(o))}</p>
  <p><b>Тариф:</b> ${esc(o.tariff||"—")}</p><p><b>Номер:</b> ${esc(o.room||"—")}</p><p><b>Питание:</b> ${esc(o.meal||"—")}</p>${o.departureCity?`<p><b>Город вылета:</b> ${esc(o.departureCity)}</p>`:""}<p><b>Перелёт:</b> ${o.flightIncluded==="yes"?"С перелётом":o.flightIncluded==="no"?"Без перелёта":"Не указано"}</p>
 
  ${o.comment?`<p><b>Комментарий:</b> ${esc(o.comment)}</p>`:""}

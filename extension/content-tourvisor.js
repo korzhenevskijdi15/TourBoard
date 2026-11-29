@@ -5,6 +5,20 @@ if (document.documentElement.dataset.tourboardTourvisorLoaded) return;
 document.documentElement.dataset.tourboardTourvisorLoaded = "1";
 
 const BUTTON_CLASS = "tsp-add-button";
+function currencyFromText(raw){
+ const text=String(raw||"").toLowerCase();
+ if(/₽|руб|\bр\./i.test(text))return "RUB";
+ if(/\$|\busd\b|доллар/i.test(text))return "USD";
+ if(/€|\beur\b|евро/i.test(text))return "EUR";
+ if(/₸|\bkzt\b|тенге/i.test(text))return "KZT";
+ if(/\bbyn\b|белорус.*руб/i.test(text))return "BYN";
+ if(/₺|\btry\b|лир/i.test(text))return "TRY";
+ if(/\baed\b|د\.إ|дирхам/i.test(text))return "AED";
+ if(/₾|\bgel\b|лари/i.test(text))return "GEL";
+ if(/֏|\bamd\b|драм/i.test(text))return "AMD";
+ if(/₴|\buah\b|гривн/i.test(text))return "UAH";
+ return "";
+}
 
 // /search and /search.php are Tourvisor's flight-tour results pages.
 // /poisk-otelej remains the separate hotel-only search flow.
@@ -194,7 +208,7 @@ function offerData(row) {
     description, descriptionLink:"", adults:guests.adults, children:guests.children,
     childAges:guests.childAges, date:dates.date, endDate:dates.endDate, nights:dates.nights,
     departureCity:departureCityOf(), flightIncluded:isFlightSearch ? "yes" : "",
-    room, meal, tariff:"", price, currency:"RUB", operator,
+    room, meal, tariff:"", price, currency:currencyFromText(price)||"RUB", operator,
     comment:"", image, sourceImage:image, customImage:"",
     offerText:text(row).slice(0,1800), createdAt:new Date().toISOString()
   };

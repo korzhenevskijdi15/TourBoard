@@ -21,6 +21,12 @@ function childrenLabel(o){
  }
  return `${n} ${word}${ageText?" ("+ageText+")":""}`;
 }const value=(s,fallback="")=>String(s??fallback).trim();
+function formatOfferPrice(o){
+ const raw=value(o?.price,"Цена уточняется"),currency=String(o?.currency||"").trim().toUpperCase();
+ if(!currency||/₽|руб(?:лей|ля|ль)?\.?|[$€₸₺₾֏]|\b(?:RUB|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)\b/i.test(raw))return raw;
+ const labels={RUB:"₽",USD:"$",EUR:"€",KZT:"₸",BYN:"Br",TRY:"₺",AED:"د.إ",GEL:"₾",AMD:"֏",UAH:"₴"};
+ return raw+" "+(labels[currency]||currency);
+}
 function objectDescriptionUrl(o){
  const specified=value(o.descriptionLink);
  if(/^https?:\/\//i.test(specified))return specified;
@@ -63,7 +69,7 @@ function updateHeaderContacts(){
  const phone=managerSettings.phone||"",email=managerSettings.email||"";
  const phoneHref=phone.replace(/[^+\d]/g,"");
  area.innerHTML=`${phone?`<a class="client-phone" href="tel:${esc(phoneHref)}">${esc(phone)}</a>`:""}${email?`<a href="mailto:${esc(email)}">${esc(email)}</a>`:""}`;
- const logo=document.getElementById("clientOrgLogo");if(logo&&managerSettings.logo){logo.src=managerSettings.logo;logo.alt=managerSettings.companyName||"Логотип организации";}
+ const logo=document.getElementById("clientOrgLogo");if(logo){logo.onerror=()=>{if(logo.dataset.fallback!=="1"){logo.dataset.fallback="1";logo.src="/logo/tourboard-logo.png";logo.alt="TourBoard";}else logo.hidden=true;};logo.dataset.fallback="";logo.src=managerSettings.logo||"/logo/tourboard-logo.png";logo.alt=managerSettings.logo?(managerSettings.companyName||"Логотип организации"):"TourBoard";logo.hidden=false;const brand=logo.closest("a");if(brand)brand.href=managerSettings.website||"https://tourboard.online/";}
  const name=document.getElementById("clientOrgName");if(name)name.textContent=managerSettings.companyName||"";
  const address=document.getElementById("clientOrgAddress");if(address)address.textContent=managerSettings.address||"";
  const website=document.getElementById("clientOrgWebsite");if(website){website.href=managerSettings.website||"#";website.textContent=(managerSettings.website||"").replace(/^https?:\/\//,"");website.hidden=!managerSettings.website;}
@@ -72,7 +78,7 @@ function updateHeaderContacts(){
 
 function offerCard(o,i){
  const image=value(o.customImage||o.image||o.sourceImage);
- const price=value(o.price,"Цена уточняется");
+ const price=formatOfferPrice(o);
  const hotel=value(o.hotel,"Вариант размещения");
  const detail=o.comment?`<div class="client-manager-note"><strong>Информация от менеджера</strong><div>${esc(o.comment)}</div></div>`:"";
  const description=value(o.description);
@@ -98,7 +104,7 @@ function offerCard(o,i){
 }
 
 function travelOffer(o,i){
- const image=value(o.customImage||o.image||o.sourceImage),hotel=value(o.hotel,"Вариант размещения"),description=value(o.description),price=value(o.price,"Цена уточняется");
+ const image=value(o.customImage||o.image||o.sourceImage),hotel=value(o.hotel,"Вариант размещения"),description=value(o.description),price=formatOfferPrice(o);
  const descriptionExcerpt=description.length>360?description.slice(0,357).trimEnd()+"…":description;
  const detail=o.comment?'<section class="travel-manager-comment"><strong>Комментарий менеджера</strong><div>'+esc(o.comment)+'</div></section>':"";
  const date=value(o.date),meal=value(o.meal),room=value(o.room),nights=value(o.nights);
@@ -119,7 +125,7 @@ function travelOffer(o,i){
 }
 function universalOffer(o,i){
  const image=value(o.customImage||o.image||o.sourceImage),hotel=value(o.hotel,"Вариант размещения"),description=value(o.description);
- const price=value(o.price,"Цена уточняется"),locationText=value(o.location),nights=value(o.nights);
+ const price=formatOfferPrice(o),locationText=value(o.location),nights=value(o.nights);
  const date=value(o.date),room=value(o.room),meal=value(o.meal),comment=value(o.comment);
  const adults=value(o.adults),children=value(o.children);
  const guests=[adults?`${adults} взрослых`:"",childrenLabel(o)].filter(Boolean).join(" + ");
@@ -150,7 +156,7 @@ function universalOffer(o,i){
 }
 
 function strictOffer(o,i){
- const image=value(o.customImage||o.image||o.sourceImage),hotel=value(o.hotel,"Вариант размещения"),price=value(o.price,"Цена уточняется"),description=value(o.description);
+ const image=value(o.customImage||o.image||o.sourceImage),hotel=value(o.hotel,"Вариант размещения"),price=formatOfferPrice(o),description=value(o.description);
  const excerpt=description.length>360?description.slice(0,357).trimEnd()+"…":description;
  const descriptionMarkup=description?'<p class="client-description strict-description" data-full="'+esc(description)+'">'+esc(excerpt)+'</p>'+(description.length>360?'<button type="button" class="client-description-toggle" aria-expanded="false">подробное описание</button>':""):"";
  const detail=o.comment?'<div class="strict-comment"><strong>Комментарий менеджера:</strong> '+esc(o.comment)+'</div>':"";
@@ -167,9 +173,8 @@ function strictOffer(o,i){
 function cardsScrollOffer(o,i){
  const image=value(o.customImage||o.image||o.sourceImage);
  const hotel=value(o.hotel,"Вариант размещения");
- const price=value(o.price,"Цена уточняется");
- const priceHasCurrency=/₽|руб/i.test(price);
- const priceMarkup=`${esc(price)}${priceHasCurrency?"":' <span class="cards-currency">₽</span>'}`;
+ const price=formatOfferPrice(o);
+ const priceMarkup=esc(price);
  const description=value(o.description);
  const excerpt=description.length>176?description.slice(0,173).trimEnd()+"…":description;
  const detail=o.comment?`<div class="client-manager-note"><strong>Информация от менеджера</strong><div>${esc(o.comment)}</div></div>`:"";
@@ -280,7 +285,7 @@ function modernEmailBodyHtml(collection){
  const managerPhoto=emailImageUrl(settings.managerPhoto);
  const managerBlock=`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse"><tr>${managerPhoto?`<td width="64" valign="top" style="width:64px;padding:0 14px 0 0"><img src="${managerPhoto}" width="52" height="52" alt="${esc(manager)}" style="display:block;width:52px;height:52px;object-fit:cover;border-radius:12px;border:0"></td>`:""}<td valign="top" style="width:100%;min-width:0;max-width:100%;font:14px/1.55 Arial,Helvetica,sans-serif;color:#52657d;overflow-wrap:anywhere;word-break:break-word"><strong style="display:block;font-size:16px;color:#173d65">${esc(manager)}</strong><p style="display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;word-wrap:break-word;word-break:break-word;margin:6px 0 12px">${esc(String(managerSettings.welcomeText||"").trim()||"Помогу выбрать подходящий вариант и отвечу на вопросы. Если предложенные варианты не подошли, подберу другие.")}</p>${managerLinks?`<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>${managerLinks}</tr></table>`:""}</td></tr></table>`;
  const offerHtml=offers.map((o,i)=>{
-  const hotel=value(o.hotel,"Вариант размещения"),image=emailImageUrl(o.customImage||o.image||o.sourceImage),price=value(o.price,"Цена уточняется"),locationText=value(o.location),description=value(o.description),comment=value(o.comment),terms=value(o.cancellation);
+  const hotel=value(o.hotel,"Вариант размещения"),image=emailImageUrl(o.customImage||o.image||o.sourceImage),price=formatOfferPrice(o),locationText=value(o.location),description=value(o.description),comment=value(o.comment),terms=value(o.cancellation);
   const descriptionChars=Array.from(description),emailDescription=descriptionChars.length>400?`${descriptionChars.slice(0,399).join("").trimEnd()}…`:description;
   const descriptionHtml=emailDescription?`<div style="margin:14px 0 0;font:14px/1.65 Arial,Helvetica,sans-serif;color:#59677c">${emailLineText(emailDescription)}</div>`:"";
   const detailRows=[ ["Даты",o.date], ["Ночей",o.nights], ["Город вылета",o.departureCity], ["Номер",o.room], ["Питание",o.meal], ["Туристы",[o.adults?`${o.adults} взрослых`:"",childrenLabel(o)].filter(Boolean).join(" + ")], ["Перелёт",o.flightIncluded==="yes"?"С перелётом":o.flightIncluded==="no"?"Без перелёта":""], ["Тариф",o.tariff] ].filter(([,v])=>value(v));
