@@ -2,6 +2,17 @@ const http=require("http"),fs=require("fs"),path=require("path"),crypto=require(
 // Load optional server/.env; SMTP credentials never leave the server.
 try{for(const line of fs.readFileSync(path.join(__dirname,".env"),"utf8").split(/\r?\n/)){const m=line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);if(m&&!process.env[m[1]])process.env[m[1]]=m[2].replace(/^(["'])(.*)\1$/,"$2")}}catch{}
 let mailTransport=null;
+const passwordResetCodes=new Map(),passwordResetTokens=new Map(),passwordResetRequests=new Map();
+const PASSWORD_RESET_CODE_TTL=3*60*1000,PASSWORD_RESET_TOKEN_TTL=5*60*1000;
+function resetMailTransport(){
+ if(mailTransport)return mailTransport;
+ const smtpPass=process.env.SMTP_PASS;if(!smtpPass)throw new Error("SMTP не настроен на сервере: задайте SMTP_PASS в server/.env");
+ const nodemailer=require("nodemailer");
+ mailTransport=nodemailer.createTransport({host:process.env.SMTP_HOST||"smtp.spaceweb.ru",port:Number(process.env.SMTP_PORT||465),secure:String(process.env.SMTP_SECURE||"true").toLowerCase()==="true",auth:{user:process.env.SMTP_USER||"offers@tourboard.online",pass:smtpPass},connectionTimeout:15000,greetingTimeout:15000,socketTimeout:30000});
+ return mailTransport;
+}
+function resetEmailFor(db,user){const personal=String(user.settings?.email||"").trim();const organizationUser=user.role==="manager"?(db.users?.[user.adminId]||user):user;const organizationEmail=organizationUser.role==="creator"?db.organization?.email:orgSettingsFor(db,organizationUser).email;return String(personal||organizationEmail||"").trim().toLowerCase()}
+function cleanupPasswordResets(){const now=Date.now();for(const [key,value] of passwordResetCodes)if(value.expiresAt<=now)passwordResetCodes.delete(key);for(const [key,value] of passwordResetTokens)if(value.expiresAt<=now)passwordResetTokens.delete(key);for(const [key,value] of passwordResetRequests)if(value<=now)passwordResetRequests.delete(key)}
 const {promisify}=require("util");
 const scrypt=promisify(crypto.scrypt);
 const PORT=Number(process.env.PORT||8787),HOST=String(process.env.HOST||"0.0.0.0"),DATA=path.join(__dirname,"data.json"),PUBLIC_URL=String(process.env.PUBLIC_URL||"https://tourboard.online").replace(/\/$/,"");
@@ -177,6 +188,60 @@ const app=http.createServer(async(req,res)=>{
    if(Object.values(db.users).some(x=>x.username===user.username))return send(res,409,{error:"Такой логин уже существует"});
    db.users[id]=user;migrateLegacy(db,id);write(db);setSession(res,user);return send(res,201,{user:safeUser(user)});
   }catch(e){return send(res,400,{error:e.message})}
+ }
+ if(req.method==="POST"&&u.pathname==="/api/auth/password-reset/request"){
+  try{
+   cleanupPasswordResets();
+   const input=await body(req),username=String(input.username||"").trim().toLowerCase(),email=String(input.email||"").trim().toLowerCase();
+   if(!validateUsername(username)||!email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return send(res,200,{ok:true,message:"Если данные совпадают с настройками учётной записи, код отправлен на указанную почту."});
+   const ip=String(req.headers["x-forwarded-for"]||req.socket.remoteAddress||"").split(",")[0].trim(),requestKey=ip+":"+username;
+   if((passwordResetRequests.get(requestKey)||0)>Date.now())return send(res,429,{error:"Повторно запросить код можно через минуту."});
+   passwordResetRequests.set(requestKey,Date.now()+60*1000);
+   const user=Object.values(db.users||{}).find(x=>x.username===username&&!x.disabled),storedEmail=user?resetEmailFor(db,user):"";
+   if(user&&storedEmail&&storedEmail===email){
+    const code=String(crypto.randomInt(0,1000000)).padStart(6,"0"),key=user.id;
+    const resetRecord={codeHash:crypto.createHash("sha256").update(code).digest("hex"),expiresAt:Date.now()+PASSWORD_RESET_CODE_TTL,attempts:0};passwordResetCodes.set(key,resetRecord);setTimeout(()=>{if(passwordResetCodes.get(key)===resetRecord)passwordResetCodes.delete(key)},PASSWORD_RESET_CODE_TTL);
+    for(const [token,value] of passwordResetTokens)if(value.userId===user.id)passwordResetTokens.delete(token);
+    const transport=resetMailTransport(),from=process.env.SMTP_FROM||"TourBoard <offers@tourboard.online>";
+    const html='<div style="font-family:Arial,sans-serif;color:#20344d;max-width:560px;margin:auto"><h2 style="color:#1769b2">Восстановление пароля TourBoard</h2><p>Код для восстановления пароля:</p><div style="font-size:32px;font-weight:700;letter-spacing:8px;padding:16px 20px;background:#f1f6fc;border-radius:10px;text-align:center">'+code+'</div><p>Код действует 3 минуты. Если вы не запрашивали восстановление пароля, просто проигнорируйте это письмо.</p></div>';
+    await transport.sendMail({from,to:storedEmail,subject:"Код восстановления пароля TourBoard",html,text:"Код восстановления пароля TourBoard: "+code+"\nКод действует 3 минуты."});
+   }
+   return send(res,200,{ok:true,message:"Если данные совпадают с настройками учётной записи, код отправлен на указанную почту."});
+  }catch(e){console.error("Password reset email error:",e.code||"",e.message);return send(res,503,{error:"Не удалось отправить письмо. Попробуйте позже или обратитесь к администратору."})}
+ }
+ if(req.method==="POST"&&u.pathname==="/api/auth/password-reset/verify"){
+  try{
+   cleanupPasswordResets();
+   const input=await body(req),username=String(input.username||"").trim().toLowerCase(),code=String(input.code||"").trim();
+   const user=Object.values(db.users||{}).find(x=>x.username===username&&!x.disabled),record=user?passwordResetCodes.get(user.id):null;
+   if(!record||record.expiresAt<=Date.now()||!/^[0-9]{6}$/.test(code)){
+    if(record&&record.expiresAt<=Date.now())passwordResetCodes.delete(user.id);
+    return send(res,400,{error:"Код неверный или срок его действия истёк. Запросите новый код."});
+   }
+   record.attempts++;
+   const supplied=crypto.createHash("sha256").update(code).digest("hex"),a=Buffer.from(supplied,"hex"),b=Buffer.from(record.codeHash,"hex");
+   if(record.attempts>5||a.length!==b.length||!crypto.timingSafeEqual(a,b)){
+    if(record.attempts>=5)passwordResetCodes.delete(user.id);
+    return send(res,400,{error:"Код неверный или срок его действия истёк. Запросите новый код."});
+   }
+   passwordResetCodes.delete(user.id);
+   const resetToken=crypto.randomBytes(32).toString("hex");
+   const grant={userId:user.id,expiresAt:Date.now()+PASSWORD_RESET_TOKEN_TTL};passwordResetTokens.set(resetToken,grant);setTimeout(()=>{if(passwordResetTokens.get(resetToken)===grant)passwordResetTokens.delete(resetToken)},PASSWORD_RESET_TOKEN_TTL);
+   return send(res,200,{ok:true,resetToken});
+  }catch(e){return send(res,400,{error:"Не удалось проверить код"})}
+ }
+ if(req.method==="POST"&&u.pathname==="/api/auth/password-reset/complete"){
+  try{
+   cleanupPasswordResets();
+   const input=await body(req),token=String(input.resetToken||""),password=String(input.password||""),confirmation=String(input.confirmPassword||""),grant=passwordResetTokens.get(token);
+   if(!grant||grant.expiresAt<=Date.now())return send(res,400,{error:"Сеанс восстановления истёк. Запросите новый код."});
+   if(!passwordValid(password))return send(res,400,{error:"Пароль должен содержать не менее 10 символов"});
+   if(password!==confirmation)return send(res,400,{error:"Пароли не совпадают"});
+   const user=db.users?.[grant.userId];if(!user||user.disabled){passwordResetTokens.delete(token);return send(res,400,{error:"Учётная запись недоступна"})}
+   user.passwordHash=await passwordHash(password);passwordResetTokens.delete(token);passwordResetCodes.delete(user.id);
+   for(const [sessionToken,session] of sessions)if(session.userId===user.id)sessions.delete(sessionToken);
+   write(db);return send(res,200,{ok:true,message:"Пароль успешно изменён. Теперь можно войти."});
+  }catch(e){return send(res,400,{error:e.message||"Не удалось изменить пароль"})}
  }
  if(req.method==="POST"&&u.pathname==="/api/auth/login"){
   try{const input=await body(req),username=String(input.username||"").trim().toLowerCase(),user=Object.values(db.users||{}).find(x=>x.username===username);
@@ -545,6 +610,7 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
   return sendPage(res,user?"cabinet.html":(hasAdmin?"login.html":"setup.html"))
  }
  if(req.method==="GET"&&u.pathname==="/login")return sendPage(res,"login.html");
+ if(req.method==="GET"&&u.pathname==="/password-recovery")return sendPage(res,"password-recovery.html");
  if(req.method==="GET"&&u.pathname==="/setup")return sendPage(res,Object.values(db.users||{}).some(x=>x.role==="creator")?"login.html":"setup.html");
  if(req.method==="GET"&&/^\/analytics\/[^/]+$/.test(u.pathname)){
   const user=currentUser(req);if(!user)return sendPage(res,"login.html");
