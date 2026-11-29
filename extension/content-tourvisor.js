@@ -198,6 +198,8 @@ function offerData(row) {
   const tourists = text(row.querySelector(".TVTourResultItemTourists"));
   const meal = text(row.querySelector(".TVTourResultItemMeal"));
   const price = text(row.querySelector(".TVResultPriceButtonValue"));
+  // Tourvisor renders the currency in a dedicated sibling element (e.g. "РУБ").
+  const currencyLabel = text(row.querySelector(".TVResultPriceButtonCurrency"));
   const operatorNode = row.querySelector("img[alt], [title]");
   const operator = operatorNode?.getAttribute("alt") || operatorNode?.getAttribute("title") || "";
   const description = descriptionOf(card);
@@ -208,7 +210,8 @@ function offerData(row) {
     description, descriptionLink:"", adults:guests.adults, children:guests.children,
     childAges:guests.childAges, date:dates.date, endDate:dates.endDate, nights:dates.nights,
     departureCity:departureCityOf(), flightIncluded:isFlightSearch ? "yes" : "",
-    room, meal, tariff:"", price, currency:currencyFromText(price)||"RUB", operator,
+    room, meal, tariff:"", price,
+    currency:currencyFromText(currencyLabel)||currencyFromText(row.getAttribute("data-qq-currency"))||currencyFromText(price)||"", operator,
     comment:"", image, sourceImage:image, customImage:"",
     offerText:text(row).slice(0,1800), createdAt:new Date().toISOString()
   };
