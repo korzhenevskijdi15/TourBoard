@@ -39,20 +39,28 @@ function childrenLabel(o){
  const n=Number(o.children||0);if(!n)return "";
  const mod10=n%10,mod100=n%100;
  const word=mod10===1&&mod100!==11?"ребёнок":mod10>=2&&mod10<=4&&!(mod100>=12&&mod100<=14)?"ребёнка":"детей";
- const ages=Array.isArray(o.childAges)?o.childAges.filter(Boolean):[];
+ const rawAges=Array.isArray(o.childAges)?o.childAges:(typeof o.childAges==="string"?[o.childAges]:[]);
+ const ages=rawAges.filter(Boolean).flatMap(value=>String(value).split(/\s*[,;]\s*(?=\d)/).map(x=>x.trim()).filter(Boolean));
+ const ageWord=age=>{
+  const v=Number(age),m10=v%10,m100=v%100;
+  return m10===1&&m100!==11?"год":m10>=2&&m10<=4&&!(m100>=12&&m100<=14)?"года":"лет";
+ };
  let ageText="";
- if(ages.length===1)ageText=ages[0];
- else if(ages.length>1){
-  const last=ages[ages.length-1].match(/^(\d+)\s*(.*)$/);
-  const unit=last?.[2]||"лет";
-  const numbers=ages.map(age=>age.match(/^(\d+)/)?.[1]).filter(Boolean);
-  if(numbers.length===ages.length){
+ if(ages.length===1){
+  const m=ages[0].match(/^(\d+)\s*(.*)$/);
+  ageText=m?(m[1]+" "+(m[2]||ageWord(m[1]))):ages[0];
+ }else if(ages.length>1){
+  const parsed=ages.map(age=>age.match(/^(\d+)\s*(.*)$/));
+  if(parsed.every(Boolean)){
+   const numbers=parsed.map(m=>m[1]);
+   const lastUnit=parsed[parsed.length-1][2]||ageWord(numbers[numbers.length-1]);
    const joined=numbers.length===2?numbers.join(" и "):numbers.slice(0,-1).join(", ")+" и "+numbers[numbers.length-1];
-   ageText=joined+" "+unit;
+   ageText=joined+" "+lastUnit;
   }else ageText=ages.length===2?ages.join(" и "):ages.slice(0,-1).join(", ")+" и "+ages[ages.length-1];
  }
  return `${n} ${word}${ageText?" ("+ageText+")":""}`;
-}const editable=[["price","Стоимость"],["tariff","Тариф"],["room","Номер"],["meal","Питание"],["departureCity","Город вылета"],["flightIncluded","Перелёт"],["description","Описание"],["descriptionLink","Ссылка на описание"]];
+}
+const editable=[["price","Стоимость"],["tariff","Тариф"],["room","Номер"],["meal","Питание"],["departureCity","Город вылета"],["flightIncluded","Перелёт"],["description","Описание"],["descriptionLink","Ссылка на описание"]];
 async function render(){
  const {offers=[],collectionTitle="Моя подборка"}=await chrome.storage.local.get({offers:[],collectionTitle:"Моя подборка"});
  if(document.activeElement!==titleInput)titleInput.value=collectionTitle;
