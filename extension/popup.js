@@ -49,7 +49,7 @@ function formatPrice(value){
  return (prefix?prefix+" ":"")+integer+(match[3]||"");
 }
 function currencyLabel(code){const labels={RUB:"руб.",USD:"$",EUR:"€",KZT:"₸",BYN:"Br",TRY:"₺",AED:"د.إ",GEL:"₾",AMD:"֏",UAH:"₴"};return labels[String(code||"").toUpperCase()]||String(code||"");}
-function formatOfferPrice(o){const raw=String(o?.price??"").trim(),formatted=formatPrice(raw);if(!raw)return "—";if(/₽|руб(?:лей|ля|ль)?\.?|[$€₸₺₾֏]|\b(?:RUB|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)\b/i.test(raw))return formatted;const suffix=currencyLabel(o?.currency);return [formatted,suffix].filter(Boolean).join(" ");}
+function formatOfferPrice(o){const raw=String(o?.price??"").trim(),formatted=formatPrice(raw);if(!raw)return "—";if(/₽|руб(?:лей|ля|ль)?\.?/i.test(raw))return formatted+" руб.";if(/[$€₸₺₾֏]|\b(?:RUB|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)\b/i.test(raw))return formatted;const suffix=currencyLabel(o?.currency);return [formatted,suffix].filter(Boolean).join(" ");}
 function childrenLabel(o){
  const n=Number(o.children||0);if(!n)return "";
  const mod10=n%10,mod100=n%100;
