@@ -242,29 +242,36 @@ function runAleanParser(){
   const ds=datesOf(tour),pt=priceText(tour),price=priceNumber(pt||textOf(target)),imgs=imageList(room);
   const descSection=[...document.querySelectorAll(".productSection")].find(sec=>sec.querySelector(".aleanIcons-complex,.aleanIcons-hotel-ta"));
   const description=textOf(descSection?.querySelector(".productSection-content"));
-  // Alean uses its own Angular passenger picker (iPassengersPicker), not
-  // the older .field-passengers markup. Read the visible picker summary first:
-  // e.g. "2 взрослых" and "1 ребёнок" / "0 детей".
+  // Read the visible Alean passenger picker, including every entered child age.
   function occupancyOf(){
    const pickers=[...document.querySelectorAll(".iPassengersPicker")].filter(visible);
    for(const picker of pickers){
     const view=picker.querySelector(".iPassengersPicker-view")||picker;
     const adultsText=textOf(picker.querySelector(".iPassengersPicker-pluralAdults"))||textOf(view);
     const childrenText=textOf(picker.querySelector(".iPassengersPicker-pluralChildren"))||textOf(view);
-    const adults=adultsText.match(/(\d+)\\s*взросл/i)?.[1]||"";
-    const children=childrenText.match(/(\d+)\\s*(?:реб[её]?н|дет)/i)?.[1]||"";
-    if(adults||children)return {adults:adults||params.get("adults")||"",children:children||"0"};
+    const adults=adultsText.match(/(\d+)\s*взросл/i)?.[1]||"";
+    const childNodes=[...picker.querySelectorAll(".iPassengersPicker-childText")];
+    const childAges=childNodes.map(node=>{
+     const t=textOf(node);
+     const m=t.match(/(?:Реб[её]нок\s*:\s*)?(\d+)\s*(лет|года?|месяц(?:а|ев)?)/i);
+     return m?m[1]+" "+m[2].toLowerCase(): "";
+    }).filter(Boolean);
+    let children=childrenText.match(/(\d+)\s*(?:реб[её]?н|дет)/i)?.[1]||"";
+    if(!children&&childNodes.length)children=String(childNodes.length);
+    const count=Number(children||0);
+    return {adults:adults||params.get("adults")||"",children:count>0?String(count):"",childAges:count>0?childAges:[]};
    }
-   // Compatibility fallback for older Alean pages and URL-driven searches.
    const legacy=textOf(document.querySelector(".field-passengers .text,.field-passengers input"));
-   const adults=legacy.match(/(\d+)\\s*взросл/i)?.[1]||params.get("adults")||"";
-   const children=legacy.match(/(\d+)\\s*(?:реб[её]?н|дет)/i)?.[1]||params.get("children")||"";
-   return {adults,children};
+   const adults=legacy.match(/(\d+)\s*взросл/i)?.[1]||params.get("adults")||"";
+   const children=legacy.match(/(\d+)\s*(?:реб[её]?н|дет)/i)?.[1]||params.get("children")||"";
+   const count=Number(children||0);
+   return {adults,children:count>0?String(count):"",childAges:[]};
   }
   const occupancy=occupancyOf();
   const adults=occupancy.adults;
   const children=occupancy.children;
-  return {tour,offer,room,hotel:titleOf(tour),location:regionOf(),price:price||"Цена уточняется",currency:currencyOf(pt),date:ds[0]||params.get("date")||"",nights:nightsOf(tour,ds),adults,children,roomType:textOf(room?.querySelector(".resultProductRoomsExpanded-name,.resultProductRoomsExpanded-title")),meal:boardOf(tour),description,images:imgs,offerText:textOf(offer||tour).slice(0,1800)};
+  const childAges=occupancy.childAges;
+  return {tour,offer,room,hotel:titleOf(tour),location:regionOf(),price:price||"Цена уточняется",currency:currencyOf(pt),date:ds[0]||params.get("date")||"",nights:nightsOf(tour,ds),adults,children,childAges,roomType:textOf(room?.querySelector(".resultProductRoomsExpanded-name,.resultProductRoomsExpanded-title")),meal:boardOf(tour),description,images:imgs,offerText:textOf(offer||tour).slice(0,1800)};
  }
  function bind(target){
   if(!target||target.dataset.tspAleanBound||target.closest("."+BUTTON_CLASS))return;
