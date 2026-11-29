@@ -428,7 +428,11 @@ function runBagtravelsParser(){
   const mealMatch=tariff.match(/(?:\d[\s-]*х?\s*)?разов\w*\s+питан\w*|завтрак\w*|полупансион\w*|полный пансион\w*|всё включено|все включено/i);
   const meal=mealMatch?mealMatch[0]:"";
   return {source:"Рюкзак путешествий",sourceUrl:location.href,hotel:hotel||"Объект размещения",location:locationText,
-   price,currency:currencyFromText(bookingData.currency)||currencyFromText(priceText)||"RUB",date:checkin&&checkout?checkin+" — "+checkout:checkin,checkOutDate:checkout,nights,adults:guests.adults,children:guests.children,childAges:guests.childAges,
+   price,
+   // Read the currency from the structured payload belonging to this tariff.
+   // If the payload is absent, inspect currency metadata / the visible price text.
+   currency:currencyFromText(bookingData.currency)||currencyFromNode(block,priceText)||"",
+   date:checkin&&checkout?checkin+" — "+checkout:checkin,checkOutDate:checkout,nights,adults:guests.adults,children:guests.children,childAges:guests.childAges,
    room,tariff,meal,description,descriptionLink:"",comment:"",image,sourceImage:image,customImage:"",
    offerText:[hotel,room,tariff,price,checkin,checkout?"Выезд: "+checkout:""].filter(Boolean).join("\n").slice(0,1800),
    createdAt:new Date().toISOString()};
