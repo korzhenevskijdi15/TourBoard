@@ -580,7 +580,7 @@ if(/(^|\.)alean\.ru$/i.test(location.hostname)){runAleanParser();return;}
 
 if(location.pathname.startsWith("/search/")){ runSearchParser(); return; }
 const BUTTON_CLASS="tsp-add-button";
-const PRICE_RE=/(?:\d[\d\s\u00a0\u202f]*)(?:[.,]\d{1,2})?\s*(?:₽|руб(?:лей|ля|ль)?\.?|р\.|\$|€|₸|₺|₾|֏|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)/;
+const PRICE_RE=/(?:\d[\d\s\u00a0\u202f]*)(?:[.,]\d{1,2})?\s*(?:₽|руб(?:лей|ля|ль)?\.?|р\.|\$|€|₸|₺|₾|֏|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)/i;
 const url=new URL(location.href), params=url.searchParams;
 const queryDate=params.get("date")||"", queryNights=params.get("nights[0]")||params.get("nights")||"", guests=delfinGuestData(params,visible), queryAdults=guests.adults, queryChildren=guests.children;
 const PAGE_TITLE=(document.querySelector("h1")?.innerText||document.title||"").trim();
