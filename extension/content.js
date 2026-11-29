@@ -592,7 +592,7 @@ const HOTEL_TITLE_SELECTORS=[
 ];
 function visible(el){if(!el)return false;const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.height>0&&s.display!=="none"&&s.visibility!=="hidden";}
 function norm(s){return (s||"").replace(/\u00a0/g," ").replace(/[ \t]+/g," ").replace(/\s*\n\s*/g,"\n").trim();}
-function priceFrom(s){const m=norm(s).match(/(?:\d[\d\s\u00a0\u202f]*)(?:[.,]\d{1,2})?\s*(?:₽|руб(?:лей|ля|ль)?\.?|р\.|\$|€|₸|₺|₾|֏|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)/);return m?m[0].replace(/\s+/g," ").trim():"";}
+function priceFrom(s){const m=norm(s).match(/(?:\d[\d\s\u00a0\u202f]*)(?:[.,]\d{1,2})?\s*(?:₽|руб(?:лей|ля|ль)?\.?|р\.|\$|€|₸|₺|₾|֏|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)/i);return m?m[0].replace(/\s+/g," ").trim():"";}
 function linesOf(node){return (node?.innerText||"").split(/\n+/).map(norm).filter(Boolean);}
 function hasPrice(node){return !!priceFrom(node?.innerText||node?.textContent||"");}
 function hasRoomTariff(node){
