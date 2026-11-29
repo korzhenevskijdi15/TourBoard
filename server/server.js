@@ -12,8 +12,7 @@ const personalKeys=["name","phone","email","telegram","whatsapp","max","vk","man
 const organizationKeys=["companyName","logo","address","website","phone","email","telegram","whatsapp","max","vk","welcomeText"];
 const organizationBoolKeys=["allowManagerSocials","emailCollectionBcc","allowManagerWelcomeText"];
 function orgIdFor(user){return user.organizationId||user.id}
-const LEGACY_DEFAULT_ORGANIZATION_LOGO="https://content.btpanel.ru/storage/uploads/2026/11/25/6b06973cdf73b---11--02-1.webp";
-function orgSettingsFor(db,user){const orgId=orgIdFor(user),settings={...defaultOrganization,...(db.organizations?.[orgId]?.settings|| (user.role==="admin"?db.organization:null)||{})};if(settings.logo===LEGACY_DEFAULT_ORGANIZATION_LOGO)settings.logo="";return settings}
+function orgSettingsFor(db,user){const orgId=orgIdFor(user);return {...defaultOrganization,...(db.organizations?.[orgId]?.settings|| (user.role==="admin"?db.organization:null)||{})}}
 function ensureOrganization(db,adminId,settings){db.organizations=db.organizations||{};db.organizations[adminId]=db.organizations[adminId]||{id:adminId,adminId,userLimit:null,settings:{...defaultOrganization,...(settings||{})}};db.users[adminId].organizationId=adminId;return db.organizations[adminId]}
 function organizationUserCount(db,adminId){return Object.values(db.users||{}).filter(item=>(item.role==="admin"&&item.id===adminId)||(item.role==="manager"&&item.adminId===adminId)).length}
 function organizationUserLimit(db,adminId){const value=db.organizations?.[adminId]?.userLimit;return Number.isInteger(value)&&value>=1?value:null}
