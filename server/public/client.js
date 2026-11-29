@@ -41,7 +41,7 @@ function chips(o){
  if(o.tariff)items.push(`<span class="client-chip">${esc(o.tariff)}</span>`);
  return items.length?`<div class="client-chips">${items.join("")}</div>`:"";
 }
-let managerSettings={name:"Корженевский Дмитрий",phone:"+7 978 550-03-00",email:"",telegram:"https://qui-quo.ru/telegram-chat?user-name=%2B79785500300",whatsapp:"",max:"https://max.ru/u/f9LHodD0cOK8RdqaCnUtHKiJmyXJ0IAIXk5Vf3rNh9LRhvKIG94lDfi9ZBc",vk:"https://vk.com/bag_travels"};
+let managerSettings={name:"Корженевский Дмитрий",phone:"+7 978 550-03-00",email:"",telegram:"",whatsapp:"",max:"https://max.ru/u/f9LHodD0cOK8RdqaCnUtHKiJmyXJ0IAIXk5Vf3rNh9LRhvKIG94lDfi9ZBc",vk:"https://vk.com/bag_travels"};
 function primaryContact(){
  return managerSettings.telegram||managerSettings.whatsapp||managerSettings.max||managerSettings.vk||
  (managerSettings.email?`mailto:${managerSettings.email}`:"")||
