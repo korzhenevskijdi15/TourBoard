@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "TourBoard — Дельфин и Алеан",
+  "name": "TourBoard — Дельфин, Алеан и Турвизор",
   "version": "0.18.7",
   "description": "TourBoard: авторизация, роли администратора и менеджеров",
   "permissions": [
@@ -14,7 +14,11 @@
     "https://alean.ru/*",
     "https://www.alean.ru/*",
     "http://alean.ru/*",
-    "http://www.alean.ru/*"
+    "http://www.alean.ru/*",
+    "https://tourvisor.ru/*",
+    "https://www.tourvisor.ru/*",
+    "http://tourvisor.ru/*",
+    "http://www.tourvisor.ru/*"
   ],
   "content_scripts": [
     {
@@ -27,6 +31,21 @@
       ],
       "js": [
         "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://tourvisor.ru/*",
+        "https://www.tourvisor.ru/*",
+        "http://tourvisor.ru/*",
+        "http://www.tourvisor.ru/*"
+      ],
+      "js": [
+        "content-tourvisor.js"
       ],
       "css": [
         "content.css"
