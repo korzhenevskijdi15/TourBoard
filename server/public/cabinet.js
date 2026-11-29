@@ -26,13 +26,14 @@ if(currentUser.role==="admin"){
  ["collectionsTab","clientsTab","organizationTab","managersTab"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
  ["collectionsPanel","organizationSettings","managersPanel","clientsPanel"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
  $("organizationsTab").hidden=false;$("organizationsTab").style.display="";
+ $("databaseControlTab").hidden=false;$("databaseControlTab").style.display="";
  $("userCreationTab").hidden=false;$("userCreationTab").style.display="";
- const tabs=$("cabinetTabs");tabs.append($("organizationsTab"),$("userCreationTab"),document.querySelector('[data-tab="managerSettings"]'));
+ const tabs=$("cabinetTabs");tabs.append($("organizationsTab"),$("databaseControlTab"),$("userCreationTab"),document.querySelector('[data-tab="managerSettings"]'));
  $("creatorAccountSettings").hidden=false;
 }else{
  if(currentUser.role==="manager")document.querySelector('[data-tab="managerSettings"] span').textContent="Настройки";
  $("clientsTab").hidden=false;$("clientsTab").style.display="";
- ["organizationTab","managersTab","organizationsTab","userCreationTab"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
+ ["organizationTab","managersTab","organizationsTab","databaseControlTab","userCreationTab"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
  ["organizationSettings","managersPanel","organizationsPanel","userCreationPanel"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
  $("creatorAccountSettings").hidden=true;
 }
@@ -91,9 +92,9 @@ $("create").onclick=()=>submit(false);$("save").onclick=()=>submit(true);$("new"
 $("archiveToggleButton").onclick=async()=>{await loadArchivedList();$("activeCollectionsContent").hidden=true;$("archivedPanel").hidden=false;$("archiveToggleButton").hidden=true;};
 $("backToActiveCollections").onclick=()=>{$("archivedPanel").hidden=true;$("activeCollectionsContent").hidden=false;$("archiveToggleButton").hidden=false;};["collectionDateFrom","collectionDateTo","collectionClientSearch","collectionTitleSearch"].forEach(id=>$(id).addEventListener("input",()=>{collectionsPage=1;renderCollections()}));$("clearCollectionFilters").onclick=()=>{["collectionDateFrom","collectionDateTo","collectionClientSearch","collectionTitleSearch"].forEach(id=>$(id).value="");collectionsPage=1;renderCollections()};$("addOffer").onclick=()=>{offers.push(blankOffer());drawOffers();document.querySelector(".offer-edit-card:last-child")?.scrollIntoView({behavior:"smooth",block:"start"})};
 const editRoute=location.pathname.match(/^\/edit\/([^/]+)\/?$/);
-const cabinetTabSections=["collectionsPanel","managerSettings","organizationSettings","managersPanel","clientsPanel","organizationsPanel","userCreationPanel","editor"];
+const cabinetTabSections=["collectionsPanel","managerSettings","organizationSettings","managersPanel","clientsPanel","organizationsPanel","databaseControlPanel","userCreationPanel","editor"];
 function activateCabinetTab(id){cabinetTabSections.forEach(sectionId=>$(sectionId).hidden=sectionId!==id);document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.classList.toggle("active",tab.dataset.tab===id));}
-document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.addEventListener("click",()=>{if(tab.dataset.tab==="editor"&&!editingId){if(!offers.length)offers.push(blankOffer());drawOffers();}activateCabinetTab(tab.dataset.tab);if(tab.dataset.tab==="managerSettings")loadManagerSettings();if(tab.dataset.tab==="organizationSettings"&&currentUser.role==="admin")loadOrgSettings();if(tab.dataset.tab==="managersPanel"&&currentUser.role==="admin")loadManagers();if(tab.dataset.tab==="clientsPanel"&&["admin","manager"].includes(currentUser.role))loadClients();if(tab.dataset.tab==="organizationsPanel"&&currentUser.role==="creator")loadOrganizations();if(tab.dataset.tab==="userCreationPanel"&&currentUser.role==="creator")loadUsers();}));
+document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.addEventListener("click",()=>{if(tab.dataset.tab==="editor"&&!editingId){if(!offers.length)offers.push(blankOffer());drawOffers();}activateCabinetTab(tab.dataset.tab);if(tab.dataset.tab==="managerSettings")loadManagerSettings();if(tab.dataset.tab==="organizationSettings"&&currentUser.role==="admin")loadOrgSettings();if(tab.dataset.tab==="managersPanel"&&currentUser.role==="admin")loadManagers();if(tab.dataset.tab==="clientsPanel"&&["admin","manager"].includes(currentUser.role))loadClients();if(tab.dataset.tab==="organizationsPanel"&&currentUser.role==="creator")loadOrganizations();if(tab.dataset.tab==="databaseControlPanel"&&currentUser.role==="creator")loadDatabaseControl();if(tab.dataset.tab==="userCreationPanel"&&currentUser.role==="creator")loadUsers();}));
 if(editRoute){
  const id=decodeURIComponent(editRoute[1]);
  $("editor").hidden=false;
@@ -231,6 +232,24 @@ function drawOrganizations(){
  if(!list.length){box.innerHTML='<div class="empty">Организации не найдены.</div>';return}
  box.innerHTML=list.map(o=>`<div class="organization-row"><div><h4>${esc(o.name)}</h4><div class="meta">Администратор: ${esc(o.adminName)} · логин: ${esc(o.adminUsername)}</div><div class="meta">Количество пользователей: ${Number(o.userCount)||1}</div><div class="organization-contacts"><span>Телефон: ${esc(o.phone||"—")}</span><span>Email: ${esc(o.email||"—")}</span><span>Сайт: ${esc(o.website||"—")}</span><span>Telegram: ${esc(o.telegram||"—")}</span><span>WhatsApp: ${esc(o.whatsapp||"—")}</span><span>MAX: ${esc(o.max||"—")}</span><span>VK: ${esc(o.vk||"—")}</span></div></div></div>`).join("");
 }
+async function loadDatabaseControl(){
+ const result=$("databaseControlResult"),updated=$("databaseControlUpdated");
+ result.hidden=true;updated.textContent="Обновляем статистику…";
+ try{
+  const r=await fetch("/api/database-control"),d=await r.json();if(!r.ok)throw Error(d.error||"Ошибка загрузки статистики");
+  const percent=d.limitMb>0?d.sizeMb/d.limitMb*100:0,shown=Math.min(100,percent),free=Math.max(0,d.limitMb-d.sizeMb);
+  $("databaseUsageRing").style.background=`conic-gradient(#1769e0 0 ${shown}%, #e8eef6 ${shown}% 100%)`;
+  $("databaseUsagePercent").textContent=percent.toFixed(1).replace(".",",")+"%";
+  $("databaseSizeValue").textContent=d.sizeMb.toLocaleString("ru-RU",{maximumFractionDigits:2})+" МБ";
+  $("databaseSizeCaption").textContent=percent>100?`Превышение лимита на ${(d.sizeMb-d.limitMb).toLocaleString("ru-RU",{maximumFractionDigits:2})} МБ · лимит 2048 МБ`:`Свободно ${free.toLocaleString("ru-RU",{maximumFractionDigits:2})} МБ из 2048 МБ`;
+  $("databaseCollectionsCount").textContent=Number(d.collections).toLocaleString("ru-RU");
+  $("databaseOrganizationsCount").textContent=Number(d.organizations).toLocaleString("ru-RU");
+  $("databaseUsersCount").textContent=Number(d.users).toLocaleString("ru-RU");
+  $("databaseEmailsCount").textContent=Number(d.emailSent).toLocaleString("ru-RU");
+  updated.textContent="Обновлено: "+new Date(d.generatedAt).toLocaleString("ru-RU");
+ }catch(e){updated.textContent="";result.hidden=false;result.textContent="Не удалось загрузить статистику: "+e.message}
+}
+$("refreshDatabaseControl").addEventListener("click",loadDatabaseControl);
 async function loadOrganizations(){
  const box=$("organizationList");box.textContent="Загружаем организации…";
  try{const r=await fetch("/api/organizations"),d=await r.json();if(!r.ok)throw Error(d.error||"Ошибка загрузки");organizationsCache=d;drawOrganizations()}
