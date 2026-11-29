@@ -55,6 +55,7 @@ async function load(){
 }
 const bookingForm=document.getElementById("bookingRequestForm");
 const bookingSubmit=bookingForm.querySelector('button[type="submit"]');
+const privacyConsent=document.getElementById("bookingPrivacyConsent");
 const bookingStatus=document.createElement("p");
 bookingStatus.className="booking-form-note";
 bookingStatus.setAttribute("role","status");
@@ -64,11 +65,12 @@ bookingForm.appendChild(bookingStatus);
 bookingForm.addEventListener("submit",async event=>{
  event.preventDefault();
  if(!bookingForm.reportValidity())return;
+ if(!privacyConsent.checked){privacyConsent.focus();return;}
  bookingSubmit.disabled=true;
  bookingSubmit.textContent="Отправляем запрос…";
  bookingStatus.hidden=true;
  try{
-  const response=await fetch("/api/booking-request",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({collectionId,offerIndex,name:document.getElementById("bookingName").value.trim(),phone:document.getElementById("bookingPhone").value.trim()})});
+  const response=await fetch("/api/booking-request",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({collectionId,offerIndex,name:document.getElementById("bookingName").value.trim(),phone:document.getElementById("bookingPhone").value.trim(),privacyConsent:privacyConsent.checked})});
   const result=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(result.error||"Не удалось отправить запрос");
   bookingStatus.textContent="Запрос отправлен! Организация получила ваши контактные данные.";
