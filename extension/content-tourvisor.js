@@ -128,10 +128,36 @@ function guestData() {
   const childrenFromSummary =
     summary.match(/(\d+)\s*(?:реб[её]?н(?:ок|ка)?|дет(?:ей|и)?|реб\.?)/i)?.[1] || "";
 
+  // Tourvisor's /tours/ pages can keep the selected guest ages in the URL
+  // rather than in the visible .TVTouristStatic tooltip used on /search.
+  const params = new URLSearchParams(location.search);
+  const ageParams = [...params.entries()]
+    .map(([key, value]) => {
+      const match = key.match(/^(?:s_)?child_age(?:\[(\d+)\]|_(\d+))$/i);
+      return match ? {index:Number(match[1] || match[2]), value:String(value).trim()} : null;
+    })
+    .filter(item => item && item.value !== "")
+    .sort((a, b) => a.index - b.index);
+  const urlChildAges = ageParams.map(item => {
+    if (!/^\d+$/.test(item.value)) return item.value;
+    const age = Number(item.value);
+    const lastTwo = age % 100, last = age % 10;
+    const unit = last === 1 && lastTwo !== 11 ? "год" :
+      last >= 2 && last <= 4 && !(lastTwo >= 12 && lastTwo <= 14) ? "года" : "лет";
+    return age + " " + unit;
+  });
+
+  const urlAdults = params.get("s_adults") || params.get("adults") || "";
+  const urlChildren = params.get("s_child") || params.get("children") || "";
+  const childAges = cachedTourvisorGuests.childAges.length
+    ? [...cachedTourvisorGuests.childAges]
+    : urlChildAges;
+
   return {
-    adults: cachedTourvisorGuests.adults || adultFromSummary,
-    children: cachedTourvisorGuests.children || childrenFromSummary,
-    childAges: [...cachedTourvisorGuests.childAges]
+    adults: cachedTourvisorGuests.adults || adultFromSummary || urlAdults,
+    children: cachedTourvisorGuests.children || childrenFromSummary ||
+      (urlChildren ? String(urlChildren) : childAges.length ? String(childAges.length) : ""),
+    childAges
   };
 }
 function hotelFor(row) {
