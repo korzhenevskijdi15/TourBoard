@@ -12,7 +12,7 @@ body{margin:0;background:#f3f6fa;color:var(--navy);font-family:Inter,-apple-syst
 .booking-lead{font-size:14px;line-height:1.7;color:#718096;margin:0 0 28px}
 #bookingRequestForm{display:flex;flex-direction:column}
 #bookingRequestForm>label:not(.booking-consent){font-size:13px;font-weight:700;margin:0 0 9px}
-#bookingRequestForm label span{color:#d94a4a}
+#bookingRequestForm>label:not(.booking-consent) span{color:#d94a4a}
 #bookingRequestForm input:not([type="checkbox"]){width:100%;height:52px;border:1px solid #d7e1ed;border-radius:10px;background:#fff;padding:0 15px;font:inherit;font-size:14px;color:var(--navy);outline:none;margin-bottom:20px}
 #bookingRequestForm input:focus{border-color:#5d9bda;box-shadow:0 0 0 3px rgba(55,126,202,.12)}
 .booking-consent{display:flex;align-items:flex-start;gap:10px;margin:0 0 18px;font-size:12px;line-height:1.55;color:#53647a;cursor:pointer}
