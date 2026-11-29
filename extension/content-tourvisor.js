@@ -149,7 +149,7 @@ function bindRow(row) {
       }, 3500);
     }
   });
-  priceWrap.appendChild(btn);
+  priceWrap.insertAdjacentElement("afterend", btn);
 }
 function scan() {
   document.querySelectorAll("tr.TVTourResultItem, t-tr.TVTourResultItem, .TVTourResultItem").forEach(bindRow);
