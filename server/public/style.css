@@ -1314,3 +1314,14 @@ body.modal-open{overflow:hidden}
 .organization-limit-save:hover{opacity:1}
 .organization-limit-result{grid-area:result}
 @media(max-width:480px){.organization-limit-form{grid-template-columns:1fr;grid-template-areas:"title" "input" "unlimited" "save" "result"}.organization-limit-save{justify-self:start}}
+
+
+/* Compact single-row organization user-limit controls */
+.organization-limit-form{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px}
+.organization-limit-form .organization-limit-title{flex:0 1 auto;white-space:nowrap}
+.organization-limit-form .organization-limit-input{flex:0 0 112px;margin:0}
+.organization-limit-form .organization-limit-input input[type=number]{width:100%;box-sizing:border-box}
+.organization-limit-form .organization-limit-unlimited{flex:0 0 auto;margin:0;white-space:nowrap}
+.organization-limit-form .organization-limit-save{flex:0 0 auto;margin-left:auto}
+.organization-limit-form .organization-limit-result{flex-basis:100%}
+@media(max-width:760px){.organization-limit-form{gap:10px}.organization-limit-form .organization-limit-title{white-space:normal}.organization-limit-form .organization-limit-save{margin-left:0}}
