@@ -121,11 +121,37 @@ function descriptionOf(card) {
   return text(node);
 }
 function imageOf(card) {
-  const imgs = [...(card?.querySelectorAll(".TVResultItemImageWrapper img, img") || [])]
-    .filter(img => img.currentSrc && img.naturalWidth >= 100 && img.naturalHeight >= 60 &&
-      !/logo|icon|avatar|flag/i.test((img.alt || "") + " " + img.src));
-  imgs.sort((a,b) => b.naturalWidth*b.naturalHeight - a.naturalWidth*a.naturalHeight);
-  return imageUrl(imgs[0]?.currentSrc || imgs[0]?.src || "");
+  if (!card) return "";
+
+  // Tourvisor often renders the hotel cover as a CSS background rather than <img>.
+  // Example from the live DOM:
+  // .TVPhotoGalleryImage[style*="background-image"]
+  const backgroundNodes = [
+    ...card.querySelectorAll(
+      ".TVPhotoGalleryImage, .TVGalleryList [style*='background-image'], [style*='background-image']"
+    )
+  ];
+
+  for (const node of backgroundNodes) {
+    const css = getComputedStyle(node).backgroundImage || node.style.backgroundImage || "";
+    const match = css.match(/url\\((?:["']?)(.*?)["']?\\)/i);
+    const url = imageUrl(match?.[1] || "");
+    if (url && !/logo|icon|avatar|flag/i.test(url)) return url;
+  }
+
+  // Fallback for versions of Tourvisor that use ordinary or lazy-loaded images.
+  const imgs = [...card.querySelectorAll(
+    ".TVResultItemImageWrapper img, .TVPhotoGalleryImage img, img"
+  )].filter(img =>
+    (img.currentSrc || img.src || img.dataset.src || img.getAttribute("data-src")) &&
+    (!img.naturalWidth || img.naturalWidth >= 100) &&
+    (!img.naturalHeight || img.naturalHeight >= 60) &&
+    !/logo|icon|avatar|flag/i.test((img.alt || "") + " " + (img.currentSrc || img.src || ""))
+  );
+
+  imgs.sort((a,b) => (b.naturalWidth*b.naturalHeight) - (a.naturalWidth*a.naturalHeight));
+  const img = imgs[0];
+  return imageUrl(img?.currentSrc || img?.src || img?.dataset.src || img?.getAttribute("data-src") || "");
 }
 function locationOf(card) {
   return text(card?.querySelector(".TVResultItemSubTitle, .TVResultItemSubtitle"));
