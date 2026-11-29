@@ -29,7 +29,18 @@ function childrenLabel(o){
  const mod10=n%10,mod100=n%100;
  const word=mod10===1&&mod100!==11?"ребёнок":mod10>=2&&mod10<=4&&!(mod100>=12&&mod100<=14)?"ребёнка":"детей";
  const ages=Array.isArray(o.childAges)?o.childAges.filter(Boolean):[];
- return `${n} ${word}${ages.length?" ("+ages.join(", ")+")":""}`;
+ let ageText="";
+ if(ages.length===1)ageText=ages[0];
+ else if(ages.length>1){
+  const last=ages[ages.length-1].match(/^(\\d+)\\s*(.*)$/);
+  const unit=last?.[2]||"лет";
+  const numbers=ages.map(age=>age.match(/^(\\d+)/)?.[1]).filter(Boolean);
+  if(numbers.length===ages.length){
+   const joined=numbers.length===2?numbers.join(" и "):numbers.slice(0,-1).join(", ")+" и "+numbers[numbers.length-1];
+   ageText=joined+" "+unit;
+  }else ageText=ages.length===2?ages.join(" и "):ages.slice(0,-1).join(", ")+" и "+ages[ages.length-1];
+ }
+ return `${n} ${word}${ageText?" ("+ageText+")":""}`;
 }const editable=[["price","Стоимость"],["tariff","Тариф"],["room","Номер"],["meal","Питание"],["flightIncluded","Перелёт"],["description","Описание"],["descriptionLink","Ссылка на описание"]];
 async function render(){
  const {offers=[],collectionTitle="Моя подборка"}=await chrome.storage.local.get({offers:[],collectionTitle:"Моя подборка"});
