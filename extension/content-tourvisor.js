@@ -54,8 +54,8 @@ function guestData() {
     ".TVTooltipTip.TVTouristsSelectTooltip, .TVTouristsSelectTooltip, .TVTouristsSelectTooltipContent"
   );
   const root = tooltip || document;
-  const adultNode = root.querySelector(".TVTouristCount.TVtouristAll") ||
-    root.querySelector(".TVTouristAll .TVTouristCount") ||
+  const adultNode = root.querySelector(".TVTouristCount[class*=\"TouristAll\"], [class*=\"TouristAll\"] .TVTouristCount") ||
+    root.querySelector("[class*=\"TouristAll\"]") ||
     root.querySelector(".TVTouristStatic");
   const adultCandidates = [
     pseudoText(adultNode, "::after"),
