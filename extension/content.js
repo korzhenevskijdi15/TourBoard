@@ -385,7 +385,8 @@ function runBagtravelsParser(){
   const guests={adults:params.get("adults")||guestAdults,children:childAges.length?String(childAges.length):(guestChildren||params.get("children")||"0"),childAges};
   const descriptionRoot=document.querySelector("#description");
   const descriptionParagraphs=descriptionRoot?[...descriptionRoot.querySelectorAll(":scope > p")].map(textOf).filter(text=>text.length>30):[];
-  const description=(descriptionParagraphs.length?descriptionParagraphs:textOf(descriptionRoot).replace(/^О\s+санатории\s+["«][^"»]+["»]\s*/i,"")).join("\n").trim().slice(0,5000);
+  const descriptionParts=descriptionParagraphs.length?descriptionParagraphs:[textOf(descriptionRoot).replace(/^О\s+санатории\s+["«][^"»]+["»]\s*/i,"")];
+  const description=descriptionParts.join("\n").trim().slice(0,5000);
   const addressNode=[...document.querySelectorAll("p")].find(el=>visible(el)&&/^(?:Адрес|Расположение)\s*:/i.test(textOf(el)));
   const locationText=textOf(addressNode).replace(/^(?:Адрес|Расположение)\s*:\s*/i,"");
   const primaryGalleryImage=document.querySelector('.image-gallery-slide[aria-label="Go to Slide 1"] img')||
