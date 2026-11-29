@@ -45,38 +45,35 @@ function parseDateRange(value) {
 function pseudoText(el, pseudo) {
   if (!el) return "";
   const value = getComputedStyle(el, pseudo).content || "";
-  return value.replace(/^["']|["']$/g, "").trim();
+  return value.replace(/^["']|["']$/g, "").replace(/&nbsp;/gi, " ").replace(/\u00a0/g, " ").trim();
 }
 function guestData() {
-  // Tourvisor renders passenger labels through CSS pseudo-elements:
-  // adults in .TVTouristCount::after and child ages in .TVTouristChild::before.
-  const tooltip = document.querySelector(
-    ".TVTooltipTip.TVTouristsSelectTooltip, .TVTouristsSelectTooltip, .TVTouristsSelectTooltipContent"
+  // Search globally: the tooltip may be visually closed when an offer is added.
+  const adultNode = document.querySelector(
+    ".TVTouristCount.TVTouristAll, .TVTouristCount[class*='TouristAll'], .TVTouristAll"
   );
-  const root = tooltip || document;
-  const adultNode = root.querySelector(".TVTouristCount[class*=\"TouristAll\"], [class*=\"TouristAll\"] .TVTouristCount") ||
-    root.querySelector("[class*=\"TouristAll\"]") ||
-    root.querySelector(".TVTouristStatic");
   const adultCandidates = [
     pseudoText(adultNode, "::after"),
     pseudoText(adultNode, "::before"),
     text(adultNode),
-    text(root.querySelector(".TVTouristsSelect")),
-    text(document.querySelector(".TVMainSelectContent"))
+    text(document.querySelector(".TVMainSelectContent")),
+    text(document.querySelector(".TVTouristsSelectTooltipContent"))
   ];
   let adults = "";
   for (const value of adultCandidates) {
-    const match = value.match(/(\d+)\s*взросл/i);
+    const match = value.match(/(\d+)\s*(?:взросл(?:ых|ый|ого)?|взр\.?)/i);
     if (match) { adults = match[1]; break; }
   }
 
-  const childItems = [...root.querySelectorAll(".TVTouristChildItem")];
-  const childAges = childItems.map(item => {
-    const ageNode = item.querySelector(".TVTouristChild") || item;
+  const childItems = [...document.querySelectorAll(".TVTouristChildItem")];
+  const childNodes = [...document.querySelectorAll(".TVTouristChild")];
+  const ageNodes = childNodes.length ? childNodes : childItems;
+  const childAges = ageNodes.map(node => {
+    const item = node.closest(".TVTouristChildItem") || node;
     const candidates = [
-      pseudoText(ageNode, "::before"),
-      pseudoText(ageNode, "::after"),
-      text(ageNode),
+      pseudoText(node, "::before"),
+      pseudoText(node, "::after"),
+      text(node),
       pseudoText(item, "::before"),
       pseudoText(item, "::after"),
       text(item)
@@ -88,16 +85,13 @@ function guestData() {
     return "";
   }).filter(Boolean);
 
-  const summary = text(document.querySelector(".TVMainSelectContent"));
-  const summaryChildren = summary.match(/(\d+)\s*(?:реб[её]?н|дет)/i)?.[1] || "";
-  const dynamicText = text(root.querySelector(".TVTouristDynamic"));
-  const dynamicCount = dynamicText.match(/\d+/)?.[0] || "";
-  const childCount = Math.max(childItems.length, childAges.length, Number(summaryChildren), Number(dynamicCount));
-  return {
-    adults,
-    children: childCount ? String(childCount) : "",
-    childAges
-  };
+  const summary = text(document.querySelector(".TVMainSelectContent")) +
+    " " + text(document.querySelector(".TVTouristsSelectTooltipContent"));
+  const summaryAdult = summary.match(/(\d+)\s*(?:взросл(?:ых|ый|ого)?|взр\.?)/i)?.[1] || "";
+  if (!adults) adults = summaryAdult;
+  const summaryChildren = summary.match(/(\d+)\s*(?:реб[её]?н(?:ок|ка)?|дет(?:ей|и)?|реб\.?)/i)?.[1] || "";
+  const childCount = Math.max(childItems.length, childAges.length, Number(summaryChildren));
+  return {adults, children:childCount ? String(childCount) : "", childAges};
 }
 function hotelFor(row) {
   return row.closest(".TVHotelResultItem") ||
