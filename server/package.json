@@ -5,10 +5,12 @@
     "start": "node server.js",
     "db:migrate-json": "node scripts/migrate-json-to-postgres.js",
     "test:db": "node db/test-migrations.js",
-    "test": "npm run test:db && npm run test:notifications && npm run test:access && npm run test:timezone",
+    "test": "npm run test:db && npm run test:notifications && npm run test:access && npm run test:timezone && npm run test:organization-archive && npm run test:organization-deletion",
     "test:notifications": "node db/test-subscription-notifications.js",
     "test:access": "node db/test-subscription-access.js",
-    "test:timezone": "node db/test-time-zone.js"
+    "test:timezone": "node db/test-time-zone.js",
+    "test:organization-archive": "node db/test-organization-archive.js",
+    "test:organization-deletion": "node db/test-organization-deletion.js"
   },
   "dependencies": {
     "nodemailer": "^7.0.10",
