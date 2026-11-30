@@ -99,6 +99,8 @@ function childrenLabel(o){
 }
 const editable=[["price","Стоимость"],["currency","Валюта (код: RUB, USD, EUR…)"],["tariff","Тариф"],["room","Номер"],["meal","Питание"],["departureCity","Город вылета"],["flightIncluded","Перелёт"],["description","Описание"],["descriptionLink","Ссылка на описание"]];
 async function render(){
+ const expandedDetails=[...list.querySelectorAll("details.edit-offer-fields")].map(details=>details.open);
+ const listScrollTop=list.scrollTop,windowScrollY=window.scrollY;
  const {offers=[],collectionTitle="Моя подборка"}=await chrome.storage.local.get({offers:[],collectionTitle:"Моя подборка"});
  if(document.activeElement!==titleInput)titleInput.value=collectionTitle;
  const n=offers.length,mod10=n%10,mod100=n%100;
@@ -121,6 +123,8 @@ async function render(){
  </details>
  ${o.cancellation?`<p class="conditions"><b>Условия:</b> ${esc(o.cancellation)}</p>`:""}
  </article>`).join("");
+ list.querySelectorAll("details.edit-offer-fields").forEach((details,index)=>{details.open=expandedDetails[index]??false});
+ list.scrollTop=listScrollTop;window.scrollTo(0,windowScrollY);
 }
 list.addEventListener("click",async e=>{
  const remove=e.target.dataset.remove,move=e.target.dataset.move;
