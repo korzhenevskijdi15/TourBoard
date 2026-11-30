@@ -1415,3 +1415,14 @@ body.subscription-readonly [data-up],
 body.subscription-readonly [data-down]{display:none!important}
 body.subscription-readonly #editor .offers-toolbar,
 body.subscription-readonly #editor .actions{opacity:.55}
+
+
+/* Free organization access and in-app notices. */
+.organization-free-access-form,.organization-free-termination-form{display:grid;gap:10px;margin:14px 0;padding:14px;border:1px solid #dce5ef;border-radius:12px;background:#f8fafc}
+.organization-free-access-form>strong,.organization-free-termination-form>strong{color:#20344d}
+.organization-free-access-form label,.organization-free-termination-form label{display:grid;gap:5px}
+.organization-free-access-form textarea,.organization-free-termination-form textarea{width:100%;min-height:64px;resize:vertical}
+.organization-access-history{margin:8px 0;padding:10px 12px;border-radius:8px;background:#f4f7fb}
+.organization-in-app-notification{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid rgba(116,85,29,.18)}
+.organization-in-app-notification button{flex:0 0 auto}
+@media(max-width:640px){.organization-in-app-notification{align-items:flex-start;flex-direction:column}}
