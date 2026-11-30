@@ -19,7 +19,8 @@ function subscriptionNotice(type, organizationName, expiresAt, requestedTimeZone
     1: "Завтра заканчивается доступ к TourBoard",
     today: "Сегодня заканчивается доступ к TourBoard",
     expired: "Доступ к TourBoard ограничен",
-    terminated: accessType === "free" ? "Бесплатный доступ к TourBoard досрочно прекращён" : "Оплаченный доступ к TourBoard досрочно прекращён",\n    terminated_immediate: "Доступ к TourBoard немедленно приостановлен"
+    terminated: accessType === "free" ? "Бесплатный доступ к TourBoard досрочно прекращён" : "Оплаченный доступ к TourBoard досрочно прекращён",
+    terminated_immediate: "Доступ к TourBoard немедленно приостановлен"
   };
   const intros = {
     7: "Через 7 дней закончится оплаченный период использования TourBoard.",
@@ -27,12 +28,18 @@ function subscriptionNotice(type, organizationName, expiresAt, requestedTimeZone
     1: "Завтра закончится оплаченный период использования TourBoard.",
     today: "Сегодня заканчивается оплаченный период использования TourBoard.",
     expired: "Срок доступа завершился. Для вашей организации включён трёхдневный льготный период.",
-    terminated: accessType === "free" ? "Создатель TourBoard досрочно прекратил бесплатный доступ вашей организации. Начался трёхдневный льготный период." : "Создатель TourBoard досрочно прекратил оплаченный доступ вашей организации. Начался трёхдневный льготный период.",\n    terminated_immediate: "Создатель TourBoard немедленно приостановил доступ вашей организации. Льготный период не предоставляется."
+    terminated: accessType === "free" ? "Создатель TourBoard досрочно прекратил бесплатный доступ вашей организации. Начался трёхдневный льготный период." : "Создатель TourBoard досрочно прекратил оплаченный доступ вашей организации. Начался трёхдневный льготный период.",
+    terminated_immediate: "Создатель TourBoard немедленно приостановил доступ вашей организации. Льготный период не предоставляется."
   };
   const subject = subjects[type], name = escapeMail(organizationName || "вашей организации");
   const intro = ["terminated","terminated_immediate"].includes(type) ? intros[type] : ({7:"Через 7 дней закончится " + accessLabel + " для вашей организации.",3:"Через 3 дня закончится " + accessLabel + " для вашей организации.",1:"Завтра закончится " + accessLabel + " для вашей организации.",today:"Сегодня заканчивается " + accessLabel + " для вашей организации.",expired:accessType === "free" ? "Срок бесплатного доступа завершился. Для вашей организации включён трёхдневный льготный период." : accessType === "trial" ? "Пробный период завершился. Для вашей организации включён трёхдневный льготный период." : "Оплаченный период завершился. Для вашей организации включён трёхдневный льготный период."})[type] || intros[type] || ("Скоро закончится " + accessLabel + " для вашей организации.");
   const html = '<div style="font-family:Arial,sans-serif;color:#20344d;max-width:620px;margin:auto"><h2 style="color:#1769b2">' + escapeMail(subject) + '</h2><p>Для организации <strong>' + name + '</strong>.</p><p>' + escapeMail(intro) + '</p><p>Дата окончания доступа: <strong>' + date + '</strong> (часовой пояс организации: ' + escapeMail(timeZone) + ').</p><p>После окончания срока кабинет будет доступен в режиме просмотра: существующие подборки и публичные страницы продолжат работать, а создание и изменение данных будет временно недоступно.</p><p>Для продления обратитесь к ответственному представителю TourBoard.</p><p style="color:#78879a;font-size:12px">Автоматическое уведомление сервиса TourBoard.</p></div>';
-  const text = subjects[type] + "\n\n" + intro + "\nОрганизация: " + (organizationName || "") + "\nДата окончания: " + date + " (часовой пояс организации: " + timeZone + ").\nПосле окончания льготного периода кабинет будет доступен в режиме просмотра.";
+  const text = subjects[type] + "
+
+" + intro + "
+Организация: " + (organizationName || "") + "
+Дата окончания: " + date + " (часовой пояс организации: " + timeZone + ").
+После окончания льготного периода кабинет будет доступен в режиме просмотра.";
   return { subject, html, text };
 }
 
