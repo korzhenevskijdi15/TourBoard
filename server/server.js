@@ -749,6 +749,14 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
   const hasAdmin=Object.values(db.users||{}).some(x=>x.role==="admin"),user=currentUser(req);
   return sendPage(res,user?"cabinet.html":(hasAdmin?"login.html":"setup.html"))
  }
+ if(req.method==="GET"&&u.pathname==="/api/public/tariffs"){
+  try{
+   const result=await pgStore.pool.query("SELECT id,name,monthly_price,user_limit,available_templates,analytics_level FROM tariffs WHERE status='active' AND publish_on_site=TRUE ORDER BY user_limit,monthly_price,name");
+   return send(res,200,result.rows.map(row=>({id:row.id,name:row.name,monthlyPrice:Number(row.monthly_price)||0,userLimit:row.user_limit,availableTemplates:row.available_templates||[],analyticsLevel:row.analytics_level})));
+  }catch(error){console.error("Public tariff list error:",error.message);return send(res,503,{error:"Не удалось загрузить тарифы"})}
+ }
+ if(req.method==="GET"&&u.pathname==="/tariffs")return sendPage(res,"tariffs.html");
+ if(req.method==="GET"&&u.pathname==="/tariff-request")return sendPage(res,"tariff-request.html");
  if(req.method==="GET"&&u.pathname==="/login")return sendPage(res,"login.html");
  if(req.method==="GET"&&u.pathname==="/password-recovery")return sendPage(res,"password-recovery.html");
  if(req.method==="GET"&&u.pathname==="/setup")return sendPage(res,Object.values(db.users||{}).some(x=>x.role==="creator")?"login.html":"setup.html");
