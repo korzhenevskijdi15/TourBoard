@@ -1368,3 +1368,23 @@ body.modal-open{overflow:hidden}
  #editor .offer-edit-card .field-grid select{font-weight:400;color:#71839a}
  #editor .offer-edit-card .field-grid>label:first-child input{font-weight:700;color:#18304e}
 }
+
+/* Creator tariff management */
+.tariff-form{padding:18px 0 24px;border-bottom:1px solid var(--border,#e0e8f2)}
+.tariff-publish-setting{align-self:end;margin-bottom:12px}
+.tariff-template-fieldset{border:1px solid #dfe7f0;border-radius:12px;padding:14px 16px;margin:12px 0 18px;min-width:0}
+.tariff-template-fieldset legend{padding:0 6px;font-weight:600;color:#33465e}
+.tariff-template-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 16px}
+.tariff-template-options .checkbox-setting{margin:0}
+.tariff-list-heading{display:flex;align-items:baseline;justify-content:space-between;gap:18px;margin:24px 0 12px}
+.tariff-list-heading h4{margin:0}
+.tariff-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px;border:1px solid #e0e8f2;border-radius:12px;background:var(--panel,#fff)}
+.tariff-row+.tariff-row{margin-top:12px}
+.tariff-row-archived{opacity:.78;background:#f8fafc}
+.tariff-row-main{min-width:0;flex:1}
+.tariff-row-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tariff-row-heading h4{margin:0}
+.tariff-status{font-size:12px;border-radius:20px;padding:4px 9px;background:#e8f5ed;color:#267348}
+.tariff-status.archived{background:#edf0f4;color:#657386}
+.tariff-row-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+@media(max-width:650px){.tariff-row{align-items:flex-start;flex-direction:column}.tariff-row-actions{width:100%}.tariff-row-actions button{flex:1}.tariff-list-heading{align-items:flex-start;flex-direction:column;gap:4px}}
