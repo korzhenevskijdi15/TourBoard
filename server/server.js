@@ -404,7 +404,7 @@ const app=http.createServer(async(req,res)=>{
   const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),org=db.organizations?.[admin.id]||{},tariff=organizationTariff(db,admin.id),userCount=organizationUserCount(db,admin.id),userLimit=organizationUserLimit(db,admin.id),access=organizationAccessState(db,admin);return {id:orgIdFor(admin),name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,userLimit,unlimited:userLimit===null,overLimit:userLimit!==null&&userCount>userLimit,tariffId:org.tariffId||null,tariffName:tariff?.name||"Не назначен",tariffStatus:tariff?.status||null,accessExpiresAt:org.accessExpiresAt||null,accessType:access.accessType||"paid",freeAccessReason:org.freeAccessReason||"",freeAccessTerminatedAt:org.freeAccessTerminatedAt||null,paidAccessTerminationMode:org.paidAccessTerminationMode||null,paidAccessTerminationReason:org.paidAccessTerminationReason||"",timeZone:settings.timeZone||DEFAULT_TIME_ZONE,accessStatus:access.status,graceEndsAt:access.graceEndsAt,accessExpired:access.restricted,phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
   return send(res,200,organizations)
  }
- const orgArchiveMatch=u.pathname.match(/^\\/api\\/organizations\\/([^/]+)\\/archive$/);
+ const orgArchiveMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/archive$/);
  if(req.method==="GET"&&orgArchiveMatch){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   try{
@@ -451,7 +451,7 @@ const app=http.createServer(async(req,res)=>{
    return send(res,error.message.includes("size limit")?413:503,{error:error.message.includes("size limit")?"Архив превышает допустимый размер 512 МБ":"Не удалось сформировать архив организации"});
   }
  }
- const orgDeleteMatch=u.pathname.match(/^\\/api\\/organizations\\/([^/]+)$/);
+ const orgDeleteMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)$/);
  if(req.method==="DELETE"&&orgDeleteMatch){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   try{
@@ -469,6 +469,7 @@ const app=http.createServer(async(req,res)=>{
    const collectionIdSet=new Set(collectionIds);
    const shareIds=Object.entries(db.analyticsShares||{}).filter(([id,item])=>item.organizationId===orgId||collectionIdSet.has(item.collectionId)).map(([id])=>id);
    const nextDb=JSON.parse(JSON.stringify(db));
+   nextDb.users=nextDb.users||{};nextDb.organizations=nextDb.organizations||{};nextDb.clients=nextDb.clients||{};nextDb.collections=nextDb.collections||{};nextDb.analyticsShares=nextDb.analyticsShares||{};
    for(const id of userIds)delete nextDb.users[id];
    delete nextDb.organizations[orgId];
    for(const id of clientIds)delete nextDb.clients[id];
