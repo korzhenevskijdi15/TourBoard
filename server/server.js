@@ -16,7 +16,8 @@ function cleanupPasswordResets(){const now=Date.now();for(const [key,value] of p
 const {promisify}=require("util");
 const scrypt=promisify(crypto.scrypt);
 const PORT=Number(process.env.PORT||8787),HOST=String(process.env.HOST||"0.0.0.0"),DATA=path.join(__dirname,"data.json"),PUBLIC_URL=String(process.env.PUBLIC_URL||"https://tourboard.online").replace(/\/$/,"");
-const {PostgresStore}=require("./db/postgres-store");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
+const {PostgresStore}=require("./db/postgres-store");
+const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
 const sessions=new Map(),SESSION_MS=12*60*60*1000;
 const defaultOrganization={emailCollectionBcc:false,companyName:"Рюкзак путешествий",logo:"",address:"Республика Крым, ул. Екатерининская, 48, 2 этаж",website:"https://bagtravels.ru/",phone:"+7 978 550-03-00",email:"",telegram:"",whatsapp:"",max:"https://max.ru/u/f9LHodD0cOK8RdqaCnUtHKiJmyXJ0IAIXk5Vf3rNh9LRhvKIG94lDfi9ZBc",vk:"https://vk.com/bag_travels"};
 const personalKeys=["name","phone","email","telegram","whatsapp","max","vk","managerPhoto","welcomeText"];
@@ -30,14 +31,7 @@ function organizationTariff(db,adminId){const id=db.organizations?.[adminId]?.ta
 function organizationUserLimit(db,adminId){const tariff=organizationTariff(db,adminId);if(tariff)return Number.isInteger(tariff.userLimit)&&tariff.userLimit>=1?tariff.userLimit:null;const value=db.organizations?.[adminId]?.userLimit;return Number.isInteger(value)&&value>=1?value:null}
 function organizationTemplates(db,adminId){const tariff=organizationTariff(db,adminId);return tariff?new Set(Array.isArray(tariff.availableTemplates)?tariff.availableTemplates:[]):null}
 
-function organizationAccessState(db,user,now=Date.now()){
- if(!user||user.role==="creator")return {restricted:false,expiresAt:null,organizationId:null};
- const adminId=user.role==="admin"?user.id:user.adminId;
- const org=db.organizations?.[adminId],expiresAt=org?.accessExpiresAt||null;
- if(!expiresAt)return {restricted:false,expiresAt:null,organizationId:adminId||null};
- const timestamp=new Date(expiresAt).getTime();
- return {restricted:Number.isFinite(timestamp)&&timestamp<=now,expiresAt,organizationId:adminId||null};
-}
+
 async function recordTariffAssignment(orgId,oldId,newId,actorId,reason,expiresAt){const id=crypto.randomBytes(12).toString("hex");await pgStore.pool.query("INSERT INTO organization_tariff_history(id,organization_id,previous_tariff_id,new_tariff_id,action,reason,actor_user_id,effective_at,payload) VALUES($1,$2,$3,$4,$5,$6,$7,NOW(),$8::jsonb)",[id,orgId,oldId||null,newId||null,"assigned",reason||null,actorId||null,JSON.stringify({expiresAt:expiresAt||null})]);}
 async function recordAccessEvent(orgId,type,actorId,reason,payload={},dedupeKey=null){const id=crypto.randomBytes(12).toString("hex");await pgStore.pool.query("INSERT INTO organization_access_history(id,organization_id,event_type,access_type,reason,actor_user_id,payload,dedupe_key) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8) ON CONFLICT(dedupe_key) DO NOTHING",[id,orgId,type,"paid",reason||null,actorId||null,JSON.stringify(payload),dedupeKey]);}
 async function recordSystemEvent(orgId,type,description,payload={},eventKey=null){const id=crypto.randomBytes(12).toString("hex");await pgStore.pool.query("INSERT INTO system_events(id,organization_id,event_type,description,payload,event_key) VALUES($1,$2,$3,$4,$5::jsonb,$6) ON CONFLICT(event_key) DO NOTHING",[id,orgId||null,type,description||"",JSON.stringify(payload),eventKey]);}
@@ -86,7 +80,7 @@ function cookie(req,name){const raw=req.headers.cookie||"";const m=raw.match(new
 function currentUser(req){const token=cookie(req,"ts_session"),session=sessions.get(token);if(!session)return null;if(session.expires<Date.now()){sessions.delete(token);return null}const db=read(),user=db.users?.[session.userId];if(!user||user.disabled)return null;session.expires=Date.now()+SESSION_MS;return user}
 function setSession(res,user){const token=crypto.randomBytes(32).toString("hex");sessions.set(token,{userId:user.id,expires:Date.now()+SESSION_MS});res.setHeader("Set-Cookie",`ts_session=${token}; HttpOnly; SameSite=None; Secure; Path=/; Max-Age=${SESSION_MS/1000}`)}
 function clearSession(req,res){const token=cookie(req,"ts_session");if(token)sessions.delete(token);res.setHeader("Set-Cookie","ts_session=; HttpOnly; SameSite=None; Secure; Path=/; Max-Age=0")}
-function requireUser(req,res){const user=currentUser(req);if(!user){send(res,401,{error:"Требуется авторизация"});return null}const access=organizationAccessState(read(),user);if(access.restricted&&!["GET","HEAD","OPTIONS"].includes(req.method)){send(res,403,{error:"Срок оплаченного доступа истёк. Доступен режим просмотра. Для восстановления полного доступа обратитесь к Создателю TourBoard.",code:"SUBSCRIPTION_EXPIRED",access});return null}return user}
+function requireUser(req,res){const user=currentUser(req);if(!user){send(res,401,{error:"Требуется авторизация"});return null}const access=organizationAccessState(read(),user);if(blocksSubscriptionWrite(access,req.method)){send(res,403,{error:"Срок оплаченного доступа истёк. Доступен режим просмотра. Для восстановления полного доступа обратитесь к Создателю TourBoard.",code:"SUBSCRIPTION_EXPIRED",access});return null}return user}
 function requireAdmin(req,res){const user=requireUser(req,res);if(!user)return null;if(user.role!=="admin"){send(res,403,{error:"Доступно только администратору"});return null}return user}
 function safeUser(user){return {id:user.id,username:user.username,role:user.role,managerId:user.managerId||null,adminId:user.adminId||null,name:user.name||"",createdAt:user.createdAt}}
 function passwordValid(p){return typeof p==="string"&&p.length>=10&&p.length<=200}

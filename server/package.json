@@ -5,8 +5,9 @@
     "start": "node server.js",
     "db:migrate-json": "node scripts/migrate-json-to-postgres.js",
     "test:db": "node db/test-migrations.js",
-    "test": "npm run test:db && npm run test:notifications",
-    "test:notifications": "node db/test-subscription-notifications.js"
+    "test": "npm run test:db && npm run test:notifications && npm run test:access",
+    "test:notifications": "node db/test-subscription-notifications.js",
+    "test:access": "node db/test-subscription-access.js"
   },
   "dependencies": {
     "nodemailer": "^7.0.10",

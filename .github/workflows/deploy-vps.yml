@@ -40,6 +40,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Validate server and access-test JavaScript
+        run: |
+          node --check server/server.js
+          node --check server/subscription-access.js
+          node --check server/db/test-subscription-access.js
       - name: Install server dependencies
         working-directory: server
         run: npm install --no-package-lock
@@ -65,6 +70,8 @@ jobs:
           node --check server/db/test-migrations.js
           node --check server/subscription-notifications.js
           node --check server/db/test-subscription-notifications.js
+          node --check server/subscription-access.js
+          node --check server/db/test-subscription-access.js
 
       - name: Create release ZIP
         run: git archive --format=zip --output=tourboard_${GITHUB_SHA}.zip ${GITHUB_SHA}
