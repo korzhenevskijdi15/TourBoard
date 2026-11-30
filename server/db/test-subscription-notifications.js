@@ -29,7 +29,9 @@ async function main() {
   assert.equal(dueSubscriptionReminder(expiry, "2026-12-10T06:00:00.000Z", "Europe/Moscow", "free").type, "today");
   assert.match(subscriptionNotice("7", "Демо", expiry, "Europe/Moscow", "free").text, /бесплатный доступ/);
   assert.match(subscriptionNotice("terminated", "Демо", expiry, "Europe/Moscow", "free").text, /трёхдневный льготный период/);
-  assert.match(subscriptionNotice("terminated_immediate", "Демо", expiry).text, /немедленно приостановил доступ/);\n  assert.match(subscriptionNotice("restored", "Демо", expiry).text, /восстановил оставшуюся часть оплаченного периода/);\n  assert.match(subscriptionNotice("restored_expired", "Демо", expiry).text, /оплаченный период уже завершился/);
+  assert.match(subscriptionNotice("terminated_immediate", "Демо", expiry).text, /немедленно приостановил доступ/);
+  assert.match(subscriptionNotice("restored", "Демо", expiry).text, /восстановил оставшуюся часть оплаченного периода/);
+  assert.match(subscriptionNotice("restored_expired", "Демо", expiry).text, /оплаченный период уже завершился/);
   assert.match(subscriptionNotice("7", '<Компания & "партнёр">', expiry).html, /&lt;Компания &amp; &quot;партнёр&quot;&gt;/);
   const sevenDaysAtNineYekaterinburg = subscriptionNoticeTime(expiry, 7, "Asia/Yekaterinburg");
   assert.equal(sevenDaysAtNineYekaterinburg.toISOString(), "2026-12-03T04:00:00.000Z");
