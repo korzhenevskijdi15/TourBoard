@@ -17,7 +17,7 @@ const {promisify}=require("util");
 const scrypt=promisify(crypto.scrypt);
 const PORT=Number(process.env.PORT||8787),HOST=String(process.env.HOST||"0.0.0.0"),DATA=path.join(__dirname,"data.json"),PUBLIC_URL=String(process.env.PUBLIC_URL||"https://tourboard.online").replace(/\/$/,"");
 const {PostgresStore}=require("./db/postgres-store");
-const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");const {DEFAULT_TIME_ZONE,normalizeTimeZone,localDateEndToISOString}=require("./time-zone");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
+const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");const {DEFAULT_TIME_ZONE,normalizeTimeZone,localDateTimeToISOString,localDateEndToISOString}=require("./time-zone");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
 const sessions=new Map(),SESSION_MS=12*60*60*1000;
 const defaultOrganization={timeZone:DEFAULT_TIME_ZONE,emailCollectionBcc:false,companyName:"Рюкзак путешествий",logo:"",address:"Республика Крым, ул. Екатерининская, 48, 2 этаж",website:"https://bagtravels.ru/",phone:"+7 978 550-03-00",email:"",telegram:"",whatsapp:"",max:"https://max.ru/u/f9LHodD0cOK8RdqaCnUtHKiJmyXJ0IAIXk5Vf3rNh9LRhvKIG94lDfi9ZBc",vk:"https://vk.com/bag_travels"};
 const personalKeys=["name","phone","email","telegram","whatsapp","max","vk","managerPhoto","welcomeText"];
@@ -33,7 +33,7 @@ function organizationTemplates(db,adminId){const tariff=organizationTariff(db,ad
 
 
 async function recordTariffAssignment(orgId,oldId,newId,actorId,reason,expiresAt){const id=crypto.randomBytes(12).toString("hex");await pgStore.pool.query("INSERT INTO organization_tariff_history(id,organization_id,previous_tariff_id,new_tariff_id,action,reason,actor_user_id,effective_at,payload) VALUES($1,$2,$3,$4,$5,$6,$7,NOW(),$8::jsonb)",[id,orgId,oldId||null,newId||null,"assigned",reason||null,actorId||null,JSON.stringify({expiresAt:expiresAt||null})]);}
-async function recordAccessEvent(orgId,type,actorId,reason,payload={},dedupeKey=null){const id=crypto.randomBytes(12).toString("hex");await pgStore.pool.query("INSERT INTO organization_access_history(id,organization_id,event_type,access_type,reason,actor_user_id,payload,dedupe_key) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8) ON CONFLICT(dedupe_key) DO NOTHING",[id,orgId,type,"paid",reason||null,actorId||null,JSON.stringify(payload),dedupeKey]);}
+async function recordAccessEvent(orgId,type,actorId,reason,payload={},dedupeKey=null,accessType="paid"){const id=crypto.randomBytes(12).toString("hex");await pgStore.pool.query("INSERT INTO organization_access_history(id,organization_id,event_type,access_type,reason,actor_user_id,payload,dedupe_key) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8) ON CONFLICT(dedupe_key) DO NOTHING",[id,orgId,type,accessType,reason||null,actorId||null,JSON.stringify(payload),dedupeKey]);}
 async function recordSystemEvent(orgId,type,description,payload={},eventKey=null){const id=crypto.randomBytes(12).toString("hex");await pgStore.pool.query("INSERT INTO system_events(id,organization_id,event_type,description,payload,event_key) VALUES($1,$2,$3,$4,$5::jsonb,$6) ON CONFLICT(event_key) DO NOTHING",[id,orgId||null,type,description||"",JSON.stringify(payload),eventKey]);}
 function read(){if(dbCache)return dbCache;try{return JSON.parse(fs.readFileSync(DATA,"utf8"))}catch{return {collections:{}}}}
 function write(db){const snapshot=JSON.parse(JSON.stringify(db));dbCache=db;const tmp=DATA+"."+process.pid+".tmp";fs.writeFileSync(tmp,JSON.stringify(snapshot,null,2),"utf8");fs.renameSync(tmp,DATA);if(pgStore)pendingDbWrite=pendingDbWrite.catch(()=>{}).then(()=>pgStore.persist(snapshot));return pendingDbWrite}
@@ -80,7 +80,7 @@ function cookie(req,name){const raw=req.headers.cookie||"";const m=raw.match(new
 function currentUser(req){const token=cookie(req,"ts_session"),session=sessions.get(token);if(!session)return null;if(session.expires<Date.now()){sessions.delete(token);return null}const db=read(),user=db.users?.[session.userId];if(!user||user.disabled)return null;session.expires=Date.now()+SESSION_MS;return user}
 function setSession(res,user){const token=crypto.randomBytes(32).toString("hex");sessions.set(token,{userId:user.id,expires:Date.now()+SESSION_MS});res.setHeader("Set-Cookie",`ts_session=${token}; HttpOnly; SameSite=None; Secure; Path=/; Max-Age=${SESSION_MS/1000}`)}
 function clearSession(req,res){const token=cookie(req,"ts_session");if(token)sessions.delete(token);res.setHeader("Set-Cookie","ts_session=; HttpOnly; SameSite=None; Secure; Path=/; Max-Age=0")}
-function requireUser(req,res){const user=currentUser(req);if(!user){send(res,401,{error:"Требуется авторизация"});return null}const access=organizationAccessState(read(),user);if(blocksSubscriptionWrite(access,req.method)){send(res,403,{error:"Срок оплаченного доступа истёк. Доступен режим просмотра. Для восстановления полного доступа обратитесь к Создателю TourBoard.",code:"SUBSCRIPTION_EXPIRED",access});return null}return user}
+function requireUser(req,res){const user=currentUser(req);if(!user){send(res,401,{error:"Требуется авторизация"});return null}const access=organizationAccessState(read(),user);if(blocksSubscriptionWrite(access,req.method)){send(res,403,{error:"Срок доступа истёк. Доступен режим просмотра. Для восстановления полного доступа обратитесь к Создателю TourBoard.",code:"SUBSCRIPTION_EXPIRED",access});return null}return user}
 function requireAdmin(req,res){const user=requireUser(req,res);if(!user)return null;if(user.role!=="admin"){send(res,403,{error:"Доступно только администратору"});return null}return user}
 function safeUser(user){return {id:user.id,username:user.username,role:user.role,managerId:user.managerId||null,adminId:user.adminId||null,name:user.name||"",createdAt:user.createdAt}}
 function passwordValid(p){return typeof p==="string"&&p.length>=10&&p.length<=200}
@@ -268,6 +268,19 @@ const app=http.createServer(async(req,res)=>{
  }
  if(req.method==="POST"&&u.pathname==="/api/auth/logout"){clearSession(req,res);return send(res,200,{ok:true})}
  if(req.method==="GET"&&u.pathname==="/api/auth/me"){const user=currentUser(req);return user?send(res,200,{user:safeUser(user),access:organizationAccessState(db,user)}):send(res,401,{error:"Не авторизован"})}
+ if(req.method==="GET"&&u.pathname==="/api/organization/notifications"){
+  const user=requireUser(req,res);if(!user)return;if(!["admin","manager"].includes(user.role))return send(res,403,{error:"Раздел доступен Администратору и Менеджеру"});
+  const orgId=user.role==="admin"?user.id:user.adminId;
+  try{const result=await pgStore.pool.query("SELECT id,notification_type,title,body,payload,created_at,read_at FROM organization_notifications WHERE organization_id=$1 ORDER BY created_at DESC LIMIT 30",[orgId]);return send(res,200,result.rows)}
+  catch(error){console.error("Organization notifications error:",error.message);return send(res,503,{error:"Не удалось загрузить уведомления организации"})}
+ }
+ const orgNotificationReadMatch=u.pathname.match(/^\/api\/organization\/notifications\/([^/]+)\/read$/);
+ if(req.method==="POST"&&orgNotificationReadMatch){
+  const user=requireUser(req,res);if(!user)return;if(!["admin","manager"].includes(user.role))return send(res,403,{error:"Раздел доступен Администратору и Менеджеру"});
+  const orgId=user.role==="admin"?user.id:user.adminId,id=decodeURIComponent(orgNotificationReadMatch[1]);
+  try{const result=await pgStore.pool.query("UPDATE organization_notifications SET read_at=COALESCE(read_at,NOW()) WHERE id=$1 AND organization_id=$2 RETURNING id",[id,orgId]);if(!result.rowCount)return send(res,404,{error:"Уведомление не найдено"});return send(res,200,{ok:true})}
+  catch(error){console.error("Organization notification read error:",error.message);return send(res,503,{error:"Не удалось отметить уведомление прочитанным"})}
+ }
  if(req.method==="GET"&&u.pathname==="/api/database-control"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   try{
@@ -387,7 +400,7 @@ const app=http.createServer(async(req,res)=>{
  if(req.method==="GET"&&u.pathname==="/api/organizations"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   const admins=Object.values(db.users||{}).filter(x=>x.role==="admin");
-  const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),org=db.organizations?.[admin.id]||{},tariff=organizationTariff(db,admin.id),userCount=organizationUserCount(db,admin.id),userLimit=organizationUserLimit(db,admin.id),access=organizationAccessState(db,admin);return {id:orgIdFor(admin),name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,userLimit,unlimited:userLimit===null,overLimit:userLimit!==null&&userCount>userLimit,tariffId:org.tariffId||null,tariffName:tariff?.name||"Не назначен",tariffStatus:tariff?.status||null,accessExpiresAt:org.accessExpiresAt||null,timeZone:settings.timeZone||DEFAULT_TIME_ZONE,accessStatus:access.status,graceEndsAt:access.graceEndsAt,accessExpired:access.restricted,phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
+  const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),org=db.organizations?.[admin.id]||{},tariff=organizationTariff(db,admin.id),userCount=organizationUserCount(db,admin.id),userLimit=organizationUserLimit(db,admin.id),access=organizationAccessState(db,admin);return {id:orgIdFor(admin),name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,userLimit,unlimited:userLimit===null,overLimit:userLimit!==null&&userCount>userLimit,tariffId:org.tariffId||null,tariffName:tariff?.name||"Не назначен",tariffStatus:tariff?.status||null,accessExpiresAt:org.accessExpiresAt||null,accessType:access.accessType||"paid",freeAccessReason:org.freeAccessReason||"",freeAccessTerminatedAt:org.freeAccessTerminatedAt||null,timeZone:settings.timeZone||DEFAULT_TIME_ZONE,accessStatus:access.status,graceEndsAt:access.graceEndsAt,accessExpired:access.restricted,phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
   return send(res,200,organizations)
  }
  const orgTariffHistoryMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff-history$/);
@@ -399,6 +412,55 @@ if(req.method==="GET"&&orgTariffHistoryMatch){
   return send(res,200,result.rows.map(row=>({id:row.id,previousTariffId:row.previous_tariff_id,previousTariffName:db.tariffs?.[row.previous_tariff_id]?.name||null,newTariffId:row.new_tariff_id,newTariffName:db.tariffs?.[row.new_tariff_id]?.name||null,action:row.action,reason:row.reason||"",actorUserId:row.actor_user_id,actorName:db.users?.[row.actor_user_id]?.name||db.users?.[row.actor_user_id]?.username||"Системное действие",effectiveAt:row.effective_at,payload:row.payload||{}})));
  }catch(error){console.error("Organization tariff history error:",error.message);return send(res,503,{error:"Не удалось загрузить историю тарифов"})}
 }
+const orgAccessHistoryMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/access-history$/);
+if(req.method==="GET"&&orgAccessHistoryMatch){
+ const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+ try{
+  const orgId=decodeURIComponent(orgAccessHistoryMatch[1]),admin=db.users?.[orgId];if(!admin||admin.role!=="admin")return send(res,404,{error:"Организация не найдена"});
+  const result=await pgStore.pool.query("SELECT id,event_type,access_type,reason,actor_user_id,occurred_at,payload FROM organization_access_history WHERE organization_id=$1 ORDER BY occurred_at DESC,id DESC LIMIT 100",[orgId]);
+  return send(res,200,result.rows.map(row=>({id:row.id,eventType:row.event_type,accessType:row.access_type,reason:row.reason||"",actorUserId:row.actor_user_id,actorName:db.users?.[row.actor_user_id]?.name||db.users?.[row.actor_user_id]?.username||"Системное действие",occurredAt:row.occurred_at,payload:row.payload||{}})));
+ }catch(error){console.error("Organization access history error:",error.message);return send(res,503,{error:"Не удалось загрузить историю доступа"})}
+}
+const orgFreeAccessMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/free-access$/);
+ if(req.method==="POST"&&orgFreeAccessMatch){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  try{
+   const orgId=decodeURIComponent(orgFreeAccessMatch[1]),admin=db.users?.[orgId];if(!admin||admin.role!=="admin")return send(res,404,{error:"Организация не найдена"});
+   const input=await body(req),tariffId=String(input.tariffId||""),tariff=db.tariffs?.[tariffId],reason=String(input.reason||"").trim().slice(0,1000),localExpiry=String(input.expiresAt||"").trim();
+   if(!tariff||tariff.status!=="active")return send(res,400,{error:"Выберите действующий тариф"});
+   if(!reason)return send(res,400,{error:"Укажите причину предоставления бесплатного доступа"});
+   if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(localExpiry))return send(res,400,{error:"Укажите дату и время окончания бесплатного доступа"});
+   const [date,time]=localExpiry.split("T"),[hour,minute]=time.split(":").map(Number),timeZone=orgSettingsFor(db,admin).timeZone||DEFAULT_TIME_ZONE;
+   const expiresAt=localDateTimeToISOString(date,hour,minute,0,0,timeZone);
+   if(new Date(expiresAt).getTime()<=Date.now())return send(res,400,{error:"Дата окончания бесплатного доступа должна быть в будущем"});
+   const org=ensureOrganization(db,admin.id,orgSettingsFor(db,admin)),oldId=org.tariffId||null,previousExpiresAt=org.accessExpiresAt||null;
+   org.tariffId=tariffId;org.accessExpiresAt=expiresAt;org.accessType="free";org.freeAccessReason=reason;org.freeAccessGrantedAt=new Date().toISOString();org.freeAccessGrantedBy=user.id;org.freeAccessTerminatedAt=null;delete org.freeAccessTerminationReason;
+   await recordTariffAssignment(orgId,oldId,tariffId,user.id,reason,expiresAt);
+   await recordAccessEvent(orgId,"free_access_granted",user.id,reason,{tariffId,expiresAt,previousExpiresAt,accessType:"free"},null,"free");
+   await recordSystemEvent(orgId,"organization_free_access_granted","Создатель предоставил организации бесплатный доступ к тарифу «"+tariff.name+"»",{tariffId,tariffName:tariff.name,expiresAt,reason,accessType:"free"});
+   write(db);
+   return send(res,200,{ok:true,tariffId,tariffName:tariff.name,accessExpiresAt:expiresAt,accessType:"free"});
+  }catch(error){console.error("Free access assignment error:",error.message);return send(res,400,{error:error.message||"Не удалось предоставить бесплатный доступ"})}
+ }
+ const orgFreeTerminationMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/free-access\/terminate$/);
+ if(req.method==="POST"&&orgFreeTerminationMatch){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  try{
+   const orgId=decodeURIComponent(orgFreeTerminationMatch[1]),admin=db.users?.[orgId];if(!admin||admin.role!=="admin")return send(res,404,{error:"Организация не найдена"});
+   const org=ensureOrganization(db,admin.id,orgSettingsFor(db,admin)),input=await body(req),reason=String(input.reason||"").trim().slice(0,1000);
+   if(org.accessType!=="free"||org.freeAccessTerminatedAt||!org.accessExpiresAt||new Date(org.accessExpiresAt).getTime()<=Date.now())return send(res,409,{error:"У организации нет активного бесплатного доступа"});
+   if(!reason)return send(res,400,{error:"Укажите причину досрочного прекращения"});
+   if(input.confirmed!==true)return send(res,400,{error:"Подтвердите досрочное прекращение бесплатного доступа"});
+   const now=new Date().toISOString();org.accessExpiresAt=now;org.freeAccessTerminatedAt=now;org.freeAccessTerminationReason=reason;
+   await recordAccessEvent(orgId,"free_access_terminated",user.id,reason,{tariffId:org.tariffId,expiresAt:now,gracePeriodDays:3},null,"free");
+   await recordSystemEvent(orgId,"organization_free_access_terminated","Создатель досрочно прекратил бесплатный доступ. Начался трёхдневный льготный период.",{tariffId:org.tariffId,expiresAt:now,reason,gracePeriodDays:3});
+   const notificationId=crypto.randomBytes(12).toString("hex");
+   await pgStore.pool.query("INSERT INTO organization_notifications(id,organization_id,notification_type,title,body,payload) VALUES($1,$2,$3,$4,$5,$6::jsonb)",[notificationId,orgId,"free_access_terminated","Бесплатный доступ досрочно прекращён","Создатель TourBoard досрочно прекратил бесплатный доступ вашей организации. Начался трёхдневный льготный период. Причина: "+reason,JSON.stringify({reason,expiresAt:now,gracePeriodDays:3})]);
+   write(db);
+   if(subscriptionNotifications){const settings=orgSettingsFor(db,admin);await subscriptionNotifications.enqueue(orgId,org,settings,"terminated",now,now);await subscriptionNotifications.deliverPending();}
+   return send(res,200,{ok:true,accessExpiresAt:now,graceEndsAt:new Date(Date.parse(now)+3*24*60*60*1000).toISOString(),notificationCreated:true});
+  }catch(error){console.error("Free access termination error:",error.message);return send(res,400,{error:error.message||"Не удалось прекратить бесплатный доступ"})}
+ }
 const orgTariffMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff$/);
  if(req.method==="POST"&&orgTariffMatch){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
