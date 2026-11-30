@@ -17,11 +17,11 @@ const {promisify}=require("util");
 const scrypt=promisify(crypto.scrypt);
 const PORT=Number(process.env.PORT||8787),HOST=String(process.env.HOST||"0.0.0.0"),DATA=path.join(__dirname,"data.json"),PUBLIC_URL=String(process.env.PUBLIC_URL||"https://tourboard.online").replace(/\/$/,"");
 const {PostgresStore}=require("./db/postgres-store");
-const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
+const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");const {DEFAULT_TIME_ZONE,normalizeTimeZone,localDateEndToISOString}=require("./time-zone");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
 const sessions=new Map(),SESSION_MS=12*60*60*1000;
-const defaultOrganization={emailCollectionBcc:false,companyName:"Рюкзак путешествий",logo:"",address:"Республика Крым, ул. Екатерининская, 48, 2 этаж",website:"https://bagtravels.ru/",phone:"+7 978 550-03-00",email:"",telegram:"",whatsapp:"",max:"https://max.ru/u/f9LHodD0cOK8RdqaCnUtHKiJmyXJ0IAIXk5Vf3rNh9LRhvKIG94lDfi9ZBc",vk:"https://vk.com/bag_travels"};
+const defaultOrganization={timeZone:DEFAULT_TIME_ZONE,emailCollectionBcc:false,companyName:"Рюкзак путешествий",logo:"",address:"Республика Крым, ул. Екатерининская, 48, 2 этаж",website:"https://bagtravels.ru/",phone:"+7 978 550-03-00",email:"",telegram:"",whatsapp:"",max:"https://max.ru/u/f9LHodD0cOK8RdqaCnUtHKiJmyXJ0IAIXk5Vf3rNh9LRhvKIG94lDfi9ZBc",vk:"https://vk.com/bag_travels"};
 const personalKeys=["name","phone","email","telegram","whatsapp","max","vk","managerPhoto","welcomeText"];
-const organizationKeys=["companyName","logo","address","website","phone","email","telegram","whatsapp","max","vk","welcomeText"];
+const organizationKeys=["companyName","logo","address","website","phone","email","telegram","whatsapp","max","vk","welcomeText","timeZone"];
 const organizationBoolKeys=["allowManagerSocials","emailCollectionBcc","allowManagerWelcomeText"];
 function orgIdFor(user){return user.organizationId||user.id}
 function orgSettingsFor(db,user){const orgId=orgIdFor(user);return {...defaultOrganization,...(db.organizations?.[orgId]?.settings|| (user.role==="admin"?db.organization:null)||{})}}
@@ -87,7 +87,7 @@ function passwordValid(p){return typeof p==="string"&&p.length>=10&&p.length<=20
 async function passwordHash(password){const salt=crypto.randomBytes(16).toString("hex"),key=await scrypt(password,salt,64);return `scrypt$${salt}$${key.toString("hex")}`}
 async function passwordVerify(password,stored){try{const [,salt,hex]=stored.split("$"),key=await scrypt(password,salt,64),expected=Buffer.from(hex,"hex");return expected.length===key.length&&crypto.timingSafeEqual(key,expected)}catch{return false}}
 function validateUsername(name){return typeof name==="string"&&((/^[a-zA-Z0-9_.-]{3,40}$/.test(name))||(/^[a-zA-Z0-9._%+-]{1,64}@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/i.test(name)&&name.length<=120))}
-function validSettings(input,keys,base){const out={...base};for(const k of keys){const value=String(input[k]??out[k]??"").trim();out[k]=k==="managerPhoto"?value.slice(0,700000):k==="welcomeText"?value.slice(0,2000):value.slice(0,500)}for(const k of ["telegram","whatsapp","max","vk","logo","website"]){if(out[k]&&!/^https?:\/\//i.test(out[k]))throw Error(`Для поля ${k} укажите ссылку, начинающуюся с http:// или https://`)}if(out.managerPhoto&&!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(out.managerPhoto))throw Error("Фото менеджера должно быть изображением JPEG, PNG или WebP");if(out.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(out.email))throw Error("Проверьте email");return out}
+function validSettings(input,keys,base){const out={...base};for(const k of keys){const value=String(input[k]??out[k]??"").trim();out[k]=k==="managerPhoto"?value.slice(0,700000):k==="welcomeText"?value.slice(0,2000):value.slice(0,500)}for(const k of ["telegram","whatsapp","max","vk","logo","website"]){if(out[k]&&!/^https?:\/\//i.test(out[k]))throw Error(`Для поля ${k} укажите ссылку, начинающуюся с http:// или https://`)}if(keys.includes("timeZone"))out.timeZone=normalizeTimeZone(out.timeZone);if(out.managerPhoto&&!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(out.managerPhoto))throw Error("Фото менеджера должно быть изображением JPEG, PNG или WebP");if(out.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(out.email))throw Error("Проверьте email");return out}
 function migrateLegacy(db,adminId){
  db.collections=db.collections||{};
  for(const item of Object.values(db.collections)){
@@ -326,7 +326,7 @@ const app=http.createServer(async(req,res)=>{
     const companyName=String(input.companyName||"").trim().slice(0,180),tariff=db.tariffs?.[String(input.tariffId||"")];
     if(!companyName)return send(res,400,{error:"Укажите название организации администратора"});
     if(!tariff||tariff.status!=="active")return send(res,400,{error:"Для нового администратора необходимо выбрать действующий тариф"});
-    let accessExpiresAt=null;if(input.accessExpiresAt){const date=new Date(String(input.accessExpiresAt)+"T23:59:59.999+03:00");if(Number.isNaN(date.getTime()))return send(res,400,{error:"Укажите корректную дату окончания доступа"});accessExpiresAt=date.toISOString();}
+    let accessExpiresAt=null;if(input.accessExpiresAt){accessExpiresAt=localDateEndToISOString(input.accessExpiresAt,input.timeZone||DEFAULT_TIME_ZONE);}
     const admin={id,username,passwordHash:await passwordHash(input.password),role:"admin",managerId:null,adminId:null,organizationId:id,name,settings:{...Object.fromEntries(personalKeys.map(k=>[k,""])),name},createdAt};
     db.users=db.users||{};db.users[id]=admin;
     db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,userLimit:null,tariffId:tariff.id,accessExpiresAt,accessType:"paid",settings:{...defaultOrganization,companyName}};
@@ -404,7 +404,7 @@ const orgTariffMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff$/)
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   try{const orgId=decodeURIComponent(orgTariffMatch[1]),admin=db.users?.[orgId];if(!admin||admin.role!=="admin")return send(res,404,{error:"Организация не найдена"});
    const input=await body(req),tariffId=String(input.tariffId||""),tariff=db.tariffs?.[tariffId];if(!tariff||tariff.status!=="active")return send(res,400,{error:"Выберите действующий тариф"});
-   let expiresAt=null;if(input.accessExpiresAt){const date=new Date(String(input.accessExpiresAt)+"T23:59:59.999+03:00");if(Number.isNaN(date.getTime()))return send(res,400,{error:"Укажите корректную дату окончания доступа"});expiresAt=date.toISOString();}
+   let expiresAt=null;if(input.accessExpiresAt){expiresAt=localDateEndToISOString(input.accessExpiresAt,orgSettingsFor(db,admin).timeZone);}
    const org=ensureOrganization(db,admin.id,orgSettingsFor(db,admin)),oldId=org.tariffId||null,previousExpiresAt=org.accessExpiresAt||null,wasExpired=!!(previousExpiresAt&&new Date(previousExpiresAt).getTime()<=Date.now());org.tariffId=tariffId;org.accessExpiresAt=expiresAt;org.accessType="paid";
    await recordTariffAssignment(orgId,oldId,tariffId,user.id,"Ручное назначение тарифа",expiresAt);await recordAccessEvent(orgId,wasExpired&&(!expiresAt||new Date(expiresAt).getTime()>Date.now())?"paid_access_restored":"paid_access_updated",user.id,wasExpired?"Восстановление доступа после продления":"Изменение тарифа или срока доступа",{tariffId,expiresAt,previousExpiresAt});await recordSystemEvent(orgId,wasExpired?"organization_access_restored":"organization_access_updated",wasExpired?"Доступ организации восстановлен после продления":"Изменены тариф или срок доступа",{tariffId,expiresAt});write(db);
    const count=organizationUserCount(db,admin.id),limit=organizationUserLimit(db,admin.id);return send(res,200,{ok:true,tariffId,tariffName:tariff.name,accessExpiresAt:expiresAt,userCount:count,userLimit:limit,overLimit:count>limit});
