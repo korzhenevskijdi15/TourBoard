@@ -150,12 +150,12 @@ function subscriptionNotice(type,organizationName,expiresAt){
  const text=subjects[type]+"\n\n"+intros[type]+"\nОрганизация: "+(organizationName||"")+"\nДата окончания: "+date+" (МСК).\nПосле окончания срока кабинет будет доступен в режиме просмотра.";
  return {subject,html,text};
 }
-async function enqueueSubscriptionNotice(orgId,org,settings,type,expiresAt){
+async function enqueueSubscriptionNotice(orgId,org,settings,type,expiresAt,scheduledFor=expiresAt){
  const email=String(settings.email||"").trim().toLowerCase();
  if(!email)return;
  const key="subscription:"+orgId+":"+new Date(expiresAt).toISOString()+":"+type;
  const id=crypto.randomBytes(12).toString("hex"),notice=subscriptionNotice(type,settings.companyName,expiresAt);
- await pgStore.pool.query("INSERT INTO notification_deliveries(id,dedupe_key,organization_id,recipient,notification_type,scheduled_for,payload) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT(dedupe_key) DO NOTHING",[id,key,orgId,email,"subscription_"+type,new Date(expiresAt).toISOString(),JSON.stringify({subject:notice.subject,html:notice.html,text:notice.text,expiresAt,organizationName:settings.companyName||""})]);
+ await pgStore.pool.query("INSERT INTO notification_deliveries(id,dedupe_key,organization_id,recipient,notification_type,scheduled_for,payload) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT(dedupe_key) DO NOTHING",[id,key,orgId,email,"subscription_"+type,new Date(scheduledFor).toISOString(),JSON.stringify({subject:notice.subject,html:notice.html,text:notice.text,expiresAt,organizationName:settings.companyName||""})]);
 }
 async function deliverPendingSubscriptionNotices(){
  const due=await pgStore.pool.query("SELECT id FROM notification_deliveries WHERE scheduled_for<=NOW() AND status IN ('pending','failed') ORDER BY scheduled_for LIMIT 50");
@@ -191,7 +191,7 @@ async function runSubscriptionLifecycle(){
   }else{
    for(const [days,type] of [[7,"7"],[3,"3"],[1,"1"],[0,"today"]]){
     const dueAt=expiry-days*24*60*60*1000;
-    if(now>=dueAt)await enqueueSubscriptionNotice(admin.id,org,settings,type,org.accessExpiresAt);
+    if(now>=dueAt)await enqueueSubscriptionNotice(admin.id,org,settings,type,org.accessExpiresAt,dueAt);
    }
   }
  }
