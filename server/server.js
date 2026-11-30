@@ -764,6 +764,7 @@ async function start(){
  const migrationsDir=path.join(__dirname,"db","migrations");
  const migrations=fs.readdirSync(migrationsDir).filter(name=>name.endsWith(".sql")&&/^[0-9]{3}_/.test(name)).sort().map(name=>({name,sql:fs.readFileSync(path.join(migrationsDir,name),"utf8")}));
  dbCache=await pgStore.initialize(schema,migrations);
+ subscriptionNotifications=createSubscriptionNotificationService({pool:pgStore.pool,read,orgSettingsFor,resetMailTransport,recordSystemEvent});
  fs.writeFileSync(DATA,JSON.stringify(dbCache,null,2),"utf8");
  await provisionCreator();
  runCollectionRetention();
