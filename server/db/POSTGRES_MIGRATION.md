@@ -1,47 +1,53 @@
-# PostgreSQL migration — initial stage
+# PostgreSQL schema and migrations
 
-This repository now contains an initial PostgreSQL schema and a one-time importer.
-**The running application still uses `data.json`; this is intentional. Do not point production at PostgreSQL until the application database layer has been implemented and tested.**
+TourBoard uses PostgreSQL at runtime. The base schema is applied during startup, followed by ordered, versioned SQL migrations from `server/db/migrations/`.
 
-## Prerequisites
-- PostgreSQL 14+ recommended
-- Node.js version supported by the current server
-- A PostgreSQL database and a dedicated application/migration role
-- A current backup of `server/data.json`
+## Runtime behavior
 
-## Configure connection
-Add a `DATABASE_URL` to `server/.env` on the VPS. Example format (replace all values; do not commit credentials):
+- `server/db/schema.sql` creates the base application tables and the `schema_migrations` registry.
+- Files matching `NNN_description.sql` are applied in lexicographical order.
+- Each migration runs in its own transaction and is recorded only after successful execution.
+- A PostgreSQL advisory lock serializes migration startup across multiple application processes.
+- Applied migrations are not executed again.
+- Migrations must be additive and safe for existing production data. Do not edit an already-applied migration; add a new numbered file instead.
+
+## Tariff foundation migration
+
+The first tariff migration creates dedicated tables for:
+
+- tariff definitions;
+- organization tariff history;
+- organization access history;
+- trial-period eligibility records;
+- append-only system events;
+- notification delivery idempotency.
+
+Audit/history tables intentionally do not use cascading foreign keys to organization or tariff rows. This allows required history to survive an organization deletion or tariff archival workflow. Browser identifiers are stored only as one-way hashes.
+
+## Database connection
+
+Set `DATABASE_URL` in the private `server/.env` file on the VPS. Example (replace all values; never commit credentials):
 
 ```env
 DATABASE_URL=postgresql://tourboard_app:REPLACE_PASSWORD@127.0.0.1:5432/tourboard
 ```
 
-Keep this file private and readable only by the service account.
+Keep the file private and readable only by the service account.
 
-## Install dependencies
-From the server directory:
+## Initial JSON import
 
-```bash
-npm install
-```
-
-## Dry run
-The dry run only reads `data.json` and prints record counts:
+For a new environment that has not yet been initialized, use the existing importer:
 
 ```bash
 npm run db:migrate-json -- --dry-run
-```
-
-## Import
-Stop the application first so the JSON snapshot cannot change during import. Make a separate backup of `data.json`, then run:
-
-```bash
 npm run db:migrate-json
 ```
 
-The import is transactional and uses upserts, so rerunning it against the same snapshot is safe. It preserves original IDs and stores full entity payloads as JSONB while adding indexed columns for common relationships and analytics queries.
+Stop the application before importing a production snapshot, take a separate backup, and compare source counts with PostgreSQL counts after import. Keep the original JSON snapshot untouched as a rollback source.
 
-After import, compare the reported source counts with PostgreSQL counts in each table. Keep `data.json` untouched as the rollback source.
+## Operational notes
 
-## Current limitation
-This is the migration foundation only. The production server has not yet been switched to PostgreSQL. The next implementation stage is an asynchronous repository/database layer and route-by-route conversion, followed by verification and a planned cutover.
+- The application startup applies pending schema migrations automatically.
+- A failed migration aborts startup; it is not silently marked as applied.
+- Back up PostgreSQL before deploying a release that introduces a migration.
+- Never put credentials or customer data in migration files.
