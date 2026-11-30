@@ -243,7 +243,7 @@ $("managerCreateForm").addEventListener("submit",async e=>{
 
 
 const userRoleSelect=$("newUserRole");
-function syncNewUserRole(){const manager=userRoleSelect.value==="manager";$("newUserCompanyField").hidden=manager;$("newUserTariffField").hidden=manager;$("newUserExpiryField").hidden=manager;$("newUserAdminField").hidden=!manager;$("userCreateForm").elements.companyName.required=!manager;$("userCreateForm").elements.tariffId.required=!manager;$("userCreateForm").elements.adminId.required=manager}
+function syncNewUserRole(){const manager=userRoleSelect.value==="manager";$("newUserCompanyField").hidden=manager;$("newUserTariffField").hidden=manager;$("newUserExpiryField").hidden=manager;$("newUserTimeZoneField").hidden=manager;$("newUserAdminField").hidden=!manager;$("userCreateForm").elements.companyName.required=!manager;$("userCreateForm").elements.tariffId.required=!manager;$("userCreateForm").elements.adminId.required=manager}
 userRoleSelect.addEventListener("change",syncNewUserRole);syncNewUserRole();
 let userDirectory=[];
 function renderUsers(){
@@ -257,7 +257,7 @@ async function loadUsers(){
 }
 $("refreshUsers").addEventListener("click",loadUsers);
 $("userCreateForm").addEventListener("submit",async e=>{
- e.preventDefault();const f=new FormData(e.currentTarget),role=f.get("role"),payload={role,name:f.get("name"),username:f.get("username"),password:f.get("password"),companyName:f.get("companyName"),adminId:f.get("adminId"),tariffId:f.get("tariffId"),accessExpiresAt:f.get("accessExpiresAt")},result=$("userCreateResult");result.textContent="Создаём пользователя…";
+ e.preventDefault();const f=new FormData(e.currentTarget),role=f.get("role"),payload={role,name:f.get("name"),username:f.get("username"),password:f.get("password"),companyName:f.get("companyName"),adminId:f.get("adminId"),tariffId:f.get("tariffId"),accessExpiresAt:f.get("accessExpiresAt"),timeZone:f.get("timeZone")},result=$("userCreateResult");result.textContent="Создаём пользователя…";
  try{const r=await fetch("/api/users",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось создать пользователя");result.textContent=`Пользователь создан: ${d.user.name||d.user.username}. ${d.user.role==="manager"?"ID менеджера: "+d.user.managerId+"; привязан к администратору "+d.user.adminId:"ID администратора: "+d.user.id}`;e.currentTarget.reset();syncNewUserRole();await loadUsers()}
  catch(err){result.textContent="Ошибка: "+err.message}
 });
