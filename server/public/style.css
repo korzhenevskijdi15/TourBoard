@@ -1352,3 +1352,19 @@ body.modal-open{overflow:hidden}
   min-width:52px;
  }
 }
+
+
+/* Desktop cabinet forms: tighter vertical rhythm and softer input values */
+@media(min-width:651px){
+ .manager-settings .settings-grid{row-gap:6px}
+ .manager-settings .settings-grid label{margin-top:6px;margin-bottom:6px}
+ .manager-settings .settings-grid input,
+ .manager-settings .settings-grid textarea,
+ .manager-settings .settings-grid select{font-weight:400;color:#71839a}
+ #editor .offer-edit-card .field-grid{row-gap:6px}
+ #editor .offer-edit-card .field-grid>label{margin-top:6px;margin-bottom:6px}
+ #editor .offer-edit-card .field-grid input,
+ #editor .offer-edit-card .field-grid textarea,
+ #editor .offer-edit-card .field-grid select{font-weight:400;color:#71839a}
+ #editor .offer-edit-card .field-grid>label:first-child input{font-weight:700;color:#18304e}
+}
