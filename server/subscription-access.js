@@ -4,21 +4,22 @@ const GRACE_PERIOD_MS = 3 * 24 * 60 * 60 * 1000;
 const { DEFAULT_TIME_ZONE, normalizeTimeZone } = require("./time-zone");
 
 function organizationAccessState(db, user, now = Date.now()) {
-  if (!user || user.role === "creator") return { restricted:false,status:"active",expiresAt:null,graceEndsAt:null,tariffName:null,organizationId:null,timeZone:DEFAULT_TIME_ZONE };
+  if (!user || user.role === "creator") return { restricted:false,status:"active",accessType:null,expiresAt:null,graceEndsAt:null,tariffName:null,organizationId:null,timeZone:DEFAULT_TIME_ZONE };
   const adminId = user.role === "admin" ? user.id : user.adminId;
   const organization = db.organizations?.[adminId];
   const expiresAt = organization?.accessExpiresAt || null;
+  const accessType = organization?.accessType === "free" ? "free" : organization?.accessType === "trial" ? "trial" : "paid";
   const tariffName = db.tariffs?.[organization?.tariffId]?.name || null;
   let timeZone = DEFAULT_TIME_ZONE;
   try { timeZone = normalizeTimeZone(organization?.settings?.timeZone || DEFAULT_TIME_ZONE); } catch {}
-  if (!expiresAt) return { restricted:false,status:"active",expiresAt:null,graceEndsAt:null,tariffName,organizationId:adminId||null,timeZone };
+  if (!expiresAt) return { restricted:false,status:"active",accessType,expiresAt:null,graceEndsAt:null,tariffName,organizationId:adminId||null,timeZone };
   const timestamp = new Date(expiresAt).getTime();
-  if (!Number.isFinite(timestamp)) return { restricted:false,status:"active",expiresAt,graceEndsAt:null,tariffName,organizationId:adminId||null,timeZone };
+  if (!Number.isFinite(timestamp)) return { restricted:false,status:"active",accessType,expiresAt,graceEndsAt:null,tariffName,organizationId:adminId||null,timeZone };
   const graceEnd = timestamp + GRACE_PERIOD_MS;
   const graceEndsAt = new Date(graceEnd).toISOString();
   const inGracePeriod = now > timestamp && now <= graceEnd;
   const restricted = now > graceEnd;
-  return { restricted,status:restricted?"suspended":inGracePeriod?"grace":"active",expiresAt,graceEndsAt,tariffName,organizationId:adminId||null,timeZone };
+  return { restricted,status:restricted?"suspended":inGracePeriod?"grace":"active",accessType,expiresAt,graceEndsAt,tariffName,organizationId:adminId||null,timeZone };
 }
 function blocksSubscriptionWrite(access, method) {
   return !!access?.restricted && !["GET","HEAD","OPTIONS"].includes(String(method||"").toUpperCase());
