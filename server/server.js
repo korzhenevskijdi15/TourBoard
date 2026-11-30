@@ -26,7 +26,10 @@ function orgIdFor(user){return user.organizationId||user.id}
 function orgSettingsFor(db,user){const orgId=orgIdFor(user);return {...defaultOrganization,...(db.organizations?.[orgId]?.settings|| (user.role==="admin"?db.organization:null)||{})}}
 function ensureOrganization(db,adminId,settings){db.organizations=db.organizations||{};db.organizations[adminId]=db.organizations[adminId]||{id:adminId,adminId,userLimit:null,settings:{...defaultOrganization,...(settings||{})}};db.users[adminId].organizationId=adminId;return db.organizations[adminId]}
 function organizationUserCount(db,adminId){return Object.values(db.users||{}).filter(item=>(item.role==="admin"&&item.id===adminId)||(item.role==="manager"&&item.adminId===adminId)).length}
-function organizationUserLimit(db,adminId){const value=db.organizations?.[adminId]?.userLimit;return Number.isInteger(value)&&value>=1?value:null}
+function organizationTariff(db,adminId){const id=db.organizations?.[adminId]?.tariffId;return id?db.tariffs?.[id]||null:null}
+function organizationUserLimit(db,adminId){const tariff=organizationTariff(db,adminId);if(tariff)return Number.isInteger(tariff.userLimit)&&tariff.userLimit>=1?tariff.userLimit:null;const value=db.organizations?.[adminId]?.userLimit;return Number.isInteger(value)&&value>=1?value:null}
+async function recordTariffAssignment(orgId,oldId,newId,actorId,reason,expiresAt){const id=crypto.randomBytes(12).toString("hex");await pgStore.pool.query("INSERT INTO organization_tariff_history(id,organization_id,previous_tariff_id,new_tariff_id,action,reason,actor_user_id,effective_at,payload) VALUES($1,$2,$3,$4,$5,$6,$7,NOW(),$8::jsonb)",[id,orgId,oldId||null,newId||null,"assigned",reason||null,actorId||null,JSON.stringify({expiresAt:expiresAt||null})]);}
+async function recordAccessEvent(orgId,type,actorId,reason,payload={}){const id=crypto.randomBytes(12).toString("hex");await pgStore.pool.query("INSERT INTO organization_access_history(id,organization_id,event_type,access_type,reason,actor_user_id,payload) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)",[id,orgId,type,"paid",reason||null,actorId||null,JSON.stringify(payload)]);}
 function read(){if(dbCache)return dbCache;try{return JSON.parse(fs.readFileSync(DATA,"utf8"))}catch{return {collections:{}}}}
 function write(db){const snapshot=JSON.parse(JSON.stringify(db));dbCache=db;const tmp=DATA+"."+process.pid+".tmp";fs.writeFileSync(tmp,JSON.stringify(snapshot,null,2),"utf8");fs.renameSync(tmp,DATA);if(pgStore)pendingDbWrite=pendingDbWrite.catch(()=>{}).then(()=>pgStore.persist(snapshot));return pendingDbWrite}
 function analyticsTokenHash(token){return crypto.createHash("sha256").update(String(token)).digest("hex")}
@@ -279,11 +282,14 @@ const app=http.createServer(async(req,res)=>{
    if(Object.values(db.users||{}).some(x=>x.username===username))return send(res,409,{error:"Такой логин уже существует"});
    const id=role+"_"+crypto.randomBytes(12).toString("hex"),createdAt=new Date().toISOString();
    if(role==="admin"){
-    const companyName=String(input.companyName||"").trim().slice(0,180);
+    const companyName=String(input.companyName||"").trim().slice(0,180),tariff=db.tariffs?.[String(input.tariffId||"")];
     if(!companyName)return send(res,400,{error:"Укажите название организации администратора"});
+    if(!tariff||tariff.status!=="active")return send(res,400,{error:"Для нового администратора необходимо выбрать действующий тариф"});
+    let accessExpiresAt=null;if(input.accessExpiresAt){const date=new Date(String(input.accessExpiresAt)+"T23:59:59.999+03:00");if(Number.isNaN(date.getTime()))return send(res,400,{error:"Укажите корректную дату окончания доступа"});accessExpiresAt=date.toISOString();}
     const admin={id,username,passwordHash:await passwordHash(input.password),role:"admin",managerId:null,adminId:null,organizationId:id,name,settings:{...Object.fromEntries(personalKeys.map(k=>[k,""])),name},createdAt};
     db.users=db.users||{};db.users[id]=admin;
-    db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,userLimit:null,settings:{...defaultOrganization,companyName}};
+    db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,userLimit:null,tariffId:tariff.id,accessExpiresAt,accessType:"paid",settings:{...defaultOrganization,companyName}};
+    await recordTariffAssignment(id,null,tariff.id,user.id,"Создание организации",accessExpiresAt);await recordAccessEvent(id,"paid_access_created",user.id,"Создание организации",{tariffId:tariff.id,expiresAt:accessExpiresAt});
     write(db);return send(res,201,{user:safeUser(admin)})
    }
    const adminId=String(input.adminId||"").trim(),admin=db.users?.[adminId];
@@ -312,7 +318,7 @@ const app=http.createServer(async(req,res)=>{
    if(templates.some(value=>!allowed.includes(value))||new Set(templates).size!==templates.length)return send(res,400,{error:"Список шаблонов содержит недопустимые значения"});
    const id="tariff_"+crypto.randomBytes(12).toString("hex");
    const result=await pgStore.pool.query("INSERT INTO tariffs(id,name,publish_on_site,user_limit,available_templates,analytics_level) VALUES($1,$2,$3,$4,$5::jsonb,$6) RETURNING id,name,publish_on_site,user_limit,available_templates,analytics_level,status,created_at,updated_at",[id,name,input.publishOnSite===true,userLimit,JSON.stringify(templates),analyticsLevel]);
-   const row=result.rows[0];return send(res,201,{id:row.id,name:row.name,publishOnSite:row.publish_on_site,userLimit:row.user_limit,availableTemplates:row.available_templates,analyticsLevel:row.analytics_level,status:row.status,createdAt:row.created_at,updatedAt:row.updated_at});
+   const row=result.rows[0],record={id:row.id,name:row.name,publishOnSite:row.publish_on_site,userLimit:row.user_limit,availableTemplates:row.available_templates||[],analyticsLevel:row.analytics_level,status:row.status,createdAt:row.created_at,updatedAt:row.updated_at};db.tariffs=db.tariffs||{};db.tariffs[row.id]=record;return send(res,201,record);
   }catch(error){console.error("Tariff create error:",error.message);return send(res,503,{error:"Не удалось создать тариф"})}
  }
  const tariffMatch=u.pathname.match(/^\/api\/tariffs\/([^/]+)$/);
@@ -325,22 +331,33 @@ const app=http.createServer(async(req,res)=>{
    if(templates.some(value=>!allowed.includes(value))||new Set(templates).size!==templates.length)return send(res,400,{error:"Список шаблонов содержит недопустимые значения"});
    const result=await pgStore.pool.query("UPDATE tariffs SET name=$2,publish_on_site=$3,user_limit=$4,available_templates=$5::jsonb,analytics_level=$6,updated_at=NOW() WHERE id=$1 RETURNING id,name,publish_on_site,user_limit,available_templates,analytics_level,status,created_at,updated_at",[id,name,input.publishOnSite===true,userLimit,JSON.stringify(templates),analyticsLevel]);
    if(!result.rowCount)return send(res,404,{error:"Тариф не найден"});
-   const row=result.rows[0];return send(res,200,{id:row.id,name:row.name,publishOnSite:row.publish_on_site,userLimit:row.user_limit,availableTemplates:row.available_templates,analyticsLevel:row.analytics_level,status:row.status,createdAt:row.created_at,updatedAt:row.updated_at});
+   const row=result.rows[0],record={id:row.id,name:row.name,publishOnSite:row.publish_on_site,userLimit:row.user_limit,availableTemplates:row.available_templates||[],analyticsLevel:row.analytics_level,status:row.status,createdAt:row.created_at,updatedAt:row.updated_at};db.tariffs=db.tariffs||{};db.tariffs[row.id]=record;return send(res,200,record);
   }catch(error){console.error("Tariff update error:",error.message);return send(res,503,{error:"Не удалось сохранить тариф"})}
  }
  const tariffStatusMatch=u.pathname.match(/^\/api\/tariffs\/([^/]+)\/(archive|restore)$/);
  if(req.method==="POST"&&tariffStatusMatch){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   const id=decodeURIComponent(tariffStatusMatch[1]),status=tariffStatusMatch[2]==="archive"?"archived":"active";
-  try{const result=await pgStore.pool.query("UPDATE tariffs SET status=$2,updated_at=NOW() WHERE id=$1 RETURNING id,status",[id,status]);if(!result.rowCount)return send(res,404,{error:"Тариф не найден"});return send(res,200,{ok:true,id:result.rows[0].id,status:result.rows[0].status})}
+  try{const result=await pgStore.pool.query("UPDATE tariffs SET status=$2,updated_at=NOW() WHERE id=$1 RETURNING id,status",[id,status]);if(!result.rowCount)return send(res,404,{error:"Тариф не найден"});if(db.tariffs?.[id])db.tariffs[id].status=status;return send(res,200,{ok:true,id:result.rows[0].id,status:result.rows[0].status})
   catch(error){console.error("Tariff status error:",error.message);return send(res,503,{error:"Не удалось изменить статус тарифа"})}
  }
 
  if(req.method==="GET"&&u.pathname==="/api/organizations"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   const admins=Object.values(db.users||{}).filter(x=>x.role==="admin");
-  const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),userCount=organizationUserCount(db,admin.id),userLimit=organizationUserLimit(db,admin.id);return {id:orgIdFor(admin),name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,userLimit,unlimited:userLimit===null,overLimit:userLimit!==null&&userCount>userLimit,phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
+  const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),org=db.organizations?.[admin.id]||{},tariff=organizationTariff(db,admin.id),userCount=organizationUserCount(db,admin.id),userLimit=organizationUserLimit(db,admin.id);return {id:orgIdFor(admin),name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,userLimit,unlimited:userLimit===null,overLimit:userLimit!==null&&userCount>userLimit,tariffId:org.tariffId||null,tariffName:tariff?.name||"Не назначен",tariffStatus:tariff?.status||null,accessExpiresAt:org.accessExpiresAt||null,accessExpired:!!(org.accessExpiresAt&&new Date(org.accessExpiresAt).getTime()<=Date.now()),phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
   return send(res,200,organizations)
+ }
+ const orgTariffMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff$/);
+ if(req.method==="POST"&&orgTariffMatch){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  try{const orgId=decodeURIComponent(orgTariffMatch[1]),admin=db.users?.[orgId];if(!admin||admin.role!=="admin")return send(res,404,{error:"Организация не найдена"});
+   const input=await body(req),tariffId=String(input.tariffId||""),tariff=db.tariffs?.[tariffId];if(!tariff||tariff.status!=="active")return send(res,400,{error:"Выберите действующий тариф"});
+   let expiresAt=null;if(input.accessExpiresAt){const date=new Date(String(input.accessExpiresAt)+"T23:59:59.999+03:00");if(Number.isNaN(date.getTime()))return send(res,400,{error:"Укажите корректную дату окончания доступа"});expiresAt=date.toISOString();}
+   const org=ensureOrganization(db,admin.id,orgSettingsFor(db,admin)),oldId=org.tariffId||null;org.tariffId=tariffId;org.accessExpiresAt=expiresAt;org.accessType="paid";
+   await recordTariffAssignment(orgId,oldId,tariffId,user.id,"Ручное назначение тарифа",expiresAt);await recordAccessEvent(orgId,"paid_access_updated",user.id,"Изменение тарифа или срока доступа",{tariffId,expiresAt});write(db);
+   const count=organizationUserCount(db,admin.id),limit=organizationUserLimit(db,admin.id);return send(res,200,{ok:true,tariffId,tariffName:tariff.name,accessExpiresAt:expiresAt,userCount:count,userLimit:limit,overLimit:count>limit});
+  }catch(error){console.error("Organization tariff assignment error:",error.message);return send(res,400,{error:error.message||"Не удалось назначить тариф"})}
  }
  const organizationLimitMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/limit$/);
  if(req.method==="POST"&&organizationLimitMatch){
@@ -348,7 +365,7 @@ const app=http.createServer(async(req,res)=>{
   try{const organizationId=decodeURIComponent(organizationLimitMatch[1]),admin=db.users?.[organizationId];if(!admin||admin.role!=="admin")return send(res,404,{error:"Организация не найдена"});
    const input=await body(req),unlimited=input.unlimited===true,raw=input.userLimit;
    if(!unlimited&&(!Number.isInteger(raw)||raw<1||raw>10000))return send(res,400,{error:"Лимит должен быть целым числом от 1 до 10 000"});
-   const org=ensureOrganization(db,admin.id,orgSettingsFor(db,admin));org.userLimit=unlimited?null:raw;write(db);
+   const org=ensureOrganization(db,admin.id,orgSettingsFor(db,admin));if(org.tariffId)return send(res,409,{error:"Лимит пользователей определяется назначенным тарифом. Измените тариф организации."});org.userLimit=unlimited?null:raw;write(db);
    const userCount=organizationUserCount(db,admin.id);return send(res,200,{ok:true,userLimit:org.userLimit,unlimited:org.userLimit===null,userCount,overLimit:org.userLimit!==null&&userCount>org.userLimit});
   }catch(e){return send(res,400,{error:e.message})}
  }
@@ -359,9 +376,11 @@ const app=http.createServer(async(req,res)=>{
    if(!validateUsername(username))return send(res,400,{error:"Логин администратора: 3–40 символов или корректный Email"});
    if(!passwordValid(input.password))return send(res,400,{error:"Пароль должен содержать не менее 10 символов"});
    if(Object.values(db.users||{}).some(x=>x.username===username))return send(res,409,{error:"Такой логин уже существует"});
+   const tariff=db.tariffs?.[String(input.tariffId||"")];if(!tariff||tariff.status!=="active")return send(res,400,{error:"Для новой организации необходимо выбрать действующий тариф"});
+   let accessExpiresAt=null;if(input.accessExpiresAt){const date=new Date(String(input.accessExpiresAt)+"T23:59:59.999+03:00");if(Number.isNaN(date.getTime()))return send(res,400,{error:"Укажите корректную дату окончания доступа"});accessExpiresAt=date.toISOString();}
    const id="admin_"+crypto.randomBytes(12).toString("hex"),settings=validSettings(input,organizationKeys,{...defaultOrganization,companyName:String(input.companyName).trim()});
    const admin={id,username,passwordHash:await passwordHash(input.password),role:"admin",managerId:null,adminId:null,organizationId:id,name,settings:{...Object.fromEntries(personalKeys.map(k=>[k,""])),name},createdAt:new Date().toISOString()};
-   db.users=db.users||{};db.users[id]=admin;db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,userLimit:null,settings:{...settings,allowManagerSocials:!!input.allowManagerSocials}};write(db);return send(res,201,{id,organization:db.organizations[id]});
+   db.users=db.users||{};db.users[id]=admin;db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,userLimit:null,tariffId:tariff.id,accessExpiresAt,accessType:"paid",settings:{...settings,allowManagerSocials:!!input.allowManagerSocials}};await recordTariffAssignment(id,null,tariff.id,user.id,"Создание организации",accessExpiresAt);await recordAccessEvent(id,"paid_access_created",user.id,"Создание организации",{tariffId:tariff.id,expiresAt:accessExpiresAt});write(db);return send(res,201,{id,organization:db.organizations[id]});
   }catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="GET"&&u.pathname==="/api/managers"){
