@@ -150,6 +150,13 @@ function subscriptionNotice(type,organizationName,expiresAt){
  const text=subjects[type]+"\n\n"+intros[type]+"\nОрганизация: "+(organizationName||"")+"\nДата окончания: "+date+" (МСК).\nПосле окончания срока кабинет будет доступен в режиме просмотра.";
  return {subject,html,text};
 }
+
+function subscriptionNoticeTime(expiresAt,daysBefore){
+ const parts=new Intl.DateTimeFormat("en-US",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(expiresAt));
+ const values=Object.fromEntries(parts.map(part=>[part.type,part.value]));
+ // 09:00 Moscow time is 06:00 UTC; subtract calendar days, not fixed 24-hour windows.
+ return new Date(Date.UTC(Number(values.year),Number(values.month)-1,Number(values.day)-daysBefore,6,0,0));
+}
 async function enqueueSubscriptionNotice(orgId,org,settings,type,expiresAt,scheduledFor=expiresAt){
  const email=String(settings.email||"").trim().toLowerCase();
  if(!email)return;
@@ -187,10 +194,11 @@ async function runSubscriptionLifecycle(){
    const key="access-expired:"+admin.id+":"+expiryKey;
    await recordAccessEvent(admin.id,"paid_access_expired",null,"Истёк оплаченный период",{tariffId:org.tariffId,expiresAt:org.accessExpiresAt},key);
    await recordSystemEvent(admin.id,"organization_access_restricted","Для организации включён режим ограниченного доступа",{tariffId:org.tariffId,expiresAt:org.accessExpiresAt},"organization-access-expired:"+admin.id+":"+expiryKey);
+   await enqueueSubscriptionNotice(admin.id,org,settings,"today",org.accessExpiresAt,subscriptionNoticeTime(org.accessExpiresAt,0));
    await enqueueSubscriptionNotice(admin.id,org,settings,"expired",org.accessExpiresAt);
   }else{
    for(const [days,type] of [[7,"7"],[3,"3"],[1,"1"],[0,"today"]]){
-    const dueAt=expiry-days*24*60*60*1000;
+    const dueAt=subscriptionNoticeTime(org.accessExpiresAt,days).getTime();
     if(now>=dueAt)await enqueueSubscriptionNotice(admin.id,org,settings,type,org.accessExpiresAt,dueAt);
    }
   }
@@ -427,7 +435,7 @@ const app=http.createServer(async(req,res)=>{
    const input=await body(req),tariffId=String(input.tariffId||""),tariff=db.tariffs?.[tariffId];if(!tariff||tariff.status!=="active")return send(res,400,{error:"Выберите действующий тариф"});
    let expiresAt=null;if(input.accessExpiresAt){const date=new Date(String(input.accessExpiresAt)+"T23:59:59.999+03:00");if(Number.isNaN(date.getTime()))return send(res,400,{error:"Укажите корректную дату окончания доступа"});expiresAt=date.toISOString();}
    const org=ensureOrganization(db,admin.id,orgSettingsFor(db,admin)),oldId=org.tariffId||null,previousExpiresAt=org.accessExpiresAt||null,wasExpired=!!(previousExpiresAt&&new Date(previousExpiresAt).getTime()<=Date.now());org.tariffId=tariffId;org.accessExpiresAt=expiresAt;org.accessType="paid";
-   await recordTariffAssignment(orgId,oldId,tariffId,user.id,"Ручное назначение тарифа",expiresAt);await recordAccessEvent(orgId,wasExpired&&expiresAt&&new Date(expiresAt).getTime()>Date.now()?"paid_access_restored":"paid_access_updated",user.id,wasExpired?"Восстановление доступа после продления":"Изменение тарифа или срока доступа",{tariffId,expiresAt,previousExpiresAt});await recordSystemEvent(orgId,wasExpired?"organization_access_restored":"organization_access_updated",wasExpired?"Доступ организации восстановлен после продления":"Изменены тариф или срок доступа",{tariffId,expiresAt});write(db);
+   await recordTariffAssignment(orgId,oldId,tariffId,user.id,"Ручное назначение тарифа",expiresAt);await recordAccessEvent(orgId,wasExpired&&(!expiresAt||new Date(expiresAt).getTime()>Date.now())?"paid_access_restored":"paid_access_updated",user.id,wasExpired?"Восстановление доступа после продления":"Изменение тарифа или срока доступа",{tariffId,expiresAt,previousExpiresAt});await recordSystemEvent(orgId,wasExpired?"organization_access_restored":"organization_access_updated",wasExpired?"Доступ организации восстановлен после продления":"Изменены тариф или срок доступа",{tariffId,expiresAt});write(db);
    const count=organizationUserCount(db,admin.id),limit=organizationUserLimit(db,admin.id);return send(res,200,{ok:true,tariffId,tariffName:tariff.name,accessExpiresAt:expiresAt,userCount:count,userLimit:limit,overLimit:count>limit});
   }catch(error){console.error("Organization tariff assignment error:",error.message);return send(res,400,{error:error.message||"Не удалось назначить тариф"})}
  }
