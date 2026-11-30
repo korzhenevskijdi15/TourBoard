@@ -17,6 +17,7 @@ const {promisify}=require("util");
 const scrypt=promisify(crypto.scrypt);
 const PORT=Number(process.env.PORT||8787),HOST=String(process.env.HOST||"0.0.0.0"),DATA=path.join(__dirname,"data.json"),PUBLIC_URL=String(process.env.PUBLIC_URL||"https://tourboard.online").replace(/\/$/,"");
 const {PostgresStore}=require("./db/postgres-store");
+const {createZip}=require("./organization-archive");
 const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");const {DEFAULT_TIME_ZONE,normalizeTimeZone,localDateTimeToISOString,localDateEndToISOString}=require("./time-zone");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
 const sessions=new Map(),SESSION_MS=12*60*60*1000;
 const defaultOrganization={timeZone:DEFAULT_TIME_ZONE,emailCollectionBcc:false,companyName:"Рюкзак путешествий",logo:"",address:"Республика Крым, ул. Екатерининская, 48, 2 этаж",website:"https://bagtravels.ru/",phone:"+7 978 550-03-00",email:"",telegram:"",whatsapp:"",max:"https://max.ru/u/f9LHodD0cOK8RdqaCnUtHKiJmyXJ0IAIXk5Vf3rNh9LRhvKIG94lDfi9ZBc",vk:"https://vk.com/bag_travels"};
@@ -36,7 +37,7 @@ async function recordTariffAssignment(orgId,oldId,newId,actorId,reason,expiresAt
 async function recordAccessEvent(orgId,type,actorId,reason,payload={},dedupeKey=null,accessType="paid"){const id=crypto.randomBytes(12).toString("hex");await pgStore.pool.query("INSERT INTO organization_access_history(id,organization_id,event_type,access_type,reason,actor_user_id,payload,dedupe_key) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8) ON CONFLICT(dedupe_key) DO NOTHING",[id,orgId,type,accessType,reason||null,actorId||null,JSON.stringify(payload),dedupeKey]);}
 async function recordSystemEvent(orgId,type,description,payload={},eventKey=null){const id=crypto.randomBytes(12).toString("hex");await pgStore.pool.query("INSERT INTO system_events(id,organization_id,event_type,description,payload,event_key) VALUES($1,$2,$3,$4,$5::jsonb,$6) ON CONFLICT(event_key) DO NOTHING",[id,orgId||null,type,description||"",JSON.stringify(payload),eventKey]);}
 function read(){if(dbCache)return dbCache;try{return JSON.parse(fs.readFileSync(DATA,"utf8"))}catch{return {collections:{}}}}
-function write(db){const snapshot=JSON.parse(JSON.stringify(db));dbCache=db;const tmp=DATA+"."+process.pid+".tmp";fs.writeFileSync(tmp,JSON.stringify(snapshot,null,2),"utf8");fs.renameSync(tmp,DATA);if(pgStore)pendingDbWrite=pendingDbWrite.catch(()=>{}).then(()=>pgStore.persist(snapshot));return pendingDbWrite}
+function write(db,options={}){const snapshot=JSON.parse(JSON.stringify(db));dbCache=db;const tmp=DATA+"."+process.pid+".tmp";fs.writeFileSync(tmp,JSON.stringify(snapshot,null,2),"utf8");fs.renameSync(tmp,DATA);if(pgStore)pendingDbWrite=pendingDbWrite.catch(()=>{}).then(()=>pgStore.persist(snapshot,options));return pendingDbWrite}
 function analyticsTokenHash(token){return crypto.createHash("sha256").update(String(token)).digest("hex")}
 function findAnalyticsShare(db,token){if(!/^[a-f0-9]{48}$/.test(String(token||"")))return null;const hash=analyticsTokenHash(token);return Object.values(db.analyticsShares||{}).find(x=>x.tokenHash===hash)||null}
 function recordAnalyticsEvent(db,share,type,details={}){db.analyticsEvents=db.analyticsEvents||[];db.analyticsEvents.push({id:crypto.randomBytes(10).toString("hex"),shareId:share.id,collectionId:share.collectionId,clientId:share.clientId,managerId:share.managerId||null,organizationId:share.organizationId||null,source:share.source,type,offerIndex:Number.isInteger(details.offerIndex)?details.offerIndex:null,createdAt:new Date().toISOString()});if(db.analyticsEvents.length>200000)db.analyticsEvents.splice(0,db.analyticsEvents.length-200000)}
@@ -402,6 +403,85 @@ const app=http.createServer(async(req,res)=>{
   const admins=Object.values(db.users||{}).filter(x=>x.role==="admin");
   const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),org=db.organizations?.[admin.id]||{},tariff=organizationTariff(db,admin.id),userCount=organizationUserCount(db,admin.id),userLimit=organizationUserLimit(db,admin.id),access=organizationAccessState(db,admin);return {id:orgIdFor(admin),name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,userLimit,unlimited:userLimit===null,overLimit:userLimit!==null&&userCount>userLimit,tariffId:org.tariffId||null,tariffName:tariff?.name||"Не назначен",tariffStatus:tariff?.status||null,accessExpiresAt:org.accessExpiresAt||null,accessType:access.accessType||"paid",freeAccessReason:org.freeAccessReason||"",freeAccessTerminatedAt:org.freeAccessTerminatedAt||null,paidAccessTerminationMode:org.paidAccessTerminationMode||null,paidAccessTerminationReason:org.paidAccessTerminationReason||"",timeZone:settings.timeZone||DEFAULT_TIME_ZONE,accessStatus:access.status,graceEndsAt:access.graceEndsAt,accessExpired:access.restricted,phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
   return send(res,200,organizations)
+ }
+ const orgArchiveMatch=u.pathname.match(/^\\/api\\/organizations\\/([^/]+)\\/archive$/);
+ if(req.method==="GET"&&orgArchiveMatch){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  try{
+   await pendingDbWrite;
+   const orgId=decodeURIComponent(orgArchiveMatch[1]),admin=db.users?.[orgId];
+   if(!admin||admin.role!=="admin")return send(res,404,{error:"Организация не найдена"});
+   const org=db.organizations?.[orgId]||{},settings=orgSettingsFor(db,admin);
+   const userEntries=Object.entries(db.users||{}).filter(([id,item])=>id===orgId||(item.role==="manager"&&item.adminId===orgId));
+   const userIds=new Set(userEntries.map(([id])=>id));
+   const clientEntries=Object.entries(db.clients||{}).filter(([id,item])=>item.organizationId===orgId||item.adminId===orgId);
+   const clientIds=new Set(clientEntries.map(([id])=>id));
+   const collectionEntries=Object.entries(db.collections||{}).filter(([id,item])=>collectionOrganizationId(db,item)===orgId||userIds.has(item.ownerId)||clientIds.has(item.clientId));
+   const collectionIds=new Set(collectionEntries.map(([id])=>id));
+   const shareEntries=Object.entries(db.analyticsShares||{}).filter(([id,item])=>item.organizationId===orgId||collectionIds.has(item.collectionId));
+   const shareIds=new Set(shareEntries.map(([id])=>id));
+   const analyticsEvents=(db.analyticsEvents||[]).filter(item=>item.organizationId===orgId||collectionIds.has(item.collectionId)||shareIds.has(item.shareId));
+   const [tariffHistory,accessHistory,notifications,deliveries,systemEvents]=await Promise.all([
+    pgStore.pool.query("SELECT id,previous_tariff_id,new_tariff_id,action,reason,actor_user_id,effective_at,payload FROM organization_tariff_history WHERE organization_id=$1 ORDER BY effective_at,id",[orgId]),
+    pgStore.pool.query("SELECT id,event_type,access_type,reason,actor_user_id,occurred_at,payload FROM organization_access_history WHERE organization_id=$1 ORDER BY occurred_at,id",[orgId]),
+    pgStore.pool.query("SELECT id,notification_type,title,body,payload,created_at,read_at FROM organization_notifications WHERE organization_id=$1 ORDER BY created_at,id",[orgId]),
+    pgStore.pool.query("SELECT id,recipient,notification_type,scheduled_for,sent_at,status,attempts,last_error,payload FROM notification_deliveries WHERE organization_id=$1 ORDER BY scheduled_for,id",[orgId]),
+    pgStore.pool.query("SELECT id,event_type,description,actor_user_id,occurred_at,payload FROM system_events WHERE organization_id=$1 ORDER BY occurred_at,id",[orgId])
+   ]);
+   const safeUsers=userEntries.map(([id,item])=>{const {passwordHash,...safe}=item;return {...safe,id}});
+   const tariffIds=new Set([org.tariffId,...tariffHistory.rows.flatMap(row=>[row.previous_tariff_id,row.new_tariff_id])].filter(Boolean));
+   const archive={
+    format:"TourBoard organization archive",version:1,exportedAt:new Date().toISOString(),
+    organization:{id:orgId,...org,settings},
+    users:safeUsers,
+    clients:clientEntries.map(([id,item])=>({...item,id})),
+    collections:collectionEntries.map(([id,item])=>({...item,id})),
+    analytics:{shares:shareEntries.map(([id,item])=>({...item,id})),events:analyticsEvents},
+    tariffs:[...tariffIds].map(id=>db.tariffs?.[id]).filter(Boolean),
+    tariffHistory:tariffHistory.rows,accessHistory:accessHistory.rows,
+    notifications:notifications.rows,notificationDeliveries:deliveries.rows,systemEvents:systemEvents.rows
+   };
+   const json=JSON.stringify(archive,null,2);
+   const zip=createZip([{name:"organization.json",content:json}],{maxBytes:512*1024*1024});
+   const fileName="tourboard-organization-"+orgId+".zip";
+   res.writeHead(200,{"Content-Type":"application/zip","Content-Disposition":'attachment; filename="'+fileName+'"',"Content-Length":zip.length,"Cache-Control":"no-store"});
+   return res.end(zip);
+  }catch(error){
+   console.error("Organization archive error:",error.message);
+   return send(res,error.message.includes("size limit")?413:503,{error:error.message.includes("size limit")?"Архив превышает допустимый размер 512 МБ":"Не удалось сформировать архив организации"});
+  }
+ }
+ const orgDeleteMatch=u.pathname.match(/^\\/api\\/organizations\\/([^/]+)$/);
+ if(req.method==="DELETE"&&orgDeleteMatch){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  try{
+   await pendingDbWrite;
+   const orgId=decodeURIComponent(orgDeleteMatch[1]),admin=db.users?.[orgId];
+   if(!admin||admin.role!=="admin")return send(res,404,{error:"Организация не найдена"});
+   const input=await body(req),organizationName=orgSettingsFor(db,admin).companyName||"Организация без названия";
+   if(input.confirmed!==true)return send(res,400,{error:"Подтвердите необратимое удаление организации"});
+   if(String(input.organizationName||"").trim()!==organizationName)return send(res,400,{error:"Название организации введено неверно"});
+   const userIds=Object.entries(db.users||{}).filter(([id,item])=>id===orgId||(item.role==="manager"&&item.adminId===orgId)).map(([id])=>id);
+   const userIdSet=new Set(userIds);
+   const clientIds=Object.entries(db.clients||{}).filter(([id,item])=>item.organizationId===orgId||item.adminId===orgId).map(([id])=>id);
+   const clientIdSet=new Set(clientIds);
+   const collectionIds=Object.entries(db.collections||{}).filter(([id,item])=>collectionOrganizationId(db,item)===orgId||userIdSet.has(item.ownerId)||clientIdSet.has(item.clientId)).map(([id])=>id);
+   const collectionIdSet=new Set(collectionIds);
+   const shareIds=Object.entries(db.analyticsShares||{}).filter(([id,item])=>item.organizationId===orgId||collectionIdSet.has(item.collectionId)).map(([id])=>id);
+   const nextDb=JSON.parse(JSON.stringify(db));
+   for(const id of userIds)delete nextDb.users[id];
+   delete nextDb.organizations[orgId];
+   for(const id of clientIds)delete nextDb.clients[id];
+   for(const id of collectionIds)delete nextDb.collections[id];
+   for(const id of shareIds)delete nextDb.analyticsShares[id];
+   nextDb.analyticsEvents=(nextDb.analyticsEvents||[]).filter(item=>item.organizationId!==orgId&&!collectionIdSet.has(item.collectionId)&&!shareIds.includes(item.shareId));
+   const deletedAt=new Date().toISOString();
+   const audit={eventId:crypto.randomBytes(12).toString("hex"),organizationId:orgId,organizationName,adminUsername:admin.username||"",actorUserId:user.id,deletedAt,counts:{users:userIds.length,clients:clientIds.length,collections:collectionIds.length,analyticsShares:shareIds.length}};
+   write(nextDb,{organizationDeletion:audit});
+   if(!(await waitForDatabaseWrite(res)))return;
+   for(const [token,session] of sessions)if(userIdSet.has(session.userId))sessions.delete(token);
+   return send(res,200,{ok:true,organizationId:orgId,organizationName,deletedAt,counts:audit.counts});
+  }catch(error){console.error("Organization deletion error:",error.message);return send(res,503,{error:"Не удалось удалить организацию. Данные не должны считаться удалёнными до успешного ответа сервера."})}
  }
  const orgTariffHistoryMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff-history$/);
 if(req.method==="GET"&&orgTariffHistoryMatch){
