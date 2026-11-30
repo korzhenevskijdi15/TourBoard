@@ -28,7 +28,7 @@ async function main() {
   assert.equal(dateKey("2026-12-02T21:30:00.000Z", "Asia/Yekaterinburg"), "2026-12-03");
   assert.equal(dateKey("2026-12-02T21:30:00.000Z", "Europe/Moscow"), "2026-12-03");
   assert.equal(dueSubscriptionReminder(expiry, "2026-12-03T04:00:00.000Z", "Asia/Yekaterinburg").type, "7");
-  assert.match(subscriptionNotice("7", "Организация", expiry, "Asia/Yekaterinburg").text, /часовой пояс организации: Asia\\/Yekaterinburg/);
+  assert.ok(subscriptionNotice("7", "Организация", expiry, "Asia/Yekaterinburg").text.includes("часовой пояс организации: Asia/Yekaterinburg"));
 
   const pool = new Pool({ connectionString, max: 4 });
   const prefix = "ci-notification-" + process.pid + "-" + Date.now();
