@@ -400,7 +400,7 @@ const app=http.createServer(async(req,res)=>{
  if(req.method==="GET"&&u.pathname==="/api/organizations"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   const admins=Object.values(db.users||{}).filter(x=>x.role==="admin");
-  const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),org=db.organizations?.[admin.id]||{},tariff=organizationTariff(db,admin.id),userCount=organizationUserCount(db,admin.id),userLimit=organizationUserLimit(db,admin.id),access=organizationAccessState(db,admin);return {id:orgIdFor(admin),name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,userLimit,unlimited:userLimit===null,overLimit:userLimit!==null&&userCount>userLimit,tariffId:org.tariffId||null,tariffName:tariff?.name||"Не назначен",tariffStatus:tariff?.status||null,accessExpiresAt:org.accessExpiresAt||null,accessType:access.accessType||"paid",freeAccessReason:org.freeAccessReason||"",freeAccessTerminatedAt:org.freeAccessTerminatedAt||null,timeZone:settings.timeZone||DEFAULT_TIME_ZONE,accessStatus:access.status,graceEndsAt:access.graceEndsAt,accessExpired:access.restricted,phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
+  const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),org=db.organizations?.[admin.id]||{},tariff=organizationTariff(db,admin.id),userCount=organizationUserCount(db,admin.id),userLimit=organizationUserLimit(db,admin.id),access=organizationAccessState(db,admin);return {id:orgIdFor(admin),name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,userLimit,unlimited:userLimit===null,overLimit:userLimit!==null&&userCount>userLimit,tariffId:org.tariffId||null,tariffName:tariff?.name||"Не назначен",tariffStatus:tariff?.status||null,accessExpiresAt:org.accessExpiresAt||null,accessType:access.accessType||"paid",freeAccessReason:org.freeAccessReason||"",freeAccessTerminatedAt:org.freeAccessTerminatedAt||null,paidAccessTerminationMode:org.paidAccessTerminationMode||null,paidAccessTerminationReason:org.paidAccessTerminationReason||"",timeZone:settings.timeZone||DEFAULT_TIME_ZONE,accessStatus:access.status,graceEndsAt:access.graceEndsAt,accessExpired:access.restricted,phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
   return send(res,200,organizations)
  }
  const orgTariffHistoryMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff-history$/);
@@ -460,6 +460,51 @@ const orgFreeAccessMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/free-
    if(subscriptionNotifications){const settings=orgSettingsFor(db,admin);await subscriptionNotifications.enqueue(orgId,org,settings,"terminated",now,now);await subscriptionNotifications.deliverPending();}
    return send(res,200,{ok:true,accessExpiresAt:now,graceEndsAt:new Date(Date.parse(now)+3*24*60*60*1000).toISOString(),notificationCreated:true});
   }catch(error){console.error("Free access termination error:",error.message);return send(res,400,{error:error.message||"Не удалось прекратить бесплатный доступ"})}
+ }
+
+ const paidTerminationRoute = u.pathname.match(/^\/api\/organizations\/([^/]+)\/access\/terminate$/);
+ if(req.method==="POST"&&paidTerminationRoute){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  try{
+   const orgId=decodeURIComponent(paidTerminationRoute[1]),admin=db.users?.[orgId];if(!admin||admin.role!=="admin")return send(res,404,{error:"Организация не найдена"});
+   const org=ensureOrganization(db,admin.id,orgSettingsFor(db,admin)),input=await body(req),reason=String(input.reason||"").trim().slice(0,1000),mode=String(input.mode||"grace");
+   if(org.accessType==="free"||org.accessType==="trial")return send(res,409,{error:"Это действие доступно только для оплаченного доступа"});
+   if(!org.accessExpiresAt||new Date(org.accessExpiresAt).getTime()<=Date.now())return send(res,409,{error:"У организации нет активного оплаченного периода"});
+   if(!reason)return send(res,400,{error:"Укажите причину досрочного прекращения"});
+   if(!["immediate","grace"].includes(mode))return send(res,400,{error:"Выберите способ прекращения доступа"});
+   if(input.confirmed!==true)return send(res,400,{error:"Подтвердите досрочное прекращение доступа"});
+   if(org.paidAccessTerminationMode)return send(res,409,{error:"Досрочное прекращение уже оформлено"});
+   const now=new Date().toISOString(),originalExpiresAt=org.accessExpiresAt;
+   org.paidAccessOriginalExpiresAt=originalExpiresAt;org.paidAccessTerminatedAt=now;org.paidAccessTerminationMode=mode;org.paidAccessTerminationReason=reason;
+   org.accessExpiresAt=now;if(mode==="immediate"){org.accessSuspensionMode="immediate";org.accessSuspendedImmediatelyAt=now;}
+   const gracePeriodDays=mode==="grace"?3:0;
+   await recordAccessEvent(orgId,"paid_access_terminated",user.id,reason,{tariffId:org.tariffId,mode,originalExpiresAt,terminatedAt:now,gracePeriodDays},null,"paid");
+   await recordSystemEvent(orgId,"organization_paid_access_terminated",mode==="immediate"?"Создатель немедленно приостановил оплаченный доступ":"Создатель досрочно прекратил оплаченный доступ. Начался трёхдневный льготный период.",{tariffId:org.tariffId,mode,originalExpiresAt,reason,gracePeriodDays});
+   const notificationId=crypto.randomBytes(12).toString("hex"),title=mode==="immediate"?"Оплаченный доступ немедленно приостановлен":"Оплаченный доступ досрочно прекращён",noticeBody=mode==="immediate"?"Доступ организации немедленно приостановлен. Причина: "+reason:"Начался трёхдневный льготный период. Причина: "+reason;
+   await pgStore.pool.query("INSERT INTO organization_notifications(id,organization_id,notification_type,title,body,payload) VALUES($1,$2,$3,$4,$5,$6::jsonb)",[notificationId,orgId,"paid_access_terminated",title,noticeBody,JSON.stringify({reason,mode,originalExpiresAt,terminatedAt:now,gracePeriodDays})]);
+   write(db);
+   if(subscriptionNotifications){const settings=orgSettingsFor(db,admin);await subscriptionNotifications.enqueue(orgId,org,settings,mode==="immediate"?"terminated_immediate":"terminated",now,now);await subscriptionNotifications.deliverPending();}
+   return send(res,200,{ok:true,mode,graceEndsAt:mode==="grace"?new Date(Date.parse(now)+3*24*60*60*1000).toISOString():null,notificationCreated:true});
+  }catch(error){console.error("Paid access termination error:",error.message);return send(res,400,{error:error.message||"Не удалось прекратить оплаченный доступ"})}
+ }
+ const paidRestoreRoute = u.pathname.match(/^\/api\/organizations\/([^/]+)\/access\/restore$/);
+ if(req.method==="POST"&&paidRestoreRoute){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  try{
+   const orgId=decodeURIComponent(paidRestoreRoute[1]),admin=db.users?.[orgId];if(!admin||admin.role!=="admin")return send(res,404,{error:"Организация не найдена"});
+   const org=ensureOrganization(db,admin.id,orgSettingsFor(db,admin)),input=await body(req),reason=String(input.reason||"").trim().slice(0,1000);
+   if(!org.paidAccessTerminationMode)return send(res,409,{error:"Для организации нет активной записи о досрочном прекращении доступа"});
+   if(!reason)return send(res,400,{error:"Укажите причину восстановления"});
+   if(input.confirmed!==true)return send(res,400,{error:"Подтвердите восстановление доступа"});
+   const now=new Date().toISOString(),originalExpiresAt=org.paidAccessOriginalExpiresAt||org.accessExpiresAt,hasRemainingPaidTime=!!(originalExpiresAt&&new Date(originalExpiresAt).getTime()>Date.now());
+   org.accessExpiresAt=originalExpiresAt||null;
+   delete org.paidAccessOriginalExpiresAt;delete org.paidAccessTerminatedAt;delete org.paidAccessTerminationMode;delete org.paidAccessTerminationReason;delete org.accessSuspensionMode;delete org.accessSuspendedImmediatelyAt;
+   await recordAccessEvent(orgId,"paid_access_restored",user.id,reason,{tariffId:org.tariffId,originalExpiresAt,hasRemainingPaidTime,restoredAt:now},null,"paid");
+   await recordSystemEvent(orgId,"organization_paid_access_restored",hasRemainingPaidTime?"Создатель восстановил оставшуюся часть оплаченного доступа":"Создатель снял досрочную блокировку; оплаченный период завершён, новый период не создан.",{tariffId:org.tariffId,originalExpiresAt,hasRemainingPaidTime,reason});
+   const notificationId=crypto.randomBytes(12).toString("hex"),title=hasRemainingPaidTime?"Доступ организации восстановлен":"Досрочная блокировка снята",noticeBody=hasRemainingPaidTime?"Восстановлена оставшаяся часть оплаченного доступа. Причина: "+reason:"Досрочная блокировка снята, но оплаченный период завершён. Для полного доступа требуется продление. Причина: "+reason;
+   await pgStore.pool.query("INSERT INTO organization_notifications(id,organization_id,notification_type,title,body,payload) VALUES($1,$2,$3,$4,$5,$6::jsonb)",[notificationId,orgId,"paid_access_restored",title,noticeBody,JSON.stringify({reason,originalExpiresAt,hasRemainingPaidTime,restoredAt:now})]);
+   write(db);if(subscriptionNotifications){const settings=orgSettingsFor(db,admin);await subscriptionNotifications.enqueue(orgId,org,settings,hasRemainingPaidTime?"restored":"restored_expired",org.accessExpiresAt,now);await subscriptionNotifications.deliverPending();}return send(res,200,{ok:true,hasRemainingPaidTime,accessExpiresAt:org.accessExpiresAt,notificationCreated:true});
+  }catch(error){console.error("Paid access restoration error:",error.message);return send(res,400,{error:error.message||"Не удалось восстановить доступ"})}
  }
 const orgTariffMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff$/);
  if(req.method==="POST"&&orgTariffMatch){
