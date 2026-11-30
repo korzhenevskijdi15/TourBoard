@@ -326,10 +326,10 @@ const app=http.createServer(async(req,res)=>{
     const companyName=String(input.companyName||"").trim().slice(0,180),tariff=db.tariffs?.[String(input.tariffId||"")];
     if(!companyName)return send(res,400,{error:"Укажите название организации администратора"});
     if(!tariff||tariff.status!=="active")return send(res,400,{error:"Для нового администратора необходимо выбрать действующий тариф"});
-    let accessExpiresAt=null;if(input.accessExpiresAt){accessExpiresAt=localDateEndToISOString(input.accessExpiresAt,input.timeZone||DEFAULT_TIME_ZONE);}
+    const timeZone=normalizeTimeZone(input.timeZone||DEFAULT_TIME_ZONE);let accessExpiresAt=null;if(input.accessExpiresAt){accessExpiresAt=localDateEndToISOString(input.accessExpiresAt,timeZone);}
     const admin={id,username,passwordHash:await passwordHash(input.password),role:"admin",managerId:null,adminId:null,organizationId:id,name,settings:{...Object.fromEntries(personalKeys.map(k=>[k,""])),name},createdAt};
     db.users=db.users||{};db.users[id]=admin;
-    db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,userLimit:null,tariffId:tariff.id,accessExpiresAt,accessType:"paid",settings:{...defaultOrganization,companyName}};
+    db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,userLimit:null,tariffId:tariff.id,accessExpiresAt,accessType:"paid",settings:{...defaultOrganization,companyName,timeZone}};
     await recordTariffAssignment(id,null,tariff.id,user.id,"Создание организации",accessExpiresAt);await recordAccessEvent(id,"paid_access_created",user.id,"Создание организации",{tariffId:tariff.id,expiresAt:accessExpiresAt});
     write(db);return send(res,201,{user:safeUser(admin)})
    }
