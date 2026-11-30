@@ -135,7 +135,7 @@ async function main() {
 
     console.log("Subscription notification tests passed: Moscow scheduling, deduplication, stale cancellation, SMTP outcomes, concurrent claims and no retry of unknown deliveries.");
   } finally {
-    await pool.query("DELETE FROM notification_deliveries WHERE dedupe_key LIKE $1", [prefix + ":%"]);
+    await pool.query("DELETE FROM notification_deliveries WHERE organization_id LIKE $1", [prefix + "%"]);
     await pool.end();
   }
 }
