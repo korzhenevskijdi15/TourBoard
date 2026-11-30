@@ -22,7 +22,8 @@ async function main() {
     "001_tariff_foundation.sql",
     "002_subscription_lifecycle.sql",
     "003_subscription_notification_hygiene.sql",
-    "004_uncertain_notification_delivery.sql"
+    "004_uncertain_notification_delivery.sql",
+    "005_organization_notifications.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });
@@ -36,6 +37,8 @@ async function main() {
 
     const loaded = await store.initialize(schemaSql, migrations);
     assert.deepEqual(loaded.tariffs, {}, "The store should load an empty tariff table");
+    const inAppTable = await bootstrap.query("SELECT to_regclass('organization_notifications') AS table_name");
+    assert.equal(inAppTable.rows[0].table_name, "organization_notifications", "The in-app organization notification table must be migrated");
 
     // Re-running initialization must be safe and must not reapply migrations.
     await store.initialize(schemaSql, migrations);
