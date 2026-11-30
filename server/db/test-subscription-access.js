@@ -9,8 +9,8 @@ function main(){
  assert.equal(organizationAccessState(db,admin,beforeExpiry).status,"active");assert.equal(organizationAccessState(db,admin,atExpiry).status,"active");
  const grace=organizationAccessState(db,admin,afterExpiry);assert.equal(grace.restricted,false);assert.equal(grace.status,"grace");assert.equal(grace.graceEndsAt,new Date(graceLastInstant).toISOString());
  assert.equal(organizationAccessState(db,admin,graceLastInstant).restricted,false);assert.equal(organizationAccessState(db,admin,suspendedInstant).restricted,true);assert.equal(organizationAccessState(db,admin,suspendedInstant).status,"suspended");
- assert.deepEqual(organizationAccessState(db,manager,afterExpiry),{restricted:false,status:"grace",expiresAt:expiry,graceEndsAt:new Date(graceLastInstant).toISOString(),tariffName:"Старт 0.2",organizationId});
- assert.deepEqual(organizationAccessState(db,creator,suspendedInstant),{restricted:false,status:"active",expiresAt:null,graceEndsAt:null,tariffName:null,organizationId:null});
+ assert.deepEqual(organizationAccessState(db,manager,afterExpiry),{restricted:false,status:"grace",expiresAt:expiry,graceEndsAt:new Date(graceLastInstant).toISOString(),tariffName:"Старт 0.2",organizationId,timeZone:"Europe/Moscow"});
+ assert.deepEqual(organizationAccessState(db,creator,suspendedInstant),{restricted:false,status:"active",expiresAt:null,graceEndsAt:null,tariffName:null,organizationId:null,timeZone:"Europe/Moscow"});
  assert.deepEqual(organizationAccessState(db,null,suspendedInstant),{restricted:false,status:"active",expiresAt:null,graceEndsAt:null,tariffName:null,organizationId:null});
  assert.equal(organizationAccessState(fixture(null),admin,suspendedInstant).restricted,false);assert.equal(organizationAccessState(fixture("not-a-date"),admin,suspendedInstant).restricted,false);
  for(const method of ["GET","HEAD","OPTIONS","POST","PUT","PATCH","DELETE"])assert.equal(blocksSubscriptionWrite(grace,method),false,method+" remains available during grace");
