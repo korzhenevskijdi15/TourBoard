@@ -338,7 +338,7 @@ const app=http.createServer(async(req,res)=>{
  if(req.method==="POST"&&tariffStatusMatch){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   const id=decodeURIComponent(tariffStatusMatch[1]),status=tariffStatusMatch[2]==="archive"?"archived":"active";
-  try{const result=await pgStore.pool.query("UPDATE tariffs SET status=$2,updated_at=NOW() WHERE id=$1 RETURNING id,status",[id,status]);if(!result.rowCount)return send(res,404,{error:"Тариф не найден"});if(db.tariffs?.[id])db.tariffs[id].status=status;return send(res,200,{ok:true,id:result.rows[0].id,status:result.rows[0].status})
+  try{const result=await pgStore.pool.query("UPDATE tariffs SET status=$2,updated_at=NOW() WHERE id=$1 RETURNING id,status",[id,status]);if(!result.rowCount)return send(res,404,{error:"Тариф не найден"});if(db.tariffs?.[id])db.tariffs[id].status=status;return send(res,200,{ok:true,id:result.rows[0].id,status:result.rows[0].status})}
   catch(error){console.error("Tariff status error:",error.message);return send(res,503,{error:"Не удалось изменить статус тарифа"})}
  }
 
