@@ -153,7 +153,7 @@ function createSubscriptionNotificationService({
           continue;
         }
         if (["terminated","terminated_immediate"].includes(type) && !expired) {
-          await pool.query("UPDATE notification_deliveries SET status='cancelled',last_error='Отменено: бесплатный доступ был восстановлен до отправки',updated_at=NOW() WHERE id=$1", [item.id]);
+          await pool.query("UPDATE notification_deliveries SET status='cancelled',last_error='Отменено: досрочное прекращение доступа отменено до отправки',updated_at=NOW() WHERE id=$1", [item.id]);
           continue;
         }
         const transport = resetMailTransport(), from = process.env.SMTP_FROM || "TourBoard <offers@tourboard.online>";
