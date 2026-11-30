@@ -58,3 +58,8 @@ Stop the application before importing a production snapshot, take a separate bac
 Migration `002_subscription_lifecycle.sql` adds deduplication keys for access/system events and retry metadata for email deliveries. The server checks paid access every 15 minutes using Moscow-local expiry timestamps (the stored timestamp represents the end of the selected date in Europe/Moscow). Expired organizations retain read-only cabinet access; published collection pages and public booking requests remain available.
 
 Reminder emails are scheduled for 09:00 Moscow time, 7, 3, and 1 calendar days before expiry, on the expiry date, and after expiry when read-only mode begins. Delivery records use a unique deduplication key and failed attempts are retried by the periodic worker. SMTP uses the existing server configuration (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`).
+
+
+## Subscription notification hygiene (migration 003)
+
+Migration `003_subscription_notification_hygiene.sql` allows queued subscription notifications to be marked `cancelled` when the access expiry or recipient changes, and `skipped` when a reminder's Moscow-local calendar day has passed. The worker revalidates the current organization expiry and recipient immediately before SMTP delivery. It schedules only the reminder due on the current Moscow date, so downtime does not cause a burst of old reminders after restart. Expired-access notices remain eligible after the stored expiry instant.
