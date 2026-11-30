@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Тарифы TourBoard</title><meta name="description" content="Тарифы TourBoard для туристических агентств и команд.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7fb;color:#20314a;font:16px/1.55 Arial,sans-serif}a{color:inherit}.wrap{width:min(1120px,calc(100% - 36px));margin:auto}.top{background:#fff;border-bottom:1px solid #e3eaf3}.top-inner{min-height:76px;display:flex;align-items:center;justify-content:space-between;gap:20px}.brand{font-size:23px;font-weight:800;letter-spacing:-.5px;color:#1769e0;text-decoration:none}.top-note{color:#718096;font-size:14px}.hero{text-align:center;padding:58px 0 34px}.hero h1{font-size:clamp(30px,5vw,46px);line-height:1.15;margin:0 0 14px}.hero p{max-width:680px;margin:auto;color:#718096;font-size:18px}.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;padding:12px 0 58px}.plan{background:#fff;border:1px solid #e0e8f2;border-radius:18px;padding:24px;display:flex;flex-direction:column;box-shadow:0 6px 24px #1d35570b}.plan h2{font-size:22px;margin:0 0 12px}.price{font-size:29px;font-weight:800;letter-spacing:-.5px;margin:4px 0 2px;color:#1769e0}.price-note{font-size:13px;color:#8a96a8;min-height:21px}.users{font-size:15px;font-weight:700;margin:18px 0 12px}.features{padding:0 0 0 19px;margin:0 0 22px;color:#53647b;flex:1}.features li{margin:7px 0}.cta{display:block;text-align:center;text-decoration:none;background:#1769e0;color:#fff;padding:13px 18px;border-radius:10px;font-weight:700}.cta:hover{background:#1258bf}.empty,.error{background:#fff;border:1px solid #e0e8f2;border-radius:14px;padding:24px;text-align:center;color:#718096;grid-column:1/-1}.foot{text-align:center;color:#8490a2;font-size:13px;padding:0 0 34px}.foot a{color:#1769e0}@media(max-width:600px){.top-inner{min-height:64px}.hero{padding:42px 0 24px}.hero p{font-size:16px}.plans{padding-bottom:40px}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap top-inner"><a class="brand" href="/tariffs">TourBoard</a><span class="top-note">Инструмент для туристических команд</span></div></header>
+<main class="wrap"><section class="hero"><h1>Тарифы TourBoard</h1><p>Выберите подходящий тариф для вашей команды. Возможности сервиса зависят от количества пользователей, доступных шаблонов и уровня аналитики.</p></section>
+<section class="plans" id="plans" aria-live="polite"><div class="empty">Загружаем тарифы…</div></section>
+<div class="foot">Есть вопросы? <a href="mailto:offers@tourboard.online">Напишите нам</a>.</div></main>
+<script>
+(async()=>{
+ const box=document.getElementById("plans");
+ const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const money=value=>new Intl.NumberFormat("ru-RU",{maximumFractionDigits:0}).format(value)+" ₽";
+ const labels={detailed:"Универсальный",simple:"Строгий",tearoff:"Карточки", "cards-scroll":"Карточки с прокруткой",modern:"Современный",travel:"Морской бриз"};
+ try{
+  const response=await fetch("/api/public/tariffs",{headers:{Accept:"application/json"}});
+  const tariffs=await response.json();if(!response.ok)throw new Error(tariffs.error||"Ошибка загрузки");
+  if(!tariffs.length){box.innerHTML='<div class="empty">Сейчас нет тарифов, опубликованных на сайте. Свяжитесь с нами, чтобы подобрать решение.</div>';return}
+  box.innerHTML=tariffs.map(t=>{
+   const templates=(t.availableTemplates||[]).map(x=>labels[x]||x).filter(Boolean);
+   const price=Number(t.monthlyPrice)>0?money(t.monthlyPrice):"Стоимость уточняется";
+   return '<article class="plan"><h2>'+esc(t.name)+'</h2><div class="price">'+esc(price)+'</div><div class="price-note">'+(Number(t.monthlyPrice)>0?"за месяц":"уточните у представителя TourBoard")+'</div><div class="users">До '+Number(t.userLimit)+' пользователей</div><ul class="features"><li>'+(t.analyticsLevel==="advanced"?"Расширенная аналитика":"Базовая аналитика")+'</li><li>'+(templates.length?"Шаблоны: "+templates.map(esc).join(", "):"Доступные шаблоны не указаны")+'</li></ul><a class="cta" href="/tariff-request?tariff='+encodeURIComponent(t.name)+'">Выбрать тариф</a></article>';
+  }).join("");
+ }catch(error){box.innerHTML='<div class="error">Не удалось загрузить тарифы. Попробуйте обновить страницу позже.</div>';console.error(error)}
+})();
+</script>
+</body></html>
