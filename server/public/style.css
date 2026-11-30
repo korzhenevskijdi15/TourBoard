@@ -1325,3 +1325,30 @@ body.modal-open{overflow:hidden}
 .organization-limit-form .organization-limit-save{flex:0 0 auto;margin-left:auto}
 .organization-limit-form .organization-limit-result{flex-basis:100%}
 @media(max-width:760px){.organization-limit-form{gap:10px}.organization-limit-form .organization-limit-title{white-space:normal}.organization-limit-form .organization-limit-save{margin-left:0}}
+
+
+/* «Морской бриз»: фото менеджера фиксированного размера как в «Современном» */
+.client-template-travel .client-manager-intro{display:flex;align-items:flex-start;gap:18px;min-width:0}
+.client-template-travel .client-manager-avatar{
+ flex:0 0 52px;
+ width:52px;
+ height:52px;
+ min-width:52px;
+ border-radius:14px;
+ overflow:hidden;
+}
+.client-template-travel .client-manager-avatar img{
+ display:block;
+ width:100%;
+ height:100%;
+ object-fit:cover;
+}
+@media(max-width:640px){
+ .client-template-travel .client-manager-intro{gap:14px}
+ .client-template-travel .client-manager-avatar{
+  flex:0 0 52px;
+  width:52px;
+  height:52px;
+  min-width:52px;
+ }
+}
