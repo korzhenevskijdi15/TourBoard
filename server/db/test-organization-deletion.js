@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { PostgresStore } = require("../postgres-store");
+const { PostgresStore } = require("./postgres-store");
 
 async function main() {
   const connectionString = process.env.DATABASE_URL;
