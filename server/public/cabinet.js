@@ -33,7 +33,7 @@ if(currentUser.role==="admin"){
  $("organizationsTab").hidden=true;$("organizationsTab").style.display="none";
  $("tariffsTab").hidden=true;$("tariffsTab").style.display="none";
  $("tariffsPanel").hidden=true;$("tariffsPanel").style.display="none";
- $("databaseControlTab").hidden=true;$("databaseControlTab").style.display="none";
+ $("databaseControlTab").hidden=true;$("databaseControlTab").style.display="none";$("notificationReviewTab").hidden=true;$("notificationReviewTab").style.display="none";
  $("databaseControlPanel").hidden=true;$("databaseControlPanel").style.display="none";
  $("userCreationTab").hidden=true;$("userCreationTab").style.display="none";
  $("userCreationPanel").hidden=true;$("userCreationPanel").style.display="none";
@@ -42,10 +42,10 @@ if(currentUser.role==="admin"){
  ["collectionsPanel","organizationSettings","managersPanel","clientsPanel"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
  $("organizationsTab").hidden=false;$("organizationsTab").style.display="";
  $("tariffsTab").hidden=false;$("tariffsTab").style.display="";
- $("databaseControlTab").hidden=false;$("databaseControlTab").style.display="";
+ $("databaseControlTab").hidden=false;$("databaseControlTab").style.display="";$("notificationReviewTab").hidden=false;$("notificationReviewTab").style.display="";
  $("userCreationTab").hidden=false;$("userCreationTab").style.display="";
  loadTariffs();
- const tabs=$("cabinetTabs");tabs.append($("organizationsTab"),$("tariffsTab"),$("databaseControlTab"),$("userCreationTab"),document.querySelector('[data-tab="managerSettings"]'));
+ const tabs=$("cabinetTabs");tabs.append($("organizationsTab"),$("tariffsTab"),$("databaseControlTab"),$("notificationReviewTab"),$("userCreationTab"),document.querySelector('[data-tab="managerSettings"]'));
  $("creatorAccountSettings").hidden=false;
 }else{
  if(currentUser.role==="manager")document.querySelector('[data-tab="managerSettings"] span').textContent="Настройки";
@@ -118,9 +118,9 @@ $("create").onclick=()=>submit(false);$("save").onclick=()=>submit(true);$("new"
 $("archiveToggleButton").onclick=async()=>{await loadArchivedList();$("activeCollectionsContent").hidden=true;$("archivedPanel").hidden=false;$("archiveToggleButton").hidden=true;};
 $("backToActiveCollections").onclick=()=>{$("archivedPanel").hidden=true;$("activeCollectionsContent").hidden=false;$("archiveToggleButton").hidden=false;};["collectionDateFrom","collectionDateTo","collectionClientSearch","collectionTitleSearch"].forEach(id=>$(id).addEventListener("input",()=>{collectionsPage=1;renderCollections()}));$("clearCollectionFilters").onclick=()=>{["collectionDateFrom","collectionDateTo","collectionClientSearch","collectionTitleSearch"].forEach(id=>$(id).value="");collectionsPage=1;renderCollections()};$("addOffer").onclick=()=>{offers.push(blankOffer());drawOffers();document.querySelector(".offer-edit-card:last-child")?.scrollIntoView({behavior:"smooth",block:"start"})};
 const editRoute=location.pathname.match(/^\/edit\/([^/]+)\/?$/);
-const cabinetTabSections=["collectionsPanel","managerSettings","organizationSettings","managersPanel","clientsPanel","organizationsPanel","tariffsPanel","databaseControlPanel","userCreationPanel","editor"];
+const cabinetTabSections=["collectionsPanel","managerSettings","organizationSettings","managersPanel","clientsPanel","organizationsPanel","tariffsPanel","databaseControlPanel","notificationReviewPanel","userCreationPanel","editor"];
 function activateCabinetTab(id){cabinetTabSections.forEach(sectionId=>$(sectionId).hidden=sectionId!==id);document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.classList.toggle("active",tab.dataset.tab===id));}
-document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.addEventListener("click",()=>{if(tab.dataset.tab==="editor"&&!editingId){if(!offers.length)offers.push(blankOffer());drawOffers();}activateCabinetTab(tab.dataset.tab);if(tab.dataset.tab==="managerSettings")loadManagerSettings();if(tab.dataset.tab==="organizationSettings"&&currentUser.role==="admin")loadOrgSettings();if(tab.dataset.tab==="managersPanel"&&currentUser.role==="admin")loadManagers();if(tab.dataset.tab==="clientsPanel"&&["admin","manager"].includes(currentUser.role))loadClients();if(tab.dataset.tab==="organizationsPanel"&&currentUser.role==="creator")loadOrganizations();if(tab.dataset.tab==="tariffsPanel"&&currentUser.role==="creator")loadTariffs();if(tab.dataset.tab==="databaseControlPanel"&&currentUser.role==="creator")loadDatabaseControl();if(tab.dataset.tab==="userCreationPanel"&&currentUser.role==="creator")loadUsers();}));
+document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.addEventListener("click",()=>{if(tab.dataset.tab==="editor"&&!editingId){if(!offers.length)offers.push(blankOffer());drawOffers();}activateCabinetTab(tab.dataset.tab);if(tab.dataset.tab==="managerSettings")loadManagerSettings();if(tab.dataset.tab==="organizationSettings"&&currentUser.role==="admin")loadOrgSettings();if(tab.dataset.tab==="managersPanel"&&currentUser.role==="admin")loadManagers();if(tab.dataset.tab==="clientsPanel"&&["admin","manager"].includes(currentUser.role))loadClients();if(tab.dataset.tab==="organizationsPanel"&&currentUser.role==="creator")loadOrganizations();if(tab.dataset.tab==="tariffsPanel"&&currentUser.role==="creator")loadTariffs();if(tab.dataset.tab==="databaseControlPanel"&&currentUser.role==="creator")loadDatabaseControl();if(tab.dataset.tab==="notificationReviewPanel"&&currentUser.role==="creator")loadNotificationReview();if(tab.dataset.tab==="userCreationPanel"&&currentUser.role==="creator")loadUsers();}));
 if(editRoute){
  const id=decodeURIComponent(editRoute[1]);
  $("editor").hidden=false;
@@ -276,6 +276,25 @@ async function loadDatabaseControl(){
   updated.textContent="Обновлено: "+new Date(d.generatedAt).toLocaleString("ru-RU");
  }catch(e){updated.textContent="";result.hidden=false;result.textContent="Не удалось загрузить статистику: "+e.message}
 }
+async function loadNotificationReview(){
+ const box=$("notificationReviewList"),updated=$("notificationReviewUpdated");box.textContent="Загружаем уведомления…";updated.textContent="";
+ try{
+  const r=await fetch("/api/notification-deliveries"),items=await r.json();if(!r.ok)throw Error(items.error||"Ошибка загрузки");
+  if(!items.length){box.innerHTML='<div class="empty">Нет уведомлений, требующих проверки.</div>';}
+  else box.innerHTML=items.map(item=>{const labels={"subscription_7":"За 7 дней","subscription_3":"За 3 дня","subscription_1":"За 1 день","subscription_today":"В день окончания","subscription_expired":"После окончания"};return '<article class="organization-row"><div><h4>'+esc(item.organizationName)+'</h4><div class="meta">'+esc(labels[item.notification_type]||item.notification_type)+' · '+esc(item.recipient)+'</div><div class="meta">Запланировано: '+new Date(item.scheduled_for).toLocaleString("ru-RU")+' · Попыток: '+Number(item.attempts||0)+'</div><div class="meta">Причина: '+esc(item.last_error||"Нет подробностей")+'</div><div class="actions"><button type="button" class="secondary" data-notification-action="confirm_sent" data-notification-id="'+esc(item.id)+'">Подтвердить отправку</button><button type="button" data-notification-action="retry" data-notification-id="'+esc(item.id)+'">Повторить отправку</button></div></div></article>'}).join("");
+  updated.textContent="Показаны последние "+items.length+" уведомлений. Перед повтором обязательно проверьте почтовый ящик получателя.";
+ }catch(e){box.textContent="Не удалось загрузить уведомления: "+e.message}
+}
+$("refreshNotificationReview").addEventListener("click",loadNotificationReview);
+$("notificationReviewList").addEventListener("click",async event=>{
+ const button=event.target.closest("[data-notification-action]");if(!button)return;
+ const action=button.dataset.notificationAction;
+ const warning=action==="retry"?"Результат предыдущей отправки неизвестен. Письмо могло быть доставлено. Повтор может привести к дубликату. Всё равно поставить его в очередь?":"Подтвердить, что письмо было доставлено?";
+ if(!confirm(warning))return;
+ button.disabled=true;
+ try{const r=await fetch("/api/notification-deliveries/"+encodeURIComponent(button.dataset.notificationId)+"/resolve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action})}),data=await r.json();if(!r.ok)throw Error(data.error||"Ошибка");await loadNotificationReview();}
+ catch(e){alert("Не удалось обработать уведомление: "+e.message);button.disabled=false}
+});
 $("refreshDatabaseControl").addEventListener("click",loadDatabaseControl);
 
 const tariffTemplates=[["detailed","Универсальный"],["simple","Строгий"],["tearoff","Отрывной"],["cards-scroll","Карточки с прокруткой"],["modern","Современный"],["travel","Морской бриз"]];
