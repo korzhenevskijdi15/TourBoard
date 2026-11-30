@@ -390,7 +390,7 @@ const app=http.createServer(async(req,res)=>{
   const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),org=db.organizations?.[admin.id]||{},tariff=organizationTariff(db,admin.id),userCount=organizationUserCount(db,admin.id),userLimit=organizationUserLimit(db,admin.id),access=organizationAccessState(db,admin);return {id:orgIdFor(admin),name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,userLimit,unlimited:userLimit===null,overLimit:userLimit!==null&&userCount>userLimit,tariffId:org.tariffId||null,tariffName:tariff?.name||"Не назначен",tariffStatus:tariff?.status||null,accessExpiresAt:org.accessExpiresAt||null,accessStatus:access.status,graceEndsAt:access.graceEndsAt,accessExpired:access.restricted,phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
   return send(res,200,organizations)
  }
- const orgTariffHistoryMatch=u.pathname.match(/^\\/api\\/organizations\\/([^/]+)\\/tariff-history$/);
+ const orgTariffHistoryMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff-history$/);
 if(req.method==="GET"&&orgTariffHistoryMatch){
  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
  try{
