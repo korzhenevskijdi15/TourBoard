@@ -22,8 +22,30 @@ class PostgresStore {
     if (!connectionString) throw new Error("DATABASE_URL is required for PostgreSQL runtime");
     this.pool = new Pool({ connectionString, max: 8, connectionTimeoutMillis: 10000, idleTimeoutMillis: 30000 });
   }
-  async initialize(schemaSql) {
+  async initialize(schemaSql, migrations = []) {
     await this.pool.query(schemaSql);
+    const client = await this.pool.connect();
+    try {
+      // Serialize startup migrations if more than one application process starts together.
+      await client.query("SELECT pg_advisory_lock(hashtext('tourboard-schema-migrations'))");
+      for (const migration of migrations) {
+        await client.query("BEGIN");
+        try {
+          const applied = await client.query("SELECT 1 FROM schema_migrations WHERE version = $1", [migration.name]);
+          if (!applied.rowCount) {
+            await client.query(migration.sql);
+            await client.query("INSERT INTO schema_migrations(version) VALUES($1)", [migration.name]);
+          }
+          await client.query("COMMIT");
+        } catch (error) {
+          await client.query("ROLLBACK").catch(() => {});
+          throw new Error("Database migration " + migration.name + " failed: " + error.message);
+        }
+      }
+    } finally {
+      await client.query("SELECT pg_advisory_unlock(hashtext('tourboard-schema-migrations'))").catch(() => {});
+      client.release();
+    }
     return this.load();
   }
   async load() {

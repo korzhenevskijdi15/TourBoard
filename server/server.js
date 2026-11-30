@@ -645,7 +645,9 @@ async function provisionCreator(){
 async function start(){
  pgStore=new PostgresStore(process.env.DATABASE_URL);
  const schema=fs.readFileSync(path.join(__dirname,"db","schema.sql"),"utf8");
- dbCache=await pgStore.initialize(schema);
+ const migrationsDir=path.join(__dirname,"db","migrations");
+ const migrations=fs.readdirSync(migrationsDir).filter(name=>/^\\d+_[a-z0-9_-]+\\.sql$/i.test(name)).sort().map(name=>({name,sql:fs.readFileSync(path.join(migrationsDir,name),"utf8")}));
+ dbCache=await pgStore.initialize(schema,migrations);
  fs.writeFileSync(DATA,JSON.stringify(dbCache,null,2),"utf8");
  await provisionCreator();
  runCollectionRetention();
