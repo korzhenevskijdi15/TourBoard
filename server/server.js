@@ -140,108 +140,11 @@ function pruneCollectionAnalytics(db,id){for(const [shareId,share] of Object.ent
 function runCollectionRetention(){const db=read(),now=Date.now();let changed=false;for(const item of Object.values(db.collections||{})){if(item.archivedAt){const archivedAt=new Date(item.archivedAt).getTime();if(Number.isFinite(archivedAt)&&now-archivedAt>=DELETE_ARCHIVE_AFTER_MS){pruneCollectionAnalytics(db,item.id);delete db.collections[item.id];changed=true}}else{const lastActivity=collectionLastActivity(db,item);if(lastActivity&&now-lastActivity>=ARCHIVE_AFTER_MS){item.archivedAt=new Date(now).toISOString();changed=true}}}if(changed)write(db)}
 
 const SUBSCRIPTION_CHECK_INTERVAL_MS=15*60*1000;
-function escapeMail(value){return String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]))}
-function subscriptionNotice(type,organizationName,expiresAt){
- const date=new Date(expiresAt).toLocaleDateString("ru-RU",{timeZone:"Europe/Moscow"});
- const subjects={7:"До окончания доступа к TourBoard осталось 7 дней",3:"До окончания доступа к TourBoard осталось 3 дня",1:"Завтра заканчивается доступ к TourBoard",today:"Сегодня заканчивается доступ к TourBoard",expired:"Доступ к TourBoard ограничен"};
- const intros={7:"Через 7 дней закончится оплаченный период использования TourBoard.",3:"Через 3 дня закончится оплаченный период использования TourBoard.",1:"Завтра закончится оплаченный период использования TourBoard.",today:"Сегодня заканчивается оплаченный период использования TourBoard.",expired:"Оплаченный период завершился. Для вашей организации включён режим ограниченного доступа."};
- const subject=subjects[type],name=escapeMail(organizationName||"вашей организации");
- const html='<div style="font-family:Arial,sans-serif;color:#20344d;max-width:620px;margin:auto"><h2 style="color:#1769b2">'+escapeMail(subject)+'</h2><p>Для организации <strong>'+name+'</strong>.</p><p>'+escapeMail(intros[type])+'</p><p>Дата окончания доступа: <strong>'+date+'</strong> (МСК).</p><p>После окончания срока кабинет будет доступен в режиме просмотра: существующие подборки и публичные страницы продолжат работать, а создание и изменение данных будет временно недоступно.</p><p>Для продления обратитесь к ответственному представителю TourBoard.</p><p style="color:#78879a;font-size:12px">Автоматическое уведомление сервиса TourBoard.</p></div>';
- const text=subjects[type]+"\n\n"+intros[type]+"\nОрганизация: "+(organizationName||"")+"\nДата окончания: "+date+" (МСК).\nПосле окончания срока кабинет будет доступен в режиме просмотра.";
- return {subject,html,text};
-}
-
-function subscriptionNoticeTime(expiresAt,daysBefore){
- const parts=new Intl.DateTimeFormat("en-US",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(expiresAt));
- const values=Object.fromEntries(parts.map(part=>[part.type,part.value]));
- // 09:00 Moscow time is 06:00 UTC; subtract calendar days, not fixed 24-hour windows.
- return new Date(Date.UTC(Number(values.year),Number(values.month)-1,Number(values.day)-daysBefore,6,0,0));
-}
-function moscowDateKey(value){
- const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(value));
- const values=Object.fromEntries(parts.map(part=>[part.type,part.value]));
- return values.year+"-"+values.month+"-"+values.day;
-}
-async function cancelStaleSubscriptionNotices(db=read()){
- for(const admin of Object.values(db.users||{}).filter(user=>user.role==="admin")){
-  const org=db.organizations?.[admin.id],expiresAt=org?.accessExpiresAt?new Date(org.accessExpiresAt):null;
-  const expiryKey=expiresAt&&!Number.isNaN(expiresAt.getTime())?expiresAt.toISOString():null;
-  const email=String(orgSettingsFor(db,admin).email||"").trim().toLowerCase()||null;
-  await pgStore.pool.query("UPDATE notification_deliveries SET status='cancelled',last_error='Отменено: срок доступа или адрес получателя изменился',updated_at=NOW() WHERE organization_id=$1 AND notification_type LIKE 'subscription_%' AND status IN ('pending','failed') AND (payload->>'expiresAt' IS DISTINCT FROM $2 OR LOWER(recipient) IS DISTINCT FROM $3)",[admin.id,expiryKey,email]);
- }
-}
-async function enqueueSubscriptionNotice(orgId,org,settings,type,expiresAt,scheduledFor=expiresAt){
- const email=String(settings.email||"").trim().toLowerCase();
- if(!email)return;
- const recipientKey=crypto.createHash("sha256").update(email).digest("hex").slice(0,16);
- const key="subscription:"+orgId+":"+new Date(expiresAt).toISOString()+":"+type+":"+recipientKey;
- const id=crypto.randomBytes(12).toString("hex"),notice=subscriptionNotice(type,settings.companyName,expiresAt);
- await pgStore.pool.query("INSERT INTO notification_deliveries(id,dedupe_key,organization_id,recipient,notification_type,scheduled_for,payload) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT(dedupe_key) DO UPDATE SET recipient=EXCLUDED.recipient,scheduled_for=EXCLUDED.scheduled_for,payload=EXCLUDED.payload,status='pending',last_error=NULL,updated_at=NOW() WHERE notification_deliveries.status='cancelled'",[id,key,orgId,email,"subscription_"+type,new Date(scheduledFor).toISOString(),JSON.stringify({subject:notice.subject,html:notice.html,text:notice.text,expiresAt:new Date(expiresAt).toISOString(),organizationName:settings.companyName||""})]);
-}
-async function deliverPendingSubscriptionNotices(){
- // Recover interrupted claims before selecting due work. A claimed item is
- // revalidated against the live organization snapshot immediately before SMTP.
- await pgStore.pool.query("UPDATE notification_deliveries SET status='unknown',last_error='Результат SMTP-отправки неизвестен после прерывания процесса; автоматический повтор запрещён',updated_at=NOW() WHERE status='sending' AND updated_at<NOW()-INTERVAL '30 minutes'");
- const due=await pgStore.pool.query("SELECT id FROM notification_deliveries WHERE notification_type LIKE 'subscription_%' AND scheduled_for<=NOW() AND status IN ('pending','failed') ORDER BY scheduled_for LIMIT 50");
- for(const row of due.rows){
-  const claimed=await pgStore.pool.query("UPDATE notification_deliveries SET status='sending',attempts=attempts+1,updated_at=NOW() WHERE id=$1 AND status IN ('pending','failed') RETURNING id,organization_id,recipient,notification_type,scheduled_for,payload",[row.id]);
-  if(!claimed.rowCount)continue;
-  const item=claimed.rows[0];
-  let smtpAttempted=false;
-  try{
-   const db=read(),admin=db.users?.[item.organization_id],org=db.organizations?.[item.organization_id];
-   const currentExpiry=org?.accessExpiresAt?new Date(org.accessExpiresAt):null;
-   const payloadExpiry=new Date(item.payload?.expiresAt||"");
-   const currentEmail=admin?String(orgSettingsFor(db,admin).email||"").trim().toLowerCase():"";
-   const type=String(item.notification_type||"").replace(/^subscription_/,"");
-   const expired=!!(currentExpiry&&!Number.isNaN(currentExpiry.getTime())&&currentExpiry.getTime()<=Date.now());
-   let invalid=!admin||admin.role!=="admin"||!currentExpiry||Number.isNaN(currentExpiry.getTime())||Number.isNaN(payloadExpiry.getTime())||currentExpiry.getTime()!==payloadExpiry.getTime()||currentEmail!==String(item.recipient||"").trim().toLowerCase();
-   let skipReason="Отменено: данные подписки изменились до отправки";
-   if(!invalid&&type==="expired"&&!expired){invalid=true;skipReason="Пропущено: срок доступа ещё не истёк"}
-   if(!invalid&&type!=="expired"&&(expired||moscowDateKey(item.scheduled_for)!==moscowDateKey(Date.now()))){invalid=true;skipReason="Пропущено: дата напоминания уже прошла или срок доступа истёк"}
-   if(invalid){
-    const status=skipReason.startsWith("Пропущено")?"skipped":"cancelled";
-    await pgStore.pool.query("UPDATE notification_deliveries SET status=$2,last_error=$3,updated_at=NOW() WHERE id=$1 AND status='sending'",[item.id,status,skipReason]);
-    continue;
-   }
-   const transport=resetMailTransport(),from=process.env.SMTP_FROM||"TourBoard <offers@tourboard.online>";
-   smtpAttempted=true;
-   const info=await transport.sendMail({from,to:item.recipient,subject:item.payload.subject,html:item.payload.html,text:item.payload.text});
-   await pgStore.pool.query("UPDATE notification_deliveries SET status='sent',sent_at=NOW(),last_error=NULL,updated_at=NOW() WHERE id=$1",[item.id]);
-   await recordSystemEvent(null,"subscription_notification_sent","Отправлено уведомление об окончании доступа: "+item.notification_type,{deliveryId:item.id,recipient:item.recipient,messageId:info.messageId},"notification-sent:"+item.id);
-  }catch(error){
-   const status=smtpAttempted?"unknown":"failed";
-   const message=String(error.message||error).slice(0,1000);
-   const updated=await pgStore.pool.query("UPDATE notification_deliveries SET status=$2,last_error=$3,updated_at=NOW() WHERE id=$1 AND status='sending' RETURNING id",[item.id,status,message]);
-   if(smtpAttempted&&updated.rowCount)await recordSystemEvent(item.organization_id,"subscription_notification_delivery_unknown","Не удалось достоверно определить результат SMTP-отправки; автоматический повтор отключён",{deliveryId:item.id,notificationType:item.notification_type,recipient:item.recipient,error:message},"notification-unknown:"+item.id);
-   console.error("Subscription notification error:",item.notification_type,error.code||"",error.message);
-  }
- }
-}
+const {createSubscriptionNotificationService}=require("./subscription-notifications");
+let subscriptionNotifications=null;
 async function runSubscriptionLifecycle(){
- if(!pgStore)return;
- const db=read(),now=Date.now(),todayKey=moscowDateKey(now);
- await cancelStaleSubscriptionNotices(db);
- for(const admin of Object.values(db.users||{}).filter(user=>user.role==="admin")){
-  const org=db.organizations?.[admin.id];if(!org?.tariffId||!org.accessExpiresAt)continue;
-  const expiry=new Date(org.accessExpiresAt).getTime();if(!Number.isFinite(expiry))continue;
-  const settings=orgSettingsFor(db,admin),expiryKey=new Date(org.accessExpiresAt).toISOString();
-  if(now>=expiry){
-   const key="access-expired:"+admin.id+":"+expiryKey;
-   await recordAccessEvent(admin.id,"paid_access_expired",null,"Истёк оплаченный период",{tariffId:org.tariffId,expiresAt:org.accessExpiresAt},key);
-   await recordSystemEvent(admin.id,"organization_access_restricted","Для организации включён режим ограниченного доступа",{tariffId:org.tariffId,expiresAt:org.accessExpiresAt},"organization-access-expired:"+admin.id+":"+expiryKey);
-   await enqueueSubscriptionNotice(admin.id,org,settings,"expired",org.accessExpiresAt);
-  }else{
-   const dueNotice=[[7,"7"],[3,"3"],[1,"1"],[0,"today"]]
-    .map(([days,type])=>({type,dueAt:subscriptionNoticeTime(org.accessExpiresAt,days)}))
-    .filter(item=>item.dueAt.getTime()<=now&&moscowDateKey(item.dueAt)===todayKey)
-    .sort((a,b)=>b.dueAt-a.dueAt)[0];
-   // Send at most the reminder scheduled for the current Moscow date.
-   // Missed calendar days are deliberately skipped instead of sent in a burst.
-   if(dueNotice)await enqueueSubscriptionNotice(admin.id,org,settings,dueNotice.type,org.accessExpiresAt,dueNotice.dueAt);
-  }
- }
- await deliverPendingSubscriptionNotices();
+ if(!pgStore||!subscriptionNotifications)return;
+ return subscriptionNotifications.runLifecycle({db:read(),recordAccessEvent,recordSystemEvent});
 }
 const app=http.createServer(async(req,res)=>{
  applyCors(req,res);
