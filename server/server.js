@@ -173,9 +173,10 @@ async function cancelStaleSubscriptionNotices(db=read()){
 async function enqueueSubscriptionNotice(orgId,org,settings,type,expiresAt,scheduledFor=expiresAt){
  const email=String(settings.email||"").trim().toLowerCase();
  if(!email)return;
- const key="subscription:"+orgId+":"+new Date(expiresAt).toISOString()+":"+type;
+ const recipientKey=crypto.createHash("sha256").update(email).digest("hex").slice(0,16);
+ const key="subscription:"+orgId+":"+new Date(expiresAt).toISOString()+":"+type+":"+recipientKey;
  const id=crypto.randomBytes(12).toString("hex"),notice=subscriptionNotice(type,settings.companyName,expiresAt);
- await pgStore.pool.query("INSERT INTO notification_deliveries(id,dedupe_key,organization_id,recipient,notification_type,scheduled_for,payload) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT(dedupe_key) DO NOTHING",[id,key,orgId,email,"subscription_"+type,new Date(scheduledFor).toISOString(),JSON.stringify({subject:notice.subject,html:notice.html,text:notice.text,expiresAt:new Date(expiresAt).toISOString(),organizationName:settings.companyName||""})]);
+ await pgStore.pool.query("INSERT INTO notification_deliveries(id,dedupe_key,organization_id,recipient,notification_type,scheduled_for,payload) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT(dedupe_key) DO UPDATE SET recipient=EXCLUDED.recipient,scheduled_for=EXCLUDED.scheduled_for,payload=EXCLUDED.payload,status='pending',last_error=NULL,updated_at=NOW() WHERE notification_deliveries.status='cancelled'",[id,key,orgId,email,"subscription_"+type,new Date(scheduledFor).toISOString(),JSON.stringify({subject:notice.subject,html:notice.html,text:notice.text,expiresAt:new Date(expiresAt).toISOString(),organizationName:settings.companyName||""})]);
 }
 async function deliverPendingSubscriptionNotices(){
  // Recover interrupted claims before selecting due work. A claimed item is
