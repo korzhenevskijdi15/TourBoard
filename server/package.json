@@ -3,7 +3,9 @@
   "version": "0.21.9",
   "scripts": {
     "start": "node server.js",
-    "db:migrate-json": "node scripts/migrate-json-to-postgres.js"
+    "db:migrate-json": "node scripts/migrate-json-to-postgres.js",
+    "test:db": "node db/test-migrations.js",
+    "test": "npm run test:db"
   },
   "dependencies": {
     "nodemailer": "^7.0.10",

@@ -1,6 +1,9 @@
 name: Deploy TourBoard to VPS
 
 on:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - main
@@ -14,7 +17,41 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  postgres-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: tourboard_test
+          POSTGRES_USER: tourboard_test
+          POSTGRES_PASSWORD: tourboard_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tourboard_test -d tourboard_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install server dependencies
+        working-directory: server
+        run: npm install --no-package-lock
+      - name: Run PostgreSQL migration integration tests
+        working-directory: server
+        env:
+          DATABASE_URL: postgresql://tourboard_test:tourboard_test@localhost:5432/tourboard_test
+        run: npm test
+
   deploy:
+    if: github.event_name != 'pull_request'
+    needs: postgres-tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -25,6 +62,7 @@ jobs:
           node --check server/server.js
           node --check server/public/client.js
           node --check server/public/cabinet.js
+          node --check server/db/test-migrations.js
 
       - name: Create release ZIP
         run: git archive --format=zip --output=tourboard_${GITHUB_SHA}.zip ${GITHUB_SHA}
@@ -35,9 +73,9 @@ jobs:
         run: |
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
       - name: Upload release and deploy
         env:
