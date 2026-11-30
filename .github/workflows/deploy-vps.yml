@@ -63,6 +63,8 @@ jobs:
           node --check server/public/client.js
           node --check server/public/cabinet.js
           node --check server/db/test-migrations.js
+          node --check server/subscription-notifications.js
+          node --check server/db/test-subscription-notifications.js
 
       - name: Create release ZIP
         run: git archive --format=zip --output=tourboard_${GITHUB_SHA}.zip ${GITHUB_SHA}
