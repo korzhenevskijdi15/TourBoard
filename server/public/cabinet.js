@@ -266,9 +266,9 @@ $("refreshDatabaseControl").addEventListener("click",loadDatabaseControl);
 
 const tariffTemplates=[["detailed","Универсальный"],["simple","Строгий"],["tearoff","Отрывной"],["cards-scroll","Карточки с прокруткой"],["modern","Современный"],["travel","Морской бриз"]];
 let tariffsCache=[];
-function resetTariffForm(){
+function resetTariffForm(clearResult=true){
  const form=$("tariffForm");form.reset();form.elements.id.value="";form.elements.userLimit.value="2";form.elements.analyticsLevel.value="basic";
- $("saveTariffButton").textContent="Создать тариф";$("cancelTariffEdit").hidden=true;$("tariffFormResult").textContent="";
+ $("saveTariffButton").textContent="Создать тариф";$("cancelTariffEdit").hidden=true;if(clearResult)$("tariffFormResult").textContent="";
 }
 function renderTariffs(){
  const box=$("tariffList");
@@ -315,7 +315,7 @@ $("tariffForm").addEventListener("submit",async event=>{
  event.preventDefault();const form=event.currentTarget,data=new FormData(form),id=String(data.get("id")||"");
  const payload={name:String(data.get("name")||"").trim(),userLimit:Number(data.get("userLimit")),analyticsLevel:String(data.get("analyticsLevel")||"basic"),publishOnSite:data.get("publishOnSite")==="on",availableTemplates:[...form.querySelectorAll('input[name="templates"]:checked')].map(input=>input.value)};
  const result=$("tariffFormResult");result.textContent="Сохраняем тариф…";
- try{const response=await fetch(id?"/api/tariffs/"+encodeURIComponent(id):"/api/tariffs",{method:id?"PATCH":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),answer=await response.json();if(!response.ok)throw Error(answer.error||"Не удалось сохранить тариф");result.textContent=id?"Изменения сохранены.":"Тариф создан.";resetTariffForm();await loadTariffs()}
+ try{const response=await fetch(id?"/api/tariffs/"+encodeURIComponent(id):"/api/tariffs",{method:id?"PATCH":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),answer=await response.json();if(!response.ok)throw Error(answer.error||"Не удалось сохранить тариф");const successMessage=id?"Изменения сохранены.":"Тариф создан.";resetTariffForm(false);result.textContent=successMessage;await loadTariffs()}
  catch(error){result.textContent="Ошибка: "+error.message}
 });
 
