@@ -28,15 +28,16 @@ if(currentUser.role==="admin"){
  ["collectionsTab","clientsTab","organizationTab","managersTab"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
  ["collectionsPanel","organizationSettings","managersPanel","clientsPanel"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
  $("organizationsTab").hidden=false;$("organizationsTab").style.display="";
+ $("tariffsTab").hidden=false;$("tariffsTab").style.display="";
  $("databaseControlTab").hidden=false;$("databaseControlTab").style.display="";
  $("userCreationTab").hidden=false;$("userCreationTab").style.display="";
- const tabs=$("cabinetTabs");tabs.append($("organizationsTab"),$("databaseControlTab"),$("userCreationTab"),document.querySelector('[data-tab="managerSettings"]'));
+ const tabs=$("cabinetTabs");tabs.append($("organizationsTab"),$("tariffsTab"),$("databaseControlTab"),$("userCreationTab"),document.querySelector('[data-tab="managerSettings"]'));
  $("creatorAccountSettings").hidden=false;
 }else{
  if(currentUser.role==="manager")document.querySelector('[data-tab="managerSettings"] span').textContent="Настройки";
  $("clientsTab").hidden=false;$("clientsTab").style.display="";
- ["organizationTab","managersTab","organizationsTab","databaseControlTab","userCreationTab"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
- ["organizationSettings","managersPanel","organizationsPanel","userCreationPanel"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
+ ["organizationTab","managersTab","organizationsTab","tariffsTab","databaseControlTab","userCreationTab"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
+ ["organizationSettings","managersPanel","organizationsPanel","tariffsPanel","userCreationPanel"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
  $("creatorAccountSettings").hidden=true;
 }
 $("passwordChangeSettings").hidden=currentUser.role==="creator";
@@ -103,9 +104,9 @@ $("create").onclick=()=>submit(false);$("save").onclick=()=>submit(true);$("new"
 $("archiveToggleButton").onclick=async()=>{await loadArchivedList();$("activeCollectionsContent").hidden=true;$("archivedPanel").hidden=false;$("archiveToggleButton").hidden=true;};
 $("backToActiveCollections").onclick=()=>{$("archivedPanel").hidden=true;$("activeCollectionsContent").hidden=false;$("archiveToggleButton").hidden=false;};["collectionDateFrom","collectionDateTo","collectionClientSearch","collectionTitleSearch"].forEach(id=>$(id).addEventListener("input",()=>{collectionsPage=1;renderCollections()}));$("clearCollectionFilters").onclick=()=>{["collectionDateFrom","collectionDateTo","collectionClientSearch","collectionTitleSearch"].forEach(id=>$(id).value="");collectionsPage=1;renderCollections()};$("addOffer").onclick=()=>{offers.push(blankOffer());drawOffers();document.querySelector(".offer-edit-card:last-child")?.scrollIntoView({behavior:"smooth",block:"start"})};
 const editRoute=location.pathname.match(/^\/edit\/([^/]+)\/?$/);
-const cabinetTabSections=["collectionsPanel","managerSettings","organizationSettings","managersPanel","clientsPanel","organizationsPanel","databaseControlPanel","userCreationPanel","editor"];
+const cabinetTabSections=["collectionsPanel","managerSettings","organizationSettings","managersPanel","clientsPanel","organizationsPanel","tariffsPanel","databaseControlPanel","userCreationPanel","editor"];
 function activateCabinetTab(id){cabinetTabSections.forEach(sectionId=>$(sectionId).hidden=sectionId!==id);document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.classList.toggle("active",tab.dataset.tab===id));}
-document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.addEventListener("click",()=>{if(tab.dataset.tab==="editor"&&!editingId){if(!offers.length)offers.push(blankOffer());drawOffers();}activateCabinetTab(tab.dataset.tab);if(tab.dataset.tab==="managerSettings")loadManagerSettings();if(tab.dataset.tab==="organizationSettings"&&currentUser.role==="admin")loadOrgSettings();if(tab.dataset.tab==="managersPanel"&&currentUser.role==="admin")loadManagers();if(tab.dataset.tab==="clientsPanel"&&["admin","manager"].includes(currentUser.role))loadClients();if(tab.dataset.tab==="organizationsPanel"&&currentUser.role==="creator")loadOrganizations();if(tab.dataset.tab==="databaseControlPanel"&&currentUser.role==="creator")loadDatabaseControl();if(tab.dataset.tab==="userCreationPanel"&&currentUser.role==="creator")loadUsers();}));
+document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.addEventListener("click",()=>{if(tab.dataset.tab==="editor"&&!editingId){if(!offers.length)offers.push(blankOffer());drawOffers();}activateCabinetTab(tab.dataset.tab);if(tab.dataset.tab==="managerSettings")loadManagerSettings();if(tab.dataset.tab==="organizationSettings"&&currentUser.role==="admin")loadOrgSettings();if(tab.dataset.tab==="managersPanel"&&currentUser.role==="admin")loadManagers();if(tab.dataset.tab==="clientsPanel"&&["admin","manager"].includes(currentUser.role))loadClients();if(tab.dataset.tab==="organizationsPanel"&&currentUser.role==="creator")loadOrganizations();if(tab.dataset.tab==="tariffsPanel"&&currentUser.role==="creator")loadTariffs();if(tab.dataset.tab==="databaseControlPanel"&&currentUser.role==="creator")loadDatabaseControl();if(tab.dataset.tab==="userCreationPanel"&&currentUser.role==="creator")loadUsers();}));
 if(editRoute){
  const id=decodeURIComponent(editRoute[1]);
  $("editor").hidden=false;
@@ -262,6 +263,62 @@ async function loadDatabaseControl(){
  }catch(e){updated.textContent="";result.hidden=false;result.textContent="Не удалось загрузить статистику: "+e.message}
 }
 $("refreshDatabaseControl").addEventListener("click",loadDatabaseControl);
+
+const tariffTemplates=[["detailed","Универсальный"],["simple","Строгий"],["tearoff","Отрывной"],["cards-scroll","Карточки с прокруткой"],["modern","Современный"],["travel","Морской бриз"]];
+let tariffsCache=[];
+function resetTariffForm(){
+ const form=$("tariffForm");form.reset();form.elements.id.value="";form.elements.userLimit.value="2";form.elements.analyticsLevel.value="basic";
+ $("saveTariffButton").textContent="Создать тариф";$("cancelTariffEdit").hidden=true;$("tariffFormResult").textContent="";
+}
+function renderTariffs(){
+ const box=$("tariffList");
+ if(!tariffsCache.length){box.innerHTML='<div class="empty-state">Тарифов пока нет. Создайте первый тариф с помощью формы выше.</div>';return}
+ box.innerHTML=tariffsCache.map(t=>{
+  const templateLabels=(t.availableTemplates||[]).map(key=>tariffTemplates.find(x=>x[0]===key)?.[1]||key);
+  return `<article class="tariff-row ${t.status==="archived"?"tariff-row-archived":""}">
+   <div class="tariff-row-main"><div class="tariff-row-heading"><h4>${esc(t.name)}</h4><span class="tariff-status ${t.status==="archived"?"archived":"active"}">${t.status==="archived"?"Архивный":"Активный"}</span></div>
+    <div class="meta">Пользователей: до ${Number(t.userLimit).toLocaleString("ru-RU")} · ${t.analyticsLevel==="advanced"?"Расширенная аналитика":"Базовая аналитика"}</div>
+    <div class="meta">Шаблоны: ${templateLabels.length?templateLabels.map(esc).join(", "):"не выбраны"}</div>
+    <div class="meta">${t.publishOnSite?"Предусмотрена публикация на сайте":"Не публиковать на сайте"}</div>
+   </div><div class="tariff-row-actions"><button type="button" class="secondary" data-tariff-edit="${esc(t.id)}">Редактировать</button>${t.status==="active"?`<button type="button" class="danger" data-tariff-archive="${esc(t.id)}">В архив</button>`:`<button type="button" data-tariff-restore="${esc(t.id)}">Восстановить</button>`}</div>
+  </article>`;
+ }).join("");
+ box.querySelectorAll("[data-tariff-edit]").forEach(button=>button.addEventListener("click",()=>editTariff(button.dataset.tariffEdit)));
+ box.querySelectorAll("[data-tariff-archive]").forEach(button=>button.addEventListener("click",()=>changeTariffStatus(button.dataset.tariffArchive,"archive")));
+ box.querySelectorAll("[data-tariff-restore]").forEach(button=>button.addEventListener("click",()=>changeTariffStatus(button.dataset.tariffRestore,"restore")));
+}
+async function loadTariffs(){
+ const box=$("tariffList");box.textContent="Загружаем тарифы…";
+ try{const response=await fetch("/api/tariffs"),data=await response.json();if(!response.ok)throw Error(data.error||"Ошибка загрузки");tariffsCache=data;renderTariffs()}
+ catch(error){box.textContent="Не удалось загрузить тарифы: "+error.message}
+}
+function editTariff(id){
+ const tariff=tariffsCache.find(item=>item.id===id);if(!tariff)return;
+ const form=$("tariffForm");form.elements.id.value=tariff.id;form.elements.name.value=tariff.name;
+ form.elements.userLimit.value=tariff.userLimit;form.elements.analyticsLevel.value=tariff.analyticsLevel;
+ form.elements.publishOnSite.checked=!!tariff.publishOnSite;
+ form.querySelectorAll('input[name="templates"]').forEach(input=>input.checked=(tariff.availableTemplates||[]).includes(input.value));
+ $("saveTariffButton").textContent="Сохранить изменения";$("cancelTariffEdit").hidden=false;
+ $("tariffFormResult").textContent=tariff.status==="archived"?"Редактируется архивный тариф. После сохранения он останется в архиве.":"";
+ form.scrollIntoView({behavior:"smooth",block:"start"});
+}
+async function changeTariffStatus(id,action){
+ const tariff=tariffsCache.find(item=>item.id===id);if(!tariff)return;
+ const verb=action==="archive"?"переместить тариф в архив":"восстановить тариф";
+ if(!confirm("Вы уверены, что хотите "+verb+" «"+tariff.name+"»?"))return;
+ try{const response=await fetch("/api/tariffs/"+encodeURIComponent(id)+"/"+action,{method:"POST"}),data=await response.json();if(!response.ok)throw Error(data.error||"Не удалось изменить статус");await loadTariffs()}
+ catch(error){alert("Ошибка: "+error.message)}
+}
+$("refreshTariffs").addEventListener("click",loadTariffs);
+$("cancelTariffEdit").addEventListener("click",resetTariffForm);
+$("tariffForm").addEventListener("submit",async event=>{
+ event.preventDefault();const form=event.currentTarget,data=new FormData(form),id=String(data.get("id")||"");
+ const payload={name:String(data.get("name")||"").trim(),userLimit:Number(data.get("userLimit")),analyticsLevel:String(data.get("analyticsLevel")||"basic"),publishOnSite:data.get("publishOnSite")==="on",availableTemplates:[...form.querySelectorAll('input[name="templates"]:checked')].map(input=>input.value)};
+ const result=$("tariffFormResult");result.textContent="Сохраняем тариф…";
+ try{const response=await fetch(id?"/api/tariffs/"+encodeURIComponent(id):"/api/tariffs",{method:id?"PATCH":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),answer=await response.json();if(!response.ok)throw Error(answer.error||"Не удалось сохранить тариф");result.textContent=id?"Изменения сохранены.":"Тариф создан.";resetTariffForm();await loadTariffs()}
+ catch(error){result.textContent="Ошибка: "+error.message}
+});
+
 async function loadOrganizations(){
  const box=$("organizationList");box.textContent="Загружаем организации…";
  try{const r=await fetch("/api/organizations"),d=await r.json();if(!r.ok)throw Error(d.error||"Ошибка загрузки");organizationsCache=d;drawOrganizations()}
