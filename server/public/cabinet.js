@@ -21,7 +21,7 @@ if(subscriptionAccess?.restricted){
  if(notice){
   notice.hidden=false;
   const expiry=subscriptionAccess.expiresAt?new Date(subscriptionAccess.expiresAt).toLocaleDateString("ru-RU",{timeZone:"Europe/Moscow"}):"";
-  notice.innerHTML="<strong>Срок оплаченного доступа истёк.</strong> Кабинет работает в режиме просмотра. Создание и изменение данных временно недоступно. Для продления обратитесь к Создателю TourBoard."+(expiry?" Дата окончания: "+esc(expiry)+".":"");
+  const strong=document.createElement("strong");strong.textContent="Срок оплаченного доступа истёк.";notice.append(strong,document.createTextNode(" Кабинет работает в режиме просмотра. Создание и изменение данных временно недоступно. Для продления обратитесь к Создателю TourBoard."+(expiry?" Дата окончания: "+expiry+".":""));
  }
  document.querySelectorAll("main form input, main form textarea, main form select, main form button[type=submit], #editor input, #editor textarea, #editor select").forEach(control=>{control.disabled=true});
 }
