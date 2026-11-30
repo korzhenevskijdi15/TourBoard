@@ -78,10 +78,10 @@ function createSubscriptionNotificationService({
       const org = db.organizations?.[admin.id];
       const expiresAt = org?.accessExpiresAt ? new Date(org.accessExpiresAt) : null;
       const expiryKey = expiresAt && !Number.isNaN(expiresAt.getTime()) ? expiresAt.toISOString() : null;
-      const settings = orgSettingsFor(db, admin), email = String(settings.email || "").trim().toLowerCase() || null, timeZone = normalizeTimeZone(settings.timeZone || DEFAULT_TIME_ZONE);
+      const settings = orgSettingsFor(db, admin), email = String(settings.email || "").trim().toLowerCase() || null, timeZone = normalizeTimeZone(settings.timeZone || DEFAULT_TIME_ZONE), accessType = org?.accessType === "free" ? "free" : org?.accessType === "trial" ? "trial" : "paid";
       await pool.query(
-        "UPDATE notification_deliveries SET status='cancelled',last_error='Отменено: срок доступа, часовой пояс или адрес получателя изменился',updated_at=NOW() WHERE organization_id=$1 AND (notification_type LIKE 'subscription_%' OR notification_type LIKE 'free_access_%') AND status IN ('pending','failed') AND (payload->>'expiresAt' IS DISTINCT FROM $2 OR LOWER(recipient) IS DISTINCT FROM $3 OR payload->>'timeZone' IS DISTINCT FROM $4 OR payload->>'accessType' IS DISTINCT FROM CASE WHEN (SELECT payload->>'accessType' FROM notification_deliveries current_delivery WHERE current_delivery.id=notification_deliveries.id) IS NULL THEN NULL ELSE payload->>'accessType' END)",
-        [admin.id, expiryKey, email, timeZone]
+        "UPDATE notification_deliveries SET status='cancelled',last_error='Отменено: срок доступа, часовой пояс или адрес получателя изменился',updated_at=NOW() WHERE organization_id=$1 AND (notification_type LIKE 'subscription_%' OR notification_type LIKE 'free_access_%') AND status IN ('pending','failed') AND (payload->>'expiresAt' IS DISTINCT FROM $2 OR LOWER(recipient) IS DISTINCT FROM $3 OR payload->>'timeZone' IS DISTINCT FROM $4 OR payload->>'accessType' IS DISTINCT FROM $5)",
+        [admin.id, expiryKey, email, timeZone, accessType]
       );
     }
   }
