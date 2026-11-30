@@ -387,10 +387,19 @@ const app=http.createServer(async(req,res)=>{
  if(req.method==="GET"&&u.pathname==="/api/organizations"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   const admins=Object.values(db.users||{}).filter(x=>x.role==="admin");
-  const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),org=db.organizations?.[admin.id]||{},tariff=organizationTariff(db,admin.id),userCount=organizationUserCount(db,admin.id),userLimit=organizationUserLimit(db,admin.id);return {id:orgIdFor(admin),name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,userLimit,unlimited:userLimit===null,overLimit:userLimit!==null&&userCount>userLimit,tariffId:org.tariffId||null,tariffName:tariff?.name||"Не назначен",tariffStatus:tariff?.status||null,accessExpiresAt:org.accessExpiresAt||null,accessExpired:!!(org.accessExpiresAt&&new Date(org.accessExpiresAt).getTime()<=Date.now()),phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
+  const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),org=db.organizations?.[admin.id]||{},tariff=organizationTariff(db,admin.id),userCount=organizationUserCount(db,admin.id),userLimit=organizationUserLimit(db,admin.id),access=organizationAccessState(db,admin);return {id:orgIdFor(admin),name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,userLimit,unlimited:userLimit===null,overLimit:userLimit!==null&&userCount>userLimit,tariffId:org.tariffId||null,tariffName:tariff?.name||"Не назначен",tariffStatus:tariff?.status||null,accessExpiresAt:org.accessExpiresAt||null,accessStatus:access.status,graceEndsAt:access.graceEndsAt,accessExpired:access.restricted,phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
   return send(res,200,organizations)
  }
- const orgTariffMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff$/);
+ const orgTariffHistoryMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff-history$/);
+if(req.method==="GET"&&orgTariffHistoryMatch){
+ const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+ try{
+  const orgId=decodeURIComponent(orgTariffHistoryMatch[1]),admin=db.users?.[orgId];if(!admin||admin.role!=="admin")return send(res,404,{error:"Организация не найдена"});
+  const result=await pgStore.pool.query("SELECT id,previous_tariff_id,new_tariff_id,action,reason,actor_user_id,effective_at,payload FROM organization_tariff_history WHERE organization_id=$1 ORDER BY effective_at DESC,id DESC",[orgId]);
+  return send(res,200,result.rows.map(row=>({id:row.id,previousTariffId:row.previous_tariff_id,previousTariffName:db.tariffs?.[row.previous_tariff_id]?.name||null,newTariffId:row.new_tariff_id,newTariffName:db.tariffs?.[row.new_tariff_id]?.name||null,action:row.action,reason:row.reason||"",actorUserId:row.actor_user_id,actorName:db.users?.[row.actor_user_id]?.name||db.users?.[row.actor_user_id]?.username||"Системное действие",effectiveAt:row.effective_at,payload:row.payload||{}})));
+ }catch(error){console.error("Organization tariff history error:",error.message);return send(res,503,{error:"Не удалось загрузить историю тарифов"})}
+}
+const orgTariffMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff$/);
  if(req.method==="POST"&&orgTariffMatch){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   try{const orgId=decodeURIComponent(orgTariffMatch[1]),admin=db.users?.[orgId];if(!admin||admin.role!=="admin")return send(res,404,{error:"Организация не найдена"});
