@@ -1,7 +1,7 @@
 "use strict";
 
 const GRACE_PERIOD_MS = 3 * 24 * 60 * 60 * 1000;
-const DEFAULT_TIME_ZONE = "Europe/Moscow";
+const { DEFAULT_TIME_ZONE, normalizeTimeZone } = require("./time-zone");
 
 function organizationAccessState(db, user, now = Date.now()) {
   if (!user || user.role === "creator") return { restricted:false,status:"active",expiresAt:null,graceEndsAt:null,tariffName:null,organizationId:null,timeZone:DEFAULT_TIME_ZONE };
@@ -9,7 +9,8 @@ function organizationAccessState(db, user, now = Date.now()) {
   const organization = db.organizations?.[adminId];
   const expiresAt = organization?.accessExpiresAt || null;
   const tariffName = db.tariffs?.[organization?.tariffId]?.name || null;
-  const timeZone = organization?.settings?.timeZone || DEFAULT_TIME_ZONE;
+  let timeZone = DEFAULT_TIME_ZONE;
+  try { timeZone = normalizeTimeZone(organization?.settings?.timeZone || DEFAULT_TIME_ZONE); } catch {}
   if (!expiresAt) return { restricted:false,status:"active",expiresAt:null,graceEndsAt:null,tariffName,organizationId:adminId||null,timeZone };
   const timestamp = new Date(expiresAt).getTime();
   if (!Number.isFinite(timestamp)) return { restricted:false,status:"active",expiresAt,graceEndsAt:null,tariffName,organizationId:adminId||null,timeZone };
