@@ -12,7 +12,7 @@ async function loadAnalytics(){
   $("analyticsTitle").textContent=data.collection.title||"Подборка";
   $("analyticsMeta").textContent="ID: "+data.collection.id+" · "+number(data.collection.offerCount)+" предложений";
   const m=data.summary;
-  $("analyticsMetrics").innerHTML=[
+  const metrics=[
    metric("Просмотры подборки",m.views,"Всего открытий клиентской страницы"),
    metric("Уникальные ссылки с просмотром",m.uniqueShareViews,"Отслеживаемые ссылки, по которым открывали"),
    metric("Переходы по ссылкам",m.shareClicks,"Клики по ссылкам отправки"),
@@ -22,7 +22,8 @@ async function loadAnalytics(){
    metric("Клики по контактам",m.contactClicks),
    metric("Отслеживаемые ссылки",m.links,"Создано ссылок для отправки"),
    metric("Другие переходы",m.objectClicks+m.outboundClicks,"Ссылки на объекты и внешние сайты")
-  ].join("");
+  ];
+  $("analyticsMetrics").innerHTML=metrics.filter((_,index)=>data.analyticsLevel!=="basic"||![3,7,8].includes(index)).join("");
   $("analyticsSources").innerHTML=data.sources.length?data.sources.map(x=>'<tr><td class="analytics-source-name">'+esc(x.label)+'</td><td>'+number(x.links)+'</td><td>'+number(x.clicks)+'</td><td>'+number(x.views)+'</td><td>'+number(x.emailSent)+'</td></tr>').join(""):'<tr><td colspan="5">Пока нет отправок с отслеживаемыми ссылками.</td></tr>';
   $("analyticsOffers").innerHTML=data.offers.length?data.offers.map(x=>'<div class="analytics-offer"><div><div class="analytics-offer-title">'+esc(x.title)+'</div><div class="analytics-offer-sub">'+(x.offerIndex===null?"":("Предложение №"+(x.offerIndex+1)))+'</div></div><div class="analytics-offer-count">'+number(x.clicks)+'</div></div>').join(""):empty("Клики по кнопкам «Забронировать» пока не зафиксированы.");
   const daily=data.daily||[],max=Math.max(1,...daily.map(x=>x.views)),maxBookings=Math.max(1,...daily.map(x=>x.bookingClicks));
