@@ -45,7 +45,9 @@ jobs:
           node --check server/server.js
           node --check server/public/cabinet.js
           node --check server/subscription-access.js
+          node --check server/time-zone.js
           node --check server/db/test-subscription-access.js
+          node --check server/db/test-time-zone.js
       - name: Install server dependencies
         working-directory: server
         run: npm install --no-package-lock
@@ -73,6 +75,8 @@ jobs:
           node --check server/db/test-subscription-notifications.js
           node --check server/subscription-access.js
           node --check server/db/test-subscription-access.js
+          node --check server/time-zone.js
+          node --check server/db/test-time-zone.js
 
       - name: Create release ZIP
         run: git archive --format=zip --output=tourboard_${GITHUB_SHA}.zip ${GITHUB_SHA}
