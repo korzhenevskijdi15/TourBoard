@@ -14,7 +14,7 @@ function normalizeTimeZone(value) {
 }
 
 function localDateEndToISOString(value, requestedTimeZone = DEFAULT_TIME_ZONE) {
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(String(value || ""));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ""));
   if (!match) throw new Error("Укажите корректную дату окончания доступа");
   const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
   const dateCheck = new Date(Date.UTC(year, month - 1, day));
