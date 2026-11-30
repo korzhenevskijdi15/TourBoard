@@ -384,32 +384,33 @@ const app=http.createServer(async(req,res)=>{
 
  if(req.method==="GET"&&u.pathname==="/api/tariffs"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
-  try{const result=await pgStore.pool.query("SELECT id,name,publish_on_site,user_limit,available_templates,analytics_level,status,created_at,updated_at FROM tariffs ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END,name");
-   return send(res,200,result.rows.map(row=>({id:row.id,name:row.name,publishOnSite:row.publish_on_site,userLimit:row.user_limit,availableTemplates:row.available_templates||[],analyticsLevel:row.analytics_level,status:row.status,createdAt:row.created_at,updatedAt:row.updated_at})));
+  try{const result=await pgStore.pool.query("SELECT id,name,publish_on_site,monthly_price,user_limit,available_templates,analytics_level,status,created_at,updated_at FROM tariffs ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END,name");
+   return send(res,200,result.rows.map(row=>({id:row.id,name:row.name,publishOnSite:row.publish_on_site,monthlyPrice:Number(row.monthly_price)||0,userLimit:row.user_limit,availableTemplates:row.available_templates||[],analyticsLevel:row.analytics_level,status:row.status,createdAt:row.created_at,updatedAt:row.updated_at})));
   }catch(error){console.error("Tariff list error:",error.message);return send(res,503,{error:"Не удалось загрузить тарифы"})}
  }
  if(req.method==="POST"&&u.pathname==="/api/tariffs"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
-  try{const input=await body(req),name=String(input.name||"").trim(),userLimit=Number(input.userLimit),analyticsLevel=String(input.analyticsLevel||"basic"),templates=Array.isArray(input.availableTemplates)?input.availableTemplates:[];
+  try{const input=await body(req),name=String(input.name||"").trim(),userLimit=Number(input.userLimit),analyticsLevel=String(input.analyticsLevel||"basic"),monthlyPrice=Number(input.monthlyPrice)||0,templates=Array.isArray(input.availableTemplates)?input.availableTemplates:[];
    const allowed=["detailed","simple","tearoff","cards-scroll","modern","travel"];
    if(!name||name.length>100)return send(res,400,{error:"Название тарифа должно содержать от 1 до 100 символов"});
    if(!Number.isInteger(userLimit)||userLimit<1||userLimit>10000)return send(res,400,{error:"Количество пользователей должно быть целым числом от 1 до 10 000"});
+   if(!Number.isFinite(monthlyPrice)||monthlyPrice<0||monthlyPrice>100000000)return send(res,400,{error:"Укажите корректную стоимость тарифа"});
    if(!["basic","advanced"].includes(analyticsLevel))return send(res,400,{error:"Выберите доступный уровень аналитики"});
    if(templates.some(value=>!allowed.includes(value))||new Set(templates).size!==templates.length)return send(res,400,{error:"Список шаблонов содержит недопустимые значения"});
    const id="tariff_"+crypto.randomBytes(12).toString("hex");
-   const result=await pgStore.pool.query("INSERT INTO tariffs(id,name,publish_on_site,user_limit,available_templates,analytics_level) VALUES($1,$2,$3,$4,$5::jsonb,$6) RETURNING id,name,publish_on_site,user_limit,available_templates,analytics_level,status,created_at,updated_at",[id,name,input.publishOnSite===true,userLimit,JSON.stringify(templates),analyticsLevel]);
+   const result=await pgStore.pool.query("INSERT INTO tariffs(id,name,publish_on_site,monthly_price,user_limit,available_templates,analytics_level) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7) RETURNING id,name,publish_on_site,monthly_price,user_limit,available_templates,analytics_level,status,created_at,updated_at",[id,name,input.publishOnSite===true,monthlyPrice,userLimit,JSON.stringify(templates),analyticsLevel]);
    const row=result.rows[0],record={id:row.id,name:row.name,publishOnSite:row.publish_on_site,userLimit:row.user_limit,availableTemplates:row.available_templates||[],analyticsLevel:row.analytics_level,status:row.status,createdAt:row.created_at,updatedAt:row.updated_at};db.tariffs=db.tariffs||{};db.tariffs[row.id]=record;return send(res,201,record);
   }catch(error){console.error("Tariff create error:",error.message);return send(res,503,{error:"Не удалось создать тариф"})}
  }
  const tariffMatch=u.pathname.match(/^\/api\/tariffs\/([^/]+)$/);
  if(req.method==="PATCH"&&tariffMatch){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
-  try{const id=decodeURIComponent(tariffMatch[1]),input=await body(req),name=String(input.name||"").trim(),userLimit=Number(input.userLimit),analyticsLevel=String(input.analyticsLevel||"basic"),templates=Array.isArray(input.availableTemplates)?input.availableTemplates:[],allowed=["detailed","simple","tearoff","cards-scroll","modern","travel"];
+  try{const id=decodeURIComponent(tariffMatch[1]),input=await body(req),name=String(input.name||"").trim(),userLimit=Number(input.userLimit),analyticsLevel=String(input.analyticsLevel||"basic"),monthlyPrice=Number(input.monthlyPrice)||0,templates=Array.isArray(input.availableTemplates)?input.availableTemplates:[],allowed=["detailed","simple","tearoff","cards-scroll","modern","travel"];
    if(!name||name.length>100)return send(res,400,{error:"Название тарифа должно содержать от 1 до 100 символов"});
    if(!Number.isInteger(userLimit)||userLimit<1||userLimit>10000)return send(res,400,{error:"Количество пользователей должно быть целым числом от 1 до 10 000"});
    if(!["basic","advanced"].includes(analyticsLevel))return send(res,400,{error:"Выберите доступный уровень аналитики"});
    if(templates.some(value=>!allowed.includes(value))||new Set(templates).size!==templates.length)return send(res,400,{error:"Список шаблонов содержит недопустимые значения"});
-   const result=await pgStore.pool.query("UPDATE tariffs SET name=$2,publish_on_site=$3,user_limit=$4,available_templates=$5::jsonb,analytics_level=$6,updated_at=NOW() WHERE id=$1 RETURNING id,name,publish_on_site,user_limit,available_templates,analytics_level,status,created_at,updated_at",[id,name,input.publishOnSite===true,userLimit,JSON.stringify(templates),analyticsLevel]);
+   const result=await pgStore.pool.query("UPDATE tariffs SET name=$2,publish_on_site=$3,monthly_price=$4,user_limit=$5,available_templates=$6::jsonb,analytics_level=$7,updated_at=NOW() WHERE id=$1 RETURNING id,name,publish_on_site,monthly_price,user_limit,available_templates,analytics_level,status,created_at,updated_at",[id,name,input.publishOnSite===true,monthlyPrice,userLimit,JSON.stringify(templates),analyticsLevel]);
    if(!result.rowCount)return send(res,404,{error:"Тариф не найден"});
    const row=result.rows[0],record={id:row.id,name:row.name,publishOnSite:row.publish_on_site,userLimit:row.user_limit,availableTemplates:row.available_templates||[],analyticsLevel:row.analytics_level,status:row.status,createdAt:row.created_at,updatedAt:row.updated_at};db.tariffs=db.tariffs||{};db.tariffs[row.id]=record;return send(res,200,record);
   }catch(error){console.error("Tariff update error:",error.message);return send(res,503,{error:"Не удалось сохранить тариф"})}
