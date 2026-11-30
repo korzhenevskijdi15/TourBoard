@@ -29,8 +29,18 @@ function organizationUserCount(db,adminId){return Object.values(db.users||{}).fi
 function organizationTariff(db,adminId){const id=db.organizations?.[adminId]?.tariffId;return id?db.tariffs?.[id]||null:null}
 function organizationUserLimit(db,adminId){const tariff=organizationTariff(db,adminId);if(tariff)return Number.isInteger(tariff.userLimit)&&tariff.userLimit>=1?tariff.userLimit:null;const value=db.organizations?.[adminId]?.userLimit;return Number.isInteger(value)&&value>=1?value:null}
 function organizationTemplates(db,adminId){const tariff=organizationTariff(db,adminId);return tariff?new Set(Array.isArray(tariff.availableTemplates)?tariff.availableTemplates:[]):null}
+
+function organizationAccessState(db,user,now=Date.now()){
+ if(!user||user.role==="creator")return {restricted:false,expiresAt:null,organizationId:null};
+ const adminId=user.role==="admin"?user.id:user.adminId;
+ const org=db.organizations?.[adminId],expiresAt=org?.accessExpiresAt||null;
+ if(!expiresAt)return {restricted:false,expiresAt:null,organizationId:adminId||null};
+ const timestamp=new Date(expiresAt).getTime();
+ return {restricted:Number.isFinite(timestamp)&&timestamp<=now,expiresAt,organizationId:adminId||null};
+}
 async function recordTariffAssignment(orgId,oldId,newId,actorId,reason,expiresAt){const id=crypto.randomBytes(12).toString("hex");await pgStore.pool.query("INSERT INTO organization_tariff_history(id,organization_id,previous_tariff_id,new_tariff_id,action,reason,actor_user_id,effective_at,payload) VALUES($1,$2,$3,$4,$5,$6,$7,NOW(),$8::jsonb)",[id,orgId,oldId||null,newId||null,"assigned",reason||null,actorId||null,JSON.stringify({expiresAt:expiresAt||null})]);}
-async function recordAccessEvent(orgId,type,actorId,reason,payload={}){const id=crypto.randomBytes(12).toString("hex");await pgStore.pool.query("INSERT INTO organization_access_history(id,organization_id,event_type,access_type,reason,actor_user_id,payload) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)",[id,orgId,type,"paid",reason||null,actorId||null,JSON.stringify(payload)]);}
+async function recordAccessEvent(orgId,type,actorId,reason,payload={},dedupeKey=null){const id=crypto.randomBytes(12).toString("hex");await pgStore.pool.query("INSERT INTO organization_access_history(id,organization_id,event_type,access_type,reason,actor_user_id,payload,dedupe_key) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8) ON CONFLICT(dedupe_key) DO NOTHING",[id,orgId,type,"paid",reason||null,actorId||null,JSON.stringify(payload),dedupeKey]);}
+async function recordSystemEvent(orgId,type,description,payload={},eventKey=null){const id=crypto.randomBytes(12).toString("hex");await pgStore.pool.query("INSERT INTO system_events(id,organization_id,event_type,description,payload,event_key) VALUES($1,$2,$3,$4,$5::jsonb,$6) ON CONFLICT(event_key) DO NOTHING",[id,orgId||null,type,description||"",JSON.stringify(payload),eventKey]);}
 function read(){if(dbCache)return dbCache;try{return JSON.parse(fs.readFileSync(DATA,"utf8"))}catch{return {collections:{}}}}
 function write(db){const snapshot=JSON.parse(JSON.stringify(db));dbCache=db;const tmp=DATA+"."+process.pid+".tmp";fs.writeFileSync(tmp,JSON.stringify(snapshot,null,2),"utf8");fs.renameSync(tmp,DATA);if(pgStore)pendingDbWrite=pendingDbWrite.catch(()=>{}).then(()=>pgStore.persist(snapshot));return pendingDbWrite}
 function analyticsTokenHash(token){return crypto.createHash("sha256").update(String(token)).digest("hex")}
@@ -76,7 +86,7 @@ function cookie(req,name){const raw=req.headers.cookie||"";const m=raw.match(new
 function currentUser(req){const token=cookie(req,"ts_session"),session=sessions.get(token);if(!session)return null;if(session.expires<Date.now()){sessions.delete(token);return null}const db=read(),user=db.users?.[session.userId];if(!user||user.disabled)return null;session.expires=Date.now()+SESSION_MS;return user}
 function setSession(res,user){const token=crypto.randomBytes(32).toString("hex");sessions.set(token,{userId:user.id,expires:Date.now()+SESSION_MS});res.setHeader("Set-Cookie",`ts_session=${token}; HttpOnly; SameSite=None; Secure; Path=/; Max-Age=${SESSION_MS/1000}`)}
 function clearSession(req,res){const token=cookie(req,"ts_session");if(token)sessions.delete(token);res.setHeader("Set-Cookie","ts_session=; HttpOnly; SameSite=None; Secure; Path=/; Max-Age=0")}
-function requireUser(req,res){const user=currentUser(req);if(!user){send(res,401,{error:"Требуется авторизация"});return null}return user}
+function requireUser(req,res){const user=currentUser(req);if(!user){send(res,401,{error:"Требуется авторизация"});return null}const access=organizationAccessState(read(),user);if(access.restricted&&!["GET","HEAD","OPTIONS"].includes(req.method)){send(res,403,{error:"Срок оплаченного доступа истёк. Доступен режим просмотра. Для восстановления полного доступа обратитесь к Создателю TourBoard.",code:"SUBSCRIPTION_EXPIRED",access});return null}return user}
 function requireAdmin(req,res){const user=requireUser(req,res);if(!user)return null;if(user.role!=="admin"){send(res,403,{error:"Доступно только администратору"});return null}return user}
 function safeUser(user){return {id:user.id,username:user.username,role:user.role,managerId:user.managerId||null,adminId:user.adminId||null,name:user.name||"",createdAt:user.createdAt}}
 function passwordValid(p){return typeof p==="string"&&p.length>=10&&p.length<=200}
@@ -128,6 +138,66 @@ const ARCHIVE_AFTER_MS=45*24*60*60*1000,DELETE_ARCHIVE_AFTER_MS=90*24*60*60*1000
 function collectionLastActivity(db,item){const dates=[item.updatedAt,item.createdAt,...Object.values(db.analyticsShares||{}).filter(x=>x.collectionId===item.id).map(x=>x.createdAt),...(db.analyticsEvents||[]).filter(x=>x.collectionId===item.id).map(x=>x.createdAt)].map(x=>new Date(x||0).getTime()).filter(Number.isFinite);return dates.length?Math.max(...dates):0}
 function pruneCollectionAnalytics(db,id){for(const [shareId,share] of Object.entries(db.analyticsShares||{}))if(share.collectionId===id)delete db.analyticsShares[shareId];db.analyticsEvents=(db.analyticsEvents||[]).filter(event=>event.collectionId!==id)}
 function runCollectionRetention(){const db=read(),now=Date.now();let changed=false;for(const item of Object.values(db.collections||{})){if(item.archivedAt){const archivedAt=new Date(item.archivedAt).getTime();if(Number.isFinite(archivedAt)&&now-archivedAt>=DELETE_ARCHIVE_AFTER_MS){pruneCollectionAnalytics(db,item.id);delete db.collections[item.id];changed=true}}else{const lastActivity=collectionLastActivity(db,item);if(lastActivity&&now-lastActivity>=ARCHIVE_AFTER_MS){item.archivedAt=new Date(now).toISOString();changed=true}}}if(changed)write(db)}
+
+const SUBSCRIPTION_CHECK_INTERVAL_MS=15*60*1000;
+function escapeMail(value){return String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]))}
+function subscriptionNotice(type,organizationName,expiresAt){
+ const date=new Date(expiresAt).toLocaleDateString("ru-RU",{timeZone:"Europe/Moscow"});
+ const subjects={7:"До окончания доступа к TourBoard осталось 7 дней",3:"До окончания доступа к TourBoard осталось 3 дня",1:"Завтра заканчивается доступ к TourBoard",today:"Сегодня заканчивается доступ к TourBoard",expired:"Доступ к TourBoard ограничен"};
+ const intros={7:"Через 7 дней закончится оплаченный период использования TourBoard.",3:"Через 3 дня закончится оплаченный период использования TourBoard.",1:"Завтра закончится оплаченный период использования TourBoard.",today:"Сегодня заканчивается оплаченный период использования TourBoard.",expired:"Оплаченный период завершился. Для вашей организации включён режим ограниченного доступа."};
+ const subject=subjects[type],name=escapeMail(organizationName||"вашей организации");
+ const html='<div style="font-family:Arial,sans-serif;color:#20344d;max-width:620px;margin:auto"><h2 style="color:#1769b2">'+escapeMail(subject)+'</h2><p>Для организации <strong>'+name+'</strong>.</p><p>'+escapeMail(intros[type])+'</p><p>Дата окончания доступа: <strong>'+date+'</strong> (МСК).</p><p>После окончания срока кабинет будет доступен в режиме просмотра: существующие подборки и публичные страницы продолжат работать, а создание и изменение данных будет временно недоступно.</p><p>Для продления обратитесь к ответственному представителю TourBoard.</p><p style="color:#78879a;font-size:12px">Автоматическое уведомление сервиса TourBoard.</p></div>';
+ const text=subjects[type]+"\n\n"+intros[type]+"\nОрганизация: "+(organizationName||"")+"\nДата окончания: "+date+" (МСК).\nПосле окончания срока кабинет будет доступен в режиме просмотра.";
+ return {subject,html,text};
+}
+async function enqueueSubscriptionNotice(orgId,org,settings,type,expiresAt){
+ const email=String(settings.email||"").trim().toLowerCase();
+ if(!email)return;
+ const key="subscription:"+orgId+":"+new Date(expiresAt).toISOString()+":"+type;
+ const id=crypto.randomBytes(12).toString("hex"),notice=subscriptionNotice(type,settings.companyName,expiresAt);
+ await pgStore.pool.query("INSERT INTO notification_deliveries(id,dedupe_key,organization_id,recipient,notification_type,scheduled_for,payload) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT(dedupe_key) DO NOTHING",[id,key,orgId,email,"subscription_"+type,new Date(expiresAt).toISOString(),JSON.stringify({subject:notice.subject,html:notice.html,text:notice.text,expiresAt,organizationName:settings.companyName||""})]);
+}
+async function deliverPendingSubscriptionNotices(){
+ const due=await pgStore.pool.query("SELECT id FROM notification_deliveries WHERE scheduled_for<=NOW() AND status IN ('pending','failed') ORDER BY scheduled_for LIMIT 50");
+ for(const row of due.rows){
+  const claimed=await pgStore.pool.query("UPDATE notification_deliveries SET status='sending',attempts=attempts+1,updated_at=NOW() WHERE id=$1 AND status IN ('pending','failed') RETURNING id,recipient,notification_type,payload",[row.id]);
+  if(!claimed.rowCount)continue;
+  const item=claimed.rows[0];
+  try{
+   const transport=resetMailTransport(),from=process.env.SMTP_FROM||"TourBoard <offers@tourboard.online>";
+   const info=await transport.sendMail({from,to:item.recipient,subject:item.payload.subject,html:item.payload.html,text:item.payload.text});
+   await pgStore.pool.query("UPDATE notification_deliveries SET status='sent',sent_at=NOW(),last_error=NULL,updated_at=NOW() WHERE id=$1",[item.id]);
+   await recordSystemEvent(null,"subscription_notification_sent","Отправлено уведомление об окончании доступа: "+item.notification_type,{deliveryId:item.id,recipient:item.recipient,messageId:info.messageId},"notification-sent:"+item.id);
+  }catch(error){
+   await pgStore.pool.query("UPDATE notification_deliveries SET status='failed',last_error=$2,updated_at=NOW() WHERE id=$1",[item.id,String(error.message||error).slice(0,1000)]);
+   console.error("Subscription notification error:",item.notification_type,error.code||"",error.message);
+  }
+ }
+ // Recover deliveries left in 'sending' by a process that stopped mid-send.
+ await pgStore.pool.query("UPDATE notification_deliveries SET status='failed',last_error='Повтор после прерванной отправки',updated_at=NOW() WHERE status='sending' AND updated_at<NOW()-INTERVAL '30 minutes'");
+}
+async function runSubscriptionLifecycle(){
+ if(!pgStore)return;
+ const db=read(),now=Date.now();
+ for(const admin of Object.values(db.users||{}).filter(user=>user.role==="admin")){
+  const org=db.organizations?.[admin.id];if(!org?.tariffId||!org.accessExpiresAt)continue;
+  const expiry=new Date(org.accessExpiresAt).getTime();if(!Number.isFinite(expiry))continue;
+  const settings=orgSettingsFor(db,admin),expiryKey=new Date(org.accessExpiresAt).toISOString();
+  if(now>=expiry){
+   const key="access-expired:"+admin.id+":"+expiryKey;
+   await recordAccessEvent(admin.id,"paid_access_expired",null,"Истёк оплаченный период",{tariffId:org.tariffId,expiresAt:org.accessExpiresAt},key);
+   await recordSystemEvent(admin.id,"organization_access_restricted","Для организации включён режим ограниченного доступа",{tariffId:org.tariffId,expiresAt:org.accessExpiresAt},"organization-access-expired:"+admin.id+":"+expiryKey);
+   await enqueueSubscriptionNotice(admin.id,org,settings,"expired",org.accessExpiresAt);
+  }else{
+   for(const [days,type] of [[7,"7"],[3,"3"],[1,"1"],[0,"today"]]){
+    const dueAt=expiry-days*24*60*60*1000;
+    if(now>=dueAt)await enqueueSubscriptionNotice(admin.id,org,settings,type,org.accessExpiresAt);
+   }
+  }
+ }
+ await deliverPendingSubscriptionNotices();
+}
+
 const app=http.createServer(async(req,res)=>{
  applyCors(req,res);
  if(req.method==="OPTIONS"){res.writeHead(204);return res.end()}
@@ -255,7 +325,7 @@ const app=http.createServer(async(req,res)=>{
   }catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="POST"&&u.pathname==="/api/auth/logout"){clearSession(req,res);return send(res,200,{ok:true})}
- if(req.method==="GET"&&u.pathname==="/api/auth/me"){const user=currentUser(req);return user?send(res,200,{user:safeUser(user)}):send(res,401,{error:"Не авторизован"})}
+ if(req.method==="GET"&&u.pathname==="/api/auth/me"){const user=currentUser(req);return user?send(res,200,{user:safeUser(user),access:organizationAccessState(db,user)}):send(res,401,{error:"Не авторизован"})}
  if(req.method==="GET"&&u.pathname==="/api/database-control"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   try{
@@ -714,6 +784,8 @@ async function start(){
  await provisionCreator();
  runCollectionRetention();
  const retentionTimer=setInterval(runCollectionRetention,24*60*60*1000);retentionTimer.unref();
+ await runSubscriptionLifecycle();
+ const subscriptionTimer=setInterval(()=>runSubscriptionLifecycle().catch(error=>console.error("Subscription lifecycle error:",error.message)),SUBSCRIPTION_CHECK_INTERVAL_MS);subscriptionTimer.unref();
  await pendingDbWrite;
  app.listen(PORT,HOST,()=>console.log(`TourBoard server: http://${HOST}:${PORT} (PostgreSQL)`));
 }
