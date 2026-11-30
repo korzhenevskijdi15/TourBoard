@@ -31,7 +31,7 @@ function localDateEndToISOString(value, requestedTimeZone = DEFAULT_TIME_ZONE) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const parts = Object.fromEntries(formatter.formatToParts(new Date(guess)).map(part => [part.type, part.value]));
     const representedAsUtc = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute), Number(parts.second), 999);
-    const offset = representedAsUtc - Math.floor(guess / 1000) * 1000;
+    const offset = representedAsUtc - guess;
     const next = targetUtc - offset;
     if (next === guess) break;
     guess = next;
