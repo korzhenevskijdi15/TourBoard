@@ -476,7 +476,7 @@ const orgFreeAccessMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/free-
    if(org.paidAccessTerminationMode)return send(res,409,{error:"Досрочное прекращение уже оформлено"});
    const now=new Date().toISOString(),originalExpiresAt=org.accessExpiresAt;
    org.paidAccessOriginalExpiresAt=originalExpiresAt;org.paidAccessTerminatedAt=now;org.paidAccessTerminationMode=mode;org.paidAccessTerminationReason=reason;
-   if(mode==="grace")org.accessExpiresAt=now;else{org.accessSuspensionMode="immediate";org.accessSuspendedImmediatelyAt=now;}
+   org.accessExpiresAt=now;if(mode==="immediate"){org.accessSuspensionMode="immediate";org.accessSuspendedImmediatelyAt=now;}
    const gracePeriodDays=mode==="grace"?3:0;
    await recordAccessEvent(orgId,"paid_access_terminated",user.id,reason,{tariffId:org.tariffId,mode,originalExpiresAt,terminatedAt:now,gracePeriodDays},null,"paid");
    await recordSystemEvent(orgId,"organization_paid_access_terminated",mode==="immediate"?"Создатель немедленно приостановил оплаченный доступ":"Создатель досрочно прекратил оплаченный доступ. Начался трёхдневный льготный период.",{tariffId:org.tariffId,mode,originalExpiresAt,reason,gracePeriodDays});
