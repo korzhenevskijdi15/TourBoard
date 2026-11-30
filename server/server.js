@@ -181,12 +181,13 @@ async function enqueueSubscriptionNotice(orgId,org,settings,type,expiresAt,sched
 async function deliverPendingSubscriptionNotices(){
  // Recover interrupted claims before selecting due work. A claimed item is
  // revalidated against the live organization snapshot immediately before SMTP.
- await pgStore.pool.query("UPDATE notification_deliveries SET status='failed',last_error='Повтор после прерванной отправки',updated_at=NOW() WHERE status='sending' AND updated_at<NOW()-INTERVAL '30 minutes'");
+ await pgStore.pool.query("UPDATE notification_deliveries SET status='unknown',last_error='Результат SMTP-отправки неизвестен после прерывания процесса; автоматический повтор запрещён',updated_at=NOW() WHERE status='sending' AND updated_at<NOW()-INTERVAL '30 minutes'");
  const due=await pgStore.pool.query("SELECT id FROM notification_deliveries WHERE notification_type LIKE 'subscription_%' AND scheduled_for<=NOW() AND status IN ('pending','failed') ORDER BY scheduled_for LIMIT 50");
  for(const row of due.rows){
   const claimed=await pgStore.pool.query("UPDATE notification_deliveries SET status='sending',attempts=attempts+1,updated_at=NOW() WHERE id=$1 AND status IN ('pending','failed') RETURNING id,organization_id,recipient,notification_type,scheduled_for,payload",[row.id]);
   if(!claimed.rowCount)continue;
   const item=claimed.rows[0];
+  let smtpAttempted=false;
   try{
    const db=read(),admin=db.users?.[item.organization_id],org=db.organizations?.[item.organization_id];
    const currentExpiry=org?.accessExpiresAt?new Date(org.accessExpiresAt):null;
@@ -204,11 +205,15 @@ async function deliverPendingSubscriptionNotices(){
     continue;
    }
    const transport=resetMailTransport(),from=process.env.SMTP_FROM||"TourBoard <offers@tourboard.online>";
+   smtpAttempted=true;
    const info=await transport.sendMail({from,to:item.recipient,subject:item.payload.subject,html:item.payload.html,text:item.payload.text});
    await pgStore.pool.query("UPDATE notification_deliveries SET status='sent',sent_at=NOW(),last_error=NULL,updated_at=NOW() WHERE id=$1",[item.id]);
    await recordSystemEvent(null,"subscription_notification_sent","Отправлено уведомление об окончании доступа: "+item.notification_type,{deliveryId:item.id,recipient:item.recipient,messageId:info.messageId},"notification-sent:"+item.id);
   }catch(error){
-   await pgStore.pool.query("UPDATE notification_deliveries SET status='failed',last_error=$2,updated_at=NOW() WHERE id=$1",[item.id,String(error.message||error).slice(0,1000)]);
+   const status=smtpAttempted?"unknown":"failed";
+   const message=String(error.message||error).slice(0,1000);
+   const updated=await pgStore.pool.query("UPDATE notification_deliveries SET status=$2,last_error=$3,updated_at=NOW() WHERE id=$1 AND status='sending' RETURNING id",[item.id,status,message]);
+   if(smtpAttempted&&updated.rowCount)await recordSystemEvent(item.organization_id,"subscription_notification_delivery_unknown","Не удалось достоверно определить результат SMTP-отправки; автоматический повтор отключён",{deliveryId:item.id,notificationType:item.notification_type,recipient:item.recipient,error:message},"notification-unknown:"+item.id);
    console.error("Subscription notification error:",item.notification_type,error.code||"",error.message);
   }
  }
@@ -377,6 +382,33 @@ const app=http.createServer(async(req,res)=>{
    const emailSent=(db.analyticsEvents||[]).filter(x=>x.type==="email_sent").length;
    return send(res,200,{sizeBytes:bytes,sizeMb:Number(sizeMb.toFixed(2)),limitMb,collections,organizations,users,emailSent,generatedAt:new Date().toISOString()});
   }catch(error){console.error("Database control query error:",error.message);return send(res,503,{error:"Не удалось получить размер базы PostgreSQL"})}
+ }
+ if(req.method==="GET"&&u.pathname==="/api/notification-deliveries"){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  try{
+   const result=await pgStore.pool.query("SELECT id,organization_id,recipient,notification_type,scheduled_for,updated_at,attempts,last_error FROM notification_deliveries WHERE status='unknown' ORDER BY updated_at DESC LIMIT 100");
+   return send(res,200,result.rows.map(row=>{const admin=db.users?.[row.organization_id],settings=admin?orgSettingsFor(db,admin):{};return {...row,organizationName:settings.companyName||row.organization_id}}));
+  }catch(error){console.error("Unknown notification list error:",error.message);return send(res,503,{error:"Не удалось загрузить уведомления с неопределённым результатом"})}
+ }
+ const deliveryResolveMatch=u.pathname.match(/^\/api\/notification-deliveries\/([^/]+)\/resolve$/);
+ if(req.method==="POST"&&deliveryResolveMatch){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  try{
+   const id=decodeURIComponent(deliveryResolveMatch[1]),input=await body(req);
+   if(input.action==="confirm_sent"){
+    const result=await pgStore.pool.query("UPDATE notification_deliveries SET status='sent',sent_at=COALESCE(sent_at,NOW()),last_error=NULL,updated_at=NOW() WHERE id=$1 AND status='unknown' RETURNING id,organization_id,notification_type,recipient",[id]);
+    if(!result.rowCount)return send(res,409,{error:"Уведомление уже обработано или не найдено"});
+    const item=result.rows[0];await recordSystemEvent(item.organization_id,"subscription_notification_manually_confirmed","Создатель подтвердил отправку уведомления вручную",{deliveryId:id,notificationType:item.notification_type,recipient:item.recipient},"notification-manual-confirmed:"+id);
+    return send(res,200,{ok:true});
+   }
+   if(input.action==="retry"){
+    const result=await pgStore.pool.query("UPDATE notification_deliveries SET status='pending',last_error='Повтор подтверждён Создателем вручную; возможна повторная доставка',updated_at=NOW() WHERE id=$1 AND status='unknown' RETURNING id,organization_id,notification_type,recipient",[id]);
+    if(!result.rowCount)return send(res,409,{error:"Уведомление уже обработано или не найдено"});
+    const item=result.rows[0];await recordSystemEvent(item.organization_id,"subscription_notification_manual_retry","Создатель вручную разрешил повтор уведомления с неопределённым результатом; возможен дубль",{deliveryId:id,notificationType:item.notification_type,recipient:item.recipient},"notification-manual-retry:"+id);
+    return send(res,200,{ok:true});
+   }
+   return send(res,400,{error:"Неизвестное действие"});
+  }catch(error){console.error("Resolve notification error:",error.message);return send(res,500,{error:"Не удалось обработать уведомление"})}
  }
  if(req.method==="GET"&&u.pathname==="/api/users"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});

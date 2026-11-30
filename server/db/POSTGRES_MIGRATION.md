@@ -63,3 +63,7 @@ Reminder emails are scheduled for 09:00 Moscow time, 7, 3, and 1 calendar days b
 ## Subscription notification hygiene (migration 003)
 
 Migration `003_subscription_notification_hygiene.sql` allows queued subscription notifications to be marked `cancelled` when the access expiry or recipient changes, and `skipped` when a reminder's Moscow-local calendar day has passed. The worker revalidates the current organization expiry and recipient immediately before SMTP delivery. It schedules only the reminder due on the current Moscow date, so downtime does not cause a burst of old reminders after restart. Expired-access notices remain eligible after the stored expiry instant.
+
+## Uncertain SMTP delivery (migration 004)
+
+Migration `004_uncertain_notification_delivery.sql` adds the `unknown` delivery status. If the process is interrupted while a delivery is in progress, or Nodemailer returns an error after `sendMail` has been invoked, the worker does not retry automatically: SMTP may already have accepted the message. Such records are visible only to the Creator in the cabinet's **Уведомления** tab. After checking the recipient mailbox, the Creator can confirm delivery or explicitly authorize a retry; the latter may produce a duplicate. Failures before the SMTP send attempt remain retryable.
