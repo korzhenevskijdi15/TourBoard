@@ -73,10 +73,10 @@ function createSubscriptionNotificationService({
       const org = db.organizations?.[admin.id];
       const expiresAt = org?.accessExpiresAt ? new Date(org.accessExpiresAt) : null;
       const expiryKey = expiresAt && !Number.isNaN(expiresAt.getTime()) ? expiresAt.toISOString() : null;
-      const email = String(orgSettingsFor(db, admin).email || "").trim().toLowerCase() || null;
+      const settings = orgSettingsFor(db, admin), email = String(settings.email || "").trim().toLowerCase() || null, timeZone = normalizeTimeZone(settings.timeZone || DEFAULT_TIME_ZONE);
       await pool.query(
-        "UPDATE notification_deliveries SET status='cancelled',last_error='Отменено: срок доступа или адрес получателя изменился',updated_at=NOW() WHERE organization_id=$1 AND notification_type LIKE 'subscription_%' AND status IN ('pending','failed') AND (payload->>'expiresAt' IS DISTINCT FROM $2 OR LOWER(recipient) IS DISTINCT FROM $3)",
-        [admin.id, expiryKey, email]
+        "UPDATE notification_deliveries SET status='cancelled',last_error='Отменено: срок доступа, часовой пояс или адрес получателя изменился',updated_at=NOW() WHERE organization_id=$1 AND notification_type LIKE 'subscription_%' AND status IN ('pending','failed') AND (payload->>'expiresAt' IS DISTINCT FROM $2 OR LOWER(recipient) IS DISTINCT FROM $3 OR payload->>'timeZone' IS DISTINCT FROM $4)",
+        [admin.id, expiryKey, email, timeZone]
       );
     }
   }
@@ -114,12 +114,12 @@ function createSubscriptionNotificationService({
         const db = read(), admin = db.users?.[item.organization_id], org = db.organizations?.[item.organization_id];
         const currentExpiry = org?.accessExpiresAt ? new Date(org.accessExpiresAt) : null;
         const payloadExpiry = new Date(item.payload?.expiresAt || "");
-        const currentEmail = admin ? String(orgSettingsFor(db, admin).email || "").trim().toLowerCase() : "";
+        const currentSettings = admin ? orgSettingsFor(db, admin) : {}, currentEmail = String(currentSettings.email || "").trim().toLowerCase(), currentTimeZone = normalizeTimeZone(currentSettings.timeZone || DEFAULT_TIME_ZONE);
         const type = String(item.notification_type || "").replace(/^subscription_/, "");
         const expired = !!(currentExpiry && !Number.isNaN(currentExpiry.getTime()) && currentExpiry.getTime() <= now());
         let invalid = !admin || admin.role !== "admin" || !currentExpiry || Number.isNaN(currentExpiry.getTime()) ||
           Number.isNaN(payloadExpiry.getTime()) || currentExpiry.getTime() !== payloadExpiry.getTime() ||
-          currentEmail !== String(item.recipient || "").trim().toLowerCase();
+          currentEmail !== String(item.recipient || "").trim().toLowerCase() || currentTimeZone !== normalizeTimeZone(item.payload?.timeZone || DEFAULT_TIME_ZONE);
         let skipReason = "Отменено: данные подписки изменились до отправки";
         if (!invalid && type === "expired" && !expired) {
           invalid = true; skipReason = "Пропущено: срок доступа ещё не истёк";
