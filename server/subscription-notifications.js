@@ -9,26 +9,30 @@ function escapeMail(value) {
   }[char]));
 }
 
-function subscriptionNotice(type, organizationName, expiresAt, requestedTimeZone = DEFAULT_TIME_ZONE) {
+function subscriptionNotice(type, organizationName, expiresAt, requestedTimeZone = DEFAULT_TIME_ZONE, accessType = "paid") {
   const timeZone = normalizeTimeZone(requestedTimeZone);
   const date = new Date(expiresAt).toLocaleDateString("ru-RU", { timeZone });
+  const accessLabel = accessType === "free" ? "бесплатный доступ" : accessType === "trial" ? "пробный период" : "оплаченный период";
   const subjects = {
     7: "До окончания доступа к TourBoard осталось 7 дней",
     3: "До окончания доступа к TourBoard осталось 3 дня",
     1: "Завтра заканчивается доступ к TourBoard",
     today: "Сегодня заканчивается доступ к TourBoard",
-    expired: "Доступ к TourBoard ограничен"
+    expired: "Доступ к TourBoard ограничен",
+    terminated: "Бесплатный доступ к TourBoard досрочно прекращён"
   };
   const intros = {
     7: "Через 7 дней закончится оплаченный период использования TourBoard.",
     3: "Через 3 дня закончится оплаченный период использования TourBoard.",
     1: "Завтра закончится оплаченный период использования TourBoard.",
     today: "Сегодня заканчивается оплаченный период использования TourBoard.",
-    expired: "Оплаченный период завершился. Для вашей организации включён режим ограниченного доступа."
+    expired: "Срок доступа завершился. Для вашей организации включён трёхдневный льготный период.",
+    terminated: "Создатель TourBoard досрочно прекратил бесплатный доступ вашей организации. Начался трёхдневный льготный период."
   };
   const subject = subjects[type], name = escapeMail(organizationName || "вашей организации");
-  const html = '<div style="font-family:Arial,sans-serif;color:#20344d;max-width:620px;margin:auto"><h2 style="color:#1769b2">' + escapeMail(subject) + '</h2><p>Для организации <strong>' + name + '</strong>.</p><p>' + escapeMail(intros[type]) + '</p><p>Дата окончания доступа: <strong>' + date + '</strong> (часовой пояс организации: ' + escapeMail(timeZone) + ').</p><p>После окончания срока кабинет будет доступен в режиме просмотра: существующие подборки и публичные страницы продолжат работать, а создание и изменение данных будет временно недоступно.</p><p>Для продления обратитесь к ответственному представителю TourBoard.</p><p style="color:#78879a;font-size:12px">Автоматическое уведомление сервиса TourBoard.</p></div>';
-  const text = subjects[type] + "\n\n" + intros[type] + "\nОрганизация: " + (organizationName || "") + "\nДата окончания: " + date + " (часовой пояс организации: " + timeZone + ").\nПосле окончания срока кабинет будет доступен в режиме просмотра.";
+  const intro = type === "terminated" ? intros[type] : intros[type] || ("Скоро закончится " + accessLabel + " для вашей организации.");
+  const html = '<div style="font-family:Arial,sans-serif;color:#20344d;max-width:620px;margin:auto"><h2 style="color:#1769b2">' + escapeMail(subject) + '</h2><p>Для организации <strong>' + name + '</strong>.</p><p>' + escapeMail(intro) + '</p><p>Дата окончания доступа: <strong>' + date + '</strong> (часовой пояс организации: ' + escapeMail(timeZone) + ').</p><p>После окончания срока кабинет будет доступен в режиме просмотра: существующие подборки и публичные страницы продолжат работать, а создание и изменение данных будет временно недоступно.</p><p>Для продления обратитесь к ответственному представителю TourBoard.</p><p style="color:#78879a;font-size:12px">Автоматическое уведомление сервиса TourBoard.</p></div>';
+  const text = subjects[type] + "\n\n" + intro + "\nОрганизация: " + (organizationName || "") + "\nДата окончания: " + date + " (часовой пояс организации: " + timeZone + ").\nПосле окончания льготного периода кабинет будет доступен в режиме просмотра.";
   return { subject, html, text };
 }
 
@@ -49,12 +53,13 @@ function dateKey(value, requestedTimeZone = DEFAULT_TIME_ZONE) {
 }
 function moscowDateKey(value) { return dateKey(value, DEFAULT_TIME_ZONE); }
 
-function dueSubscriptionReminder(expiresAt, now = Date.now(), requestedTimeZone = DEFAULT_TIME_ZONE) {
+function dueSubscriptionReminder(expiresAt, now = Date.now(), requestedTimeZone = DEFAULT_TIME_ZONE, accessType = "paid") {
   const expiry = new Date(expiresAt);
   const nowTimestamp = new Date(now).getTime();
   if (!Number.isFinite(expiry.getTime()) || !Number.isFinite(nowTimestamp) || expiry.getTime() <= nowTimestamp) return null;
   const timeZone = normalizeTimeZone(requestedTimeZone), todayKey = dateKey(nowTimestamp, timeZone);
-  return [[7, "7"], [3, "3"], [1, "1"], [0, "today"]]
+  const schedule = accessType === "free" ? [[7, "7"], [1, "1"], [0, "today"]] : [[7, "7"], [3, "3"], [1, "1"], [0, "today"]];
+  return schedule
     .map(([days, type]) => ({ type, dueAt: subscriptionNoticeTime(expiresAt, days, timeZone) }))
     .filter(item => item.dueAt.getTime() <= nowTimestamp && dateKey(item.dueAt, timeZone) === todayKey)
     .sort((a, b) => b.dueAt - a.dueAt)[0] || null;
@@ -75,7 +80,7 @@ function createSubscriptionNotificationService({
       const expiryKey = expiresAt && !Number.isNaN(expiresAt.getTime()) ? expiresAt.toISOString() : null;
       const settings = orgSettingsFor(db, admin), email = String(settings.email || "").trim().toLowerCase() || null, timeZone = normalizeTimeZone(settings.timeZone || DEFAULT_TIME_ZONE);
       await pool.query(
-        "UPDATE notification_deliveries SET status='cancelled',last_error='Отменено: срок доступа, часовой пояс или адрес получателя изменился',updated_at=NOW() WHERE organization_id=$1 AND notification_type LIKE 'subscription_%' AND status IN ('pending','failed') AND (payload->>'expiresAt' IS DISTINCT FROM $2 OR LOWER(recipient) IS DISTINCT FROM $3 OR payload->>'timeZone' IS DISTINCT FROM $4)",
+        "UPDATE notification_deliveries SET status='cancelled',last_error='Отменено: срок доступа, часовой пояс или адрес получателя изменился',updated_at=NOW() WHERE organization_id=$1 AND (notification_type LIKE 'subscription_%' OR notification_type LIKE 'free_access_%') AND status IN ('pending','failed') AND (payload->>'expiresAt' IS DISTINCT FROM $2 OR LOWER(recipient) IS DISTINCT FROM $3 OR payload->>'timeZone' IS DISTINCT FROM $4)",
         [admin.id, expiryKey, email, timeZone]
       );
     }
@@ -87,12 +92,13 @@ function createSubscriptionNotificationService({
     const recipientKey = crypto.createHash("sha256").update(email).digest("hex").slice(0, 16);
     const key = "subscription:" + orgId + ":" + new Date(expiresAt).toISOString() + ":" + type + ":" + recipientKey;
     const timeZone = normalizeTimeZone(settings.timeZone || DEFAULT_TIME_ZONE);
-    const id = randomBytes(12).toString("hex"), notice = subscriptionNotice(type, settings.companyName, expiresAt, timeZone);
+    const accessType = org.accessType === "free" ? "free" : org.accessType === "trial" ? "trial" : "paid";
+    const id = randomBytes(12).toString("hex"), notice = subscriptionNotice(type, settings.companyName, expiresAt, timeZone, accessType);
     await pool.query(
       "INSERT INTO notification_deliveries(id,dedupe_key,organization_id,recipient,notification_type,scheduled_for,payload) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT(dedupe_key) DO UPDATE SET recipient=EXCLUDED.recipient,scheduled_for=EXCLUDED.scheduled_for,payload=EXCLUDED.payload,status='pending',last_error=NULL,updated_at=NOW() WHERE notification_deliveries.status='cancelled'",
-      [id, key, orgId, email, "subscription_" + type, new Date(scheduledFor).toISOString(), JSON.stringify({
+      [id, key, orgId, email, accessType === "free" ? "free_access_" + type : "subscription_" + type, new Date(scheduledFor).toISOString(), JSON.stringify({
         subject: notice.subject, html: notice.html, text: notice.text,
-        expiresAt: new Date(expiresAt).toISOString(), organizationName: settings.companyName || "", timeZone
+        expiresAt: new Date(expiresAt).toISOString(), organizationName: settings.companyName || "", timeZone, accessType
       })]
     );
   }
@@ -100,7 +106,7 @@ function createSubscriptionNotificationService({
   async function deliverPending() {
     await pool.query("UPDATE notification_deliveries SET status='unknown',last_error='Результат SMTP-отправки неизвестен после прерывания процесса; автоматический повтор запрещён',updated_at=NOW() WHERE status='sending' AND updated_at<NOW()-INTERVAL '30 minutes'");
     const due = await pool.query(
-      "SELECT id FROM notification_deliveries WHERE notification_type LIKE 'subscription_%' AND scheduled_for<=NOW() AND status IN ('pending','failed') ORDER BY scheduled_for LIMIT 50"
+      "SELECT id FROM notification_deliveries WHERE (notification_type LIKE 'subscription_%' OR notification_type LIKE 'free_access_%') AND scheduled_for<=NOW() AND status IN ('pending','failed') ORDER BY scheduled_for LIMIT 50"
     );
     for (const row of due.rows) {
       const claimed = await pool.query(
@@ -115,21 +121,28 @@ function createSubscriptionNotificationService({
         const currentExpiry = org?.accessExpiresAt ? new Date(org.accessExpiresAt) : null;
         const payloadExpiry = new Date(item.payload?.expiresAt || "");
         const currentSettings = admin ? orgSettingsFor(db, admin) : {}, currentEmail = String(currentSettings.email || "").trim().toLowerCase(), currentTimeZone = normalizeTimeZone(currentSettings.timeZone || DEFAULT_TIME_ZONE);
-        const type = String(item.notification_type || "").replace(/^subscription_/, "");
+        const notificationType = String(item.notification_type || "");
+        const type = notificationType.replace(/^(?:subscription_|free_access_)/, "");
+        const accessType = item.payload?.accessType === "free" ? "free" : item.payload?.accessType === "trial" ? "trial" : "paid";
         const expired = !!(currentExpiry && !Number.isNaN(currentExpiry.getTime()) && currentExpiry.getTime() <= now());
         let invalid = !admin || admin.role !== "admin" || !currentExpiry || Number.isNaN(currentExpiry.getTime()) ||
+          (org?.accessType === "free" ? "free" : org?.accessType === "trial" ? "trial" : "paid") !== accessType ||
           Number.isNaN(payloadExpiry.getTime()) || currentExpiry.getTime() !== payloadExpiry.getTime() ||
           currentEmail !== String(item.recipient || "").trim().toLowerCase() || currentTimeZone !== normalizeTimeZone(item.payload?.timeZone || DEFAULT_TIME_ZONE);
         let skipReason = "Отменено: данные подписки изменились до отправки";
         if (!invalid && type === "expired" && !expired) {
           invalid = true; skipReason = "Пропущено: срок доступа ещё не истёк";
         }
-        if (!invalid && type !== "expired" && (expired || dateKey(item.scheduled_for, item.payload?.timeZone || DEFAULT_TIME_ZONE) !== dateKey(now(), item.payload?.timeZone || DEFAULT_TIME_ZONE))) {
+        if (!invalid && !["expired", "terminated"].includes(type) && (expired || dateKey(item.scheduled_for, item.payload?.timeZone || DEFAULT_TIME_ZONE) !== dateKey(now(), item.payload?.timeZone || DEFAULT_TIME_ZONE))) {
           invalid = true; skipReason = "Пропущено: дата напоминания уже прошла или срок доступа истёк";
         }
         if (invalid) {
           const status = skipReason.startsWith("Пропущено") ? "skipped" : "cancelled";
           await pool.query("UPDATE notification_deliveries SET status=$2,last_error=$3,updated_at=NOW() WHERE id=$1 AND status='sending'", [item.id, status, skipReason]);
+          continue;
+        }
+        if (type === "terminated" && !expired) {
+          await pool.query("UPDATE notification_deliveries SET status='cancelled',last_error='Отменено: бесплатный доступ был восстановлен до отправки',updated_at=NOW() WHERE id=$1", [item.id]);
           continue;
         }
         const transport = resetMailTransport(), from = process.env.SMTP_FROM || "TourBoard <offers@tourboard.online>";
@@ -162,14 +175,14 @@ function createSubscriptionNotificationService({
       if (!org?.tariffId || !org.accessExpiresAt) continue;
       const expiry = new Date(org.accessExpiresAt).getTime();
       if (!Number.isFinite(expiry)) continue;
-      const settings = orgSettingsFor(db, admin), timeZone = normalizeTimeZone(settings.timeZone || DEFAULT_TIME_ZONE), todayKey = dateKey(currentTime, timeZone), expiryKey = new Date(org.accessExpiresAt).toISOString();
+      const settings = orgSettingsFor(db, admin), timeZone = normalizeTimeZone(settings.timeZone || DEFAULT_TIME_ZONE), todayKey = dateKey(currentTime, timeZone), expiryKey = new Date(org.accessExpiresAt).toISOString(), accessType = org.accessType === "free" ? "free" : org.accessType === "trial" ? "trial" : "paid";
       if (currentTime >= expiry) {
         const key = "access-expired:" + admin.id + ":" + expiryKey;
-        if (recordAccessEvent) await recordAccessEvent(admin.id, "paid_access_expired", null, "Истёк оплаченный период", { tariffId: org.tariffId, expiresAt: org.accessExpiresAt }, key);
-        if (recordEvent) await recordEvent(admin.id, "organization_access_restricted", "Для организации включён режим ограниченного доступа", { tariffId: org.tariffId, expiresAt: org.accessExpiresAt }, "organization-access-expired:" + admin.id + ":" + expiryKey);
+        if (recordAccessEvent) await recordAccessEvent(admin.id, accessType + "_access_expired", null, accessType === "free" ? "Истёк срок бесплатного доступа" : "Истёк оплаченный период", { tariffId: org.tariffId, expiresAt: org.accessExpiresAt }, key, accessType);
+        if (recordEvent) await recordEvent(admin.id, accessType === "free" ? "organization_free_access_expired" : "organization_access_restricted", accessType === "free" ? "Завершился бесплатный доступ организации" : "Для организации включён режим ограниченного доступа", { tariffId: org.tariffId, expiresAt: org.accessExpiresAt, accessType }, "organization-access-expired:" + admin.id + ":" + expiryKey);
         await enqueue(admin.id, org, settings, "expired", org.accessExpiresAt);
       } else {
-        const reminder = dueSubscriptionReminder(org.accessExpiresAt, currentTime, timeZone);
+        const reminder = dueSubscriptionReminder(org.accessExpiresAt, currentTime, timeZone, accessType);
         if (reminder && dateKey(reminder.dueAt, timeZone) === todayKey) {
           await enqueue(admin.id, org, settings, reminder.type, org.accessExpiresAt, reminder.dueAt);
         }
