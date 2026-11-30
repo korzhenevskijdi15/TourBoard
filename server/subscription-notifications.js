@@ -30,7 +30,7 @@ function subscriptionNotice(type, organizationName, expiresAt, requestedTimeZone
     terminated: "Создатель TourBoard досрочно прекратил бесплатный доступ вашей организации. Начался трёхдневный льготный период."
   };
   const subject = subjects[type], name = escapeMail(organizationName || "вашей организации");
-  const intro = type === "terminated" ? intros[type] : intros[type] || ("Скоро закончится " + accessLabel + " для вашей организации.");
+  const intro = type === "terminated" ? intros[type] : ({7:"Через 7 дней закончится " + accessLabel + " для вашей организации.",3:"Через 3 дня закончится " + accessLabel + " для вашей организации.",1:"Завтра закончится " + accessLabel + " для вашей организации.",today:"Сегодня заканчивается " + accessLabel + " для вашей организации.",expired:"Срок действия " + accessLabel + " завершился. Для вашей организации включён трёхдневный льготный период."})[type] || intros[type] || ("Скоро закончится " + accessLabel + " для вашей организации.");
   const html = '<div style="font-family:Arial,sans-serif;color:#20344d;max-width:620px;margin:auto"><h2 style="color:#1769b2">' + escapeMail(subject) + '</h2><p>Для организации <strong>' + name + '</strong>.</p><p>' + escapeMail(intro) + '</p><p>Дата окончания доступа: <strong>' + date + '</strong> (часовой пояс организации: ' + escapeMail(timeZone) + ').</p><p>После окончания срока кабинет будет доступен в режиме просмотра: существующие подборки и публичные страницы продолжат работать, а создание и изменение данных будет временно недоступно.</p><p>Для продления обратитесь к ответственному представителю TourBoard.</p><p style="color:#78879a;font-size:12px">Автоматическое уведомление сервиса TourBoard.</p></div>';
   const text = subjects[type] + "\n\n" + intro + "\nОрганизация: " + (organizationName || "") + "\nДата окончания: " + date + " (часовой пояс организации: " + timeZone + ").\nПосле окончания льготного периода кабинет будет доступен в режиме просмотра.";
   return { subject, html, text };
@@ -80,7 +80,7 @@ function createSubscriptionNotificationService({
       const expiryKey = expiresAt && !Number.isNaN(expiresAt.getTime()) ? expiresAt.toISOString() : null;
       const settings = orgSettingsFor(db, admin), email = String(settings.email || "").trim().toLowerCase() || null, timeZone = normalizeTimeZone(settings.timeZone || DEFAULT_TIME_ZONE);
       await pool.query(
-        "UPDATE notification_deliveries SET status='cancelled',last_error='Отменено: срок доступа, часовой пояс или адрес получателя изменился',updated_at=NOW() WHERE organization_id=$1 AND (notification_type LIKE 'subscription_%' OR notification_type LIKE 'free_access_%') AND status IN ('pending','failed') AND (payload->>'expiresAt' IS DISTINCT FROM $2 OR LOWER(recipient) IS DISTINCT FROM $3 OR payload->>'timeZone' IS DISTINCT FROM $4)",
+        "UPDATE notification_deliveries SET status='cancelled',last_error='Отменено: срок доступа, часовой пояс или адрес получателя изменился',updated_at=NOW() WHERE organization_id=$1 AND (notification_type LIKE 'subscription_%' OR notification_type LIKE 'free_access_%') AND status IN ('pending','failed') AND (payload->>'expiresAt' IS DISTINCT FROM $2 OR LOWER(recipient) IS DISTINCT FROM $3 OR payload->>'timeZone' IS DISTINCT FROM $4 OR payload->>'accessType' IS DISTINCT FROM CASE WHEN (SELECT payload->>'accessType' FROM notification_deliveries current_delivery WHERE current_delivery.id=notification_deliveries.id) IS NULL THEN NULL ELSE payload->>'accessType' END)",
         [admin.id, expiryKey, email, timeZone]
       );
     }
@@ -90,7 +90,7 @@ function createSubscriptionNotificationService({
     const email = String(settings.email || "").trim().toLowerCase();
     if (!email) return;
     const recipientKey = crypto.createHash("sha256").update(email).digest("hex").slice(0, 16);
-    const key = "subscription:" + orgId + ":" + new Date(expiresAt).toISOString() + ":" + type + ":" + recipientKey;
+    const key = "access-notice:" + accessType + ":" + orgId + ":" + new Date(expiresAt).toISOString() + ":" + type + ":" + recipientKey;
     const timeZone = normalizeTimeZone(settings.timeZone || DEFAULT_TIME_ZONE);
     const accessType = org.accessType === "free" ? "free" : org.accessType === "trial" ? "trial" : "paid";
     const id = randomBytes(12).toString("hex"), notice = subscriptionNotice(type, settings.companyName, expiresAt, timeZone, accessType);
@@ -180,7 +180,7 @@ function createSubscriptionNotificationService({
         const key = "access-expired:" + admin.id + ":" + expiryKey;
         if (recordAccessEvent) await recordAccessEvent(admin.id, accessType + "_access_expired", null, accessType === "free" ? "Истёк срок бесплатного доступа" : "Истёк оплаченный период", { tariffId: org.tariffId, expiresAt: org.accessExpiresAt }, key, accessType);
         if (recordEvent) await recordEvent(admin.id, accessType === "free" ? "organization_free_access_expired" : "organization_access_restricted", accessType === "free" ? "Завершился бесплатный доступ организации" : "Для организации включён режим ограниченного доступа", { tariffId: org.tariffId, expiresAt: org.accessExpiresAt, accessType }, "organization-access-expired:" + admin.id + ":" + expiryKey);
-        await enqueue(admin.id, org, settings, "expired", org.accessExpiresAt);
+        if (!(accessType === "free" && org.freeAccessTerminatedAt)) await enqueue(admin.id, org, settings, "expired", org.accessExpiresAt);
       } else {
         const reminder = dueSubscriptionReminder(org.accessExpiresAt, currentTime, timeZone, accessType);
         if (reminder && dateKey(reminder.dueAt, timeZone) === todayKey) {
