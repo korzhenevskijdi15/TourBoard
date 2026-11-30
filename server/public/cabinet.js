@@ -386,7 +386,15 @@ $("organizationList").addEventListener("click",async event=>{
  const orgId=button.dataset.organizationId,box=$("organizationList").querySelector('[data-access-history-for="'+CSS.escape(orgId)+'"]');if(!box)return;
  if(!box.hidden){box.hidden=true;button.textContent="История доступа";return}
  box.hidden=false;box.textContent="Загружаем историю…";button.textContent="Скрыть историю";
- try{const r=await fetch("/api/organizations/"+encodeURIComponent(orgId)+"/access-history"),items=await r.json();if(!r.ok)throw Error(items.error||"Ошибка загрузки");box.innerHTML=items.length?items.map(item=>'<div class="meta">'+esc(new Date(item.occurredAt).toLocaleString("ru-RU",{timeZone:organizationsCache.find(org=>org.id===orgId)?.timeZone||"Europe/Moscow"}))+' · '+esc(item.eventType)+' · '+esc(item.accessType||"")+' · '+esc(item.actorName)+' · '+esc(item.reason||"Без причины")+'</div>').join(""):'<div class="meta">История доступа пока пуста.</div>'}
+ try{const r=await fetch("/api/organizations/"+encodeURIComponent(orgId)+"/access-history"),items=await r.json();if(!r.ok)throw Error(items.error||"Ошибка загрузки");box.innerHTML=items.length?items.map(item=>{
+  const labels={paid_access_terminated:"Досрочное прекращение оплаченного доступа",paid_access_restored:"Восстановление оплаченного доступа",free_access_terminated:"Досрочное прекращение бесплатного доступа",free_access_granted:"Предоставление бесплатного доступа",paid_access_created:"Назначение оплаченного доступа",paid_access_updated:"Изменение оплаченного доступа"};
+  const zone=organizationsCache.find(org=>org.id===orgId)?.timeZone||"Europe/Moscow";
+  const date=new Date(item.occurredAt).toLocaleString("ru-RU",{timeZone:zone});
+  const mode=item.payload?.mode==="immediate"?"Немедленная блокировка":item.payload?.mode==="grace"?"Льготный период 3 дня":"";
+  const original=item.payload?.originalExpiresAt?" · Исходное окончание оплаты: "+new Date(item.payload.originalExpiresAt).toLocaleString("ru-RU",{timeZone:zone}):"";
+  const remaining=item.eventType==="paid_access_restored"?(item.payload?.hasRemainingPaidTime?" · Восстановлен остаток оплаченного срока":" · Оплаченный срок завершён, новый не создан"):"";
+  return '<div class="meta"><strong>'+esc(labels[item.eventType]||item.eventType)+'</strong> · '+esc(date)+' · '+esc(item.accessType||"")+(mode?" · "+esc(mode):"")+' · Инициатор: '+esc(item.actorName)+' · Причина: '+esc(item.reason||"Не указана")+esc(original)+esc(remaining)+'</div>';
+}).join(""):'<div class="meta">История доступа пока пуста.</div>'}
  catch(error){box.textContent="Не удалось загрузить историю: "+error.message}
 });
 $("organizationList").addEventListener("submit",async event=>{
