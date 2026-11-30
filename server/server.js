@@ -158,7 +158,7 @@ async function enqueueSubscriptionNotice(orgId,org,settings,type,expiresAt,sched
  await pgStore.pool.query("INSERT INTO notification_deliveries(id,dedupe_key,organization_id,recipient,notification_type,scheduled_for,payload) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT(dedupe_key) DO NOTHING",[id,key,orgId,email,"subscription_"+type,new Date(scheduledFor).toISOString(),JSON.stringify({subject:notice.subject,html:notice.html,text:notice.text,expiresAt,organizationName:settings.companyName||""})]);
 }
 async function deliverPendingSubscriptionNotices(){
- const due=await pgStore.pool.query("SELECT id FROM notification_deliveries WHERE scheduled_for<=NOW() AND status IN ('pending','failed') ORDER BY scheduled_for LIMIT 50");
+ const due=await pgStore.pool.query("SELECT id FROM notification_deliveries WHERE notification_type LIKE 'subscription_%' AND scheduled_for<=NOW() AND status IN ('pending','failed') ORDER BY scheduled_for LIMIT 50");
  for(const row of due.rows){
   const claimed=await pgStore.pool.query("UPDATE notification_deliveries SET status='sending',attempts=attempts+1,updated_at=NOW() WHERE id=$1 AND status IN ('pending','failed') RETURNING id,recipient,notification_type,payload",[row.id]);
   if(!claimed.rowCount)continue;
