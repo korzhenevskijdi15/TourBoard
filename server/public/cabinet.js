@@ -7,7 +7,7 @@ if(["admin","manager"].includes(currentUser.role)&&subscriptionAccess?.organizat
  const info=$("organizationSubscriptionInfo");if(info){
   const date=value=>value?new Date(value).toLocaleString("ru-RU",{timeZone:subscriptionAccess.timeZone||"Europe/Moscow"}):"";
   info.hidden=false;
-  info.textContent="Тариф «"+(subscriptionAccess.tariffName||"Не назначен")+"» · "+(subscriptionAccess.status==="suspended"?"Доступ приостановлен":subscriptionAccess.status==="grace"?"Льготный период до "+date(subscriptionAccess.graceEndsAt):subscriptionAccess.expiresAt?"Действует до "+date(subscriptionAccess.expiresAt):"без указанного срока окончания");
+  const accessLabel=subscriptionAccess.accessType==="free"?"Бесплатный доступ":subscriptionAccess.accessType==="trial"?"Пробный период":"Оплаченный доступ";info.textContent=accessLabel+" · Тариф «"+(subscriptionAccess.tariffName||"Не назначен")+"» · "+(subscriptionAccess.status==="suspended"?"Доступ приостановлен":subscriptionAccess.status==="grace"?"Льготный период до "+date(subscriptionAccess.graceEndsAt):subscriptionAccess.expiresAt?"Действует до "+date(subscriptionAccess.expiresAt):"без указанного срока окончания");
   if(subscriptionAccess.status==="grace")info.classList.add("is-grace");
   if(subscriptionAccess.status==="suspended")info.classList.add("is-suspended");
  }
@@ -30,7 +30,7 @@ if(subscriptionAccess?.restricted){
  if(notice){
   notice.hidden=false;
   const expiry=subscriptionAccess.expiresAt?new Date(subscriptionAccess.expiresAt).toLocaleDateString("ru-RU",{timeZone:subscriptionAccess.timeZone||"Europe/Moscow"}):"";
-  const strong=document.createElement("strong");strong.textContent="Срок оплаченного доступа истёк.";notice.append(strong,document.createTextNode(" Кабинет работает в режиме просмотра. Создание и изменение данных временно недоступно. Для продления обратитесь к Создателю TourBoard."+(expiry?" Дата окончания: "+expiry+".":"")));
+  const strong=document.createElement("strong");strong.textContent=subscriptionAccess.accessType==="free"?"Срок бесплатного доступа истёк.":subscriptionAccess.accessType==="trial"?"Пробный период завершился.":"Срок оплаченного доступа истёк.";notice.append(strong,document.createTextNode(" Кабинет работает в режиме просмотра. Создание и изменение данных временно недоступно. Для продления обратитесь к Создателю TourBoard."+(expiry?" Дата окончания: "+expiry+".":"")));
  }
  document.querySelectorAll("main form input, main form textarea, main form select, main form button[type=submit], #editor input, #editor textarea, #editor select").forEach(control=>{control.disabled=true});
 }
@@ -65,6 +65,25 @@ if(currentUser.role==="admin"){
 }
 $("passwordChangeSettings").hidden=currentUser.role==="creator";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function loadOrganizationNotifications(){
+ if(!["admin","manager"].includes(currentUser.role))return;
+ const panel=$("organizationNotificationsNotice");if(!panel)return;
+ try{
+  const r=await fetch("/api/organization/notifications"),items=await r.json();if(!r.ok)throw Error(items.error||"Ошибка загрузки");
+  const unread=items.filter(item=>!item.read_at);
+  if(!unread.length){panel.hidden=true;panel.replaceChildren();return}
+  panel.hidden=false;
+  panel.innerHTML='<strong>Уведомления организации</strong>'+unread.map(item=>'<div class="organization-in-app-notification"><span>'+esc(item.title)+' · '+esc(item.body)+'</span><button type="button" class="secondary" data-organization-notification-read="'+esc(item.id)+'">Отметить прочитанным</button></div>').join("");
+ }catch(error){panel.hidden=false;panel.textContent="Не удалось загрузить уведомления организации: "+error.message}
+}
+$("organizationNotificationsNotice")?.addEventListener("click",async event=>{
+ const button=event.target.closest("[data-organization-notification-read]");if(!button)return;
+ button.disabled=true;
+ try{const r=await fetch("/api/organization/notifications/"+encodeURIComponent(button.dataset.organizationNotificationRead)+"/read",{method:"POST"}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось отметить уведомление");await loadOrganizationNotifications()}
+ catch(error){button.disabled=false;button.textContent="Ошибка: "+error.message}
+});
+if(["admin","manager"].includes(currentUser.role))loadOrganizationNotifications();
 function offerPriceLabel(o){
  const raw=String(o?.price||"").trim(),code=String(o?.currency||"").trim().toUpperCase();
  if(!raw)return "Цена не указана";
