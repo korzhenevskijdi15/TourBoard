@@ -43,6 +43,8 @@ jobs:
       - name: Validate server and access-test JavaScript
         run: |
           node --check server/server.js
+          node --check server/organization-archive.js
+          node --check server/db/test-organization-archive.js
           node --check server/public/cabinet.js
           node --check server/subscription-access.js
           node --check server/time-zone.js
@@ -68,6 +70,8 @@ jobs:
       - name: Validate server and browser JavaScript
         run: |
           node --check server/server.js
+          node --check server/organization-archive.js
+          node --check server/db/test-organization-archive.js
           node --check server/public/client.js
           node --check server/public/cabinet.js
           node --check server/db/test-migrations.js
