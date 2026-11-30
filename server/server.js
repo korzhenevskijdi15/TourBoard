@@ -212,8 +212,8 @@ async function deliverPendingSubscriptionNotices(){
   }catch(error){
    const status=smtpAttempted?"unknown":"failed";
    const message=String(error.message||error).slice(0,1000);
-   await pgStore.pool.query("UPDATE notification_deliveries SET status=$2,last_error=$3,updated_at=NOW() WHERE id=$1",[item.id,status,message]);
-   if(smtpAttempted)await recordSystemEvent(item.organization_id,"subscription_notification_delivery_unknown","Не удалось достоверно определить результат SMTP-отправки; автоматический повтор отключён",{deliveryId:item.id,notificationType:item.notification_type,recipient:item.recipient,error:message},"notification-unknown:"+item.id);
+   const updated=await pgStore.pool.query("UPDATE notification_deliveries SET status=$2,last_error=$3,updated_at=NOW() WHERE id=$1 AND status='sending' RETURNING id",[item.id,status,message]);
+   if(smtpAttempted&&updated.rowCount)await recordSystemEvent(item.organization_id,"subscription_notification_delivery_unknown","Не удалось достоверно определить результат SMTP-отправки; автоматический повтор отключён",{deliveryId:item.id,notificationType:item.notification_type,recipient:item.recipient,error:message},"notification-unknown:"+item.id);
    console.error("Subscription notification error:",item.notification_type,error.code||"",error.message);
   }
  }
