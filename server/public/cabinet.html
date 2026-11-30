@@ -74,6 +74,7 @@
   <input type="hidden" name="id">
   <div class="field-grid settings-grid">
    <label>Название тарифа<input name="name" required maxlength="100" placeholder="Например, Старт 0.2"></label>
+   <label>Стоимость в месяц, ₽<input name="monthlyPrice" type="number" min="0" max="100000000" step="1" required value="0"></label>
    <label>Количество пользователей<input name="userLimit" type="number" min="1" max="10000" step="1" required value="2"></label>
    <label>Уровень аналитики<select name="analyticsLevel"><option value="basic">Базовая аналитика</option><option value="advanced">Расширенная аналитика</option></select></label>
    <label class="checkbox-setting tariff-publish-setting"><input name="publishOnSite" type="checkbox">Выгружать на сайт</label>
