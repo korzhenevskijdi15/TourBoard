@@ -81,7 +81,7 @@ class PostgresStore {
       client.release();
     }
   }
-  async persist(db) {
+  async persist(db, options = {}) {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
@@ -146,6 +146,18 @@ class PostgresStore {
       await client.query("DELETE FROM collections WHERE NOT (id = ANY($1::text[]))", [collectionRows.map(row => row.id)]);
       await client.query("DELETE FROM analytics_shares WHERE NOT (id = ANY($1::text[]))", [shareRows.map(row => row.id)]);
       await client.query("DELETE FROM analytics_events WHERE NOT (id = ANY($1::text[]))", [eventRows.map(row => row.id)]);
+
+      if (options.organizationDeletion) {
+        const deletion = options.organizationDeletion;
+        await client.query("DELETE FROM organization_notifications WHERE organization_id=$1", [deletion.organizationId]);
+        await client.query("DELETE FROM notification_deliveries WHERE organization_id=$1", [deletion.organizationId]);
+        // Keep trial eligibility after deletion so the same customer cannot reset the trial.
+        await client.query("UPDATE trial_registry SET organization_id=NULL WHERE organization_id=$1", [deletion.organizationId]);
+        await client.query(
+          "INSERT INTO system_events(id,organization_id,event_type,description,actor_user_id,payload,event_key) VALUES($1,$2,'organization_deleted',$3,$4,$5::jsonb,$6) ON CONFLICT(event_key) DO NOTHING",
+          [deletion.eventId, deletion.organizationId, "Создатель удалил организацию «" + deletion.organizationName + "»", deletion.actorUserId, JSON.stringify(deletion), "organization-deleted:" + deletion.organizationId + ":" + deletion.deletedAt]
+        );
+      }
 
       await client.query("INSERT INTO app_state(id,payload,updated_at) VALUES('legacy',$1::jsonb,NOW()) ON CONFLICT(id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW() WHERE app_state.payload IS DISTINCT FROM EXCLUDED.payload", [JSON.stringify(state)]);
       await client.query("COMMIT");
