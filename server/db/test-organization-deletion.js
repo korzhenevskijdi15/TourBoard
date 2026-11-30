@@ -28,6 +28,8 @@ async function main() {
   const accessHistoryId = "delete-test-access-history-" + suffix;
 
   try {
+    await store.pool.query(schema);
+    await store.pool.query("INSERT INTO app_state(id,payload) VALUES('legacy','{}'::jsonb) ON CONFLICT(id) DO NOTHING");
     await store.initialize(schema, migrations);
     const db = {
       organizations: { [organizationId]: { id: organizationId, adminId: organizationId, settings: { companyName: "Удаляемая тестовая организация" } } },
