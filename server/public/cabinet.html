@@ -96,7 +96,7 @@
 <label>Имя пользователя<input name="name" required maxlength="150"></label>
 <label>Логин<input name="username" required minlength="3" maxlength="40"></label>
 <label>Пароль<input name="password" type="password" required minlength="10"></label>
-<label id="newUserCompanyField">Название организации<input name="companyName" required maxlength="180" placeholder="Название клиента"></label><label id="newUserTariffField">Тариф<select name="tariffId" id="newUserTariffId" required><option value="">Загрузка тарифов…</option></select></label><label id="newUserExpiryField">Оплачен до (необязательно)<input name="accessExpiresAt" type="date"></label>
+<label id="newUserCompanyField">Название организации<input name="companyName" required maxlength="180" placeholder="Название клиента"></label><label id="newUserTariffField">Тариф<select name="tariffId" id="newUserTariffId" required><option value="">Загрузка тарифов…</option></select></label><label id="newUserExpiryField">Оплачен до (необязательно)<input name="accessExpiresAt" type="date"></label><label id="newUserTimeZoneField">Часовой пояс организации<input name="timeZone" maxlength="100" value="Europe/Moscow" placeholder="Europe/Moscow"></label>
 <label id="newUserAdminField" hidden> ID администратора<select name="adminId" id="newUserAdminId"><option value="">Выберите администратора…</option></select></label>
 </div><div class="actions"><button type="submit">Создать пользователя</button></div><div id="userCreateResult" class="result" aria-live="polite"></div></form>
 <h4>Пользователи проекта</h4><div id="userList" class="collection-list">Загружаем…</div></section>
