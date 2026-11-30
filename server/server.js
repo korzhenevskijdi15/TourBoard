@@ -157,20 +157,51 @@ function subscriptionNoticeTime(expiresAt,daysBefore){
  // 09:00 Moscow time is 06:00 UTC; subtract calendar days, not fixed 24-hour windows.
  return new Date(Date.UTC(Number(values.year),Number(values.month)-1,Number(values.day)-daysBefore,6,0,0));
 }
+function moscowDateKey(value){
+ const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(value));
+ const values=Object.fromEntries(parts.map(part=>[part.type,part.value]));
+ return values.year+"-"+values.month+"-"+values.day;
+}
+async function cancelStaleSubscriptionNotices(db=read()){
+ for(const admin of Object.values(db.users||{}).filter(user=>user.role==="admin")){
+  const org=db.organizations?.[admin.id],expiresAt=org?.accessExpiresAt?new Date(org.accessExpiresAt):null;
+  const expiryKey=expiresAt&&!Number.isNaN(expiresAt.getTime())?expiresAt.toISOString():null;
+  const email=String(orgSettingsFor(db,admin).email||"").trim().toLowerCase()||null;
+  await pgStore.pool.query("UPDATE notification_deliveries SET status='cancelled',last_error='Отменено: срок доступа или адрес получателя изменился',updated_at=NOW() WHERE organization_id=$1 AND notification_type LIKE 'subscription_%' AND status IN ('pending','failed') AND (payload->>'expiresAt' IS DISTINCT FROM $2 OR LOWER(recipient) IS DISTINCT FROM $3)",[admin.id,expiryKey,email]);
+ }
+}
 async function enqueueSubscriptionNotice(orgId,org,settings,type,expiresAt,scheduledFor=expiresAt){
  const email=String(settings.email||"").trim().toLowerCase();
  if(!email)return;
  const key="subscription:"+orgId+":"+new Date(expiresAt).toISOString()+":"+type;
  const id=crypto.randomBytes(12).toString("hex"),notice=subscriptionNotice(type,settings.companyName,expiresAt);
- await pgStore.pool.query("INSERT INTO notification_deliveries(id,dedupe_key,organization_id,recipient,notification_type,scheduled_for,payload) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT(dedupe_key) DO NOTHING",[id,key,orgId,email,"subscription_"+type,new Date(scheduledFor).toISOString(),JSON.stringify({subject:notice.subject,html:notice.html,text:notice.text,expiresAt,organizationName:settings.companyName||""})]);
+ await pgStore.pool.query("INSERT INTO notification_deliveries(id,dedupe_key,organization_id,recipient,notification_type,scheduled_for,payload) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT(dedupe_key) DO NOTHING",[id,key,orgId,email,"subscription_"+type,new Date(scheduledFor).toISOString(),JSON.stringify({subject:notice.subject,html:notice.html,text:notice.text,expiresAt:new Date(expiresAt).toISOString(),organizationName:settings.companyName||""})]);
 }
 async function deliverPendingSubscriptionNotices(){
+ // Recover interrupted claims before selecting due work. A claimed item is
+ // revalidated against the live organization snapshot immediately before SMTP.
+ await pgStore.pool.query("UPDATE notification_deliveries SET status='failed',last_error='Повтор после прерванной отправки',updated_at=NOW() WHERE status='sending' AND updated_at<NOW()-INTERVAL '30 minutes'");
  const due=await pgStore.pool.query("SELECT id FROM notification_deliveries WHERE notification_type LIKE 'subscription_%' AND scheduled_for<=NOW() AND status IN ('pending','failed') ORDER BY scheduled_for LIMIT 50");
  for(const row of due.rows){
-  const claimed=await pgStore.pool.query("UPDATE notification_deliveries SET status='sending',attempts=attempts+1,updated_at=NOW() WHERE id=$1 AND status IN ('pending','failed') RETURNING id,recipient,notification_type,payload",[row.id]);
+  const claimed=await pgStore.pool.query("UPDATE notification_deliveries SET status='sending',attempts=attempts+1,updated_at=NOW() WHERE id=$1 AND status IN ('pending','failed') RETURNING id,organization_id,recipient,notification_type,scheduled_for,payload",[row.id]);
   if(!claimed.rowCount)continue;
   const item=claimed.rows[0];
   try{
+   const db=read(),admin=db.users?.[item.organization_id],org=db.organizations?.[item.organization_id];
+   const currentExpiry=org?.accessExpiresAt?new Date(org.accessExpiresAt):null;
+   const payloadExpiry=new Date(item.payload?.expiresAt||"");
+   const currentEmail=admin?String(orgSettingsFor(db,admin).email||"").trim().toLowerCase():"";
+   const type=String(item.notification_type||"").replace(/^subscription_/,"");
+   const expired=!!(currentExpiry&&!Number.isNaN(currentExpiry.getTime())&&currentExpiry.getTime()<=Date.now());
+   let invalid=!admin||admin.role!=="admin"||!currentExpiry||Number.isNaN(currentExpiry.getTime())||Number.isNaN(payloadExpiry.getTime())||currentExpiry.getTime()!==payloadExpiry.getTime()||currentEmail!==String(item.recipient||"").trim().toLowerCase();
+   let skipReason="Отменено: данные подписки изменились до отправки";
+   if(!invalid&&type==="expired"&&!expired){invalid=true;skipReason="Пропущено: срок доступа ещё не истёк"}
+   if(!invalid&&type!=="expired"&&(expired||moscowDateKey(item.scheduled_for)!==moscowDateKey(Date.now()))){invalid=true;skipReason="Пропущено: дата напоминания уже прошла или срок доступа истёк"}
+   if(invalid){
+    const status=skipReason.startsWith("Пропущено")?"skipped":"cancelled";
+    await pgStore.pool.query("UPDATE notification_deliveries SET status=$2,last_error=$3,updated_at=NOW() WHERE id=$1 AND status='sending'",[item.id,status,skipReason]);
+    continue;
+   }
    const transport=resetMailTransport(),from=process.env.SMTP_FROM||"TourBoard <offers@tourboard.online>";
    const info=await transport.sendMail({from,to:item.recipient,subject:item.payload.subject,html:item.payload.html,text:item.payload.text});
    await pgStore.pool.query("UPDATE notification_deliveries SET status='sent',sent_at=NOW(),last_error=NULL,updated_at=NOW() WHERE id=$1",[item.id]);
@@ -180,12 +211,11 @@ async function deliverPendingSubscriptionNotices(){
    console.error("Subscription notification error:",item.notification_type,error.code||"",error.message);
   }
  }
- // Recover deliveries left in 'sending' by a process that stopped mid-send.
- await pgStore.pool.query("UPDATE notification_deliveries SET status='failed',last_error='Повтор после прерванной отправки',updated_at=NOW() WHERE status='sending' AND updated_at<NOW()-INTERVAL '30 minutes'");
 }
 async function runSubscriptionLifecycle(){
  if(!pgStore)return;
- const db=read(),now=Date.now();
+ const db=read(),now=Date.now(),todayKey=moscowDateKey(now);
+ await cancelStaleSubscriptionNotices(db);
  for(const admin of Object.values(db.users||{}).filter(user=>user.role==="admin")){
   const org=db.organizations?.[admin.id];if(!org?.tariffId||!org.accessExpiresAt)continue;
   const expiry=new Date(org.accessExpiresAt).getTime();if(!Number.isFinite(expiry))continue;
@@ -194,18 +224,19 @@ async function runSubscriptionLifecycle(){
    const key="access-expired:"+admin.id+":"+expiryKey;
    await recordAccessEvent(admin.id,"paid_access_expired",null,"Истёк оплаченный период",{tariffId:org.tariffId,expiresAt:org.accessExpiresAt},key);
    await recordSystemEvent(admin.id,"organization_access_restricted","Для организации включён режим ограниченного доступа",{tariffId:org.tariffId,expiresAt:org.accessExpiresAt},"organization-access-expired:"+admin.id+":"+expiryKey);
-   await enqueueSubscriptionNotice(admin.id,org,settings,"today",org.accessExpiresAt,subscriptionNoticeTime(org.accessExpiresAt,0));
    await enqueueSubscriptionNotice(admin.id,org,settings,"expired",org.accessExpiresAt);
   }else{
-   for(const [days,type] of [[7,"7"],[3,"3"],[1,"1"],[0,"today"]]){
-    const dueAt=subscriptionNoticeTime(org.accessExpiresAt,days).getTime();
-    if(now>=dueAt)await enqueueSubscriptionNotice(admin.id,org,settings,type,org.accessExpiresAt,dueAt);
-   }
+   const dueNotice=[[7,"7"],[3,"3"],[1,"1"],[0,"today"]]
+    .map(([days,type])=>({type,dueAt:subscriptionNoticeTime(org.accessExpiresAt,days)}))
+    .filter(item=>item.dueAt.getTime()<=now&&moscowDateKey(item.dueAt)===todayKey)
+    .sort((a,b)=>b.dueAt-a.dueAt)[0];
+   // Send at most the reminder scheduled for the current Moscow date.
+   // Missed calendar days are deliberately skipped instead of sent in a burst.
+   if(dueNotice)await enqueueSubscriptionNotice(admin.id,org,settings,dueNotice.type,org.accessExpiresAt,dueNotice.dueAt);
   }
  }
  await deliverPendingSubscriptionNotices();
 }
-
 const app=http.createServer(async(req,res)=>{
  applyCors(req,res);
  if(req.method==="OPTIONS"){res.writeHead(204);return res.end()}
