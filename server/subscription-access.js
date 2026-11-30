@@ -12,7 +12,7 @@ function organizationAccessState(db, user, now = Date.now()) {
   const tariffName = db.tariffs?.[organization?.tariffId]?.name || null;
   let timeZone = DEFAULT_TIME_ZONE;
   try { timeZone = normalizeTimeZone(organization?.settings?.timeZone || DEFAULT_TIME_ZONE); } catch {}
-  if (!expiresAt) return { restricted:false,status:"active",accessType,expiresAt:null,graceEndsAt:null,tariffName,organizationId:adminId||null,timeZone };
+  if (organization?.accessSuspensionMode === "immediate" && organization?.accessSuspendedImmediatelyAt) return { restricted:true,status:"suspended",accessType,expiresAt,graceEndsAt:null,tariffName,organizationId:adminId||null,timeZone };\n  if (!expiresAt) return { restricted:false,status:"active",accessType,expiresAt:null,graceEndsAt:null,tariffName,organizationId:adminId||null,timeZone };
   const timestamp = new Date(expiresAt).getTime();
   if (!Number.isFinite(timestamp)) return { restricted:false,status:"active",accessType,expiresAt,graceEndsAt:null,tariffName,organizationId:adminId||null,timeZone };
   const graceEnd = timestamp + GRACE_PERIOD_MS;
