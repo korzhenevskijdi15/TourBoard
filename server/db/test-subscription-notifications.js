@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const { Pool } = require("pg");
 const {
-  subscriptionNotice, subscriptionNoticeTime, moscowDateKey, dueSubscriptionReminder,
+  subscriptionNotice, subscriptionNoticeTime, moscowDateKey, dateKey, dueSubscriptionReminder,
   createSubscriptionNotificationService
 } = require("../subscription-notifications");
 
@@ -23,6 +23,12 @@ async function main() {
   assert.equal(dueSubscriptionReminder(expiry, "2026-12-04T06:00:00.000Z"), null,
     "A missed reminder date must not be sent on a later Moscow calendar day");
   assert.match(subscriptionNotice("7", '<Компания & "партнёр">', expiry).html, /&lt;Компания &amp; &quot;партнёр&quot;&gt;/);
+  const sevenDaysAtNineYekaterinburg = subscriptionNoticeTime(expiry, 7, "Asia/Yekaterinburg");
+  assert.equal(sevenDaysAtNineYekaterinburg.toISOString(), "2026-12-03T04:00:00.000Z");
+  assert.equal(dateKey("2026-12-02T21:30:00.000Z", "Asia/Yekaterinburg"), "2026-12-03");
+  assert.equal(dateKey("2026-12-02T21:30:00.000Z", "Europe/Moscow"), "2026-12-03");
+  assert.equal(dueSubscriptionReminder(expiry, "2026-12-03T04:00:00.000Z", "Asia/Yekaterinburg").type, "7");
+  assert.ok(subscriptionNotice("7", "Организация", expiry, "Asia/Yekaterinburg").text.includes("часовой пояс организации: Asia/Yekaterinburg"));
 
   const pool = new Pool({ connectionString, max: 4 });
   const prefix = "ci-notification-" + process.pid + "-" + Date.now();
@@ -35,7 +41,7 @@ async function main() {
   let transportFactory = () => sentTransport;
   const eventLog = [];
   const db = { users: {}, organizations: {} };
-  const orgSettingsFor = (_db, user) => ({ email: _db.organizations[user.id]?.settings?.email || "", companyName: "Тестовая организация" });
+  const orgSettingsFor = (_db, user) => ({ email: _db.organizations[user.id]?.settings?.email || "", companyName: "Тестовая организация", timeZone: _db.organizations[user.id]?.settings?.timeZone || "Europe/Moscow" });
   const service = createSubscriptionNotificationService({
     pool, read: () => db, orgSettingsFor, resetMailTransport: () => transportFactory(),
     recordSystemEvent: async (...args) => eventLog.push(args),
@@ -76,6 +82,15 @@ async function main() {
     await service.cancelStale(db);
     const staleStatus = await pool.query("SELECT status FROM notification_deliveries WHERE organization_id=$1", [staleOrg]);
     assert.equal(staleStatus.rows[0].status, "cancelled");
+
+    // A changed organization timezone invalidates reminders scheduled in the previous local timezone.
+    const timezoneStaleOrg = prefix + "-timezone-stale", timezoneExpiry = new Date(now + 7 * 86400_000);
+    await service.enqueue(timezoneStaleOrg, {}, { email: "timezone@example.test", companyName: "Смена часового пояса", timeZone: "Asia/Yekaterinburg" }, "7", timezoneExpiry, new Date(now - 60_000));
+    db.users[timezoneStaleOrg] = { id: timezoneStaleOrg, role: "admin" };
+    db.organizations[timezoneStaleOrg] = { id: timezoneStaleOrg, tariffId: "ci-tariff", accessExpiresAt: timezoneExpiry.toISOString(), settings: { email: "timezone@example.test", timeZone: "Europe/Moscow" } };
+    await service.cancelStale(db);
+    const timezoneStaleStatus = await pool.query("SELECT status FROM notification_deliveries WHERE organization_id=$1", [timezoneStaleOrg]);
+    assert.equal(timezoneStaleStatus.rows[0].status, "cancelled");
 
     // Successful delivery uses only the injected mock transport.
     const successOrg = prefix + "-success";
