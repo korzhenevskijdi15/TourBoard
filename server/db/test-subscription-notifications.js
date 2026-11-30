@@ -83,6 +83,15 @@ async function main() {
     const staleStatus = await pool.query("SELECT status FROM notification_deliveries WHERE organization_id=$1", [staleOrg]);
     assert.equal(staleStatus.rows[0].status, "cancelled");
 
+    // A changed organization timezone invalidates reminders scheduled in the previous local timezone.
+    const timezoneStaleOrg = prefix + "-timezone-stale", timezoneExpiry = new Date(now + 7 * 86400_000);
+    await service.enqueue(timezoneStaleOrg, {}, { email: "timezone@example.test", companyName: "Смена часового пояса", timeZone: "Asia/Yekaterinburg" }, "7", timezoneExpiry, new Date(now - 60_000));
+    db.users[timezoneStaleOrg] = { id: timezoneStaleOrg, role: "admin" };
+    db.organizations[timezoneStaleOrg] = { id: timezoneStaleOrg, tariffId: "ci-tariff", accessExpiresAt: timezoneExpiry.toISOString(), settings: { email: "timezone@example.test", timeZone: "Europe/Moscow" } };
+    await service.cancelStale(db);
+    const timezoneStaleStatus = await pool.query("SELECT status FROM notification_deliveries WHERE organization_id=$1", [timezoneStaleOrg]);
+    assert.equal(timezoneStaleStatus.rows[0].status, "cancelled");
+
     // Successful delivery uses only the injected mock transport.
     const successOrg = prefix + "-success";
     await insertDelivery(prefix + "-success-id", successOrg);
