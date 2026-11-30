@@ -48,11 +48,12 @@ function moscowDateKey(value) {
 
 function dueSubscriptionReminder(expiresAt, now = Date.now()) {
   const expiry = new Date(expiresAt);
-  if (!Number.isFinite(expiry.getTime()) || expiry.getTime() <= now) return null;
-  const todayKey = moscowDateKey(now);
+  const nowTimestamp = new Date(now).getTime();
+  if (!Number.isFinite(expiry.getTime()) || !Number.isFinite(nowTimestamp) || expiry.getTime() <= nowTimestamp) return null;
+  const todayKey = moscowDateKey(nowTimestamp);
   return [[7, "7"], [3, "3"], [1, "1"], [0, "today"]]
     .map(([days, type]) => ({ type, dueAt: subscriptionNoticeTime(expiresAt, days) }))
-    .filter(item => item.dueAt.getTime() <= now && moscowDateKey(item.dueAt) === todayKey)
+    .filter(item => item.dueAt.getTime() <= nowTimestamp && moscowDateKey(item.dueAt) === todayKey)
     .sort((a, b) => b.dueAt - a.dueAt)[0] || null;
 }
 
