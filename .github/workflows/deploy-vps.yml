@@ -43,6 +43,7 @@ jobs:
       - name: Validate server and access-test JavaScript
         run: |
           node --check server/server.js
+          node --check server/public/cabinet.js
           node --check server/subscription-access.js
           node --check server/db/test-subscription-access.js
       - name: Install server dependencies
