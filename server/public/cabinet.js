@@ -1,7 +1,7 @@
 (async()=>{
 const authResponse=await fetch("/api/auth/me");
 if(!authResponse.ok){location.replace("/login");return;}
-const authData=await authResponse.json(),currentUser=authData.user;
+const authData=await authResponse.json(),currentUser=authData.user,subscriptionAccess=authData.access||null;
 const $=id=>document.getElementById(id);
 let collectionData=[],archivedCollectionData=[],clientData=[];
 const badge=$("currentUserBadge");
@@ -13,6 +13,17 @@ if(badge){
   badge.append(roleLine,nameLine);badge.classList.add("admin-user-badge");
  }else if(currentUser.role==="creator")badge.textContent=`Создатель · ${currentUser.name||currentUser.username}`;
  else badge.textContent=`Менеджер · ${currentUser.managerId||"ID не назначен"} · ${currentUser.name||currentUser.username}`;
+}
+
+if(subscriptionAccess?.restricted){
+ document.body.classList.add("subscription-readonly");
+ const notice=$("subscriptionAccessNotice");
+ if(notice){
+  notice.hidden=false;
+  const expiry=subscriptionAccess.expiresAt?new Date(subscriptionAccess.expiresAt).toLocaleDateString("ru-RU",{timeZone:"Europe/Moscow"}):"";
+  const strong=document.createElement("strong");strong.textContent="Срок оплаченного доступа истёк.";notice.append(strong,document.createTextNode(" Кабинет работает в режиме просмотра. Создание и изменение данных временно недоступно. Для продления обратитесь к Создателю TourBoard."+(expiry?" Дата окончания: "+expiry+".":"")));
+ }
+ document.querySelectorAll("main form input, main form textarea, main form select, main form button[type=submit], #editor input, #editor textarea, #editor select").forEach(control=>{control.disabled=true});
 }
 $("logoutButton").addEventListener("click",async()=>{await fetch("/api/auth/logout",{method:"POST"});location.replace("/login")});
 if(currentUser.role==="admin"){

@@ -1388,3 +1388,30 @@ body.modal-open{overflow:hidden}
 .tariff-status.archived{background:#edf0f4;color:#657386}
 .tariff-row-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 @media(max-width:650px){.tariff-row{align-items:flex-start;flex-direction:column}.tariff-row-actions{width:100%}.tariff-row-actions button{flex:1}.tariff-list-heading{align-items:flex-start;flex-direction:column;gap:4px}}
+
+/* Expired subscription: keep cabinet readable, but remove mutation controls. */
+.subscription-access-notice{margin:0 0 18px;padding:15px 18px;border:1px solid #e6c98a;border-radius:12px;background:#fff8e8;color:#74551d;line-height:1.55}
+.subscription-access-notice strong{display:block;margin-bottom:4px;color:#68470b}
+body.subscription-readonly #startNewCollection,
+body.subscription-readonly #addOffer,
+body.subscription-readonly #create,
+body.subscription-readonly #save,
+body.subscription-readonly #saveSettings,
+body.subscription-readonly #createClientButton,
+body.subscription-readonly #removeManagerPhoto,
+body.subscription-readonly #managerCreateForm button[type="submit"],
+body.subscription-readonly #clientCreateForm button[type="submit"],
+body.subscription-readonly #clientEditForm button[type="submit"],
+body.subscription-readonly #organizationCreateForm button[type="submit"],
+body.subscription-readonly #userCreateForm button[type="submit"],
+body.subscription-readonly #tariffForm button[type="submit"],
+body.subscription-readonly .organization-tariff-form button[type="submit"],
+body.subscription-readonly .organization-limit-form button[type="submit"],
+body.subscription-readonly [data-edit],
+body.subscription-readonly [data-delete],
+body.subscription-readonly [data-restore],
+body.subscription-readonly [data-remove],
+body.subscription-readonly [data-up],
+body.subscription-readonly [data-down]{display:none!important}
+body.subscription-readonly #editor .offers-toolbar,
+body.subscription-readonly #editor .actions{opacity:.55}
