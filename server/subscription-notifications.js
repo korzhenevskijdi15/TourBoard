@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("node:crypto");
+const { DEFAULT_TIME_ZONE, normalizeTimeZone, localDateTimeToISOString } = require("./time-zone");
 
 function escapeMail(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -8,8 +9,9 @@ function escapeMail(value) {
   }[char]));
 }
 
-function subscriptionNotice(type, organizationName, expiresAt) {
-  const date = new Date(expiresAt).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" });
+function subscriptionNotice(type, organizationName, expiresAt, requestedTimeZone = DEFAULT_TIME_ZONE) {
+  const timeZone = normalizeTimeZone(requestedTimeZone);
+  const date = new Date(expiresAt).toLocaleDateString("ru-RU", { timeZone });
   const subjects = {
     7: "До окончания доступа к TourBoard осталось 7 дней",
     3: "До окончания доступа к TourBoard осталось 3 дня",
@@ -25,35 +27,36 @@ function subscriptionNotice(type, organizationName, expiresAt) {
     expired: "Оплаченный период завершился. Для вашей организации включён режим ограниченного доступа."
   };
   const subject = subjects[type], name = escapeMail(organizationName || "вашей организации");
-  const html = '<div style="font-family:Arial,sans-serif;color:#20344d;max-width:620px;margin:auto"><h2 style="color:#1769b2">' + escapeMail(subject) + '</h2><p>Для организации <strong>' + name + '</strong>.</p><p>' + escapeMail(intros[type]) + '</p><p>Дата окончания доступа: <strong>' + date + '</strong> (МСК).</p><p>После окончания срока кабинет будет доступен в режиме просмотра: существующие подборки и публичные страницы продолжат работать, а создание и изменение данных будет временно недоступно.</p><p>Для продления обратитесь к ответственному представителю TourBoard.</p><p style="color:#78879a;font-size:12px">Автоматическое уведомление сервиса TourBoard.</p></div>';
-  const text = subjects[type] + "\n\n" + intros[type] + "\nОрганизация: " + (organizationName || "") + "\nДата окончания: " + date + " (МСК).\nПосле окончания срока кабинет будет доступен в режиме просмотра.";
+  const html = '<div style="font-family:Arial,sans-serif;color:#20344d;max-width:620px;margin:auto"><h2 style="color:#1769b2">' + escapeMail(subject) + '</h2><p>Для организации <strong>' + name + '</strong>.</p><p>' + escapeMail(intros[type]) + '</p><p>Дата окончания доступа: <strong>' + date + '</strong> (часовой пояс организации: ' + escapeMail(timeZone) + ').</p><p>После окончания срока кабинет будет доступен в режиме просмотра: существующие подборки и публичные страницы продолжат работать, а создание и изменение данных будет временно недоступно.</p><p>Для продления обратитесь к ответственному представителю TourBoard.</p><p style="color:#78879a;font-size:12px">Автоматическое уведомление сервиса TourBoard.</p></div>';
+  const text = subjects[type] + "\n\n" + intros[type] + "\nОрганизация: " + (organizationName || "") + "\nДата окончания: " + date + " (часовой пояс организации: " + timeZone + ").\nПосле окончания срока кабинет будет доступен в режиме просмотра.";
   return { subject, html, text };
 }
 
-function subscriptionNoticeTime(expiresAt, daysBefore) {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit"
-  }).formatToParts(new Date(expiresAt));
+function subscriptionNoticeTime(expiresAt, daysBefore, requestedTimeZone = DEFAULT_TIME_ZONE) {
+  const timeZone = normalizeTimeZone(requestedTimeZone);
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(expiresAt));
   const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
-  return new Date(Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day) - daysBefore, 6, 0, 0));
+  const reminderDate = new Date(Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day) - daysBefore));
+  const dateValue = reminderDate.toISOString().slice(0, 10);
+  return new Date(localDateTimeToISOString(dateValue, 9, 0, 0, 0, timeZone));
 }
 
-function moscowDateKey(value) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit"
-  }).formatToParts(new Date(value));
+function dateKey(value, requestedTimeZone = DEFAULT_TIME_ZONE) {
+  const timeZone = normalizeTimeZone(requestedTimeZone);
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(value));
   const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
   return values.year + "-" + values.month + "-" + values.day;
 }
+function moscowDateKey(value) { return dateKey(value, DEFAULT_TIME_ZONE); }
 
-function dueSubscriptionReminder(expiresAt, now = Date.now()) {
+function dueSubscriptionReminder(expiresAt, now = Date.now(), requestedTimeZone = DEFAULT_TIME_ZONE) {
   const expiry = new Date(expiresAt);
   const nowTimestamp = new Date(now).getTime();
   if (!Number.isFinite(expiry.getTime()) || !Number.isFinite(nowTimestamp) || expiry.getTime() <= nowTimestamp) return null;
-  const todayKey = moscowDateKey(nowTimestamp);
+  const timeZone = normalizeTimeZone(requestedTimeZone), todayKey = dateKey(nowTimestamp, timeZone);
   return [[7, "7"], [3, "3"], [1, "1"], [0, "today"]]
-    .map(([days, type]) => ({ type, dueAt: subscriptionNoticeTime(expiresAt, days) }))
-    .filter(item => item.dueAt.getTime() <= nowTimestamp && moscowDateKey(item.dueAt) === todayKey)
+    .map(([days, type]) => ({ type, dueAt: subscriptionNoticeTime(expiresAt, days, timeZone) }))
+    .filter(item => item.dueAt.getTime() <= nowTimestamp && dateKey(item.dueAt, timeZone) === todayKey)
     .sort((a, b) => b.dueAt - a.dueAt)[0] || null;
 }
 
@@ -83,12 +86,13 @@ function createSubscriptionNotificationService({
     if (!email) return;
     const recipientKey = crypto.createHash("sha256").update(email).digest("hex").slice(0, 16);
     const key = "subscription:" + orgId + ":" + new Date(expiresAt).toISOString() + ":" + type + ":" + recipientKey;
-    const id = randomBytes(12).toString("hex"), notice = subscriptionNotice(type, settings.companyName, expiresAt);
+    const timeZone = normalizeTimeZone(settings.timeZone || DEFAULT_TIME_ZONE);
+    const id = randomBytes(12).toString("hex"), notice = subscriptionNotice(type, settings.companyName, expiresAt, timeZone);
     await pool.query(
       "INSERT INTO notification_deliveries(id,dedupe_key,organization_id,recipient,notification_type,scheduled_for,payload) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT(dedupe_key) DO UPDATE SET recipient=EXCLUDED.recipient,scheduled_for=EXCLUDED.scheduled_for,payload=EXCLUDED.payload,status='pending',last_error=NULL,updated_at=NOW() WHERE notification_deliveries.status='cancelled'",
       [id, key, orgId, email, "subscription_" + type, new Date(scheduledFor).toISOString(), JSON.stringify({
         subject: notice.subject, html: notice.html, text: notice.text,
-        expiresAt: new Date(expiresAt).toISOString(), organizationName: settings.companyName || ""
+        expiresAt: new Date(expiresAt).toISOString(), organizationName: settings.companyName || "", timeZone
       })]
     );
   }
@@ -120,7 +124,7 @@ function createSubscriptionNotificationService({
         if (!invalid && type === "expired" && !expired) {
           invalid = true; skipReason = "Пропущено: срок доступа ещё не истёк";
         }
-        if (!invalid && type !== "expired" && (expired || moscowDateKey(item.scheduled_for) !== moscowDateKey(now()))) {
+        if (!invalid && type !== "expired" && (expired || dateKey(item.scheduled_for, item.payload?.timeZone || DEFAULT_TIME_ZONE) !== dateKey(now(), item.payload?.timeZone || DEFAULT_TIME_ZONE))) {
           invalid = true; skipReason = "Пропущено: дата напоминания уже прошла или срок доступа истёк";
         }
         if (invalid) {
@@ -151,22 +155,22 @@ function createSubscriptionNotificationService({
   }
 
   async function runLifecycle({ db = read(), recordAccessEvent, recordSystemEvent: recordEvent = recordSystemEvent } = {}) {
-    const currentTime = now(), todayKey = moscowDateKey(currentTime);
+    const currentTime = now();
     await cancelStale(db);
     for (const admin of Object.values(db.users || {}).filter(user => user.role === "admin")) {
       const org = db.organizations?.[admin.id];
       if (!org?.tariffId || !org.accessExpiresAt) continue;
       const expiry = new Date(org.accessExpiresAt).getTime();
       if (!Number.isFinite(expiry)) continue;
-      const settings = orgSettingsFor(db, admin), expiryKey = new Date(org.accessExpiresAt).toISOString();
+      const settings = orgSettingsFor(db, admin), timeZone = normalizeTimeZone(settings.timeZone || DEFAULT_TIME_ZONE), todayKey = dateKey(currentTime, timeZone), expiryKey = new Date(org.accessExpiresAt).toISOString();
       if (currentTime >= expiry) {
         const key = "access-expired:" + admin.id + ":" + expiryKey;
         if (recordAccessEvent) await recordAccessEvent(admin.id, "paid_access_expired", null, "Истёк оплаченный период", { tariffId: org.tariffId, expiresAt: org.accessExpiresAt }, key);
         if (recordEvent) await recordEvent(admin.id, "organization_access_restricted", "Для организации включён режим ограниченного доступа", { tariffId: org.tariffId, expiresAt: org.accessExpiresAt }, "organization-access-expired:" + admin.id + ":" + expiryKey);
         await enqueue(admin.id, org, settings, "expired", org.accessExpiresAt);
       } else {
-        const reminder = dueSubscriptionReminder(org.accessExpiresAt, currentTime);
-        if (reminder && moscowDateKey(reminder.dueAt) === todayKey) {
+        const reminder = dueSubscriptionReminder(org.accessExpiresAt, currentTime, timeZone);
+        if (reminder && dateKey(reminder.dueAt, timeZone) === todayKey) {
           await enqueue(admin.id, org, settings, reminder.type, org.accessExpiresAt, reminder.dueAt);
         }
       }
@@ -177,4 +181,4 @@ function createSubscriptionNotificationService({
   return { cancelStale, enqueue, deliverPending, runLifecycle };
 }
 
-module.exports = { escapeMail, subscriptionNotice, subscriptionNoticeTime, moscowDateKey, dueSubscriptionReminder, createSubscriptionNotificationService };
+module.exports = { escapeMail, subscriptionNotice, subscriptionNoticeTime, moscowDateKey, dateKey, dueSubscriptionReminder, createSubscriptionNotificationService };
