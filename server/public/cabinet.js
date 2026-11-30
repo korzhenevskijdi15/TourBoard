@@ -20,6 +20,8 @@ if(currentUser.role==="admin"){
  $("organizationTab").hidden=false;$("organizationTab").style.display="";
  $("managersTab").hidden=false;$("managersTab").style.display="";
  $("organizationsTab").hidden=true;$("organizationsTab").style.display="none";
+ $("tariffsTab").hidden=true;$("tariffsTab").style.display="none";
+ $("tariffsPanel").hidden=true;$("tariffsPanel").style.display="none";
  $("databaseControlTab").hidden=true;$("databaseControlTab").style.display="none";
  $("databaseControlPanel").hidden=true;$("databaseControlPanel").style.display="none";
  $("userCreationTab").hidden=true;$("userCreationTab").style.display="none";
