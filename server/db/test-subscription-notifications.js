@@ -66,6 +66,7 @@ async function main() {
     await service.enqueue(dedupeOrg, db.organizations[dedupeOrg], { email: "dedupe@example.test", companyName: "Демо" }, "7", dedupeExpiry, new Date(now - 60_000));
     const deduped = await pool.query("SELECT COUNT(*)::int AS count FROM notification_deliveries WHERE organization_id=$1", [dedupeOrg]);
     assert.equal(deduped.rows[0].count, 1, "The same reminder and recipient must be enqueued only once");
+    await pool.query("UPDATE notification_deliveries SET status='cancelled' WHERE organization_id=$1", [dedupeOrg]);
 
     // A changed recipient invalidates pending work before it can reach SMTP.
     const staleOrg = prefix + "-stale";
@@ -119,6 +120,7 @@ async function main() {
     const failed = await pool.query("SELECT status,attempts FROM notification_deliveries WHERE id=$1", [prefix + "-failed-id"]);
     assert.equal(failed.rows[0].status, "failed");
     assert.equal(Number(failed.rows[0].attempts), 1);
+    await pool.query("UPDATE notification_deliveries SET status='cancelled' WHERE id=$1", [prefix + "-failed-id"]);
 
     // An abandoned sending claim older than 30 minutes becomes unknown, not pending.
     const interruptedOrg = prefix + "-interrupted";
