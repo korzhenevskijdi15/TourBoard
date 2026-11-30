@@ -90,9 +90,9 @@ function createSubscriptionNotificationService({
     const email = String(settings.email || "").trim().toLowerCase();
     if (!email) return;
     const recipientKey = crypto.createHash("sha256").update(email).digest("hex").slice(0, 16);
-    const key = "access-notice:" + accessType + ":" + orgId + ":" + new Date(expiresAt).toISOString() + ":" + type + ":" + recipientKey;
     const timeZone = normalizeTimeZone(settings.timeZone || DEFAULT_TIME_ZONE);
     const accessType = org.accessType === "free" ? "free" : org.accessType === "trial" ? "trial" : "paid";
+    const key = "access-notice:" + accessType + ":" + orgId + ":" + new Date(expiresAt).toISOString() + ":" + type + ":" + recipientKey;
     const id = randomBytes(12).toString("hex"), notice = subscriptionNotice(type, settings.companyName, expiresAt, timeZone, accessType);
     await pool.query(
       "INSERT INTO notification_deliveries(id,dedupe_key,organization_id,recipient,notification_type,scheduled_for,payload) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT(dedupe_key) DO UPDATE SET recipient=EXCLUDED.recipient,scheduled_for=EXCLUDED.scheduled_for,payload=EXCLUDED.payload,status='pending',last_error=NULL,updated_at=NOW() WHERE notification_deliveries.status='cancelled'",
