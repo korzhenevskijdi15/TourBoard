@@ -12,16 +12,23 @@ function main(){
  assert.match(server,/u\.pathname===["\']\/api\/creator\/orders["\']/);
  assert.match(server,/user\.role!==["\']creator["\']/);
  assert.match(server,/FROM orders/);
+ assert.match(server,/FROM order_status_history/);
+ assert.match(server,/INSERT INTO order_status_history/);
  assert.match(server,/buyer_email/);
  assert.match(server,/snapshot->>\'tariffName\'/);
  assert.match(server,/ORDER BY created_at DESC,id DESC/);
  assert.match(page,/id="creatorOrdersTab"/);
  assert.match(page,/id="creatorOrdersPanel"/);
+ assert.match(page,/id="creatorOrderDetailPanel"/);
+ assert.match(page,/id="notificationsBell"/);
+ assert.doesNotMatch(page,/id="notificationReviewTab"/);
  assert.match(page,/id="creatorOrderSearch"/);
  assert.match(page,/id="creatorOrderStatus"/);
  assert.match(client,/fetch\(["\']\/api\/creator\/orders\?/);
  assert.match(client,/Ожидает оплаты/);
  assert.match(client,/Условия заказа на момент оформления/);
+ assert.match(client,/loadCreatorOrderDetail/);
+ assert.match(client,/История статусов/);
  console.log("Creator orders tests passed: creator-only read API, searchable/filterable paginated order list, snapshot details, and cabinet script syntax.");
 }
 main();
