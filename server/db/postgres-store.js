@@ -58,14 +58,14 @@ class PostgresStore {
       }
       const db = stateResult.rows[0].payload || {};
       // Keep all reads on one repeatable-read snapshot, but execute them sequentially.
-      const tariffRows = await client.query("SELECT id,name,publish_on_site,user_limit,available_templates,analytics_level,status,monthly_price,created_at,updated_at FROM tariffs");
+      const tariffRows = await client.query("SELECT id,name,publish_on_site,user_limit,available_templates,analytics_level,status,monthly_price,period_prices,created_at,updated_at FROM tariffs");
       const orgs = await client.query("SELECT id,payload FROM organizations");
       const users = await client.query("SELECT id,payload FROM users");
       const clients = await client.query("SELECT id,payload FROM clients");
       const collections = await client.query("SELECT id,payload FROM collections");
       const shares = await client.query("SELECT id,payload FROM analytics_shares");
       const events = await client.query("SELECT id,payload FROM analytics_events ORDER BY created_at NULLS FIRST,id");
-      db.tariffs = Object.fromEntries(tariffRows.rows.map(row => [row.id, {id:row.id,name:row.name,publishOnSite:row.publish_on_site,userLimit:row.user_limit,availableTemplates:row.available_templates||[],analyticsLevel:row.analytics_level,status:row.status,monthlyPrice:Number(row.monthly_price||0),createdAt:row.created_at,updatedAt:row.updated_at}]));
+      db.tariffs = Object.fromEntries(tariffRows.rows.map(row => [row.id, {id:row.id,name:row.name,publishOnSite:row.publish_on_site,userLimit:row.user_limit,availableTemplates:row.available_templates||[],analyticsLevel:row.analytics_level,status:row.status,monthlyPrice:Number(row.monthly_price||0),periodPrices:row.period_prices||{1:Number(row.monthly_price||0)},createdAt:row.created_at,updatedAt:row.updated_at}]));
       db.organizations = Object.fromEntries(orgs.rows.map(row => [row.id, row.payload]));
       db.users = Object.fromEntries(users.rows.map(row => [row.id, row.payload]));
       db.clients = Object.fromEntries(clients.rows.map(row => [row.id, row.payload]));
