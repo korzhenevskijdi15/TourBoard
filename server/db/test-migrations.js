@@ -41,6 +41,47 @@ async function main() {
     assert.deepEqual(loaded.tariffs, {}, "The store should load an empty tariff table");
     const inAppTable = await bootstrap.query("SELECT to_regclass('organization_notifications') AS table_name");
     assert.equal(inAppTable.rows[0].table_name, "organization_notifications", "The in-app organization notification table must be migrated");
+
+    const orderTables = await bootstrap.query("SELECT to_regclass('orders') AS orders_table, to_regclass('payment_webhook_events') AS webhook_table");
+    assert.equal(orderTables.rows[0].orders_table, "orders", "The order table must be migrated");
+    assert.equal(orderTables.rows[0].webhook_table, "payment_webhook_events", "The future webhook inbox must be migrated");
+
+    const tariffId = "ci-order-tariff-" + process.pid;
+    await bootstrap.query(
+      "INSERT INTO tariffs(id,name,user_limit,analytics_level,monthly_price) VALUES($1,'CI order tariff',2,'basic',1490)",
+      [tariffId]
+    );
+    const orderId = "ci-order-" + process.pid;
+    const orderKey = "ci-order-idempotency-" + process.pid;
+    const snapshot = {schemaVersion:1,tariffId,tariffName:"CI order tariff",monthlyPrice:1490,amount:1490,periodMonths:1,paymentType:"one_time"};
+    await bootstrap.query(
+      "INSERT INTO orders(id,idempotency_key,buyer_email,tariff_id,period_months,payment_type,amount,snapshot) VALUES($1,$2,'buyer@example.test',$3,1,'one_time',1490,$4::jsonb)",
+      [orderId, orderKey, tariffId, JSON.stringify(snapshot)]
+    );
+    await bootstrap.query("UPDATE tariffs SET name='Updated tariff',monthly_price=1990 WHERE id=$1", [tariffId]);
+    const storedOrder = await bootstrap.query("SELECT amount,snapshot FROM orders WHERE id=$1", [orderId]);
+    assert.equal(Number(storedOrder.rows[0].amount), 1490, "The order amount must remain fixed after tariff changes");
+    assert.equal(storedOrder.rows[0].snapshot.tariffName, "CI order tariff", "The tariff snapshot must remain unchanged after tariff changes");
+    assert.equal(storedOrder.rows[0].snapshot.amount, 1490);
+    await assert.rejects(
+      bootstrap.query(
+        "INSERT INTO orders(id,idempotency_key,buyer_email,tariff_id,amount,snapshot) VALUES($1,$2,'buyer@example.test',$3,1490,$4::jsonb)",
+        [orderId + "-duplicate", orderKey, tariffId, JSON.stringify(snapshot)]
+      ),
+      error => error.code === "23505",
+      "Order idempotency keys must be unique"
+    );
+    await bootstrap.query(
+      "INSERT INTO payment_webhook_events(id,provider,external_event_id,event_type) VALUES('ci-webhook-a','test-provider','ci-event-id','payment.succeeded')"
+    );
+    await assert.rejects(
+      bootstrap.query(
+        "INSERT INTO payment_webhook_events(id,provider,external_event_id,event_type) VALUES('ci-webhook-b','test-provider','ci-event-id','payment.succeeded')"
+      ),
+      error => error.code === "23505",
+      "Provider webhook event IDs must be unique"
+    );
+
     const journalIndex = await bootstrap.query("SELECT to_regclass('system_events_actor_time_idx') AS index_name");
     assert.equal(journalIndex.rows[0].index_name, "system_events_actor_time_idx", "Creator journal actor/time index must be migrated");
 
