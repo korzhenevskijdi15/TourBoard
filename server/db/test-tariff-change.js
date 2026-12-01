@@ -6,5 +6,5 @@ const result=calculateUpgrade({oldTariff,newTariff,periodMonths:1,startsAt:"2026
 assert.equal(result.amount,258.06);assert.equal(result.oldPrice,1000);assert.equal(result.newPrice,1500);
 assert.throws(()=>calculateUpgrade({oldTariff,newTariff:oldTariff,periodMonths:1,startsAt:"2026-12-01",expiresAt:"2027-01-01"}),/более дорогим/);
 assert.throws(()=>periodPrice(oldTariff,2),/период/);
-assert.throws(()=>calculateUpgrade({oldTariff,newTariff,periodMonths:1,startsAt:"2026-12-01",expiresAt:"2026-12-10"}),/оставшийся оплаченный период/);
+assert.throws(()=>calculateUpgrade({oldTariff,newTariff,periodMonths:1,startsAt:"2026-12-01",expiresAt:"2026-12-10",now:Date.parse("2026-12-11T00:00:00Z")}),/оставшийся оплаченный период/);
 console.log("Tariff change tests passed: prorated upgrade calculation and validation.");
