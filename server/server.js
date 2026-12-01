@@ -899,7 +899,6 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
     }
     org.accessType="paid";org.accessExpiresAt=accessExpiresAt;org.accessStartsAt=accessStartsAt;
     org.processedOrderResults={...processed,[order.id]:{accessStartsAt,accessExpiresAt,tariffId:org.tariffId}};
-    const keys=Object.keys(org.processedOrderResults);if(keys.length>500)for(const key of keys.slice(0,keys.length-500))delete org.processedOrderResults[key];
    }
    admin.organizationId=orgId;admin.adminId=null;admin.username=buyerEmail;
    if(!admin.passwordHash)setupEmail=buyerEmail;
