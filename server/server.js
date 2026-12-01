@@ -683,7 +683,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const organizationId=String(u.searchParams.get("organizationId")||"").trim();
    const eventType=String(u.searchParams.get("eventType")||"").trim();
    const from=String(u.searchParams.get("from")||"").trim(),to=String(u.searchParams.get("to")||"").trim();
-   const validDate=value=>!value||(/^\\d{4}-\\d{2}-\\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value);
+   const validDate=value=>!value||(/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value);
    if(!validDate(from)||!validDate(to))return send(res,400,{error:"Укажите корректный период фильтра"});
    if(from&&to&&from>to)return send(res,400,{error:"Начало периода не может быть позже окончания"});
    const conditions=[],params=[];
