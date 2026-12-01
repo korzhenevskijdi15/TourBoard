@@ -139,6 +139,7 @@ const SUBSCRIPTION_CHECK_INTERVAL_MS=15*60*1000;
 const {createSubscriptionNotificationService}=require("./subscription-notifications");
 const {createCreatorNotificationService}=require("./creator-notifications");
 const {normalizeOrderEmail,normalizeIdempotencyKey,createOrderSnapshot,serializeOrder}=require("./order-service");
+const {normalizeRenewalPeriod,renewalPrice,renewalIdempotencyKey,priceChangeNotice}=require("./auto-renewal");
 let subscriptionNotifications=null,creatorNotifications=null;
 async function runSubscriptionLifecycle(){
  if(!pgStore||!subscriptionNotifications)return;
@@ -418,9 +419,16 @@ const app=http.createServer(async(req,res)=>{
    if(![1,3,6,12].every(period=>Number.isFinite(Number(periodPrices[String(period)]??0))&&Number(periodPrices[String(period)]??0)>=0&&Number(periodPrices[String(period)]??0)<=100000000))return send(res,400,{error:"Укажите корректные цены для периодов 1, 3, 6 и 12 месяцев"});
    if(!["basic","advanced"].includes(analyticsLevel))return send(res,400,{error:"Выберите доступный уровень аналитики"});
    if(templates.some(value=>!allowed.includes(value))||new Set(templates).size!==templates.length)return send(res,400,{error:"Список шаблонов содержит недопустимые значения"});
+   const previousTariff=await pgStore.pool.query("SELECT period_prices FROM tariffs WHERE id=$1",[id]),previousPrices=previousTariff.rows[0]?.period_prices||{};
    const result=await pgStore.pool.query("UPDATE tariffs SET name=$2,publish_on_site=$3,monthly_price=$4,period_prices=$5::jsonb,user_limit=$6,available_templates=$7::jsonb,analytics_level=$8,updated_at=NOW() WHERE id=$1 RETURNING id,name,publish_on_site,monthly_price,period_prices,user_limit,available_templates,analytics_level,status,created_at,updated_at",[id,name,input.publishOnSite===true,monthlyPrice,JSON.stringify(periodPrices),userLimit,JSON.stringify(templates),analyticsLevel]);
    if(!result.rowCount)return send(res,404,{error:"Тариф не найден"});
-   const row=result.rows[0],record={id:row.id,name:row.name,publishOnSite:row.publish_on_site,userLimit:row.user_limit,availableTemplates:row.available_templates||[],analyticsLevel:row.analytics_level,status:row.status,createdAt:row.created_at,updatedAt:row.updated_at};db.tariffs=db.tariffs||{};db.tariffs[row.id]=record;await recordSystemEvent(null,"tariff_updated","Создатель изменил условия тарифа «"+row.name+"»",{tariffId:row.id,monthlyPrice:Number(row.monthly_price)||0,periodPrices:row.period_prices||{1:Number(row.monthly_price)||0},userLimit:row.user_limit,analyticsLevel:row.analytics_level},null,user.id);return send(res,200,record);
+   const activeRenewals=await pgStore.pool.query("SELECT organization_id,period_months FROM organization_auto_renewals WHERE tariff_id=$1 AND enabled=TRUE AND status='active'",[id]);
+   for(const renewal of activeRenewals.rows){
+    const period=Number(renewal.period_months),oldPrice=Number(previousPrices[String(period)]??0),newPrice=Number(row.period_prices?.[String(period)]??0),notice=priceChangeNotice(row.name,period,oldPrice,newPrice);
+    if(!notice)continue;
+    await pgStore.pool.query("INSERT INTO organization_notifications(id,organization_id,notification_type,title,body,payload,notification_key) VALUES($1,$2,'auto_renewal_price_changed',$3,$4,$5::jsonb,$6) ON CONFLICT(notification_key) DO NOTHING",[crypto.randomBytes(12).toString("hex"),renewal.organization_id,notice.title,notice.body,JSON.stringify({...notice.payload,tariffId:id,notifiedAt:new Date().toISOString()}),"auto-renew-price:"+renewal.organization_id+":"+id+":"+period+":"+newPrice]);
+   }
+      const row=result.rows[0],record={id:row.id,name:row.name,publishOnSite:row.publish_on_site,userLimit:row.user_limit,availableTemplates:row.available_templates||[],analyticsLevel:row.analytics_level,status:row.status,createdAt:row.created_at,updatedAt:row.updated_at};db.tariffs=db.tariffs||{};db.tariffs[row.id]=record;await recordSystemEvent(null,"tariff_updated","Создатель изменил условия тарифа «"+row.name+"»",{tariffId:row.id,monthlyPrice:Number(row.monthly_price)||0,periodPrices:row.period_prices||{1:Number(row.monthly_price)||0},userLimit:row.user_limit,analyticsLevel:row.analytics_level},null,user.id);return send(res,200,record);
   }catch(error){console.error("Tariff update error:",error.message);return send(res,503,{error:"Не удалось сохранить тариф"})}
  }
  const tariffStatusMatch=u.pathname.match(/^\/api\/tariffs\/([^/]+)\/(archive|restore)$/);
@@ -811,6 +819,33 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
   try{const input=await body(req);const allowedInput={...input};if(user.role==="manager"){const orgSettings=orgSettingsFor(db,db.users?.[user.adminId]||user);if(!orgSettings.allowManagerSocials)["telegram","whatsapp","max","vk"].forEach(k=>allowedInput[k]="");if(!orgSettings.allowManagerWelcomeText)allowedInput.welcomeText=""}
    db.users[user.id].settings=validSettings(allowedInput,personalKeys,{...Object.fromEntries(personalKeys.map(k=>[k,""])),...(db.users[user.id].settings||{})});write(db);return send(res,200,{ok:true,settings:db.users[user.id].settings})}catch(e){return send(res,400,{error:e.message})}
  }
+ if(req.method==="GET"&&u.pathname==="/api/organization/auto-renew"){
+  const user=requireAdmin(req,res);if(!user)return;
+  try{
+   const result=await pgStore.pool.query("SELECT ar.enabled,ar.period_months,ar.next_charge_at,ar.status,ar.last_price,ar.consented_at,t.name AS tariff_name,t.period_prices FROM organization_auto_renewals ar LEFT JOIN tariffs t ON t.id=ar.tariff_id WHERE ar.organization_id=$1",[user.id]);
+   const row=result.rows[0],org=db.organizations?.[user.id],tariff=db.tariffs?.[org?.tariffId],period=Number(row?.period_months||1),prices=row?.period_prices||tariff?.periodPrices||{},price=Number(prices[String(period)]||0);
+   return send(res,200,{enabled:!!row?.enabled,periodMonths:period,nextChargeAt:row?.next_charge_at||null,status:row?.status||"disabled",lastPrice:row?.last_price===null||row?.last_price===undefined?null:Number(row.last_price),currentPrice:price,tariffName:row?.tariff_name||tariff?.name||null,consentedAt:row?.consented_at||null});
+  }catch(error){console.error("Auto-renew settings read error:",error.message);return send(res,503,{error:"Не удалось загрузить настройки автопродления"})}
+ }
+ if(req.method==="POST"&&u.pathname==="/api/organization/auto-renew"){
+  const user=requireAdmin(req,res);if(!user)return;
+  try{
+   const input=await body(req),enabled=input.enabled===true;
+   if(!enabled){
+    await pgStore.pool.query("UPDATE organization_auto_renewals SET enabled=FALSE,status='disabled',next_charge_at=NULL,pending_order_id=NULL,updated_at=NOW() WHERE organization_id=$1",[user.id]);
+    return send(res,200,{ok:true,enabled:false,message:"Автопродление отключено. Текущий оплаченный период сохраняется."});
+   }
+   const org=db.organizations?.[user.id],tariff=db.tariffs?.[org?.tariffId];
+   if(!org||org.accessType==="free"||org.accessType==="trial"||!org.accessExpiresAt||new Date(org.accessExpiresAt).getTime()<=Date.now())return send(res,409,{error:"Автопродление можно включить только для действующего оплаченного тарифа"});
+   const periodMonths=normalizeRenewalPeriod(input.periodMonths);
+   if(!tariff||tariff.status!=="active")return send(res,409,{error:"Текущий тариф недоступен для автопродления"});
+   const price=renewalPrice(tariff.periodPrices||{"1":tariff.monthlyPrice},periodMonths),consentedAt=new Date().toISOString();
+   await pgStore.pool.query("INSERT INTO organization_auto_renewals(organization_id,tariff_id,period_months,enabled,status,next_charge_at,last_price,consented_at,consented_by,pending_order_id,updated_at) VALUES($1,$2,$3,TRUE,'active',$4,$5,$6,$7,NULL,NOW()) ON CONFLICT(organization_id) DO UPDATE SET tariff_id=EXCLUDED.tariff_id,period_months=EXCLUDED.period_months,enabled=TRUE,status='active',next_charge_at=EXCLUDED.next_charge_at,last_price=EXCLUDED.last_price,consented_at=EXCLUDED.consented_at,consented_by=EXCLUDED.consented_by,pending_order_id=NULL,updated_at=NOW()",[user.id,org.tariffId,periodMonths,org.accessExpiresAt,price,consentedAt,user.id]);
+   await recordSystemEvent(user.id,"auto_renew_enabled","Администратор организации включил автопродление",{tariffId:org.tariffId,periodMonths,amount:price,nextChargeAt:org.accessExpiresAt},"auto-renew-enabled:"+user.id+":"+consentedAt,user.id);
+   return send(res,200,{ok:true,enabled:true,periodMonths,nextChargeAt:org.accessExpiresAt,currentPrice:price,message:"Согласие на автопродление сохранено. Реальные списания пока не подключены."});
+  }catch(error){console.error("Auto-renew settings update error:",error.message);return send(res,400,{error:error.message||"Не удалось сохранить настройки автопродления"})}
+ }
+
  if(req.method==="GET"&&u.pathname==="/api/organization"){
   const user=requireAdmin(req,res);if(!user)return;const adminId=orgIdFor(user),userCount=organizationUserCount(db,adminId),userLimit=organizationUserLimit(db,adminId);return send(res,200,{...orgSettingsFor(db,user),userUsage:{userCount,userLimit,unlimited:userLimit===null,remaining:userLimit===null?null:Math.max(0,userLimit-userCount),overLimit:userLimit!==null&&userCount>userLimit}});
  }
