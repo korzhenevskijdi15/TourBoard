@@ -32,7 +32,7 @@ async function prepareDueRenewalOrders({ pool, createOrderSnapshot, recordSystem
   let created = 0;
   try {
     await client.query('BEGIN');
-    const due = await client.query("SELECT ar.organization_id,ar.tariff_id,ar.period_months,ar.next_charge_at,t.name,t.monthly_price,t.period_prices,t.user_limit,t.available_templates,t.analytics_level,u.payload AS admin_payload,o.payload AS organization_payload FROM organization_auto_renewals ar JOIN tariffs t ON t.id=ar.tariff_id JOIN users u ON u.id=ar.organization_id AND u.role='admin' JOIN organizations o ON o.id=ar.organization_id WHERE ar.enabled=TRUE AND ar.status='active' AND ar.next_charge_at<=NOW() AND t.status='active' ORDER BY ar.next_charge_at FOR UPDATE OF ar SKIP LOCKED LIMIT 20");
+    const due = await client.query("SELECT ar.organization_id,ar.tariff_id,ar.period_months,ar.next_charge_at,t.name,t.monthly_price,t.period_prices,t.user_limit,t.available_templates,t.analytics_level,u.payload AS admin_payload,o.payload AS organization_payload FROM organization_auto_renewals ar JOIN tariffs t ON t.id=ar.tariff_id JOIN users u ON u.id=ar.organization_id AND u.role='admin' JOIN organizations o ON o.id=ar.organization_id WHERE ar.enabled=TRUE AND ar.status='active' AND ar.next_charge_at<=NOW() AND t.status='active' ORDER BY ar.next_charge_at LIMIT 20 FOR UPDATE OF ar SKIP LOCKED");
     for (const item of due.rows) {
       const periodMonths = normalizeRenewalPeriod(item.period_months);
       const prices = item.period_prices || {};
