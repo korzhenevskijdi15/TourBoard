@@ -148,7 +148,7 @@ $("backToActiveCollections").onclick=()=>{$("archivedPanel").hidden=true;$("acti
 const editRoute=location.pathname.match(/^\/edit\/([^/]+)\/?$/);
 const cabinetTabSections=["collectionsPanel","managerSettings","organizationSettings","managersPanel","clientsPanel","organizationsPanel","tariffsPanel","databaseControlPanel","notificationReviewPanel","userCreationPanel","editor"];
 function activateCabinetTab(id){cabinetTabSections.forEach(sectionId=>$(sectionId).hidden=sectionId!==id);document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.classList.toggle("active",tab.dataset.tab===id));}
-document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.addEventListener("click",()=>{if(tab.dataset.tab==="editor"&&!editingId){if(!offers.length)offers.push(blankOffer());drawOffers();}activateCabinetTab(tab.dataset.tab);if(tab.dataset.tab==="managerSettings")loadManagerSettings();if(tab.dataset.tab==="organizationSettings"&&currentUser.role==="admin")loadOrgSettings();if(tab.dataset.tab==="managersPanel"&&currentUser.role==="admin")loadManagers();if(tab.dataset.tab==="clientsPanel"&&["admin","manager"].includes(currentUser.role))loadClients();if(tab.dataset.tab==="organizationsPanel"&&currentUser.role==="creator")loadOrganizations();if(tab.dataset.tab==="tariffsPanel"&&currentUser.role==="creator")loadTariffs();if(tab.dataset.tab==="databaseControlPanel"&&currentUser.role==="creator")loadDatabaseControl();if(tab.dataset.tab==="notificationReviewPanel"&&currentUser.role==="creator")loadNotificationReview();if(tab.dataset.tab==="userCreationPanel"&&currentUser.role==="creator")loadUsers();}));
+document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.addEventListener("click",()=>{if(tab.dataset.tab==="editor"&&!editingId){if(!offers.length)offers.push(blankOffer());drawOffers();}activateCabinetTab(tab.dataset.tab);if(tab.dataset.tab==="managerSettings")loadManagerSettings();if(tab.dataset.tab==="managerSettings"&&currentUser.role==="creator")loadCreatorNotificationSettings();if(tab.dataset.tab==="organizationSettings"&&currentUser.role==="admin")loadOrgSettings();if(tab.dataset.tab==="managersPanel"&&currentUser.role==="admin")loadManagers();if(tab.dataset.tab==="clientsPanel"&&["admin","manager"].includes(currentUser.role))loadClients();if(tab.dataset.tab==="organizationsPanel"&&currentUser.role==="creator")loadOrganizations();if(tab.dataset.tab==="tariffsPanel"&&currentUser.role==="creator")loadTariffs();if(tab.dataset.tab==="databaseControlPanel"&&currentUser.role==="creator")loadDatabaseControl();if(tab.dataset.tab==="notificationReviewPanel"&&currentUser.role==="creator")loadNotificationReview();if(tab.dataset.tab==="userCreationPanel"&&currentUser.role==="creator")loadUsers();}));
 if(editRoute){
  const id=decodeURIComponent(editRoute[1]);
  $("editor").hidden=false;
@@ -201,6 +201,25 @@ $("settingsForm").addEventListener("submit",async e=>{
  catch(err){result.textContent="Не удалось сохранить: "+err.message}
 });
 
+async function loadCreatorNotificationSettings(){
+ const result=$("creatorNotificationSettingsResult");if(result)result.textContent="Загружаем настройки…";
+ try{
+  const r=await fetch("/api/creator/notification-settings"),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось загрузить настройки");
+  $("creatorNotificationEmail").value=d.email||"";
+  $("creatorNotifyPaidPeriodEnded").checked=d.paidPeriodEnded!==false;
+  $("creatorNotifyPaymentFailed").checked=d.paymentFailed!==false;
+  if(result)result.textContent="";
+ }catch(error){if(result)result.textContent="Не удалось загрузить настройки: "+error.message}
+}
+$("creatorNotificationSettingsForm").addEventListener("submit",async event=>{
+ event.preventDefault();const result=$("creatorNotificationSettingsResult");result.textContent="Сохраняем…";
+ try{
+  const payload={email:$("creatorNotificationEmail").value.trim(),paidPeriodEnded:$("creatorNotifyPaidPeriodEnded").checked,paymentFailed:$("creatorNotifyPaymentFailed").checked};
+  const r=await fetch("/api/creator/notification-settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),d=await r.json();
+  if(!r.ok)throw Error(d.error||"Не удалось сохранить настройки");
+  result.textContent="Настройки уведомлений сохранены.";
+ }catch(error){result.textContent="Ошибка: "+error.message}
+});
 $("creatorAccountForm").addEventListener("submit",async e=>{
  e.preventDefault();const f=new FormData(e.currentTarget),result=$("creatorAccountResult");result.textContent="Сохраняем…";
  try{const r=await fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:f.get("username"),currentPassword:f.get("currentPassword"),newPassword:f.get("newPassword")})}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось изменить учётную запись");currentUser.username=d.user.username;result.textContent="Логин и пароль обновлены.";e.currentTarget.elements.currentPassword.value="";e.currentTarget.elements.newPassword.value="";}
