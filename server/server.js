@@ -140,6 +140,7 @@ const {createSubscriptionNotificationService}=require("./subscription-notificati
 const {createCreatorNotificationService}=require("./creator-notifications");
 const {normalizeOrderEmail,normalizeIdempotencyKey,createOrderSnapshot,serializeOrder}=require("./order-service");
 const {normalizeRenewalPeriod,renewalPrice,renewalIdempotencyKey,priceChangeNotice,prepareDueRenewalOrders}=require("./auto-renewal");
+const {applyDueTariffChanges}=require("./tariff-change");
 let subscriptionNotifications=null,creatorNotifications=null;
 async function runSubscriptionLifecycle(){
  if(!pgStore||!subscriptionNotifications)return;
@@ -526,6 +527,51 @@ const app=http.createServer(async(req,res)=>{
    await creatorNotifications?.enqueue("organization_deleted",{organizationId:orgId,organizationName,details:{deletedAt,counts:audit.counts},eventKey:"organization-deleted:"+orgId+":"+deletedAt});
    return send(res,200,{ok:true,organizationId:orgId,organizationName,deletedAt,counts:audit.counts});
   }catch(error){console.error("Organization deletion error:",error.message);return send(res,503,{error:"Не удалось удалить организацию. Данные не должны считаться удалёнными до успешного ответа сервера."})}
+ }
+
+ const orgTariffChangeMatch=u.pathname.match(/^\\/api\\/organizations\\/([^/]+)\\/tariff-change$/);
+ if(req.method==="POST"&&orgTariffChangeMatch){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  try{
+   const orgId=decodeURIComponent(orgTariffChangeMatch[1]),admin=db.users?.[orgId];if(!admin||admin.role!=="admin")return send(res,404,{error:"Организация не найдена"});
+   const input=await body(req),targetId=String(input.tariffId||""),target=db.tariffs?.[targetId],org=ensureOrganization(db,orgId,orgSettingsFor(db,admin)),currentId=org.tariffId||null,current=db.tariffs?.[currentId];
+   if(!target||target.status!=="active")return send(res,400,{error:"Выберите действующий тариф"});
+   if(!current||currentId===targetId)return send(res,400,{error:"Выберите тариф, отличный от текущего"});
+   const expiresAt=org.accessExpiresAt?new Date(org.accessExpiresAt):null;
+   if(org.accessType==="trial"||org.accessType==="free"){
+    org.tariffId=targetId;await pgStore.pool.query("DELETE FROM organization_tariff_changes WHERE organization_id=$1",[orgId]);
+    await recordTariffAssignment(orgId,currentId,targetId,user.id,"Смена тарифа без доплаты в бесплатный период",org.accessExpiresAt||null);write(db);
+    return send(res,200,{ok:true,mode:"immediate_free",tariffId:targetId,tariffName:target.name,accessExpiresAt:org.accessExpiresAt||null});
+   }
+   if(!expiresAt||!Number.isFinite(expiresAt.getTime())||expiresAt.getTime()<=Date.now())return send(res,400,{error:"Для смены оплаченного тарифа требуется действующий срок доступа"});
+   const paid=await pgStore.pool.query("SELECT period_months,access_starts_at,access_expires_at FROM orders WHERE organization_id=$1 AND status='paid' AND access_starts_at IS NOT NULL AND access_expires_at IS NOT NULL ORDER BY paid_at DESC LIMIT 1",[orgId]);
+   if(!paid.rowCount)return send(res,400,{error:"Не найдена история оплаченного заказа, необходимая для точного расчёта смены тарифа"});
+   const {calculateUpgrade}=require("./tariff-change"),order=paid.rows[0],period=Number(order.period_months),oldPrice=Number(current.periodPrices?.[String(period)]||0),newPrice=Number(target.periodPrices?.[String(period)]||0);
+   if(newPrice>oldPrice){
+    const calc=calculateUpgrade({oldTariff:current,newTariff:target,periodMonths:period,startsAt:order.access_starts_at,expiresAt:order.access_expires_at});
+    const email=String(orgSettingsFor(db,admin).email||admin.username||"").trim().toLowerCase();
+    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return send(res,400,{error:"У организации должен быть указан корректный Email для заказа доплаты"});
+    const orderId="order_"+crypto.randomBytes(12).toString("hex"),key="tariff-upgrade:"+orgId+":"+currentId+":"+targetId+":"+Math.floor(Date.now()/60000);
+    const snapshot={schemaVersion:2,tariffId:targetId,tariffName:target.name,periodMonths:period,amount:calc.amount,paymentType:"one_time",orderPurpose:"tariff_upgrade",organizationId:orgId,previousTariffId:currentId,proration:calc,userLimit:target.userLimit,availableTemplates:target.availableTemplates||[],analyticsLevel:target.analyticsLevel,snapshotAt:new Date().toISOString()};
+    const inserted=await pgStore.pool.query("INSERT INTO orders(id,idempotency_key,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot,organization_id) VALUES($1,$2,$3,$4,$5,'one_time',$6,'pending',$7::jsonb,$8) ON CONFLICT(idempotency_key) DO NOTHING RETURNING id",[orderId,key,email,targetId,period,calc.amount,JSON.stringify(snapshot),orgId]);
+    if(!inserted.rowCount)return send(res,409,{error:"Заказ доплаты для этой смены уже существует"});
+    await pgStore.pool.query("INSERT INTO order_status_history(id,order_id,previous_status,new_status,source,comment) VALUES($1,$2,NULL,'pending','tariff_upgrade','Создан заказ доплаты за переход на более дорогой тариф')",[crypto.randomBytes(12).toString("hex"),orderId]);
+    await recordSystemEvent(orgId,"tariff_upgrade_order_created","Создан заказ доплаты для перехода на тариф «"+target.name+"»",{orderId,previousTariffId:currentId,newTariffId:targetId,amount:calc.amount,periodMonths:period,expiresAt:org.accessExpiresAt},"tariff-upgrade-order:"+orderId,user.id);
+    return send(res,201,{ok:true,mode:"upgrade_payment_required",orderId,amount:calc.amount,tariffName:target.name,accessExpiresAt:org.accessExpiresAt,calculation:calc});
+   }
+   await pgStore.pool.query("INSERT INTO organization_tariff_changes(organization_id,previous_tariff_id,new_tariff_id,effective_at,actor_user_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT(organization_id) DO UPDATE SET previous_tariff_id=EXCLUDED.previous_tariff_id,new_tariff_id=EXCLUDED.new_tariff_id,effective_at=EXCLUDED.effective_at,actor_user_id=EXCLUDED.actor_user_id,created_at=NOW()",[orgId,currentId,targetId,expiresAt.toISOString(),user.id]);
+   await recordSystemEvent(orgId,"tariff_downgrade_scheduled","Запланировано понижение тарифа до «"+target.name+"»",{previousTariffId:currentId,newTariffId:targetId,effectiveAt:expiresAt.toISOString()},"tariff-downgrade:"+orgId+":"+targetId+":"+expiresAt.toISOString(),user.id);
+   return send(res,200,{ok:true,mode:"downgrade_scheduled",tariffId:targetId,tariffName:target.name,effectiveAt:expiresAt.toISOString()});
+  }catch(error){console.error("Organization tariff change error:",error.message);return send(res,400,{error:error.message||"Не удалось сменить тариф"})}
+ }
+ const orgTariffChangeCancelMatch=u.pathname.match(/^\\/api\\/organizations\\/([^/]+)\\/tariff-change\\/cancel$/);
+ if(req.method==="POST"&&orgTariffChangeCancelMatch){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  try{const orgId=decodeURIComponent(orgTariffChangeCancelMatch[1]),admin=db.users?.[orgId];if(!admin||admin.role!=="admin")return send(res,404,{error:"Организация не найдена"});
+   const result=await pgStore.pool.query("DELETE FROM organization_tariff_changes WHERE organization_id=$1 RETURNING previous_tariff_id,new_tariff_id,effective_at");if(!result.rowCount)return send(res,404,{error:"Запланированное понижение не найдено"});
+   const item=result.rows[0];await recordSystemEvent(orgId,"tariff_downgrade_cancelled","Создатель отменил запланированное понижение тарифа",{previousTariffId:item.previous_tariff_id,newTariffId:item.new_tariff_id,effectiveAt:item.effective_at},"tariff-downgrade-cancelled:"+orgId+":"+new Date(item.effective_at).toISOString(),user.id);
+   return send(res,200,{ok:true});
+  }catch(error){console.error("Tariff downgrade cancellation error:",error.message);return send(res,503,{error:"Не удалось отменить запланированное понижение"})}
  }
  const orgTariffHistoryMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff-history$/);
 if(req.method==="GET"&&orgTariffHistoryMatch){
@@ -1155,6 +1201,7 @@ async function start(){
  const retentionTimer=setInterval(runCollectionRetention,24*60*60*1000);retentionTimer.unref();
  await runSubscriptionLifecycle();
  const subscriptionTimer=setInterval(()=>runSubscriptionLifecycle().catch(error=>console.error("Subscription lifecycle error:",error.message)),SUBSCRIPTION_CHECK_INTERVAL_MS);subscriptionTimer.unref();
+setInterval(()=>applyDueTariffChanges({pool:pgStore?.pool,read,write,recordTariffAssignment,recordSystemEvent}).catch(error=>console.error("Scheduled tariff change error:",error.message)),60*1000).unref();
  await pendingDbWrite;
  app.listen(PORT,HOST,()=>console.log(`TourBoard server: http://${HOST}:${PORT} (PostgreSQL)`));
 }
