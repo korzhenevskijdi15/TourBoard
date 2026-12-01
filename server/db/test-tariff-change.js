@@ -1,0 +1,10 @@
+"use strict";
+const assert=require("node:assert/strict");
+const {calculateUpgrade,periodPrice}=require("../tariff-change");
+const oldTariff={periodPrices:{"1":1000,"3":2700,"6":5000,"12":9000}},newTariff={periodPrices:{"1":1500,"3":3900,"6":7200,"12":13000}};
+const result=calculateUpgrade({oldTariff,newTariff,periodMonths:1,startsAt:"2026-12-01T00:00:00Z",expiresAt:"2027-01-01T00:00:00Z",now:Date.parse("2026-12-16T00:00:00Z")});
+assert.equal(result.amount,258.06);assert.equal(result.oldPrice,1000);assert.equal(result.newPrice,1500);
+assert.throws(()=>calculateUpgrade({oldTariff,newTariff:oldTariff,periodMonths:1,startsAt:"2026-12-01",expiresAt:"2027-01-01"}),/более дорогим/);
+assert.throws(()=>periodPrice(oldTariff,2),/период/);
+assert.throws(()=>calculateUpgrade({oldTariff,newTariff,periodMonths:1,startsAt:"2026-12-01",expiresAt:"2026-12-10",now:Date.parse("2026-12-11T00:00:00Z")}),/оставшийся оплаченный период/);
+console.log("Tariff change tests passed: prorated upgrade calculation and validation.");
