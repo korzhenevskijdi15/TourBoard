@@ -38,7 +38,7 @@ if(currentUser.role==="admin"){
  $("adminSettingsTab").hidden=false;$("adminSettingsTab").style.display="";
  $("managerSettingsTab").hidden=true;$("managerSettingsTab").style.display="none";
  $("clientsTab").hidden=false;$("clientsTab").style.display="";
- $("organizationTab").hidden=false;$("organizationTab").style.display="";
+ $("organizationTab").hidden=true;$("organizationTab").style.display="none";
  $("managersTab").hidden=false;$("managersTab").style.display="";
  $("organizationsTab").hidden=true;$("organizationsTab").style.display="none";$("creatorOrdersTab").hidden=true;$("creatorOrdersTab").style.display="none";
  $("tariffsTab").hidden=true;$("tariffsTab").style.display="none";
