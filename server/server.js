@@ -136,10 +136,25 @@ function runCollectionRetention(){const db=read(),now=Date.now();let changed=fal
 
 const SUBSCRIPTION_CHECK_INTERVAL_MS=15*60*1000;
 const {createSubscriptionNotificationService}=require("./subscription-notifications");
-let subscriptionNotifications=null;
+const {createCreatorNotificationService}=require("./creator-notifications");
+let subscriptionNotifications=null,creatorNotifications=null;
 async function runSubscriptionLifecycle(){
  if(!pgStore||!subscriptionNotifications)return;
- return subscriptionNotifications.runLifecycle({db:read(),recordAccessEvent,recordSystemEvent});
+ await subscriptionNotifications.runLifecycle({db:read(),recordAccessEvent,recordSystemEvent});
+ const currentDb=read(),now=Date.now();
+ for(const admin of Object.values(currentDb.users||{}).filter(item=>item.role==="admin")){
+  const org=currentDb.organizations?.[admin.id];if(!org?.accessExpiresAt)continue;
+  const expiry=new Date(org.accessExpiresAt).getTime();if(!Number.isFinite(expiry))continue;
+  const settings=orgSettingsFor(currentDb,admin),organizationName=settings.companyName||"Организация";
+  const access=organizationAccessState(currentDb,admin,now);
+  if((org.accessType||"paid")==="paid"&&expiry<=now&&!org.paidAccessTerminationMode){
+   await creatorNotifications?.enqueue("paid_period_ended",{organizationId:admin.id,organizationName,details:{expiresAt:org.accessExpiresAt},eventKey:"paid-period-ended:"+admin.id+":"+new Date(expiry).toISOString()});
+  }
+  if(access.status==="suspended"&&org.accessSuspensionMode!=="immediate"){
+   await creatorNotifications?.enqueue("access_suspended",{organizationId:admin.id,organizationName,details:{expiresAt:org.accessExpiresAt},eventKey:"access-suspended:"+admin.id+":"+new Date(expiry).toISOString()});
+  }
+ }
+ await creatorNotifications?.deliverPending();
 }
 const app=http.createServer(async(req,res)=>{
  applyCors(req,res);
@@ -481,6 +496,7 @@ const app=http.createServer(async(req,res)=>{
    write(nextDb,{organizationDeletion:audit});
    if(!(await waitForDatabaseWrite(res)))return;
    for(const [token,session] of sessions)if(userIdSet.has(session.userId))sessions.delete(token);
+   await creatorNotifications?.enqueue("organization_deleted",{organizationId:orgId,organizationName,details:{deletedAt,counts:audit.counts},eventKey:"organization-deleted:"+orgId+":"+deletedAt});
    return send(res,200,{ok:true,organizationId:orgId,organizationName,deletedAt,counts:audit.counts});
   }catch(error){console.error("Organization deletion error:",error.message);return send(res,503,{error:"Не удалось удалить организацию. Данные не должны считаться удалёнными до успешного ответа сервера."})}
  }
@@ -537,8 +553,9 @@ const orgFreeAccessMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/free-
    await recordSystemEvent(orgId,"organization_free_access_terminated","Создатель досрочно прекратил бесплатный доступ. Начался трёхдневный льготный период.",{tariffId:org.tariffId,expiresAt:now,reason,gracePeriodDays:3});
    const notificationId=crypto.randomBytes(12).toString("hex");
    await pgStore.pool.query("INSERT INTO organization_notifications(id,organization_id,notification_type,title,body,payload) VALUES($1,$2,$3,$4,$5,$6::jsonb)",[notificationId,orgId,"free_access_terminated","Бесплатный доступ досрочно прекращён","Создатель TourBoard досрочно прекратил бесплатный доступ вашей организации. Начался трёхдневный льготный период. Причина: "+reason,JSON.stringify({reason,expiresAt:now,gracePeriodDays:3})]);
-   write(db);
+   write(db);await pendingDbWrite;
    if(subscriptionNotifications){const settings=orgSettingsFor(db,admin);await subscriptionNotifications.enqueue(orgId,org,settings,"terminated",now,now);await subscriptionNotifications.deliverPending();}
+   await creatorNotifications?.enqueue("paid_access_terminated",{organizationId:orgId,organizationName:orgSettingsFor(db,admin).companyName||"Организация",details:{reason,mode:"grace"},eventKey:"access-terminated:"+orgId+":"+now});
    return send(res,200,{ok:true,accessExpiresAt:now,graceEndsAt:new Date(Date.parse(now)+3*24*60*60*1000).toISOString(),notificationCreated:true});
   }catch(error){console.error("Free access termination error:",error.message);return send(res,400,{error:error.message||"Не удалось прекратить бесплатный доступ"})}
  }
@@ -565,6 +582,7 @@ const orgFreeAccessMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/free-
    await pgStore.pool.query("INSERT INTO organization_notifications(id,organization_id,notification_type,title,body,payload) VALUES($1,$2,$3,$4,$5,$6::jsonb)",[notificationId,orgId,"paid_access_terminated",title,noticeBody,JSON.stringify({reason,mode,originalExpiresAt,terminatedAt:now,gracePeriodDays})]);
    write(db);
    if(subscriptionNotifications){const settings=orgSettingsFor(db,admin);await subscriptionNotifications.enqueue(orgId,org,settings,mode==="immediate"?"terminated_immediate":"terminated",now,now);await subscriptionNotifications.deliverPending();}
+   await creatorNotifications?.enqueue("paid_access_terminated",{organizationId:orgId,organizationName:orgSettingsFor(db,admin).companyName||"Организация",details:{reason,mode},eventKey:"access-terminated:"+orgId+":"+now});
    return send(res,200,{ok:true,mode,graceEndsAt:mode==="grace"?new Date(Date.parse(now)+3*24*60*60*1000).toISOString():null,notificationCreated:true});
   }catch(error){console.error("Paid access termination error:",error.message);return send(res,400,{error:error.message||"Не удалось прекратить оплаченный доступ"})}
  }
@@ -584,7 +602,9 @@ const orgFreeAccessMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/free-
    await recordSystemEvent(orgId,"organization_paid_access_restored",hasRemainingPaidTime?"Создатель восстановил оставшуюся часть оплаченного доступа":"Создатель снял досрочную блокировку; оплаченный период завершён, новый период не создан.",{tariffId:org.tariffId,originalExpiresAt,hasRemainingPaidTime,reason});
    const notificationId=crypto.randomBytes(12).toString("hex"),title=hasRemainingPaidTime?"Доступ организации восстановлен":"Досрочная блокировка снята",noticeBody=hasRemainingPaidTime?"Восстановлена оставшаяся часть оплаченного доступа. Причина: "+reason:"Досрочная блокировка снята, но оплаченный период завершён. Для полного доступа требуется продление. Причина: "+reason;
    await pgStore.pool.query("INSERT INTO organization_notifications(id,organization_id,notification_type,title,body,payload) VALUES($1,$2,$3,$4,$5,$6::jsonb)",[notificationId,orgId,"paid_access_restored",title,noticeBody,JSON.stringify({reason,originalExpiresAt,hasRemainingPaidTime,restoredAt:now})]);
-   write(db);if(subscriptionNotifications){const settings=orgSettingsFor(db,admin);await subscriptionNotifications.enqueue(orgId,org,settings,hasRemainingPaidTime?"restored":"restored_expired",org.accessExpiresAt,now);await subscriptionNotifications.deliverPending();}return send(res,200,{ok:true,hasRemainingPaidTime,accessExpiresAt:org.accessExpiresAt,notificationCreated:true});
+   write(db);await pendingDbWrite;if(subscriptionNotifications){const settings=orgSettingsFor(db,admin);await subscriptionNotifications.enqueue(orgId,org,settings,hasRemainingPaidTime?"restored":"restored_expired",org.accessExpiresAt,now);await subscriptionNotifications.deliverPending();}
+   await creatorNotifications?.enqueue("paid_access_restored",{organizationId:orgId,organizationName:orgSettingsFor(db,admin).companyName||"Организация",details:{reason,hasRemainingPaidTime,expiresAt:org.accessExpiresAt},eventKey:"access-restored:"+orgId+":"+now});
+   return send(res,200,{ok:true,hasRemainingPaidTime,accessExpiresAt:org.accessExpiresAt,notificationCreated:true});
   }catch(error){console.error("Paid access restoration error:",error.message);return send(res,400,{error:error.message||"Не удалось восстановить доступ"})}
  }
 const orgTariffMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff$/);
@@ -655,6 +675,21 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
   const organizationOwner=user.role==="manager"?(db.users?.[user.adminId]||user):user;
   const organization=orgSettingsFor(db,organizationOwner);
   return send(res,200,{authenticated:true,companyName:organization.companyName||"TourBoard",logo:organization.logo||"/logo/tourboard-logo.png",user:safeUser(user)});
+ }
+ if(req.method==="GET"&&u.pathname==="/api/creator/notification-settings"){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  const settings=user.settings||{},categories=settings.creatorNotifications||{};
+  return send(res,200,{email:settings.notificationEmail||"",paidPeriodEnded:categories.paidPeriodEnded!==false,paymentFailed:categories.paymentFailed!==false});
+ }
+ if(req.method==="POST"&&u.pathname==="/api/creator/notification-settings"){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  try{
+   const input=await body(req),email=String(input.email||"").trim().toLowerCase();
+   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return send(res,400,{error:"Укажите корректный email для уведомлений"});
+   const stored=db.users?.[user.id];if(!stored)return send(res,404,{error:"Учётная запись Создателя не найдена"});
+   stored.settings={...(stored.settings||{}),notificationEmail:email,creatorNotifications:{paidPeriodEnded:input.paidPeriodEnded!==false,paymentFailed:input.paymentFailed!==false}};
+   write(db);return send(res,200,{ok:true,email,paidPeriodEnded:stored.settings.creatorNotifications.paidPeriodEnded,paymentFailed:stored.settings.creatorNotifications.paymentFailed});
+  }catch(error){return send(res,400,{error:error.message||"Не удалось сохранить настройки уведомлений"})}
  }
  if(req.method==="POST"&&u.pathname==="/api/account"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Изменять логин и пароль может только Создатель"});
@@ -956,6 +991,7 @@ async function start(){
  const migrations=fs.readdirSync(migrationsDir).filter(name=>name.endsWith(".sql")&&/^[0-9]{3}_/.test(name)).sort().map(name=>({name,sql:fs.readFileSync(path.join(migrationsDir,name),"utf8")}));
  dbCache=await pgStore.initialize(schema,migrations);
  subscriptionNotifications=createSubscriptionNotificationService({pool:pgStore.pool,read,orgSettingsFor,resetMailTransport,recordSystemEvent});
+ creatorNotifications=createCreatorNotificationService({pool:pgStore.pool,read,resetMailTransport,recordSystemEvent});
  fs.writeFileSync(DATA,JSON.stringify(dbCache,null,2),"utf8");
  await provisionCreator();
  runCollectionRetention();

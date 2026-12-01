@@ -23,7 +23,8 @@ async function main() {
     "002_subscription_lifecycle.sql",
     "003_subscription_notification_hygiene.sql",
     "004_uncertain_notification_delivery.sql",
-    "005_organization_notifications.sql"
+    "005_organization_notifications.sql",
+    "006_creator_notifications.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });

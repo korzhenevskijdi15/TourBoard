@@ -43,6 +43,8 @@ jobs:
       - name: Validate server and access-test JavaScript
         run: |
           node --check server/server.js
+          node --check server/creator-notifications.js
+          node --check server/db/test-creator-notifications.js
           node --check server/organization-archive.js
           node --check server/db/test-organization-archive.js
           node --check server/db/test-organization-deletion.js
