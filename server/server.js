@@ -878,7 +878,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    if(!org){
     if(!isNewAccount){await client.query("ROLLBACK");transactionOpen=false;return send(res,409,{error:"Для существующей учётной записи не найдена организация"});}
     const localPart=buyerEmail.split("@")[0].replace(/[^a-zA-Z0-9а-яА-Я_-]/g," ").trim().slice(0,80)||"клиента";
-    const settings={...defaultOrganization,companyName:"Организация "+localPart,email:buyerEmail};
+    const settings={...defaultOrganization,companyName:"Организация "+localPart,logo:"",address:"",website:"",phone:"",email:buyerEmail,telegram:"",whatsapp:"",max:"",vk:"",welcomeText:""};
     org=db.organizations[orgId]={id:orgId,adminId:orgId,userLimit:null,tariffId:order.tariff_id,accessType:"paid",settings};
    }
    const processed=org.processedOrderResults||{};
