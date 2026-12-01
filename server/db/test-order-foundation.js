@@ -18,11 +18,12 @@ function main() {
     id: "tariff_demo",
     name: "Старт 0.2",
     monthlyPrice: 1490,
+    periodPrices: {"1":1490,"3":3990,"6":7490,"12":13990},
     userLimit: 2,
     availableTemplates: ["modern", "travel"],
     analyticsLevel: "basic"
   };
-  const snapshot = createOrderSnapshot(tariff, "2026-12-01T10:00:00.000Z");
+  const snapshot = createOrderSnapshot(tariff, 1, "2026-12-01T10:00:00.000Z");
   assert.deepEqual(snapshot, {
     schemaVersion: 1,
     tariffId: "tariff_demo",
@@ -41,6 +42,13 @@ function main() {
   tariff.availableTemplates.push("simple");
   assert.equal(snapshot.tariffName, "Старт 0.2", "An order snapshot must not change with the tariff");
   assert.equal(snapshot.amount, 1490);
+  assert.equal(snapshot.periodMonths, 1);
+  assert.equal(snapshot.periodPrices["12"], 13990);
+  assert.equal(createOrderSnapshot(tariff, 3).amount, 3990);
+  assert.equal(createOrderSnapshot(tariff, 6).amount, 7490);
+  assert.equal(createOrderSnapshot(tariff, 12).amount, 13990);
+  assert.throws(() => createOrderSnapshot(tariff, 2), /период 1, 3, 6 или 12/);
+  assert.throws(() => createOrderSnapshot({...tariff, periodPrices: {"1":1490}}, 3), /не задана положительная стоимость/);
   assert.deepEqual(snapshot.availableTemplates, ["modern", "travel"]);
   assert.throws(() => createOrderSnapshot({...tariff, monthlyPrice: 0}), /положительной стоимостью/);
 
@@ -63,7 +71,7 @@ function main() {
     createdAt: "2026-12-01T10:00:00.000Z"
   });
 
-  console.log("Order foundation tests passed: email normalization, idempotency key validation, one-month snapshot immutability, and response serialization.");
+  console.log("Order foundation tests passed: email normalization, idempotency key validation, multi-period snapshot immutability, and response serialization.");
 }
 
 main();
