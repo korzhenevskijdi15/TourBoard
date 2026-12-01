@@ -1457,6 +1457,7 @@ body.subscription-readonly #editor .actions{opacity:.55}
 .client-template-journal .client-shell{width:min(100% - 24px,900px);max-width:900px}
 .client-template-journal .client-main{background:#f6f1e7;box-shadow:none;border-radius:0;overflow:visible}
 .client-template-journal .journal-page{max-width:760px;margin:0 auto;background:#f6f1e7;color:#231f1c;font-family:Arial,Helvetica,sans-serif}
+.client-template-journal .client-header{display:none!important}
 .client-template-journal .journal-header{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:22px 30px;border-bottom:1px solid #231f1c}
 .client-template-journal .journal-brand img{display:block;width:130px;max-width:100%;height:auto}
 .client-template-journal .journal-brand strong{font:bold 18px Arial,Helvetica,sans-serif}
@@ -1490,7 +1491,8 @@ body.subscription-readonly #editor .actions{opacity:.55}
 .client-template-journal .journal-offer h2{margin:7px 0;color:#231f1c;font:400 29px/1.2 Georgia,"Times New Roman",serif}
 .client-template-journal .journal-offer h2 a{color:inherit;text-decoration:none}
 .client-template-journal .journal-location{margin-top:7px;color:#756c61;font:italic 13px/1.5 Georgia,"Times New Roman",serif}
-.client-template-journal .journal-description{margin:17px 0;color:#39332e;font:15px/1.7 Georgia,"Times New Roman",serif;white-space:pre-line}
+.client-template-journal .journal-description{margin:17px 0 7px;color:#39332e;font:15px/1.7 Georgia,"Times New Roman",serif;white-space:pre-line;overflow-wrap:anywhere}
+.client-template-journal .journal-description-toggle{display:inline-block;margin:0 0 8px;padding:0;border:0;background:transparent;color:#b0432a;font:bold 12px Arial,Helvetica,sans-serif;cursor:pointer}
 .client-template-journal .journal-details{margin-top:18px;padding:12px 0;border-top:1px solid #231f1c}
 .client-template-journal .journal-detail{display:grid;grid-template-columns:minmax(110px,30%) 1fr;gap:14px;padding:7px 0;border-bottom:1px solid #eee8df}
 .client-template-journal .journal-detail span{color:#756c61;font:10px/1.5 Arial,Helvetica,sans-serif;letter-spacing:.6px;text-transform:uppercase}
