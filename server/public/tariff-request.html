@@ -15,6 +15,7 @@
 <p class="intro">Выберите тариф и укажите электронную почту. Она будет использоваться как логин администратора организации после подключения онлайн-оплаты.</p>
 <form id="order-form">
 <label class="field"><span>Тариф</span><select id="tariff" name="tariffId" required disabled><option value="">Загружаем тарифы…</option></select></label>
+<label class="field"><span>Период</span><select id="period" name="periodMonths" required disabled><option value="1">1 месяц</option><option value="3">3 месяца</option><option value="6">6 месяцев</option><option value="12">12 месяцев</option></select></label>
 <div class="summary" id="summary"><strong id="summary-name">Выберите тариф</strong><small id="summary-price">Стоимость будет показана здесь</small></div>
 <label class="field"><span>Электронная почта</span><input id="email" name="email" type="email" autocomplete="email" maxlength="254" placeholder="name@example.com" required></label>
 <button class="submit" id="submit" type="submit" disabled>Создать заказ</button>
@@ -25,7 +26,7 @@
 </main>
 <script>
 (()=>{
- const form=document.getElementById("order-form"),select=document.getElementById("tariff"),email=document.getElementById("email"),submit=document.getElementById("submit"),message=document.getElementById("message"),summaryName=document.getElementById("summary-name"),summaryPrice=document.getElementById("summary-price");
+ const form=document.getElementById("order-form"),select=document.getElementById("tariff"),periodSelect=document.getElementById("period"),email=document.getElementById("email"),submit=document.getElementById("submit"),message=document.getElementById("message"),summaryName=document.getElementById("summary-name"),summaryPrice=document.getElementById("summary-price");
  let tariffs=[],idempotencyKey=null;
  const money=value=>new Intl.NumberFormat("ru-RU",{maximumFractionDigits:0}).format(value)+" ₽";
  const show=(kind,text)=>{message.className=kind;message.textContent=text};
@@ -33,8 +34,9 @@
  const updateSummary=()=>{
   const tariff=tariffs.find(item=>String(item.id)===select.value);
   summaryName.textContent=tariff?tariff.name:"Выберите тариф";
-  summaryPrice.textContent=tariff&&Number(tariff.monthlyPrice)>0?money(tariff.monthlyPrice)+" за 1 месяц":"Стоимость будет показана здесь";
-  submit.disabled=!tariff||Number(tariff.monthlyPrice)<=0;
+  const period=Number(periodSelect.value),price=tariff?Number((tariff.periodPrices||{})[String(period)]||0):0;
+  summaryPrice.textContent=price>0?money(price)+" за "+period+" мес.":"Для выбранного периода стоимость не задана";
+  submit.disabled=!tariff||price<=0;
  };
  const load=async()=>{
   try{
@@ -45,11 +47,12 @@
    const params=new URLSearchParams(location.search),requested=params.get("tariffId"),legacyName=params.get("tariff");
    const match=tariffs.find(t=>requested&&String(t.id)===requested)||tariffs.find(t=>legacyName&&t.name===legacyName);
    if(match)select.value=String(match.id);
-   select.disabled=false;updateSummary();
+   select.disabled=false;periodSelect.disabled=false;updateSummary();
    if(!tariffs.length)show("error","Сейчас нет тарифов, доступных для оформления заказа.");
   }catch(error){show("error",error.message||"Не удалось загрузить тарифы. Обновите страницу.");}
  };
  select.addEventListener("change",()=>{idempotencyKey=null;message.textContent="";message.className="";updateSummary();});
+ periodSelect.addEventListener("change",()=>{idempotencyKey=null;message.textContent="";message.className="";updateSummary();});
  form.addEventListener("submit",async event=>{
   event.preventDefault();const tariff=tariffs.find(item=>String(item.id)===select.value);
   if(!tariff)return show("error","Выберите доступный тариф.");
@@ -57,7 +60,7 @@
   if(!idempotencyKey)idempotencyKey=key();
   submit.disabled=true;submit.textContent="Создаём заказ…";message.textContent="";message.className="";
   try{
-   const response=await fetch("/api/orders",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","Idempotency-Key":idempotencyKey},body:JSON.stringify({tariffId:String(tariff.id),email:email.value})});
+   const response=await fetch("/api/orders",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","Idempotency-Key":idempotencyKey},body:JSON.stringify({tariffId:String(tariff.id),periodMonths:Number(periodSelect.value),email:email.value})});
    const result=await response.json();if(!response.ok)throw new Error(result.error||"Не удалось создать заказ");
    show("success","Заказ создан. Номер: "+result.id+". Статус: "+(result.status==="pending"?"ожидает оплаты":result.status)+". Сумма: "+money(result.amount)+". Онлайн-оплата пока недоступна — повторно отправлять форму не нужно.");
    form.querySelectorAll("input,select,button").forEach(control=>control.disabled=true);
