@@ -217,6 +217,15 @@ function initCollectionControls(collection){
  const editButton=document.getElementById("editCollectionButton");
  if(editButton)editButton.onclick=()=>{location.href="/edit/"+encodeURIComponent(id)};
  if(!managerMode||!bar)return;bar.hidden=false;
+ const allowedTemplates=Array.isArray(collection.availableTemplates)?new Set(collection.availableTemplates):null;
+ menu.querySelectorAll("[data-template]").forEach(button=>{
+  const key=button.dataset.template;
+  const allowed=!allowedTemplates||allowedTemplates.has(key)||(key==="cards-scroll"&&allowedTemplates.has("tearoff"));
+  button.hidden=!allowed;
+ });
+ const visibleTemplateButtons=[...menu.querySelectorAll("[data-template]")].filter(button=>!button.hidden);
+ choose.disabled=visibleTemplateButtons.length===0;
+ if(!visibleTemplateButtons.length)choose.title="По тарифу организации нет доступных шаблонов";
  function closeMenus(){menu.hidden=true;socialMenu.hidden=true;choose.setAttribute("aria-expanded","false");socialButton.setAttribute("aria-expanded","false")}
  function refreshTemplateMenu(){menu.querySelectorAll("[data-template]").forEach(button=>{const active=button.dataset.template===(currentTemplate==="tearoff"?"cards-scroll":currentTemplate);button.setAttribute("aria-checked",String(active));button.classList.toggle("selected",active);button.innerHTML=esc(templateLabels[button.dataset.template])+ (active?' <span class="template-check" aria-hidden="true">✓</span>':"")})}
  refreshTemplateMenu();choose.onclick=()=>{const opening=menu.hidden;closeMenus();menu.hidden=!opening;choose.setAttribute("aria-expanded",String(opening))};
