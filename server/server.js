@@ -674,6 +674,27 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
   const organization=orgSettingsFor(db,organizationOwner);
   return send(res,200,{authenticated:true,companyName:organization.companyName||"TourBoard",logo:organization.logo||"/logo/tourboard-logo.png",user:safeUser(user)});
  }
+ if(req.method==="GET"&&u.pathname==="/api/creator/orders"){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  try{
+   const status=String(u.searchParams.get("status")||"").trim(),query=String(u.searchParams.get("q")||"").trim().slice(0,200);
+   const from=String(u.searchParams.get("from")||"").trim(),to=String(u.searchParams.get("to")||"").trim();
+   const validDate=value=>!value||(/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value);
+   if(!validDate(from)||!validDate(to))return send(res,400,{error:"Укажите корректный период фильтра"});
+   if(from&&to&&from>to)return send(res,400,{error:"Начало периода не может быть позже окончания"});
+   const allowedStatuses=["pending","paid","failed","cancelled"];if(status&&!allowedStatuses.includes(status))return send(res,400,{error:"Неизвестный статус заказа"});
+   const conditions=[],params=[];
+   if(status){params.push(status);conditions.push("status=$"+params.length)}
+   if(query){params.push("%"+query+"%");conditions.push("(id ILIKE $"+params.length+" OR buyer_email ILIKE $"+params.length+" OR COALESCE(snapshot->>'tariffName','') ILIKE $"+params.length+")")}
+   if(from){params.push(from);conditions.push("created_at >= $"+params.length+"::date")}
+   if(to){params.push(to);conditions.push("created_at < ($"+params.length+"::date + INTERVAL '1 day')")}
+   const where=conditions.length?" WHERE "+conditions.join(" AND "):"";
+   const page=Math.max(1,Math.min(100000,Number.parseInt(u.searchParams.get("page")||"1",10)||1)),pageSize=50,offset=(page-1)*pageSize;
+   const countResult=await pgStore.pool.query("SELECT COUNT(*)::int AS total FROM orders"+where,params);
+   const ordersResult=await pgStore.pool.query("SELECT id,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot,created_at,paid_at,access_starts_at,access_expires_at,organization_id FROM orders"+where+" ORDER BY created_at DESC,id DESC LIMIT $"+(params.length+1)+" OFFSET $"+(params.length+2),[...params,pageSize,offset]);
+   return send(res,200,{orders:ordersResult.rows.map(row=>({...row,amount:Number(row.amount),period_months:Number(row.period_months),snapshot:row.snapshot||{}})),total:countResult.rows[0]?.total||0,page,pageSize,statuses:allowedStatuses});
+  }catch(error){console.error("Creator orders list error:",error.message);return send(res,503,{error:"Не удалось загрузить список заказов"})}
+ }
  if((req.method==="GET"&&u.pathname==="/api/creator/events")||(req.method==="GET"&&u.pathname==="/api/creator/events/export.xlsx")){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   try{

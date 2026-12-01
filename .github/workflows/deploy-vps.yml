@@ -53,6 +53,7 @@ jobs:
           node --check server/db/test-organization-archive.js
           node --check server/db/test-organization-deletion.js
           node --check server/public/cabinet.js
+          node --check server/db/test-creator-orders.js
           node --check server/subscription-access.js
           node --check server/time-zone.js
           node --check server/db/test-subscription-access.js
