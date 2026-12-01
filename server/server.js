@@ -685,7 +685,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   try{
    const input=await body(req),email=String(input.email||"").trim().toLowerCase();
-   if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return send(res,400,{error:"Укажите корректный email для уведомлений"});
+   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return send(res,400,{error:"Укажите корректный email для уведомлений"});
    const stored=db.users?.[user.id];if(!stored)return send(res,404,{error:"Учётная запись Создателя не найдена"});
    stored.settings={...(stored.settings||{}),notificationEmail:email,creatorNotifications:{paidPeriodEnded:input.paidPeriodEnded!==false,paymentFailed:input.paymentFailed!==false}};
    write(db);return send(res,200,{ok:true,email,paidPeriodEnded:stored.settings.creatorNotifications.paidPeriodEnded,paymentFailed:stored.settings.creatorNotifications.paymentFailed});
