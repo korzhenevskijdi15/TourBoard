@@ -7,7 +7,7 @@ assert.throws(() => normalizeTrialEmail("not-an-email"), /корректный e
 const trial = createTrialPeriod("2026-12-01T10:30:00.000Z", "Europe/Moscow");
 assert.equal(trial.startedAt, "2026-12-01T10:30:00.000Z");
 assert.equal(trial.expiresAt, "2026-12-08T10:30:00.000Z");
-assert.equal(addCalendarDays("2026-03-25T10:00:00.000Z", 7, "Europe/Amsterdam"), "2026-04-01T10:00:00.000Z",
+assert.equal(addCalendarDays("2026-03-25T10:00:00.000Z", 7, "Europe/Amsterdam"), "2026-04-01T09:00:00.000Z",
   "Calendar-day addition preserves local wall-clock time across DST changes");
 const first = extendTrialPeriod({
   startedAt: trial.startedAt, expiresAt: trial.expiresAt, requestedDays: 4, extendedDays: 0,
