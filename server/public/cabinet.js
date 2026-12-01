@@ -597,7 +597,7 @@ if(organizationCreateForm){
 }
 $("organizationCreateForm").addEventListener("submit",async e=>{
  e.preventDefault();const f=new FormData(e.currentTarget),payload={};["companyName","adminName","username","password","phone","email","website","telegram","whatsapp","max","vk","tariffId","accessExpiresAt","timeZone"].forEach(k=>payload[k]=f.get(k));payload.trialPeriod=f.get("trialPeriod")==="on";const result=$("organizationCreateResult");result.textContent="Создаём организацию…";
- try{const r=await fetch("/api/organizations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось создать организацию");result.textContent=payload.trialPeriod?"Организация создана. Пробный период — 7 дней; письмо отправлено на email организации.":"Организация и учётная запись администратора созданы.";e.currentTarget.reset();const trialToggle=e.currentTarget.elements.trialPeriod;if(trialToggle){trialToggle.checked=true;trialToggle.dispatchEvent(new Event("change"))}await loadOrganizations()}
+ try{const r=await fetch("/api/organizations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось создать организацию");result.textContent=payload.trialPeriod?"Организация создана. Пробный период — 7 дней.":"Организация и учётная запись администратора созданы.";e.currentTarget.reset();const trialToggle=e.currentTarget.elements.trialPeriod;if(trialToggle){trialToggle.checked=true;trialToggle.dispatchEvent(new Event("change"))}await loadOrganizations()}
  catch(err){result.textContent="Ошибка: "+err.message}
 });
 })();
