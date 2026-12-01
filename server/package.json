@@ -19,7 +19,8 @@
     "test:creator-event-access": "node db/test-creator-event-access.js",
     "test:notification-bell": "node db/test-notification-bell.js",
     "test:auto-renewal": "node db/test-auto-renewal.js",
-    "test:tariff-change": "node db/test-tariff-change.js"
+    "test:tariff-change": "node db/test-tariff-change.js",
+    "test:trial": "node db/test-trial-period.js"
   },
   "dependencies": {
     "nodemailer": "^7.0.10",
