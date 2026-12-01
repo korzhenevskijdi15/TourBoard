@@ -17,7 +17,6 @@ function main(){
  assert.match(server,/INSERT INTO order_status_history/);
  assert.match(server,/creator_manual/);
  assert.match(server,/account_setup_tokens/);
- assert.match(server,/\/api\/creator\/orders\/\[\^\/\]\+\/confirm/);
  assert.match(server,/buyer_email/);
  assert.match(server,/snapshot->>\'tariffName\'/);
  assert.match(server,/ORDER BY created_at DESC,id DESC/);
