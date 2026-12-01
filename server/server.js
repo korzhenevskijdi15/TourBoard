@@ -700,13 +700,13 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
     return res.end(file);
    }
    const page=Math.max(1,Math.min(100000,Number.parseInt(u.searchParams.get("page")||"1",10)||1)),pageSize=50,offset=(page-1)*pageSize;
-   const [countResult,eventsResult,typeResult]=await Promise.all([
+   const [countResult,eventsResult,typeResult,organizationResult]=await Promise.all([
     pgStore.pool.query("SELECT COUNT(*)::int AS total"+fromSql+where,params),
     pgStore.pool.query(select+fromSql+where+" ORDER BY e.occurred_at DESC,e.id DESC LIMIT $"+(params.length+1)+" OFFSET $"+(params.length+2),[...params,pageSize,offset]),
-    pgStore.pool.query("SELECT DISTINCT event_type FROM system_events ORDER BY event_type")
+    pgStore.pool.query("SELECT DISTINCT event_type FROM system_events ORDER BY event_type"),
+    pgStore.pool.query("SELECT DISTINCT e.organization_id AS id,COALESCE(NULLIF(o.payload->'settings'->>'companyName',''),NULLIF(org_admin.name,''),org_admin.username,NULLIF(e.payload->>'organizationName',''),e.organization_id,'—') AS name"+fromSql+" WHERE e.organization_id IS NOT NULL ORDER BY name")
    ]);
-   const organizations=Object.values(db.users||{}).filter(item=>item.role==="admin").map(admin=>({id:admin.id,name:orgSettingsFor(db,admin).companyName||admin.name||admin.username})).sort((a,b)=>a.name.localeCompare(b.name,"ru"));
-   return send(res,200,{events:eventsResult.rows,total:countResult.rows[0]?.total||0,page,pageSize,eventTypes:typeResult.rows.map(row=>row.event_type),organizations});
+   return send(res,200,{events:eventsResult.rows,total:countResult.rows[0]?.total||0,page,pageSize,eventTypes:typeResult.rows.map(row=>row.event_type),organizations:organizationResult.rows});
   }catch(error){console.error("Creator event journal error:",error.message);return send(res,503,{error:"Не удалось загрузить журнал событий"})}
  }
  if(req.method==="GET"&&u.pathname==="/api/creator/notification-settings"){
