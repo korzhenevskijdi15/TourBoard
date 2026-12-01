@@ -29,7 +29,8 @@ async function main() {
     "008_order_foundation.sql",
     "009_order_status_history.sql",
     "010_tariff_period_prices.sql",
-    "011_system_event_idempotency.sql"
+    "011_system_event_idempotency.sql",
+    "012_organization_auto_renewal.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });
@@ -123,6 +124,18 @@ async function main() {
       "Provider webhook event IDs must be unique"
     );
 
+    const autoRenewTable = await bootstrap.query("SELECT to_regclass('organization_auto_renewals') AS table_name");
+    assert.equal(autoRenewTable.rows[0].table_name, 'organization_auto_renewals');
+    const autoRenewColumns = await bootstrap.query("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='organization_auto_renewals'");
+    for (const column of ['organization_id','tariff_id','period_months','enabled','status','next_charge_at','last_price','consented_at','consented_by','pending_order_id']) assert.ok(autoRenewColumns.rows.some(row => row.column_name === column), 'Missing auto-renewal column ' + column);
+    await bootstrap.query("INSERT INTO organization_auto_renewals(organization_id,tariff_id,period_months,enabled,status,next_charge_at,last_price,consented_at,consented_by) VALUES('ci-auto-renew','ci-tariff',3,TRUE,'active',NOW()+INTERVAL '3 months',3990,NOW(),'ci-admin')");
+    await assert.rejects(bootstrap.query("INSERT INTO organization_auto_renewals(organization_id,tariff_id,period_months,enabled,status) VALUES('ci-auto-renew-invalid','ci-tariff',2,TRUE,'active')"), error => error.code === '23514');
+    await bootstrap.query("DELETE FROM organization_auto_renewals WHERE organization_id='ci-auto-renew'");
+    const paymentTypeCheck = await bootstrap.query("SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid='orders'::regclass AND conname='orders_payment_type_check'");
+    assert.match(paymentTypeCheck.rows[0].definition, /auto_renew/);
+    await bootstrap.query("INSERT INTO organization_notifications(id,organization_id,notification_type,title,body,notification_key) VALUES('ci-auto-renew-notice','ci-org','auto_renewal_price_changed','Price changed','New price','ci-auto-renew-price')");
+    await assert.rejects(bootstrap.query("INSERT INTO organization_notifications(id,organization_id,notification_type,title,body,notification_key) VALUES('ci-auto-renew-notice-duplicate','ci-org','auto_renewal_price_changed','Price changed','New price','ci-auto-renew-price')"), error => error.code === '23505');
+    await bootstrap.query("DELETE FROM organization_notifications WHERE id='ci-auto-renew-notice'");
     const journalIndex = await bootstrap.query("SELECT to_regclass('system_events_actor_time_idx') AS index_name");
     assert.equal(journalIndex.rows[0].index_name, "system_events_actor_time_idx", "Creator journal actor/time index must be migrated");
 
