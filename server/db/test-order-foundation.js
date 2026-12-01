@@ -25,10 +25,10 @@ function main() {
   };
   const snapshot = createOrderSnapshot(tariff, 1, "2026-12-01T10:00:00.000Z");
   assert.deepEqual(snapshot, {
-    schemaVersion: 1,
+    schemaVersion: 2,
     tariffId: "tariff_demo",
     tariffName: "Старт 0.2",
-    monthlyPrice: 1490,
+    periodPrices: {"1":1490,"3":3990,"6":7490,"12":13990},
     amount: 1490,
     periodMonths: 1,
     paymentType: "one_time",
@@ -50,7 +50,7 @@ function main() {
   assert.throws(() => createOrderSnapshot(tariff, 2), /период 1, 3, 6 или 12/);
   assert.throws(() => createOrderSnapshot({...tariff, periodPrices: {"1":1490}}, 3), /не задана положительная стоимость/);
   assert.deepEqual(snapshot.availableTemplates, ["modern", "travel"]);
-  assert.throws(() => createOrderSnapshot({...tariff, monthlyPrice: 0}), /положительной стоимостью/);
+  assert.throws(() => createOrderSnapshot({...tariff, periodPrices: {"1": 0}}), /не задана положительная стоимость/);
 
   const row = {
     id: "order_demo",
