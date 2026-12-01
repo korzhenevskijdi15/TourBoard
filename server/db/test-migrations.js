@@ -32,7 +32,8 @@ async function main() {
     "011_system_event_idempotency.sql",
     "012_organization_auto_renewal.sql",
     "013_organization_tariff_changes.sql",
-    "014_trial_period_registry.sql"
+    "014_trial_period_registry.sql",
+    "015_account_setup_tokens.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });
@@ -75,6 +76,10 @@ async function main() {
     const orderTables = await bootstrap.query("SELECT to_regclass('orders') AS orders_table, to_regclass('payment_webhook_events') AS webhook_table");
     const orderHistoryTable = await bootstrap.query("SELECT to_regclass('order_status_history') AS table_name");
     assert.equal(orderHistoryTable.rows[0].table_name, "order_status_history", "Order status history must be migrated");
+    const setupTokenTable = await bootstrap.query("SELECT to_regclass('account_setup_tokens') AS table_name");
+    assert.equal(setupTokenTable.rows[0].table_name, "account_setup_tokens", "One-time account setup tokens must be migrated");
+    const setupTokenColumns = await bootstrap.query("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='account_setup_tokens'");
+    for (const column of ["id","order_id","user_id","token_hash","expires_at","used_at","created_at"]) assert.ok(setupTokenColumns.rows.some(row => row.column_name === column), "Missing account setup token column " + column);
     assert.equal(orderTables.rows[0].orders_table, "orders", "The order table must be migrated");
     assert.equal(orderTables.rows[0].webhook_table, "payment_webhook_events", "The future webhook inbox must be migrated");
 
@@ -199,7 +204,7 @@ async function main() {
     const accessCount = await bootstrap.query("SELECT COUNT(*)::int AS count FROM organization_access_history WHERE dedupe_key='ci-access-key'");
     assert.equal(accessCount.rows[0].count, 1, "Access history idempotency key must prevent duplicates");
 
-    console.log("PostgreSQL migration tests passed: ordered migrations, repeat initialization, status CHECK, and idempotency constraints.");
+    console.log("PostgreSQL migration tests passed: ordered migrations, repeat initialization, order and account setup token tables, status CHECK, and idempotency constraints.");
   } finally {
     await store.close();
     await bootstrap.end();

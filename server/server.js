@@ -11,12 +11,24 @@ function resetMailTransport(){
  mailTransport=nodemailer.createTransport({host:process.env.SMTP_HOST||"smtp.spaceweb.ru",port:Number(process.env.SMTP_PORT||465),secure:String(process.env.SMTP_SECURE||"true").toLowerCase()==="true",auth:{user:process.env.SMTP_USER||"offers@tourboard.online",pass:smtpPass},connectionTimeout:15000,greetingTimeout:15000,socketTimeout:30000});
  return mailTransport;
 }
+async function sendAccountSetupEmail(email,token){
+ const url=PUBLIC_URL+"/create-password?token="+encodeURIComponent(token),transport=resetMailTransport(),from=process.env.SMTP_FROM||"TourBoard <offers@tourboard.online>";
+ const html='<div style="font-family:Arial,sans-serif;color:#20344d;max-width:560px;margin:auto"><h2 style="color:#1769b2">Добро пожаловать в TourBoard</h2><p>Создатель подтвердил ваш заказ. Для доступа к личному кабинету создайте пароль по одноразовой ссылке:</p><p style="margin:24px 0"><a href="'+url+'" style="display:inline-block;background:#1769b2;color:#fff;text-decoration:none;padding:13px 20px;border-radius:8px">Создать пароль</a></p><p>Ссылка действует 24 часа и может быть использована только один раз. Если вы не оформляли заказ, проигнорируйте это письмо.</p></div>';
+ await transport.sendMail({from,to:email,subject:"Создайте пароль для TourBoard",html,text:"Создатель подтвердил ваш заказ в TourBoard. Создайте пароль по ссылке: "+url+"\nСсылка действует 24 часа и используется один раз."});
+}
+async function issueAccountSetupToken(client,orderId,userId){
+ await client.query("UPDATE account_setup_tokens SET used_at=NOW() WHERE user_id=$1 AND used_at IS NULL",[userId]);
+ const setup=createAccountSetupToken();
+ await client.query("INSERT INTO account_setup_tokens(id,order_id,user_id,token_hash,expires_at) VALUES($1,$2,$3,$4,$5)",[crypto.randomBytes(12).toString("hex"),orderId,userId,setup.tokenHash,setup.expiresAt]);
+ return setup.token;
+}
 function resetEmailFor(db,user){const personal=String(user.settings?.email||"").trim();const organizationUser=user.role==="manager"?(db.users?.[user.adminId]||user):user;const organizationEmail=organizationUser.role==="creator"?db.organization?.email:orgSettingsFor(db,organizationUser).email;return String(personal||organizationEmail||"").trim().toLowerCase()}
 function cleanupPasswordResets(){const now=Date.now();for(const [key,value] of passwordResetCodes)if(value.expiresAt<=now)passwordResetCodes.delete(key);for(const [key,value] of passwordResetTokens)if(value.expiresAt<=now)passwordResetTokens.delete(key);for(const [key,value] of passwordResetRequests)if(value<=now)passwordResetRequests.delete(key)}
 const {promisify}=require("util");
 const scrypt=promisify(crypto.scrypt);
 const PORT=Number(process.env.PORT||8787),HOST=String(process.env.HOST||"0.0.0.0"),DATA=path.join(__dirname,"data.json"),PUBLIC_URL=String(process.env.PUBLIC_URL||"https://tourboard.online").replace(/\/$/,"");
 const {PostgresStore}=require("./db/postgres-store");
+const {addCalendarMonths,createAccountSetupToken,hashAccountSetupToken}=require("./order-provisioning");
 const {createZip}=require("./organization-archive");
 const {createCreatorEventsXlsx}=require("./creator-event-export");
 const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");const {DEFAULT_TIME_ZONE,normalizeTimeZone,localDateTimeToISOString,localDateEndToISOString}=require("./time-zone");const {normalizeTrialEmail,createTrialPeriod,extendTrialPeriod}=require("./trial-period");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
@@ -280,6 +292,26 @@ const app=http.createServer(async(req,res)=>{
    for(const [sessionToken,session] of sessions)if(session.userId===user.id)sessions.delete(sessionToken);
    write(db);return send(res,200,{ok:true,message:"Пароль успешно изменён. Теперь можно войти."});
   }catch(e){return send(res,400,{error:e.message||"Не удалось изменить пароль"})}
+ }
+ if(req.method==="POST"&&u.pathname==="/api/auth/account-setup/complete"){
+  let client=null,transactionOpen=false;
+  try{
+   const input=await body(req),token=String(input.token||""),newPassword=String(input.password||""),confirmPassword=String(input.confirmPassword||""),tokenHash=hashAccountSetupToken(token);
+   if(!tokenHash)return send(res,400,{error:"Ссылка недействительна или повреждена."});
+   if(!passwordValid(newPassword))return send(res,400,{error:"Пароль должен содержать не менее 10 символов"});
+   if(newPassword!==confirmPassword)return send(res,400,{error:"Пароли не совпадают"});
+   client=await pgStore.pool.connect();await client.query("BEGIN");transactionOpen=true;
+   const found=await client.query("SELECT id,user_id,expires_at FROM account_setup_tokens WHERE token_hash=$1 AND used_at IS NULL AND expires_at>NOW() FOR UPDATE",[tokenHash]);
+   if(!found.rowCount){await client.query("ROLLBACK");transactionOpen=false;return send(res,400,{error:"Ссылка уже использована или срок её действия истёк. Попросите Создателя отправить новую."});}
+   const db=read(),account=db.users?.[found.rows[0].user_id];
+   if(!account||account.disabled){await client.query("ROLLBACK");transactionOpen=false;return send(res,400,{error:"Учётная запись недоступна"});}
+   if(account.passwordHash){await client.query("UPDATE account_setup_tokens SET used_at=NOW() WHERE user_id=$1 AND used_at IS NULL",[account.id]);await client.query("COMMIT");transactionOpen=false;return send(res,409,{error:"Пароль для этой учётной записи уже создан. Войдите в TourBoard."});}
+   account.passwordHash=await passwordHash(newPassword);write(db);await pendingDbWrite;
+   await client.query("UPDATE account_setup_tokens SET used_at=NOW() WHERE user_id=$1 AND used_at IS NULL",[account.id]);
+   await client.query("COMMIT");transactionOpen=false;
+   return send(res,200,{ok:true,message:"Пароль создан. Теперь можно войти в личный кабинет."});
+  }catch(error){if(client&&transactionOpen)await client.query("ROLLBACK").catch(()=>{});console.error("Account setup completion error:",error.message);return send(res,400,{error:error.message||"Не удалось создать пароль"});}
+  finally{if(client)client.release();}
  }
  if(req.method==="POST"&&u.pathname==="/api/auth/login"){
   try{const input=await body(req),username=String(input.username||"").trim().toLowerCase(),user=Object.values(db.users||{}).find(x=>x.username===username);
@@ -813,8 +845,99 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    if(!result.rowCount)return send(res,404,{error:"Заказ не найден"});
    const history=await pgStore.pool.query("SELECT id,previous_status,new_status,source,comment,actor_user_id,created_at FROM order_status_history WHERE order_id=$1 ORDER BY created_at ASC,id ASC",[orderId]);
    const row=result.rows[0];
-   return send(res,200,{order:{...row,amount:Number(row.amount),period_months:Number(row.period_months),snapshot:row.snapshot||{}},history:history.rows});
+   const admin=row.organization_id?db.users?.[row.organization_id]:null;
+   return send(res,200,{order:{...row,amount:Number(row.amount),period_months:Number(row.period_months),snapshot:row.snapshot||{},passwordSetupPending:!!(admin&&!admin.passwordHash)},history:history.rows});
   }catch(error){console.error("Creator order detail error:",error.message);return send(res,503,{error:"Не удалось загрузить карточку заказа"})}
+ }
+ if(req.method==="POST"&&/^\/api\/creator\/orders\/[^/]+\/confirm$/.test(u.pathname)){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  let client=null,transactionOpen=false,setupToken=null,setupEmail="",emailSent=false,orderId="";
+  try{
+   orderId=decodeURIComponent(u.pathname.split("/").slice(-2,-1)[0]);
+   client=await pgStore.pool.connect();await client.query("BEGIN");transactionOpen=true;
+   const locked=await client.query("SELECT id,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot,organization_id,access_starts_at,access_expires_at FROM orders WHERE id=$1 FOR UPDATE",[orderId]);
+   if(!locked.rowCount){await client.query("ROLLBACK");transactionOpen=false;return send(res,404,{error:"Заказ не найден"});}
+   const order=locked.rows[0];
+   if(order.status==="paid"){await client.query("COMMIT");transactionOpen=false;return send(res,200,{ok:true,alreadyPaid:true,emailSent:false,message:"Заказ уже подтверждён."});}
+   if(order.status!=="pending"){await client.query("ROLLBACK");transactionOpen=false;return send(res,409,{error:"Подтвердить можно только заказ со статусом «Ожидает оплаты»"});}
+   const snapshot=order.snapshot||{},purpose=String(snapshot.orderPurpose||""),buyerEmail=String(order.buyer_email||"").trim().toLowerCase(),periodMonths=Number(order.period_months)||1;
+   const db=read();db.users=db.users||{};db.organizations=db.organizations||{};
+   let admin=purpose==="auto_renewal"||purpose==="tariff_upgrade"?db.users?.[order.organization_id||snapshot.organizationId]:Object.values(db.users).find(item=>String(item.username||"").toLowerCase()===buyerEmail);
+   let isNewAccount=false;
+   if(admin&&admin.role!=="admin"){await client.query("ROLLBACK");transactionOpen=false;return send(res,409,{error:"Этот Email уже используется другой учётной записью. Проверьте заказ вручную."});}
+   if(!admin){
+    if(purpose==="auto_renewal"||purpose==="tariff_upgrade"){await client.query("ROLLBACK");transactionOpen=false;return send(res,409,{error:"Организация для этого заказа не найдена"});}
+    const id="admin_"+crypto.createHash("sha256").update(order.id).digest("hex").slice(0,24);
+    const existingId=Object.values(db.users).find(item=>item.id===id);
+    if(existingId&&String(existingId.username||"").toLowerCase()!==buyerEmail){await client.query("ROLLBACK");transactionOpen=false;return send(res,409,{error:"Не удалось безопасно создать учётную запись для заказа"});}
+    admin=existingId||{id,username:buyerEmail,role:"admin",managerId:null,adminId:null,organizationId:id,name:"Администратор",settings:{...Object.fromEntries(personalKeys.map(key=>[key,""])),name:"Администратор"},createdAt:new Date().toISOString()};
+    if(!existingId){db.users[id]=admin;isNewAccount=true;}
+   }
+   const orgId=admin.id;
+   let org=db.organizations[orgId];
+   if(!org){
+    if(!isNewAccount){await client.query("ROLLBACK");transactionOpen=false;return send(res,409,{error:"Для существующей учётной записи не найдена организация"});}
+    const localPart=buyerEmail.split("@")[0].replace(/[^a-zA-Z0-9а-яА-Я_-]/g," ").trim().slice(0,80)||"клиента";
+    const settings={...defaultOrganization,companyName:"Организация "+localPart,logo:"",address:"",website:"",phone:"",email:buyerEmail,telegram:"",whatsapp:"",max:"",vk:"",welcomeText:""};
+    org=db.organizations[orgId]={id:orgId,adminId:orgId,userLimit:null,tariffId:order.tariff_id,accessType:"paid",settings};
+   }
+   const processed=org.processedOrderResults||{};
+   let accessStartsAt,accessExpiresAt,oldTariffId=org.tariffId||null;
+   if(processed[order.id]){
+    accessStartsAt=processed[order.id].accessStartsAt;accessExpiresAt=processed[order.id].accessExpiresAt;
+   }else{
+    const now=new Date(),currentExpiry=new Date(org.accessExpiresAt||0),hasFuturePaid=org.accessType==="paid"&&Number.isFinite(currentExpiry.getTime())&&currentExpiry>now;
+    if(purpose==="tariff_upgrade"){
+     accessStartsAt=order.access_starts_at||org.accessStartsAt||now.toISOString();
+     accessExpiresAt=order.access_expires_at||org.accessExpiresAt||null;
+     org.tariffId=order.tariff_id;
+    }else{
+     accessStartsAt=hasFuturePaid?currentExpiry.toISOString():now.toISOString();
+     accessExpiresAt=addCalendarMonths(accessStartsAt,periodMonths);
+     if(!oldTariffId||oldTariffId===order.tariff_id||purpose==="auto_renewal")org.tariffId=order.tariff_id;
+     else if(!purpose){await client.query("ROLLBACK");transactionOpen=false;return send(res,409,{error:"Для действующей организации смена тарифа оформляется через раздел тарифа в личном кабинете."});}
+    }
+    org.accessType="paid";org.accessExpiresAt=accessExpiresAt;org.accessStartsAt=accessStartsAt;
+    org.processedOrderResults={...processed,[order.id]:{accessStartsAt,accessExpiresAt,tariffId:org.tariffId}};
+   }
+   admin.organizationId=orgId;admin.adminId=null;admin.username=buyerEmail;
+   if(!admin.passwordHash)setupEmail=buyerEmail;
+   write(db);await pendingDbWrite;
+   if(!processed[order.id]){
+    if(oldTariffId!==org.tariffId)await recordTariffAssignment(orgId,oldTariffId,org.tariffId,user.id,purpose==="tariff_upgrade"?"Подтверждена доплата за повышение тарифа":"Подтверждён заказ",accessExpiresAt);
+    await recordAccessEvent(orgId,purpose==="tariff_upgrade"?"paid_tariff_upgraded":purpose==="auto_renewal"?"paid_access_renewed":"paid_access_created",user.id,"Создатель подтвердил оплату заказа",{orderId:order.id,tariffId:org.tariffId,periodMonths,accessStartsAt,accessExpiresAt},"manual-order-paid:"+order.id,"paid");
+   }
+   if(setupEmail)setupToken=await issueAccountSetupToken(client,order.id,admin.id);
+   await client.query("UPDATE orders SET status='paid',paid_at=COALESCE(paid_at,NOW()),access_starts_at=$2,access_expires_at=$3,organization_id=$4,updated_at=NOW() WHERE id=$1",[order.id,accessStartsAt,accessExpiresAt,orgId]);
+   await client.query("INSERT INTO order_status_history(id,order_id,previous_status,new_status,source,comment,actor_user_id) VALUES($1,$2,'pending','paid','creator_manual',$3,$4)",[crypto.randomBytes(12).toString("hex"),order.id,purpose==="tariff_upgrade"?"Создатель подтвердил доплату и применил новый тариф":"Создатель вручную подтвердил оплату",user.id]);
+   await client.query("INSERT INTO system_events(id,organization_id,event_type,description,actor_user_id,payload,event_key) VALUES($1,$2,'order_paid',$3,$4,$5::jsonb,$6) ON CONFLICT(event_key) DO NOTHING",[crypto.randomBytes(12).toString("hex"),orgId,"Создатель подтвердил заказ «"+order.id+"»",user.id,JSON.stringify({orderId:order.id,buyerEmail,tariffId:order.tariff_id,amount:Number(order.amount),periodMonths,accessStartsAt,accessExpiresAt}),"order-paid:"+order.id]);
+   if(purpose==="auto_renewal")await client.query("UPDATE organization_auto_renewals SET status='active',pending_order_id=NULL,next_charge_at=$2,updated_at=NOW() WHERE organization_id=$1",[orgId,accessExpiresAt]);
+   await client.query("COMMIT");transactionOpen=false;
+   if(setupToken){try{await sendAccountSetupEmail(setupEmail,setupToken);emailSent=true;}catch(error){console.error("Account setup email error:",error.code||"",error.message);}}
+   return send(res,200,{ok:true,alreadyPaid:false,organizationId:orgId,accessStartsAt,accessExpiresAt,emailSent,setupEmail:setupEmail||null,message:emailSent?"Оплата подтверждена. Ссылка для создания пароля отправлена клиенту.":setupToken?"Оплата подтверждена, но письмо не отправлено. Используйте повторную отправку ссылки из карточки заказа.":"Оплата подтверждена, доступ организации обновлён."});
+  }catch(error){
+   if(client&&transactionOpen)await client.query("ROLLBACK").catch(()=>{});
+   console.error("Manual order confirmation error:",error.message);
+   return send(res,400,{error:error.message||"Не удалось подтвердить заказ"});
+  }finally{if(client)client.release();}
+ }
+ if(req.method==="POST"&&/^\/api\/creator\/orders\/[^/]+\/resend-setup-link$/.test(u.pathname)){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  let client=null;
+  try{
+   const orderId=decodeURIComponent(u.pathname.split("/").slice(-2,-1)[0]),db=read();
+   client=await pgStore.pool.connect();await client.query("BEGIN");
+   const result=await client.query("SELECT id,buyer_email,status,organization_id FROM orders WHERE id=$1 FOR UPDATE",[orderId]);
+   if(!result.rowCount){await client.query("ROLLBACK");return send(res,404,{error:"Заказ не найден"});}
+   const order=result.rows[0],admin=db.users?.[order.organization_id];
+   if(order.status!=="paid"||!admin){await client.query("ROLLBACK");return send(res,409,{error:"Ссылка доступна только для оплаченного заказа с созданной организацией"});}
+   if(admin.passwordHash){await client.query("ROLLBACK");return send(res,409,{error:"Клиент уже создал пароль. Повторная ссылка не требуется."});}
+   const token=await issueAccountSetupToken(client,orderId,admin.id);
+   await client.query("COMMIT");
+   try{await sendAccountSetupEmail(order.buyer_email,token);return send(res,200,{ok:true,emailSent:true,message:"Ссылка для создания пароля отправлена повторно."});}
+   catch(error){console.error("Account setup resend error:",error.code||"",error.message);return send(res,503,{error:"Не удалось отправить письмо. Повторите попытку позже."});}
+  }catch(error){if(client)await client.query("ROLLBACK").catch(()=>{});console.error("Account setup resend error:",error.message);return send(res,503,{error:"Не удалось повторно отправить ссылку"});}
+  finally{if(client)client.release();}
  }
  if(req.method==="GET"&&u.pathname==="/api/creator/orders"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
@@ -1216,6 +1339,7 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
  if(req.method==="GET"&&u.pathname==="/tariff-request")return sendPage(res,"tariff-request.html");
  if(req.method==="GET"&&u.pathname==="/login")return sendPage(res,"login.html");
  if(req.method==="GET"&&u.pathname==="/password-recovery")return sendPage(res,"password-recovery.html");
+ if(req.method==="GET"&&u.pathname==="/create-password")return sendPage(res,"create-password.html");
  if(req.method==="GET"&&u.pathname==="/setup")return sendPage(res,Object.values(db.users||{}).some(x=>x.role==="creator")?"login.html":"setup.html");
  if(req.method==="GET"&&/^\/analytics\/[^/]+$/.test(u.pathname)){
   const user=currentUser(req);if(!user)return sendPage(res,"login.html");

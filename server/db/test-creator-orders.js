@@ -15,6 +15,8 @@ function main(){
  assert.match(server,/FROM orders/);
  assert.match(server,/FROM order_status_history/);
  assert.match(server,/INSERT INTO order_status_history/);
+ assert.match(server,/creator_manual/);
+ assert.match(server,/account_setup_tokens/);
  assert.match(server,/buyer_email/);
  assert.match(server,/snapshot->>\'tariffName\'/);
  assert.match(server,/ORDER BY created_at DESC,id DESC/);
@@ -29,7 +31,9 @@ function main(){
  assert.match(client,/Ожидает оплаты/);
  assert.match(client,/Условия заказа на момент оформления/);
  assert.match(client,/loadCreatorOrderDetail/);
+ assert.match(client,/data-order-confirm/);
+ assert.match(client,/data-order-resend-setup/);
  assert.match(client,/История статусов/);
- console.log("Creator orders tests passed: creator-only read API, searchable/filterable paginated order list, snapshot details, and cabinet script syntax.");
+ console.log("Creator orders tests passed: creator-only order APIs, manual confirmation, one-time account setup, searchable order list, and cabinet script syntax.");
 }
 main();

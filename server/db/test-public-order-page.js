@@ -17,9 +17,9 @@ function main() {
   assert.match(page, /fetch\("\/api\/orders"/);
   assert.match(page, /Idempotency-Key/);
   assert.match(page, /result\.status/);
-  assert.match(page, /организация и учётная запись будут созданы только после подтверждения успешного платежа/);
+  assert.match(page, /после проверки и подтверждения оплаты Создателем TourBoard автоматически создаст организацию и администратора/);
   assert.match(page, /Ожидает оплаты/);
-  console.log("Public order page tests passed: inline script syntax, tariff/email fields, public tariff loading, idempotent order creation, and pending-payment messaging.");
+  console.log("Public order page tests passed: inline script syntax, tariff/email fields, public tariff loading, idempotent order creation, and manual-confirmation messaging.");
 }
 
 main();
