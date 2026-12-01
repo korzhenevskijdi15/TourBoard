@@ -31,7 +31,8 @@ async function main() {
     "010_tariff_period_prices.sql",
     "011_system_event_idempotency.sql",
     "012_organization_auto_renewal.sql",
-    "013_organization_tariff_changes.sql"
+    "013_organization_tariff_changes.sql",
+    "014_trial_period_registry.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });
