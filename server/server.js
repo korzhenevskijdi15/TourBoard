@@ -756,7 +756,7 @@ const orgTariffMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff$/)
    db.users=db.users||{};db.users[id]=admin;db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,userLimit:null,tariffId:tariff.id,accessExpiresAt,accessType:trialRequested?"trial":"paid",...(trialRequested?{trialStartedAt:trial.startedAt,trialOriginalExpiresAt:trial.expiresAt,trialExtendedDays:0,trialRegistryId}:{}),settings:{...settings,allowManagerSocials:!!input.allowManagerSocials}};
    try{
     await recordTariffAssignment(id,null,tariff.id,user.id,trialRequested?"Начало пробного периода":"Создание организации",accessExpiresAt);
-    await recordAccessEvent(id,trialRequested?"trial_access_granted":"paid_access_created",user.id,trialRequested?"Начало пробного периода на 7 дней":"Создание организации",{tariffId:tariff.id,expiresAt:accessExpiresAt,accessType:trialRequested?"trial":"paid",...(trialRequested?{trialStartedAt:trial.startedAt,trialMaxDays:14,normalizedEmail:trialEmail}:{})});
+    await recordAccessEvent(id,trialRequested?"trial_access_granted":"paid_access_created",user.id,trialRequested?"Начало пробного периода на 7 дней":"Создание организации",{tariffId:tariff.id,expiresAt:accessExpiresAt,accessType:trialRequested?"trial":"paid",...(trialRequested?{trialStartedAt:trial.startedAt,trialMaxDays:14}:{})});
     await recordSystemEvent(id,"organization_created","Создатель создал организацию «"+settings.companyName+"»",{organizationName:settings.companyName,adminName:name,tariffId:tariff.id,accessType:trialRequested?"trial":"paid"},null,user.id);
     write(db);await pendingDbWrite;
    }catch(error){
