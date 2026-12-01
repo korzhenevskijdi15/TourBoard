@@ -539,11 +539,11 @@ const app=http.createServer(async(req,res)=>{
   const org=ensureOrganization(db,admin.id,orgSettingsFor(db,admin)),previousExpiry=org.accessExpiresAt,previousExtendedDays=Number(org.trialExtendedDays)||0;
   let client=null;
   try{
-   if(org.accessType!=="trial"||!org.trialStartedAt||!org.accessExpiresAt)return send(res,409,{error:"У организации нет активного пробного периода"});
+   if(org.accessType!=="trial"||!org.trialStartedAt||!org.accessExpiresAt)throw new Error("У организации нет активного пробного периода");
    const input=await body(req),requestedDays=Number(input.days);
    client=await pgStore.pool.connect();await client.query("BEGIN");
    const registry=await client.query("SELECT id,first_trial_at,max_trial_days,payload FROM trial_registry WHERE organization_id=$1 FOR UPDATE",[orgId]);
-   if(!registry.rowCount)return send(res,409,{error:"Запись о праве на пробный период не найдена"});
+   if(!registry.rowCount)throw new Error("Запись о праве на пробный период не найдена");
    const row=registry.rows[0],stored=row.payload||{},extendedDays=Number(stored.extendedDays??org.trialExtendedDays??0);
    const extension=extendTrialPeriod({startedAt:row.first_trial_at,expiresAt:org.accessExpiresAt,extendedDays,requestedDays,maxDays:Number(row.max_trial_days)||14,now:Date.now(),timeZone:orgSettingsFor(db,admin).timeZone});
    org.accessExpiresAt=extension.expiresAt;org.trialExtendedDays=extension.extendedDays;
