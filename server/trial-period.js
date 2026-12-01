@@ -4,7 +4,7 @@ const { normalizeTimeZone, localDateTimeToISOString } = require("./time-zone");
 
 function normalizeTrialEmail(value) {
   const email = String(value || "").trim().toLowerCase();
-  if (email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new Error("Для пробного периода укажите корректный email организации или email-логин администратора");
   }
   return email;
