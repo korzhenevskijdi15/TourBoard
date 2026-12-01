@@ -314,7 +314,7 @@ $("managerCreateForm").addEventListener("submit",async e=>{
 
 
 const userRoleSelect=$("newUserRole");
-function syncNewUserRole(){const manager=userRoleSelect.value==="manager";$("newUserCompanyField").hidden=manager;$("newUserTariffField").hidden=manager;$("newUserExpiryField").hidden=manager;$("newUserPeriodField").hidden=manager;$("newUserTimeZoneField").hidden=manager;$("newUserAdminField").hidden=!manager;$("userCreateForm").elements.companyName.required=!manager;$("userCreateForm").elements.tariffId.required=!manager;$("userCreateForm").elements.adminId.required=manager}
+function syncNewUserRole(){const manager=userRoleSelect.value==="manager";$("newUserCompanyField").hidden=manager;$("newUserTariffField").hidden=manager;$("newUserExpiryField").hidden=manager;$("newUserPeriodField").hidden=manager;$("newUserTimeZoneField").hidden=manager;$("newUserAdminField").hidden=!manager;$("userCreateForm").elements.companyName.required=!manager;$("userCreateForm").elements.tariffId.required=!manager;$("userCreateForm").elements.periodMonths.required=!manager;$("userCreateForm").elements.adminId.required=manager}
 userRoleSelect.addEventListener("change",syncNewUserRole);syncNewUserRole();
 let userDirectory=[];
 function renderUsers(){
