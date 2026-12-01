@@ -126,6 +126,14 @@ async function main() {
       "Provider webhook event IDs must be unique"
     );
 
+    const trialRegistry = await bootstrap.query("SELECT to_regclass('trial_registry') AS table_name");
+    assert.equal(trialRegistry.rows[0].table_name, "trial_registry", "The one-time trial registry must exist");
+    const trialEmailIndex = await bootstrap.query("SELECT indexdef FROM pg_indexes WHERE schemaname=current_schema() AND indexname='trial_registry_normalized_email_uidx'");
+    assert.equal(trialEmailIndex.rowCount, 1, "Trial email eligibility must be protected by a unique index");
+    assert.match(trialEmailIndex.rows[0].indexdef, /UNIQUE/);
+    const trialMaxDays = await bootstrap.query("SELECT column_default FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='trial_registry' AND column_name='max_trial_days'");
+    assert.match(trialMaxDays.rows[0].column_default, /14/);
+
     const tariffChangesTable=await bootstrap.query("SELECT to_regclass('organization_tariff_changes') AS table_name");
     assert.equal(tariffChangesTable.rows[0].table_name,"organization_tariff_changes");
     const autoRenewTable = await bootstrap.query("SELECT to_regclass('organization_auto_renewals') AS table_name");
