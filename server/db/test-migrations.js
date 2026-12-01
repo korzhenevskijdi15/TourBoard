@@ -40,7 +40,9 @@ async function main() {
       [JSON.stringify({ organizations: {}, users: {}, clients: {}, collections: {} })]
     );
 
-    // Seed a pre-migration tariff so migration 010 can prove it preserves the legacy monthly price.
+    // Apply the original tariff foundation first, then seed a legacy tariff before migration 010.
+    // initialize() safely replays migration 001 because its DDL is idempotent.
+    await bootstrap.query(migrations[0].sql);
     const tariffId = "ci-order-tariff-" + process.pid;
     await bootstrap.query(
       "INSERT INTO tariffs(id,name,user_limit,analytics_level,monthly_price) VALUES($1,'CI order tariff',2,'basic',1490)",
