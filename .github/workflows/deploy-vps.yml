@@ -88,6 +88,8 @@ jobs:
           node --check server/subscription-access.js
           node --check server/db/test-subscription-access.js
           node --check server/time-zone.js
+          node --check server/trial-period.js
+          node --check server/db/test-trial-period.js
           node --check server/db/test-time-zone.js
 
       - name: Create release ZIP

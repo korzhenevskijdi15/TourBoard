@@ -19,6 +19,14 @@ async function main() {
   assert.equal(moscowDateKey("2026-12-02T21:30:00.000Z"), "2026-12-03");
   assert.equal(dueSubscriptionReminder(expiry, "2026-12-03T05:59:59.000Z"), null);
   assert.equal(dueSubscriptionReminder(expiry, "2026-12-03T06:00:00.000Z").type, "7");
+  assert.equal(dueSubscriptionReminder(expiry, "2026-12-03T06:00:00.000Z", "Europe/Moscow", "trial"), null,
+    "A seven-day trial sends its first-day message separately, not a duplicate seven-day reminder");
+  assert.equal(dueSubscriptionReminder(expiry, "2026-12-07T06:00:00.000Z", "Europe/Moscow", "trial").type, "3");
+  assert.equal(dueSubscriptionReminder(expiry, "2026-12-09T06:00:00.000Z", "Europe/Moscow", "trial").type, "1");
+  assert.equal(dueSubscriptionReminder(expiry, "2026-12-10T06:00:00.000Z", "Europe/Moscow", "trial"), null,
+    "Trial access sends no additional reminder on the final day");
+  assert.match(subscriptionNotice("trial_started", "Демо", expiry, "Europe/Moscow", "trial").text, /начался бесплатный пробный период на 7 календарных дней/);
+
   assert.equal(dueSubscriptionReminder(expiry, "2026-12-03T06:30:00.000Z").type, "7");
   assert.equal(dueSubscriptionReminder(expiry, "2026-12-04T06:00:00.000Z"), null,
     "A missed reminder date must not be sent on a later Moscow calendar day");

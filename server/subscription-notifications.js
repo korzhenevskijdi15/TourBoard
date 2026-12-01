@@ -14,6 +14,7 @@ function subscriptionNotice(type, organizationName, expiresAt, requestedTimeZone
   const date = new Date(expiresAt).toLocaleDateString("ru-RU", { timeZone });
   const accessLabel = accessType === "free" ? "бесплатный доступ" : accessType === "trial" ? "пробный период" : "оплаченный период";
   const subjects = {
+    trial_started: "Пробный период TourBoard начался",
     7: "До окончания доступа к TourBoard осталось 7 дней",
     3: "До окончания доступа к TourBoard осталось 3 дня",
     1: "Завтра заканчивается доступ к TourBoard",
@@ -25,6 +26,7 @@ function subscriptionNotice(type, organizationName, expiresAt, requestedTimeZone
     restored_expired: "Досрочная блокировка снята — требуется продление доступа"
   };
   const intros = {
+    trial_started: "Для вашей организации начался бесплатный пробный период на 7 календарных дней. В течение этого времени доступны возможности выбранного тарифа.",
     7: "Через 7 дней закончится оплаченный период использования TourBoard.",
     3: "Через 3 дня закончится оплаченный период использования TourBoard.",
     1: "Завтра закончится оплаченный период использования TourBoard.",
@@ -64,7 +66,7 @@ function dueSubscriptionReminder(expiresAt, now = Date.now(), requestedTimeZone 
   const nowTimestamp = new Date(now).getTime();
   if (!Number.isFinite(expiry.getTime()) || !Number.isFinite(nowTimestamp) || expiry.getTime() <= nowTimestamp) return null;
   const timeZone = normalizeTimeZone(requestedTimeZone), todayKey = dateKey(nowTimestamp, timeZone);
-  const schedule = accessType === "free" ? [[7, "7"], [1, "1"], [0, "today"]] : [[7, "7"], [3, "3"], [1, "1"], [0, "today"]];
+  const schedule = accessType === "free" ? [[7, "7"], [1, "1"], [0, "today"]] : accessType === "trial" ? [[3, "3"], [1, "1"]] : [[7, "7"], [3, "3"], [1, "1"], [0, "today"]];
   return schedule
     .map(([days, type]) => ({ type, dueAt: subscriptionNoticeTime(expiresAt, days, timeZone) }))
     .filter(item => item.dueAt.getTime() <= nowTimestamp && dateKey(item.dueAt, timeZone) === todayKey)
@@ -184,8 +186,8 @@ function createSubscriptionNotificationService({
       const settings = orgSettingsFor(db, admin), timeZone = normalizeTimeZone(settings.timeZone || DEFAULT_TIME_ZONE), todayKey = dateKey(currentTime, timeZone), expiryKey = new Date(org.accessExpiresAt).toISOString(), accessType = org.accessType === "free" ? "free" : org.accessType === "trial" ? "trial" : "paid";
       if (currentTime >= expiry) {
         const key = "access-expired:" + admin.id + ":" + expiryKey;
-        if (recordAccessEvent) await recordAccessEvent(admin.id, accessType + "_access_expired", null, accessType === "free" ? "Истёк срок бесплатного доступа" : "Истёк оплаченный период", { tariffId: org.tariffId, expiresAt: org.accessExpiresAt }, key, accessType);
-        if (recordEvent) await recordEvent(admin.id, accessType === "free" ? "organization_free_access_expired" : "organization_access_restricted", accessType === "free" ? "Завершился бесплатный доступ организации" : "Для организации включён режим ограниченного доступа", { tariffId: org.tariffId, expiresAt: org.accessExpiresAt, accessType }, "organization-access-expired:" + admin.id + ":" + expiryKey);
+        if (recordAccessEvent) await recordAccessEvent(admin.id, accessType + "_access_expired", null, accessType === "free" ? "Истёк срок бесплатного доступа" : accessType === "trial" ? "Истёк пробный период" : "Истёк оплаченный период", { tariffId: org.tariffId, expiresAt: org.accessExpiresAt }, key, accessType);
+        if (recordEvent && accessType !== "trial") await recordEvent(admin.id, accessType === "free" ? "organization_free_access_expired" : "organization_access_restricted", accessType === "free" ? "Завершился бесплатный доступ организации" : "Для организации включён режим ограниченного доступа", { tariffId: org.tariffId, expiresAt: org.accessExpiresAt, accessType }, "organization-access-expired:" + admin.id + ":" + expiryKey);
         if (!(accessType === "free" && org.freeAccessTerminatedAt)) await enqueue(admin.id, org, settings, "expired", org.accessExpiresAt);
       } else {
         const reminder = dueSubscriptionReminder(org.accessExpiresAt, currentTime, timeZone, accessType);
