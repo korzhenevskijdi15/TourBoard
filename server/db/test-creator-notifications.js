@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {
-  CRITICAL_EVENTS, creatorNotificationPreferences, creatorNotificationMessage,
+  CRITICAL_EVENTS, EVENT_LABELS, creatorNotificationPreferences, creatorNotificationMessage,
   createCreatorNotificationService
 } = require("../creator-notifications");
 
@@ -45,11 +45,17 @@ function createPool() {
 }
 
 async function main() {
-  const creator={role:"creator",settings:{notificationEmail:"owner@example.com",creatorNotifications:{paidPeriodEnded:false,paymentFailed:true}}};
-  assert.deepEqual(creatorNotificationPreferences(creator),{email:"owner@example.com",paidPeriodEnded:false,paymentFailed:true});
-  assert.equal(CRITICAL_EVENTS.has("organization_deleted"),true);
+  const creator={role:"creator",settings:{notificationEmail:"owner@example.com",creatorNotifications:{paidPeriodEnded:false,paymentFailed:false}}};
+  assert.deepEqual(creatorNotificationPreferences(creator),{email:"owner@example.com",paidPeriodEnded:false,paymentFailed:false});
+  assert.deepEqual([...CRITICAL_EVENTS].sort(),["access_suspended","organization_deleted","paid_access_restored","paid_access_terminated"].sort());
+  assert.deepEqual(Object.keys(EVENT_LABELS).sort(),[
+    "access_suspended","organization_deleted","paid_access_restored","paid_access_terminated","paid_period_ended","payment_failed"
+  ].sort());
   assert.match(creatorNotificationMessage("organization_deleted","Альфа").html,/Альфа/);
   assert.match(creatorNotificationMessage("organization_deleted",'<script>').html,/&lt;script&gt;/);
+  assert.match(creatorNotificationMessage("paid_access_terminated","Альфа",{reason:"Нарушение",mode:"immediate"}).text,/без льготного периода/);
+  assert.match(creatorNotificationMessage("paid_access_terminated","Альфа",{reason:"Исключительные обстоятельства",mode:"grace"}).text,/трёхдневный льготный период/);
+  assert.match(creatorNotificationMessage("paid_access_restored","Альфа",{hasRemainingPaidTime:false}).text,/новый период не создан/);
 
   const pool=createPool(),sent=[],events=[];
   const service=createCreatorNotificationService({
@@ -59,22 +65,40 @@ async function main() {
     recordSystemEvent:async (...args)=>events.push(args),
     logger:{error(){}}
   });
-  const skipped=await service.enqueue("paid_period_ended",{organizationId:"org1",organizationName:"Альфа",eventKey:"expiry-1"});
-  assert.equal(skipped,false);
+  const skippedExpiry=await service.enqueue("paid_period_ended",{organizationId:"org1",organizationName:"Альфа",eventKey:"expiry-1"});
+  const skippedPayment=await service.enqueue("payment_failed",{organizationId:"org1",organizationName:"Альфа",eventKey:"payment-1"});
+  assert.equal(skippedExpiry,false);
+  assert.equal(skippedPayment,false);
   assert.equal(pool.rows.size,0);
 
-  const critical=await service.enqueue("organization_deleted",{organizationId:"org1",organizationName:"Альфа",eventKey:"delete-1"});
-  assert.equal(critical,true);
-  assert.equal(sent.length,1);
-  assert.equal(sent[0].to,"owner@example.com");
-  assert.match(sent[0].subject,/Удаление организации/);
-  assert.equal([...pool.rows.values()][0].status,"sent");
-  assert.equal(events.length,1);
+  const criticalEvents=[
+    ["access_suspended","suspend-1"],
+    ["paid_access_terminated","terminate-1"],
+    ["paid_access_restored","restore-1"],
+    ["organization_deleted","delete-1"]
+  ];
+  for(const [eventType,eventKey] of criticalEvents){
+    const queued=await service.enqueue(eventType,{organizationId:"org1",organizationName:"Альфа",eventKey});
+    assert.equal(queued,true,eventType+" must bypass category preferences");
+  }
+  assert.equal(sent.length,4);
+  assert.ok(sent.every(message=>message.to==="owner@example.com"));
+  assert.match(sent.find(message=>message.subject.includes("Удаление организации")).subject,/Альфа/);
+  assert.equal([...pool.rows.values()].filter(row=>row.status==="sent").length,4);
+  assert.equal(events.length,4);
 
   creator.settings.creatorNotifications.paidPeriodEnded=true;
+  creator.settings.creatorNotifications.paymentFailed=true;
   await service.enqueue("paid_period_ended",{organizationId:"org1",organizationName:"Альфа",eventKey:"expiry-2"});
-  assert.equal(sent.length,2);
-  assert.equal([...pool.rows.values()].filter(row=>row.status==="sent").length,2);
+  await service.enqueue("payment_failed",{organizationId:"org1",organizationName:"Альфа",details:{reason:"Платёж отклонён"},eventKey:"payment-2"});
+  assert.equal(sent.length,6);
+  assert.match(sent.at(-1).text,/Неудачная оплата/);
+  assert.equal([...pool.rows.values()].filter(row=>row.status==="sent").length,6);
+
+  creator.settings.notificationEmail="";
+  const noRecipient=await service.enqueue("organization_deleted",{organizationId:"org1",organizationName:"Альфа",eventKey:"delete-no-email"});
+  assert.equal(noRecipient,false);
+  assert.equal(sent.length,6);
 
   console.log("Creator notification tests passed");
 }
