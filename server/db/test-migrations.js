@@ -40,6 +40,13 @@ async function main() {
       [JSON.stringify({ organizations: {}, users: {}, clients: {}, collections: {} })]
     );
 
+    // Seed a pre-migration tariff so migration 010 can prove it preserves the legacy monthly price.
+    const tariffId = "ci-order-tariff-" + process.pid;
+    await bootstrap.query(
+      "INSERT INTO tariffs(id,name,user_limit,analytics_level,monthly_price) VALUES($1,'CI order tariff',2,'basic',1490)",
+      [tariffId]
+    );
+
     const loaded = await store.initialize(schemaSql, migrations);
     assert.deepEqual(loaded.tariffs, {}, "The store should load an empty tariff table");
     const inAppTable = await bootstrap.query("SELECT to_regclass('organization_notifications') AS table_name");
@@ -51,11 +58,6 @@ async function main() {
     assert.equal(orderTables.rows[0].orders_table, "orders", "The order table must be migrated");
     assert.equal(orderTables.rows[0].webhook_table, "payment_webhook_events", "The future webhook inbox must be migrated");
 
-    const tariffId = "ci-order-tariff-" + process.pid;
-    await bootstrap.query(
-      "INSERT INTO tariffs(id,name,user_limit,analytics_level,monthly_price) VALUES($1,'CI order tariff',2,'basic',1490)",
-      [tariffId]
-    );
     const tariffPrices = await bootstrap.query("SELECT period_prices FROM tariffs WHERE id=$1", [tariffId]);
     assert.deepEqual(tariffPrices.rows[0].period_prices, {"1":1490}, "Existing tariffs keep their one-month price without inventing longer-period prices");
     await bootstrap.query("UPDATE tariffs SET period_prices=$2::jsonb WHERE id=$1", [tariffId, JSON.stringify({"1":1490,"3":3990,"6":7490,"12":13990})]);
