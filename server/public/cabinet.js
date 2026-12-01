@@ -15,13 +15,11 @@ if(["admin","manager"].includes(currentUser.role)&&subscriptionAccess?.organizat
 let collectionData=[],archivedCollectionData=[],clientData=[];
 const badge=$("currentUserBadge");
 if(badge){
- if(currentUser.role==="admin"){
-  badge.replaceChildren();
-  const roleLine=document.createElement("span");roleLine.textContent="Администратор";
-  const nameLine=document.createElement("strong");nameLine.textContent=currentUser.name||currentUser.username;
-  badge.append(roleLine,nameLine);badge.classList.add("admin-user-badge");
- }else if(currentUser.role==="creator")badge.textContent=`Создатель · ${currentUser.name||currentUser.username}`;
- else badge.textContent=`Менеджер · ${currentUser.managerId||"ID не назначен"} · ${currentUser.name||currentUser.username}`;
+ badge.replaceChildren();
+ const roleLine=document.createElement("span"),nameLine=document.createElement("strong");
+ roleLine.textContent=currentUser.role==="creator"?"Создатель":currentUser.role==="admin"?"Администратор":"Менеджер";
+ nameLine.textContent=currentUser.name||currentUser.username;
+ badge.append(roleLine,nameLine);badge.classList.add("role-user-badge");
 }
 
 if(subscriptionAccess?.restricted){
@@ -42,7 +40,7 @@ if(currentUser.role==="admin"){
  $("organizationsTab").hidden=true;$("organizationsTab").style.display="none";
  $("tariffsTab").hidden=true;$("tariffsTab").style.display="none";
  $("tariffsPanel").hidden=true;$("tariffsPanel").style.display="none";
- $("databaseControlTab").hidden=true;$("databaseControlTab").style.display="none";$("notificationReviewTab").hidden=true;$("notificationReviewTab").style.display="none";
+ $("databaseControlTab").hidden=true;$("databaseControlTab").style.display="none";
  $("databaseControlPanel").hidden=true;$("databaseControlPanel").style.display="none";
  $("userCreationTab").hidden=true;$("userCreationTab").style.display="none";
  $("userCreationPanel").hidden=true;$("userCreationPanel").style.display="none";
@@ -51,11 +49,11 @@ if(currentUser.role==="admin"){
  ["collectionsPanel","organizationSettings","managersPanel","clientsPanel"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
  $("organizationsTab").hidden=false;$("organizationsTab").style.display="";
  $("tariffsTab").hidden=false;$("tariffsTab").style.display="";$("creatorEventsTab").hidden=false;$("creatorEventsTab").style.display="";
- $("databaseControlTab").hidden=false;$("databaseControlTab").style.display="";$("notificationReviewTab").hidden=false;$("notificationReviewTab").style.display="";
+ $("databaseControlTab").hidden=false;$("databaseControlTab").style.display="";
  $("userCreationTab").hidden=false;$("userCreationTab").style.display="";
  $("creatorOrdersTab").hidden=false;$("creatorOrdersTab").style.display="";
  loadTariffs();
- const tabs=$("cabinetTabs");tabs.append($("organizationsTab"),$("creatorOrdersTab"),$("tariffsTab"),$("creatorEventsTab"),$("databaseControlTab"),$("notificationReviewTab"),$("userCreationTab"),document.querySelector('[data-tab="managerSettings"]'));
+ const tabs=$("cabinetTabs");tabs.append($("organizationsTab"),$("creatorOrdersTab"),$("tariffsTab"),$("creatorEventsTab"),$("databaseControlTab"),$("userCreationTab"),document.querySelector('[data-tab="managerSettings"]'));
  $("creatorAccountSettings").hidden=false;
 }else{
  if(currentUser.role==="manager")document.querySelector('[data-tab="managerSettings"] span').textContent="Настройки";
@@ -147,7 +145,7 @@ $("create").onclick=()=>submit(false);$("save").onclick=()=>submit(true);$("new"
 $("archiveToggleButton").onclick=async()=>{await loadArchivedList();$("activeCollectionsContent").hidden=true;$("archivedPanel").hidden=false;$("archiveToggleButton").hidden=true;};
 $("backToActiveCollections").onclick=()=>{$("archivedPanel").hidden=true;$("activeCollectionsContent").hidden=false;$("archiveToggleButton").hidden=false;};["collectionDateFrom","collectionDateTo","collectionClientSearch","collectionTitleSearch"].forEach(id=>$(id).addEventListener("input",()=>{collectionsPage=1;renderCollections()}));$("clearCollectionFilters").onclick=()=>{["collectionDateFrom","collectionDateTo","collectionClientSearch","collectionTitleSearch"].forEach(id=>$(id).value="");collectionsPage=1;renderCollections()};$("addOffer").onclick=()=>{offers.push(blankOffer());drawOffers();document.querySelector(".offer-edit-card:last-child")?.scrollIntoView({behavior:"smooth",block:"start"})};
 const editRoute=location.pathname.match(/^\/edit\/([^/]+)\/?$/);
-const cabinetTabSections=["collectionsPanel","managerSettings","organizationSettings","managersPanel","clientsPanel","organizationsPanel","creatorOrdersPanel","tariffsPanel","creatorEventsPanel","databaseControlPanel","notificationReviewPanel","userCreationPanel","editor"];
+const cabinetTabSections=["collectionsPanel","managerSettings","organizationSettings","managersPanel","clientsPanel","organizationsPanel","creatorOrdersPanel","creatorOrderDetailPanel","tariffsPanel","creatorEventsPanel","databaseControlPanel","notificationReviewPanel","userCreationPanel","editor"];
 function activateCabinetTab(id){cabinetTabSections.forEach(sectionId=>$(sectionId).hidden=sectionId!==id);document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.classList.toggle("active",tab.dataset.tab===id));}
 document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.addEventListener("click",()=>{if(tab.dataset.tab==="editor"&&!editingId){if(!offers.length)offers.push(blankOffer());drawOffers();}activateCabinetTab(tab.dataset.tab);if(tab.dataset.tab==="managerSettings")loadManagerSettings();if(tab.dataset.tab==="managerSettings"&&currentUser.role==="creator")loadCreatorNotificationSettings();if(tab.dataset.tab==="organizationSettings"&&currentUser.role==="admin")loadOrgSettings();if(tab.dataset.tab==="managersPanel"&&currentUser.role==="admin")loadManagers();if(tab.dataset.tab==="clientsPanel"&&["admin","manager"].includes(currentUser.role))loadClients();if(tab.dataset.tab==="organizationsPanel"&&currentUser.role==="creator")loadOrganizations();if(tab.dataset.tab==="creatorOrdersPanel"&&currentUser.role==="creator")loadCreatorOrders(1);if(tab.dataset.tab==="tariffsPanel"&&currentUser.role==="creator")loadTariffs();if(tab.dataset.tab==="creatorEventsPanel"&&currentUser.role==="creator")loadCreatorEvents(1);if(tab.dataset.tab==="databaseControlPanel"&&currentUser.role==="creator")loadDatabaseControl();if(tab.dataset.tab==="notificationReviewPanel"&&currentUser.role==="creator")loadNotificationReview();if(tab.dataset.tab==="userCreationPanel"&&currentUser.role==="creator")loadUsers();}));
 if(editRoute){
@@ -355,13 +353,26 @@ function renderCreatorOrders(items){
  const labels={pending:"Ожидает оплаты",paid:"Оплачен",failed:"Ошибка оплаты",cancelled:"Отменён"};
  box.innerHTML=items.map(item=>{const s=item.snapshot||{},created=item.created_at?new Date(item.created_at).toLocaleString("ru-RU"):"—",amount=Number(item.amount||0).toLocaleString("ru-RU",{maximumFractionDigits:2})+" ₽";
   const details='<details class="creator-order-details"><summary>Условия заказа на момент оформления</summary><div class="creator-order-snapshot"><span>Пользователей: '+esc(s.userLimit??"—")+'</span><span>Аналитика: '+esc(s.analyticsLevel==="advanced"?"Расширенная":s.analyticsLevel==="basic"?"Базовая":s.analyticsLevel||"—")+'</span><span>Шаблоны: '+esc(Array.isArray(s.availableTemplates)&&s.availableTemplates.length?s.availableTemplates.join(", "):"Не указаны")+'</span><span>Период: '+esc(item.period_months||s.periodMonths||1)+' мес. · '+(item.payment_type==="one_time"?"Разовая оплата":"—")+'</span></div></details>';
-  return '<article class="collection-row creator-order-row"><div class="collection-row-main"><div class="collection-row-heading"><h4>'+esc(item.id)+'</h4><span class="creator-order-status creator-order-status-'+esc(item.status)+'">'+esc(labels[item.status]||item.status||"Неизвестен")+'</span></div><div class="meta">Создан: '+esc(created)+'</div><div class="meta">Покупатель: <strong>'+esc(item.buyer_email||"—")+'</strong></div><div class="meta">Тариф: <strong>'+esc(s.tariffName||item.tariff_id||"—")+'</strong> · Сумма: <strong>'+esc(amount)+'</strong></div>'+details+(item.paid_at?'<div class="meta">Оплачен: '+esc(new Date(item.paid_at).toLocaleString("ru-RU"))+'</div>':"")+(item.organization_id?'<div class="meta">ID организации: '+esc(item.organization_id)+'</div>':"")+'</div></article>';
+  return '<article class="collection-row creator-order-row" data-order-id="'+esc(item.id)+'"><div class="collection-row-main"><div class="collection-row-heading"><h4>'+esc(item.id)+'</h4><span class="creator-order-status creator-order-status-'+esc(item.status)+'">'+esc(labels[item.status]||item.status||"Неизвестен")+'</span></div><div class="meta">Создан: '+esc(created)+'</div><div class="meta">Покупатель: <strong>'+esc(item.buyer_email||"—")+'</strong></div><div class="meta">Тариф: <strong>'+esc(s.tariffName||item.tariff_id||"—")+'</strong> · Сумма: <strong>'+esc(amount)+'</strong></div>'+details+(item.paid_at?'<div class="meta">Оплачен: '+esc(new Date(item.paid_at).toLocaleString("ru-RU"))+'</div>':"")+(item.organization_id?'<div class="meta">ID организации: '+esc(item.organization_id)+'</div>':"")+'<div class="actions"><button type="button" class="secondary" data-order-details="'+esc(item.id)+'">Подробнее</button></div><div class="creator-order-inline-detail" hidden></div></div></article>';
  }).join("");
 }
 async function loadCreatorOrders(page=creatorOrdersPage){const box=$("creatorOrdersList");if(!box)return;creatorOrdersPage=page;box.innerHTML='<div class="empty">Загружаем заказы…</div>';const p=creatorOrderFilterParams();p.set("page",String(page));try{const r=await fetch("/api/creator/orders?"+p.toString()),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось загрузить заказы");creatorOrdersTotal=Number(d.total)||0;creatorOrdersPageSize=Number(d.pageSize)||50;renderCreatorOrders(d.orders||[]);const pages=Math.max(1,Math.ceil(creatorOrdersTotal/creatorOrdersPageSize));$("creatorOrdersSummary").textContent="Найдено заказов: "+creatorOrdersTotal.toLocaleString("ru-RU");$("creatorOrdersPagination").hidden=pages<=1;$("creatorOrdersPageLabel").textContent="Страница "+page+" из "+pages;$("creatorOrdersPrev").disabled=page<=1;$("creatorOrdersNext").disabled=page>=pages;$("creatorOrdersResult").hidden=true}catch(e){box.innerHTML='<div class="empty">Не удалось загрузить заказы: '+esc(e.message)+'</div>'}}
 $("refreshCreatorOrders")?.addEventListener("click",()=>loadCreatorOrders(creatorOrdersPage));$("applyCreatorOrderFilters")?.addEventListener("click",()=>loadCreatorOrders(1));
 $("clearCreatorOrderFilters")?.addEventListener("click",()=>{$("creatorOrderSearch").value="";$("creatorOrderStatus").value="";$("creatorOrderFrom").value="";$("creatorOrderTo").value="";loadCreatorOrders(1)});
 $("creatorOrdersPrev")?.addEventListener("click",()=>loadCreatorOrders(Math.max(1,creatorOrdersPage-1)));$("creatorOrdersNext")?.addEventListener("click",()=>loadCreatorOrders(creatorOrdersPage+1));
+
+async function loadCreatorOrderDetail(orderId,container){
+ container.hidden=false;container.innerHTML='<div class="empty">Загружаем карточку заказа…</div>';
+ try{const r=await fetch("/api/creator/orders/"+encodeURIComponent(orderId)),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось загрузить заказ");const o=d.order||{},labels={pending:"Ожидает оплаты",paid:"Оплачен",failed:"Ошибка оплаты",cancelled:"Отменён"};
+ const rows=[["Покупатель",o.buyer_email],["Тариф",o.snapshot?.tariffName||o.tariff_id],["Сумма",Number(o.amount||0).toLocaleString("ru-RU",{maximumFractionDigits:2})+" ₽"],["Период",String(o.period_months||1)+" мес."],["Тип оплаты",o.payment_type==="one_time"?"Разовая оплата":o.payment_type],["Создан",o.created_at?new Date(o.created_at).toLocaleString("ru-RU"):"—"],["Обновлён",o.updated_at?new Date(o.updated_at).toLocaleString("ru-RU"):"—"],["Оплачен",o.paid_at?new Date(o.paid_at).toLocaleString("ru-RU"):"—"],["Начало доступа",o.access_starts_at?new Date(o.access_starts_at).toLocaleString("ru-RU"):"—"],["Окончание доступа",o.access_expires_at?new Date(o.access_expires_at).toLocaleString("ru-RU"):"—"],["Платёжный провайдер",o.payment_provider||"Не подключён"],["ID платежа",o.provider_payment_id||"—"],["Организация",o.organization_id||"Пока не создана"]];
+ const history=(d.history||[]).map(h=>'<li><strong>'+esc(labels[h.new_status]||h.new_status)+'</strong><span>'+esc(new Date(h.created_at).toLocaleString("ru-RU"))+'</span><small>'+esc(h.previous_status?(labels[h.previous_status]||h.previous_status)+" → ":"")+esc(h.source||"system")+(h.comment?" · "+esc(h.comment):"")+'</small></li>').join("");
+ container.innerHTML='<div class="creator-order-detail-grid">'+rows.map(([k,v])=>'<div><span>'+esc(k)+'</span><strong>'+esc(v??"—")+'</strong></div>').join("")+'</div><h4>История статусов</h4>'+(history?'<ol class="creator-order-history">'+history+'</ol>':'<div class="empty">История статусов пока пуста.</div>')+'<p class="settings-hint">Карточка доступна только для просмотра. Изменение статуса и подтверждение оплаты пока не выполняются.</p>';
+ }catch(e){container.innerHTML='<div class="empty">Не удалось загрузить карточку заказа: '+esc(e.message)+'</div>'}
+}
+$("creatorOrdersList")?.addEventListener("click",event=>{const button=event.target.closest("[data-order-details]");if(!button)return;const card=button.closest("[data-order-id]"),target=card?.querySelector(".creator-order-inline-detail");if(target)loadCreatorOrderDetail(button.dataset.orderDetails,target)});
+$("closeCreatorOrderDetail")?.addEventListener("click",()=>{activateCabinetTab("creatorOrdersPanel");loadCreatorOrders(creatorOrdersPage)});
+$("notificationsBell")?.addEventListener("click",()=>{if(currentUser.role==="creator"){activateCabinetTab("notificationReviewPanel");loadNotificationReview();return}const notice=$("organizationNotificationsNotice");if(notice&&!notice.hidden){notice.scrollIntoView({behavior:"smooth",block:"center"});notice.classList.add("notification-focus");setTimeout(()=>notice.classList.remove("notification-focus"),1200)}else alert("Новых уведомлений нет.")});
+
 async function loadDatabaseControl(){
  const result=$("databaseControlResult"),updated=$("databaseControlUpdated");
  result.hidden=true;updated.textContent="Обновляем статистику…";
