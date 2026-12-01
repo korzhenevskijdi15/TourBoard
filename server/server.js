@@ -129,9 +129,16 @@ function publicSettings(db,item){
  return result;
 }
 function collectionOrganizationId(db,item){
- if(item.organizationId)return item.organizationId;
- if(item.adminId)return item.adminId;
- const owner=db.users?.[item.ownerId];return owner?.role==="admin"?orgIdFor(owner):(owner?.adminId||null);
+ const owner=db.users?.[item.ownerId];
+ const adminId=item.adminId||(owner?.role==="admin"?owner.id:owner?.adminId)||null;
+ const admin=adminId?db.users?.[adminId]:null;
+ if(admin?.role==="admin")return orgIdFor(admin);
+ if(item.organizationId&&db.organizations?.[item.organizationId])return item.organizationId;
+ if(item.organizationId){
+  const organizationAdmin=Object.values(db.users||{}).find(user=>user.role==="admin"&&orgIdFor(user)===item.organizationId);
+  if(organizationAdmin)return orgIdFor(organizationAdmin);
+ }
+ return owner?.role==="admin"?orgIdFor(owner):(owner?.adminId?orgIdFor(db.users?.[owner.adminId]||{id:owner.adminId}):null);
 }
 function collectionOwnerAllowed(user,item,db){
  if(user.role==="creator")return true;
