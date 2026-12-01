@@ -35,7 +35,7 @@ const entries = unzipEntries(workbook);
 assert.ok(entries.has("[Content_Types].xml"));
 assert.ok(entries.has("xl/workbook.xml"));
 assert.ok(entries.has("xl/worksheets/sheet1.xml"));
-assert.match(entries.get("xl/worksheets/sheet1.xml"), /Журнал событий/);
+assert.match(entries.get("xl/workbook.xml"), /Журнал событий/);
 assert.match(entries.get("xl/worksheets/sheet1.xml"), /Тур &amp; Отдых/);
 assert.match(entries.get("xl/worksheets/sheet1.xml"), /Проверка &amp; тест/);
 assert.match(entries.get("xl/worksheets/sheet1.xml"), /autoFilter/);
