@@ -704,7 +704,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
     pgStore.pool.query("SELECT COUNT(*)::int AS total"+fromSql+where,params),
     pgStore.pool.query(select+fromSql+where+" ORDER BY e.occurred_at DESC,e.id DESC LIMIT $"+(params.length+1)+" OFFSET $"+(params.length+2),[...params,pageSize,offset]),
     pgStore.pool.query("SELECT DISTINCT event_type FROM system_events ORDER BY event_type"),
-    pgStore.pool.query("SELECT DISTINCT e.organization_id AS id,COALESCE(NULLIF(o.payload->'settings'->>'companyName',''),NULLIF(org_admin.name,''),org_admin.username,NULLIF(e.payload->>'organizationName',''),e.organization_id,'—') AS name"+fromSql+" WHERE e.organization_id IS NOT NULL ORDER BY name")
+    pgStore.pool.query("SELECT DISTINCT e.organization_id AS id,COALESCE(NULLIF(o.payload->'settings'->>'companyName',''),NULLIF(org_admin.name,''),org_admin.username,NULLIF(e.payload->>'organizationName',''),e.organization_id,'—') AS name"+fromSql+" WHERE e.organization_id IS NOT NULL ORDER BY 2")
    ]);
    return send(res,200,{events:eventsResult.rows,total:countResult.rows[0]?.total||0,page,pageSize,eventTypes:typeResult.rows.map(row=>row.event_type),organizations:organizationResult.rows});
   }catch(error){console.error("Creator event journal error:",error.message);return send(res,503,{error:"Не удалось загрузить журнал событий"})}
