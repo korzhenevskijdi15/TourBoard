@@ -84,7 +84,7 @@ body{
   min-width:min(320px, calc(100vw - 16px));
   max-width:calc(100vw - 16px);
   height:auto;
-  max-height:min(760px, calc(100vh - 16px));
+  max-height:min(520px, calc(100vh - 16px));
   display:flex;
   flex-direction:column;
   overflow:hidden;
@@ -107,7 +107,7 @@ input,select,textarea,button{max-width:100%}
 .client-modal-actions button,.login-modal-actions button{min-width:0}
 
 @media(max-width:560px){
-  body{width:calc(100vw - 12px);max-width:calc(100vw - 12px);min-width:0;max-height:calc(100vh - 12px)}
+  body{width:calc(100vw - 12px);max-width:calc(100vw - 12px);min-width:0;max-height:min(520px, calc(100vh - 12px))}
   header{padding:10px;gap:8px}
   .logo{width:32px;height:32px;flex:0 0 32px}
   #companyLogoWrap{max-width:88px;min-width:32px;height:36px}
@@ -128,7 +128,7 @@ input,select,textarea,button{max-width:100%}
 }
 
 @media(max-width:400px){
-  body{width:calc(100vw - 8px);max-width:calc(100vw - 8px);max-height:calc(100vh - 8px)}
+  body{width:calc(100vw - 8px);max-width:calc(100vw - 8px);max-height:min(520px, calc(100vh - 8px))}
   header{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center}
   #companyLogoWrap{grid-column:1;grid-row:1;max-width:72px}
   header .brand{grid-column:2;grid-row:1}
