@@ -26,7 +26,8 @@ async function main() {
     "005_organization_notifications.sql",
     "006_creator_notifications.sql",
     "007_creator_event_journal.sql",
-    "008_order_foundation.sql"
+    "008_order_foundation.sql",
+    "009_order_status_history.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });
@@ -44,6 +45,8 @@ async function main() {
     assert.equal(inAppTable.rows[0].table_name, "organization_notifications", "The in-app organization notification table must be migrated");
 
     const orderTables = await bootstrap.query("SELECT to_regclass('orders') AS orders_table, to_regclass('payment_webhook_events') AS webhook_table");
+    const orderHistoryTable = await bootstrap.query("SELECT to_regclass('order_status_history') AS table_name");
+    assert.equal(orderHistoryTable.rows[0].table_name, "order_status_history", "Order status history must be migrated");
     assert.equal(orderTables.rows[0].orders_table, "orders", "The order table must be migrated");
     assert.equal(orderTables.rows[0].webhook_table, "payment_webhook_events", "The future webhook inbox must be migrated");
 
