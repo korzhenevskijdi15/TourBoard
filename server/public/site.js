@@ -1,5 +1,5 @@
 (()=>{'use strict';
-const $=s=>document.querySelector(s),content=$('#site-content'),path=location.pathname; if(path.length>1&&path.endsWith('/'))path=path.slice(0,-1);,year=$('#year');year.textContent=new Date().getFullYear();
+const $=s=>document.querySelector(s),content=$('#site-content'),path=(location.pathname.length>1&&location.pathname.endsWith('/')?location.pathname.slice(0,-1):location.pathname)||'/',year=$('#year');year.textContent=new Date().getFullYear();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(Number(n)||0)+' ₽';
 const navKey=path==='/features'?'features':path==='/tariffs'?'tariffs':path==='/start'?'start':path==='/examples'?'examples':path==='/faq'?'faq':'';
