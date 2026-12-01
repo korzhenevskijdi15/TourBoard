@@ -535,7 +535,6 @@ const orgFreeAccessMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/free-
    org.tariffId=tariffId;org.accessExpiresAt=expiresAt;org.accessType="free";org.freeAccessReason=reason;org.freeAccessGrantedAt=new Date().toISOString();org.freeAccessGrantedBy=user.id;org.freeAccessTerminatedAt=null;delete org.freeAccessTerminationReason;
    await recordTariffAssignment(orgId,oldId,tariffId,user.id,reason,expiresAt);
    await recordAccessEvent(orgId,"free_access_granted",user.id,reason,{tariffId,expiresAt,previousExpiresAt,accessType:"free"},null,"free");
-   await recordSystemEvent(orgId,"organization_free_access_granted","Создатель предоставил организации бесплатный доступ к тарифу «"+tariff.name+"»",{tariffId,tariffName:tariff.name,expiresAt,reason,accessType:"free"},null,user.id);
    write(db);
    return send(res,200,{ok:true,tariffId,tariffName:tariff.name,accessExpiresAt:expiresAt,accessType:"free"});
   }catch(error){console.error("Free access assignment error:",error.message);return send(res,400,{error:error.message||"Не удалось предоставить бесплатный доступ"})}
@@ -551,7 +550,6 @@ const orgFreeAccessMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/free-
    if(input.confirmed!==true)return send(res,400,{error:"Подтвердите досрочное прекращение бесплатного доступа"});
    const now=new Date().toISOString();org.accessExpiresAt=now;org.freeAccessTerminatedAt=now;org.freeAccessTerminationReason=reason;
    await recordAccessEvent(orgId,"free_access_terminated",user.id,reason,{tariffId:org.tariffId,expiresAt:now,gracePeriodDays:3},null,"free");
-   await recordSystemEvent(orgId,"organization_free_access_terminated","Создатель досрочно прекратил бесплатный доступ. Начался трёхдневный льготный период.",{tariffId:org.tariffId,expiresAt:now,reason,gracePeriodDays:3},null,user.id);
    const notificationId=crypto.randomBytes(12).toString("hex");
    await pgStore.pool.query("INSERT INTO organization_notifications(id,organization_id,notification_type,title,body,payload) VALUES($1,$2,$3,$4,$5,$6::jsonb)",[notificationId,orgId,"free_access_terminated","Бесплатный доступ досрочно прекращён","Создатель TourBoard досрочно прекратил бесплатный доступ вашей организации. Начался трёхдневный льготный период. Причина: "+reason,JSON.stringify({reason,expiresAt:now,gracePeriodDays:3})]);
    write(db);await pendingDbWrite;
