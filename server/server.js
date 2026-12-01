@@ -546,8 +546,16 @@ const app=http.createServer(async(req,res)=>{
     return send(res,200,{ok:true,mode:"immediate_free",tariffId:targetId,tariffName:target.name,accessExpiresAt:org.accessExpiresAt||null});
    }
    if(!expiresAt||!Number.isFinite(expiresAt.getTime())||expiresAt.getTime()<=Date.now())return send(res,400,{error:"Для смены оплаченного тарифа требуется действующий срок доступа"});
+   // A lower user limit defines a downgrade. It must not depend on order history:
+   // the existing access expiration date is sufficient to schedule it.
+   if(Number(target.userLimit)<Number(current.userLimit)){
+    await pgStore.pool.query("INSERT INTO organization_tariff_changes(organization_id,previous_tariff_id,new_tariff_id,effective_at,actor_user_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT(organization_id) DO UPDATE SET previous_tariff_id=EXCLUDED.previous_tariff_id,new_tariff_id=EXCLUDED.new_tariff_id,effective_at=EXCLUDED.effective_at,actor_user_id=EXCLUDED.actor_user_id,created_at=NOW()",[orgId,currentId,targetId,expiresAt.toISOString(),user.id]);
+    await pgStore.pool.query("INSERT INTO organization_tariff_history(id,organization_id,previous_tariff_id,new_tariff_id,action,reason,actor_user_id,effective_at,payload) VALUES($1,$2,$3,$4,'downgrade_scheduled','Запланировано понижение тарифа',$5,NOW(),$6::jsonb)",[crypto.randomBytes(12).toString("hex"),orgId,currentId,targetId,user.id,JSON.stringify({effectiveAt:expiresAt.toISOString()})]);
+    await recordSystemEvent(orgId,"tariff_downgrade_scheduled","Запланировано понижение тарифа до «"+target.name+"»",{previousTariffId:currentId,newTariffId:targetId,effectiveAt:expiresAt.toISOString()},"tariff-downgrade:"+orgId+":"+targetId+":"+expiresAt.toISOString(),user.id);
+    return send(res,200,{ok:true,mode:"downgrade_scheduled",tariffId:targetId,tariffName:target.name,effectiveAt:expiresAt.toISOString()});
+   }
    const paid=await pgStore.pool.query("SELECT period_months,access_starts_at,access_expires_at FROM orders WHERE organization_id=$1 AND status='paid' AND access_starts_at IS NOT NULL AND access_expires_at IS NOT NULL ORDER BY paid_at DESC LIMIT 1",[orgId]);
-   if(!paid.rowCount)return send(res,400,{error:"Не найдена история оплаченного заказа, необходимая для точного расчёта смены тарифа"});
+   if(!paid.rowCount)return send(res,400,{error:"Не найдена история оплаченного заказа, необходимая для точного расчёта повышения тарифа"});
    const {calculateUpgrade}=require("./tariff-change"),order=paid.rows[0],period=Number(order.period_months),oldPrice=Number(current.periodPrices?.[String(period)]||0),newPrice=Number(target.periodPrices?.[String(period)]||0);
    if(newPrice>oldPrice){
     const calc=calculateUpgrade({oldTariff:current,newTariff:target,periodMonths:period,startsAt:order.access_starts_at,expiresAt:order.access_expires_at});
@@ -561,10 +569,7 @@ const app=http.createServer(async(req,res)=>{
     await recordSystemEvent(orgId,"tariff_upgrade_order_created","Создан заказ доплаты для перехода на тариф «"+target.name+"»",{orderId,previousTariffId:currentId,newTariffId:targetId,amount:calc.amount,periodMonths:period,expiresAt:org.accessExpiresAt},"tariff-upgrade-order:"+orderId,user.id);
     return send(res,201,{ok:true,mode:"upgrade_payment_required",orderId,amount:calc.amount,tariffName:target.name,accessExpiresAt:org.accessExpiresAt,calculation:calc});
    }
-   await pgStore.pool.query("INSERT INTO organization_tariff_changes(organization_id,previous_tariff_id,new_tariff_id,effective_at,actor_user_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT(organization_id) DO UPDATE SET previous_tariff_id=EXCLUDED.previous_tariff_id,new_tariff_id=EXCLUDED.new_tariff_id,effective_at=EXCLUDED.effective_at,actor_user_id=EXCLUDED.actor_user_id,created_at=NOW()",[orgId,currentId,targetId,expiresAt.toISOString(),user.id]);
-   await pgStore.pool.query("INSERT INTO organization_tariff_history(id,organization_id,previous_tariff_id,new_tariff_id,action,reason,actor_user_id,effective_at,payload) VALUES($1,$2,$3,$4,'downgrade_scheduled','Запланировано понижение тарифа',$5,NOW(),$6::jsonb)",[crypto.randomBytes(12).toString("hex"),orgId,currentId,targetId,user.id,JSON.stringify({effectiveAt:expiresAt.toISOString()})]);
-   await recordSystemEvent(orgId,"tariff_downgrade_scheduled","Запланировано понижение тарифа до «"+target.name+"»",{previousTariffId:currentId,newTariffId:targetId,effectiveAt:expiresAt.toISOString()},"tariff-downgrade:"+orgId+":"+targetId+":"+expiresAt.toISOString(),user.id);
-   return send(res,200,{ok:true,mode:"downgrade_scheduled",tariffId:targetId,tariffName:target.name,effectiveAt:expiresAt.toISOString()});
+
   }catch(error){console.error("Organization tariff change error:",error.message);return send(res,400,{error:error.message||"Не удалось сменить тариф"})}
  }
  const orgTariffChangeCancelMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff-change\/cancel$/);
