@@ -36,6 +36,17 @@
   <label>Текущий пароль<input name="currentPassword" type="password" required autocomplete="current-password"></label>
   <label>Новый пароль<input name="newPassword" type="password" minlength="10" autocomplete="new-password" placeholder="Оставьте пустым, чтобы не менять"></label>
  </div><div class="actions"><button type="submit">Изменить логин / пароль</button></div><div id="creatorAccountResult" class="result" aria-live="polite"></div></form>
+ <div class="toolbar"><div><h4>Уведомления по организациям</h4><p class="settings-hint">Уведомления отправляются на указанный email. Критические события отправляются всегда.</p></div></div>
+ <form id="creatorNotificationSettingsForm">
+  <div class="field-grid settings-grid">
+   <label>Email для уведомлений<input id="creatorNotificationEmail" name="email" type="email" required maxlength="150" placeholder="you@example.com"></label>
+   <label class="checkbox-setting"><input id="creatorNotifyPaidPeriodEnded" type="checkbox" checked>Окончание оплаченного периода</label>
+   <label class="checkbox-setting"><input id="creatorNotifyPaymentFailed" type="checkbox" checked>Неудачная оплата</label>
+  </div>
+  <p class="settings-hint">Всегда отправляются: переход в статус «Доступ приостановлен», досрочное прекращение доступа, восстановление доступа и удаление организации.</p>
+  <div class="actions"><button type="submit">Сохранить настройки уведомлений</button></div>
+  <div id="creatorNotificationSettingsResult" class="result" aria-live="polite"></div>
+ </form>
 </div></section>
 <section class="panel manager-settings" id="organizationSettings" hidden><div id="orgUserUsage" class="organization-user-usage" aria-live="polite"></div><div class="toolbar"><div><h3>Настройки организации</h3><p class="settings-hint">Эти данные будут отображаться на клиентских страницах подборок.</p></div></div>
 <form id="orgSettingsForm"><div class="field-grid settings-grid">
