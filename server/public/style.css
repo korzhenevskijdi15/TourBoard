@@ -1460,3 +1460,12 @@ body.subscription-readonly #editor .actions{opacity:.55}
 .creator-order-history li>span,.creator-order-history li>small{display:block;color:#718096;margin-top:4px}
 @media(max-width:900px){header{align-items:center}.cabinet-user-area{width:auto;margin:0 0 0 auto}.header-tabs{order:3;flex:1 1 100%;max-width:none;margin:8px 0 0}.cabinet-header-copy{flex:1 1 180px}}
 @media(max-width:600px){.header-tabs{display:flex;flex-wrap:nowrap;gap:5px;padding:6px}.header-tabs .cabinet-tab{min-width:max-content;min-height:42px;font-size:12px;padding:8px 11px}.cabinet-user-area{width:auto;margin:0 0 0 auto;gap:7px}#currentUserBadge.role-user-badge{max-width:130px}#currentUserBadge.role-user-badge strong{font-size:12px}.creator-order-detail-grid{grid-template-columns:1fr}}
+
+/* Notification bell unread counter */
+.notifications-bell{position:relative;overflow:visible}
+.notifications-bell-count{position:absolute;top:-5px;right:-6px;display:flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border:2px solid #fff;border-radius:12px;background:#d9364f;color:#fff;font-size:10px;font-weight:800;line-height:1;box-sizing:border-box;box-shadow:0 1px 3px #1c2b4433}
+.notifications-bell-count[hidden]{display:none}
+.notifications-bell.has-unread{border-color:#f0a3ae;background:#fff2f3;color:#b4233b;animation:notification-bell-attention 2.8s ease-in-out infinite}
+.notifications-bell.has-unread svg{stroke:#b4233b}
+@keyframes notification-bell-attention{0%,100%{box-shadow:0 0 0 0 #d9364f00}50%{box-shadow:0 0 0 4px #d9364f1c}}
+@media(prefers-reduced-motion:reduce){.notifications-bell.has-unread{animation:none}}

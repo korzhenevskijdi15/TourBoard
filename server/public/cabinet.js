@@ -81,10 +81,14 @@ async function loadOrganizationNotifications(){
 $("organizationNotificationsNotice")?.addEventListener("click",async event=>{
  const button=event.target.closest("[data-organization-notification-read]");if(!button)return;
  button.disabled=true;
- try{const r=await fetch("/api/organization/notifications/"+encodeURIComponent(button.dataset.organizationNotificationRead)+"/read",{method:"POST"}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось отметить уведомление");await loadOrganizationNotifications()}
+ try{const r=await fetch("/api/organization/notifications/"+encodeURIComponent(button.dataset.organizationNotificationRead)+"/read",{method:"POST"}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось отметить уведомление");await loadOrganizationNotifications();await refreshNotificationBell()}
  catch(error){button.disabled=false;button.textContent="Ошибка: "+error.message}
 });
 if(["admin","manager"].includes(currentUser.role))loadOrganizationNotifications();
+refreshNotificationBell();
+setInterval(()=>{if(!document.hidden)refreshNotificationBell()},60000);
+window.addEventListener("focus",refreshNotificationBell);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshNotificationBell()});
 function offerPriceLabel(o){
  const raw=String(o?.price||"").trim(),code=String(o?.currency||"").trim().toUpperCase();
  if(!raw)return "Цена не указана";
@@ -373,6 +377,18 @@ async function loadCreatorOrderDetail(orderId,container){
 }
 $("creatorOrdersList")?.addEventListener("click",event=>{const button=event.target.closest("[data-order-details]");if(!button)return;const card=button.closest("[data-order-id]"),target=card?.querySelector(".creator-order-inline-detail");if(target)loadCreatorOrderDetail(button.dataset.orderDetails,target)});
 $("closeCreatorOrderDetail")?.addEventListener("click",()=>{activateCabinetTab("creatorOrdersPanel");loadCreatorOrders(creatorOrdersPage)});
+async function refreshNotificationBell(){
+ const bell=$("notificationsBell"),badge=$("notificationsBellCount");if(!bell||!badge)return;
+ try{
+  const response=await fetch("/api/notifications/unread-count",{cache:"no-store"}),data=await response.json();
+  if(!response.ok)throw Error(data.error||"Не удалось получить счётчик");
+  const count=Math.max(0,Number(data.count)||0);
+  badge.hidden=count===0;badge.textContent=count>99?"99+":String(count);
+  bell.classList.toggle("has-unread",count>0);
+  bell.setAttribute("aria-label",count?("Непрочитанные уведомления: "+count):"Уведомления");
+  bell.title=count?("Непрочитанные уведомления: "+count):"Уведомления";
+ }catch(error){bell.dataset.countError="true"}
+}
 $("notificationsBell")?.addEventListener("click",()=>{if(currentUser.role==="creator"){activateCabinetTab("notificationReviewPanel");loadNotificationReview();return}const notice=$("organizationNotificationsNotice");if(notice&&!notice.hidden){notice.scrollIntoView({behavior:"smooth",block:"center"});notice.classList.add("notification-focus");setTimeout(()=>notice.classList.remove("notification-focus"),1200)}else alert("Новых уведомлений нет.")});
 
 async function loadDatabaseControl(){
@@ -408,7 +424,7 @@ $("notificationReviewList").addEventListener("click",async event=>{
  const warning=action==="retry"?"Результат предыдущей отправки неизвестен. Письмо могло быть доставлено. Повтор может привести к дубликату. Всё равно поставить его в очередь?":"Подтвердить, что письмо было доставлено?";
  if(!confirm(warning))return;
  button.disabled=true;
- try{const r=await fetch("/api/notification-deliveries/"+encodeURIComponent(button.dataset.notificationId)+"/resolve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action})}),data=await r.json();if(!r.ok)throw Error(data.error||"Ошибка");await loadNotificationReview();}
+ try{const r=await fetch("/api/notification-deliveries/"+encodeURIComponent(button.dataset.notificationId)+"/resolve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action})}),data=await r.json();if(!r.ok)throw Error(data.error||"Ошибка");await loadNotificationReview();await refreshNotificationBell();}
  catch(e){alert("Не удалось обработать уведомление: "+e.message);button.disabled=false}
 });
 $("refreshDatabaseControl").addEventListener("click",loadDatabaseControl);
