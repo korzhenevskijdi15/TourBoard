@@ -209,7 +209,7 @@ function equalizeCardsPricePanels(){
  });
 }
 let currentCollection=null,currentTemplate="modern",managerMode=false;
-const templateLabels={detailed:"Универсальный",simple:"Строгий","cards-scroll":"Карточки с прокруткой",modern:"Современный",travel:"Морской бриз"};
+const templateLabels={detailed:"Универсальный",simple:"Строгий","cards-scroll":"Карточки с прокруткой",modern:"Современный",travel:"Морской бриз",journal:"Журнал"};
 const socialLabels={telegram:"Telegram",whatsapp:"WhatsApp",max:"MAX",vk:"ВКонтакте"};
 function initCollectionControls(collection){
  currentCollection=collection;currentTemplate=collection.template||"modern";
@@ -846,11 +846,24 @@ function initEmailPreview(){
   finally{submit.disabled=false;submit.textContent="Отправить";}
  });
 }
+function journalGuests(o){return [o.adults?String(o.adults)+" взрослых":"",childrenLabel(o)].filter(Boolean).join(" + ")}
+function journalOfferHtml(o,i){
+ const hotel=value(o.hotel,"Вариант размещения"),image=value(o.customImage||o.image||o.sourceImage),description=value(o.description),guests=journalGuests(o);
+ const detail=[["Даты заезда",o.date],["Ночей",o.nights],["Состав отдыхающих",guests],["Номер",o.room],["Питание",o.meal],["Город вылета",o.departureCity],["Перелёт",o.flightIncluded==="yes"?"Включён":o.flightIncluded==="no"?"Не включён":""],["Тариф",o.tariff]].filter(x=>value(x[1]));
+ const rows=detail.map(x=>"<div class=\"journal-detail\"><span>"+esc(x[0])+"</span><strong>"+esc(value(x[1]))+"</strong></div>").join("");
+ return "<article class=\"journal-offer\" id=\"journal-offer-"+i+"\">"+(image?"<a class=\"journal-photo-link\" href=\""+esc(objectDescriptionUrl(o))+"\" target=\"_blank\"><img class=\"journal-photo\" src=\""+esc(image)+"\" alt=\""+esc(hotel)+"\"></a>":"<div class=\"journal-no-photo\">Фотография объекта не добавлена</div>")+"<div class=\"journal-offer-content\"><div class=\"journal-offer-kicker\">ВАРИАНТ "+(i+1)+"</div><h2>"+objectTitleLink(o,hotel)+"</h2>"+(o.location?"<div class=\"journal-location\">"+esc(o.location)+"</div>":"")+(description?"<div class=\"journal-description\">"+esc(description)+"</div>":"")+"<div class=\"journal-details\">"+rows+"</div>"+(o.comment?"<div class=\"journal-note\"><strong>Комментарий менеджера</strong><div>"+esc(o.comment)+"</div></div>":"")+(o.cancellation?"<div class=\"journal-note journal-terms\"><strong>Условия</strong><div>"+esc(o.cancellation)+"</div></div>":"")+"<div class=\"journal-price-row\"><div><div class=\"journal-price\">"+esc(formatOfferPrice(o))+"</div><div class=\"journal-price-caption\">Стоимость всего предложения</div></div><a class=\"client-cta journal-cta\" href=\""+bookingInquiryUrl(i)+"\">Забронировать</a></div></div></article>";
+}
+function journalCollectionHtml(collection,offers){
+ const first=offers[0]||{},settings=managerSettings||{},company=value(settings.companyName,"Туристическая компания"),logo=value(settings.logo),manager=value(settings.name,"Ваш менеджер"),guests=journalGuests(first);
+ const toc=offers.map((o,i)=>"<tr><td class=\"journal-index\">"+(i+1)+"</td><td><a href=\"#journal-offer-"+i+"\">"+esc(value(o.hotel,"Вариант размещения"))+"</a></td><td class=\"journal-content-price\">"+esc(formatOfferPrice(o))+"</td></tr>").join("");
+ const managerBlock="<section class=\"journal-manager\">"+(settings.managerPhoto?"<img src=\""+esc(settings.managerPhoto)+"\" alt=\"\">":"")+"<div><strong>"+esc(manager)+"</strong><p>"+esc(value(settings.welcomeText,"Я ваш персональный менеджер. Помогу выбрать подходящий вариант и отвечу на вопросы."))+"</p><div class=\"journal-manager-links\">"+managerContactLinks()+"</div></div></section>";
+ return "<div class=\"journal-page\"><header class=\"journal-header\"><div class=\"journal-brand\">"+(logo?"<a href=\""+esc(settings.website||"https://tourboard.online")+"\"><img src=\""+esc(logo)+"\" alt=\""+esc(company)+"\"></a>":"<strong>"+esc(company)+"</strong>")+"</div><div class=\"journal-contacts\">"+(settings.phone?"<a href=\"tel:"+esc(String(settings.phone).replace(/[^+\\d]/g,""))+"\">"+esc(settings.phone)+"</a>":"")+(settings.email?"<a href=\"mailto:"+esc(settings.email)+"\">"+esc(settings.email)+"</a>":"")+"</div></header><section class=\"journal-hero\"><div class=\"journal-eyebrow\">ПОДБОРКА ДЛЯ ВАС</div><h1>"+esc(value(collection.title,"Подборка отдыха"))+"</h1><div class=\"journal-trip-meta\">"+(first.date?"<span>ЗАЕЗД&nbsp;"+esc(first.date)+"</span>":"")+(first.nights?"<span>"+esc(first.nights)+" НОЧЕЙ</span>":"")+(guests?"<span>"+esc(guests)+"</span>":"")+"</div></section>"+(offers.length?"<section class=\"journal-contents\"><h2>В этом выпуске</h2><table><tbody>"+toc+"</tbody></table></section>":"")+managerBlock+"<section class=\"journal-offers\">"+(offers.length?offers.map(journalOfferHtml).join(""):"<p>В подборке пока нет предложений.</p>")+"</section><section class=\"journal-final\"><h2>Не нашли подходящий вариант?</h2><p>Напишите менеджеру — подберём отдых под ваши пожелания.</p><a href=\""+primaryContact()+"\">Связаться с менеджером</a></section><footer class=\"journal-footer\"><strong>"+esc(company)+"</strong>"+(settings.address?"<div>"+esc(settings.address)+"</div>":"")+(settings.website?"<a href=\""+esc(settings.website)+"\">"+esc(settings.website.replace(/^https?:\\/\\//,""))+"</a>":"")+"</footer></div>";
+}
 function render(c){
  document.title=value(c.title,"Подбор отдыха");
  const offers=c.offers||[];
  const rawTemplate=c.template||"modern";
- const template=["detailed","simple","cards-scroll","modern","travel"].includes(rawTemplate)?rawTemplate:"modern";
+ const template=["detailed","simple","cards-scroll","modern","travel","journal"].includes(rawTemplate)?rawTemplate:"modern";
  document.body.className="client-page client-template-"+template;
  const first=offers[0]||{};
  const heading=value(c.title,"Подбор отдыха");
@@ -876,6 +889,7 @@ function render(c){
  ${offersHeading}
  <section class="client-offers ${template==="cards-scroll"?"client-offers-scroll":""}">${offers.length?offers.map(template==="cards-scroll"?cardsScrollOffer:template==="simple"?strictOffer:template==="detailed"?universalOffer:template==="travel"?travelOffer:offerCard).join(""):'<div class="client-empty">В подборке пока нет предложений.</div>'}</section>
  <section class="client-last-cta"><h2>Не нашли подходящий вариант?</h2><p>Напишите менеджеру — подберём отдых под ваши пожелания.</p><a href="${primaryContact()}" target="_blank" rel="noopener">Связаться с менеджером</a></section>`;
+ if(template==="journal")app.innerHTML=journalCollectionHtml(c,offers);
  app.querySelectorAll(".client-offer").forEach((article,index)=>{const button=article.querySelector(".client-cta");if(button){button.href=location.origin+"/booking?collectionId="+encodeURIComponent(id)+"&offerIndex="+index;button.target="_blank";button.rel="noopener noreferrer";}});
  if(template!=="cards-scroll"){
   app.querySelectorAll(".client-description-toggle").forEach(button=>button.addEventListener("click",()=>{
