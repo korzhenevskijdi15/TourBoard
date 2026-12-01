@@ -375,55 +375,6 @@ header{padding:16px max(20px,calc((100% - 1180px)/2));min-height:88px}
 .client-template-simple .client-last-cta{display:none}
 
 /* Client template: tear-off — offer cards resemble detachable travel vouchers */
-.client-template-tearoff{background:#f6f7f9}
-.client-template-tearoff .client-shell{width:min(100% - 30px,820px)}
-.client-template-tearoff .client-main{border-radius:12px;box-shadow:0 4px 18px rgba(30,50,80,.07)}
-.client-template-tearoff .client-hero{background:#fff;background-image:none;color:#24354d;text-align:left;padding:25px 28px;border-bottom:2px dashed #c6ced9}
-.client-template-tearoff .client-hero h1{color:#24354d;font-size:29px}
-.client-template-tearoff .client-hero-meta{color:#718096}
-.client-template-tearoff .client-manager-intro{background:#fff;margin:0;padding:18px 28px;border-bottom:1px dashed #d5dce5}
-.client-template-tearoff .client-offers-heading{margin:0 28px;padding:18px 0 12px}
-.client-template-tearoff .client-offers{padding:0 20px 24px;gap:18px}
-.client-template-tearoff .client-offer{border:1px dashed #aeb9c8;border-radius:8px;box-shadow:none;background:#fff}
-.client-template-tearoff .client-photo{height:220px}
-.client-template-tearoff .client-offer-body{padding:18px 20px}
-.client-template-tearoff .client-offer-title-row h2{font-size:22px}
-.client-template-tearoff .client-offer-mark{display:none}
-.client-template-tearoff .client-price-panel{position:relative;margin:18px -20px -18px;padding:16px 20px;border-radius:0 0 8px 8px;border-top:2px dashed #c6ced9;background:#fffaf0}
-.client-template-tearoff .client-price-panel:before,.client-template-tearoff .client-price-panel:after{content:"";position:absolute;top:-10px;width:18px;height:18px;border-radius:50%;background:#f6f7f9}
-.client-template-tearoff .client-price-panel:before{left:-9px}
-.client-template-tearoff .client-price-panel:after{right:-9px}
-.client-template-tearoff .client-price{font-size:27px}
-.client-template-tearoff .client-cta{border-radius:5px;box-shadow:none}
-@media(max-width:620px){
- .client-template-detailed .client-photo{height:250px}
- .client-template-detailed .client-offer-body{padding:17px}
- .client-template-detailed .client-offer-title-row h2{font-size:21px}
- .client-template-tearoff .client-shell{width:100%}
- .client-template-tearoff .client-main{border-radius:0}
- .client-template-tearoff .client-offers{padding:0 12px 18px}
- .client-template-tearoff .client-price-panel{margin:14px -17px -17px;padding:14px 17px}
-}
-
-/* v0.14.1 — live editable template preview in collection editor */
-.template-editor{margin:18px 0 22px;padding:16px;border:1px solid #dbe5f2;border-radius:14px;background:#f8fafd}
-.template-editor-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
-.template-editor-head h4{margin:0;font-size:16px}.template-editor-head p{margin:4px 0 0;color:#1769e0;font-weight:600}
-.template-editor-tag{font-size:11px;color:#62748b;background:#eaf1fb;border-radius:20px;padding:5px 9px}
-.template-editor-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(220px,1fr);gap:14px;align-items:start}
-.template-preview{background:#fff;border:1px solid #e0e7f0;border-radius:12px;padding:14px;min-width:0;transition:all .15s}
-.tp-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-bottom:10px;border-bottom:1px solid #e8edf4}.tp-heading strong{font-size:17px}.tp-heading span{font-size:10px;color:#8995a6}
-.tp-offer{margin-top:12px;border:1px solid #e5eaf1;border-radius:9px;overflow:hidden;background:#fff}
-.tp-photo{height:110px;background:#eaf0f7 center/cover no-repeat;display:grid;place-items:center;color:#8a98aa;font-size:12px}
-.tp-body{padding:12px}.tp-body h5{margin:0;font-size:16px;color:#20334d}.tp-body p{margin:6px 0;color:#687991;font-size:12px;line-height:1.5}.tp-price{margin-top:10px;font-weight:700;color:#14833b;font-size:17px}
-.template-preview-fields{display:grid;gap:8px;background:#fff;border:1px solid #e0e7f0;border-radius:10px;padding:12px}.template-preview-fields>strong{font-size:13px;margin-bottom:2px}.template-preview-fields label{display:grid;gap:4px;font-size:12px;color:#526680}.template-preview-fields input,.template-preview-fields textarea{width:100%;box-sizing:border-box;border:1px solid #d2deed;border-radius:7px;padding:8px;font:inherit;font-size:12px}.template-preview-fields small{font-size:11px;color:#7a8798;line-height:1.4}
-.preview-detailed{padding:18px;border:2px solid #dce7f4}.preview-detailed .tp-photo{height:150px}.preview-detailed .tp-body{padding:16px}.preview-detailed .tp-body h5{font-size:20px}.preview-detailed .tp-price{font-size:22px}
-.preview-simple{border-radius:3px;padding:10px}.preview-simple .tp-photo{display:none}.preview-simple .tp-offer{border-radius:3px;box-shadow:none}.preview-simple .tp-body{padding:8px}.preview-simple .tp-body h5{font-size:14px}.preview-simple .tp-description{display:none}
-.preview-tearoff{background:#f6f7f9;border-style:dashed}.preview-tearoff .tp-heading{border-bottom:2px dashed #c6ced9}.preview-tearoff .tp-offer{border:1px dashed #aeb9c8;border-radius:4px}.preview-tearoff .tp-price{border-top:1px dashed #c6ced9;padding-top:8px}
-@media(max-width:760px){.template-editor-grid{grid-template-columns:1fr}}
-
-
-/* v0.14.5 — Карточки с прокруткой (design language adapted from user's HTML) */
 .client-template-cards-scroll{background:#f3f6f9}
 .client-template-cards-scroll .client-hero{
  background:linear-gradient(180deg,rgba(10,30,46,.22),rgba(10,30,46,.72)),

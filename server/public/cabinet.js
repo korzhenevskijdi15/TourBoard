@@ -103,7 +103,7 @@ function offerPriceLabel(o){
 }
 let editingId=null,offers=[],collectionTemplate="modern";
 const fields=[["hotel","Название объекта"],["location","Адрес"],["customImage","URL фото отеля"],["descriptionLink","Ссылка на описание"],["price","Стоимость"],["currency","Валюта (код: RUB, USD, EUR…)"],["tariff","Тариф"],["room","Номер"],["meal","Питание"],["flightIncluded","Перелёт"],["description","Описание"],["comment","Комментарий для клиента"]];
-const templateOptions=[["detailed","Универсальный"],["simple","Строгий"],["tearoff","Отрывной"],["cards-scroll","Карточки с прокруткой"],["modern","Современный"],["travel","Морской бриз"]];
+const templateOptions=[["detailed","Универсальный"],["simple","Строгий"],["cards-scroll","Карточки с прокруткой"],["modern","Современный"],["travel","Морской бриз"]];
 const templateNames=Object.fromEntries(templateOptions);
 const allowedCollectionTemplates=Array.isArray(subscriptionAccess?.availableTemplates)?new Set(subscriptionAccess.availableTemplates):null;
 function configureCollectionTemplateOptions(selectedValue,keepUnavailable=false){
@@ -120,7 +120,7 @@ function configureCollectionTemplateOptions(selectedValue,keepUnavailable=false)
  select.replaceChildren(...options);select.value=selected;
  select.disabled=available.length===0&&!keepUnavailable;
 }
-function drawTemplatePreview(){const template=$("collectionTemplate").value||"modern",first=offers[0]||{};const preview=$("templatePreview");preview.className="template-preview preview-"+(template==="tearoff"?"cards-scroll":template);$("templateCurrentName").textContent=templateNames[template]||"Современный";$("tpCollectionTitle").textContent=$("title").value.trim()||"Моя подборка";$("tpHotel").textContent=first.hotel||"Название объекта";$("tpLocation").textContent=first.location||"";const previewDescription=String(first.description||"");$("tpDescription").textContent=previewDescription?previewDescription.slice(0,previewDescription.length>500?499:500)+(previewDescription.length>500?"…":""):"Описание объекта появится здесь";$("tpPrice").textContent=offerPriceLabel(first)||"Стоимость";const photo=first.customImage||first.image||"";$("tpPhoto").style.backgroundImage=photo?`url(${JSON.stringify(photo)})`:"none";$("tpPhoto").textContent=photo?"":"Фото объекта";[["previewHotel","hotel"],["previewLocation","location"],["previewPrice","price"],["previewDescription","description"]].forEach(([id,key])=>{const el=$(id);if(el&&document.activeElement!==el)el.value=first[key]||"";});}
+function drawTemplatePreview(){const template=$("collectionTemplate").value||"modern",first=offers[0]||{};const preview=$("templatePreview");preview.className="template-preview preview-"+template;$("templateCurrentName").textContent=templateNames[template]||"Современный";$("tpCollectionTitle").textContent=$("title").value.trim()||"Моя подборка";$("tpHotel").textContent=first.hotel||"Название объекта";$("tpLocation").textContent=first.location||"";const previewDescription=String(first.description||"");$("tpDescription").textContent=previewDescription?previewDescription.slice(0,previewDescription.length>500?499:500)+(previewDescription.length>500?"…":""):"Описание объекта появится здесь";$("tpPrice").textContent=offerPriceLabel(first)||"Стоимость";const photo=first.customImage||first.image||"";$("tpPhoto").style.backgroundImage=photo?`url(${JSON.stringify(photo)})`:"none";$("tpPhoto").textContent=photo?"":"Фото объекта";[["previewHotel","hotel"],["previewLocation","location"],["previewPrice","price"],["previewDescription","description"]].forEach(([id,key])=>{const el=$(id);if(el&&document.activeElement!==el)el.value=first[key]||"";});}
 function bindPreviewFields(){[["previewHotel","hotel"],["previewLocation","location"],["previewPrice","price"],["previewDescription","description"]].forEach(([id,key])=>$(id).addEventListener("input",()=>{if(!offers.length)offers.push(blankOffer());offers[0][key]=$(id).value;drawTemplatePreview();drawOffers();}));}
 
 function setResult(msg,link){const el=$("result");el.textContent="";el.className="result";el.append(document.createTextNode(msg+" "));if(link){const a=document.createElement("a");a.href=link;a.target="_blank";a.textContent=link;el.append(a)}}
@@ -500,7 +500,7 @@ $("notificationReviewList").addEventListener("click",async event=>{
 });
 $("refreshDatabaseControl").addEventListener("click",loadDatabaseControl);
 
-const tariffTemplates=[["detailed","Универсальный"],["simple","Строгий"],["tearoff","Отрывной"],["cards-scroll","Карточки с прокруткой"],["modern","Современный"],["travel","Морской бриз"]];
+const tariffTemplates=[["detailed","Универсальный"],["simple","Строгий"],["cards-scroll","Карточки с прокруткой"],["modern","Современный"],["travel","Морской бриз"]];
 let tariffsCache=[];
 function resetTariffForm(clearResult=true){
  const form=$("tariffForm");form.reset();form.elements.id.value="";form.elements.userLimit.value="2";form.elements.analyticsLevel.value="basic";for(const period of [1,3,6,12])form.elements["price"+period].value="0";

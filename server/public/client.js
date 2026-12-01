@@ -209,7 +209,7 @@ function equalizeCardsPricePanels(){
  });
 }
 let currentCollection=null,currentTemplate="modern",managerMode=false;
-const templateLabels={detailed:"Универсальный",simple:"Строгий","cards-scroll":"Карточки с прокруткой",modern:"Современный",travel:"Морской бриз",tearoff:"Карточки с прокруткой"};
+const templateLabels={detailed:"Универсальный",simple:"Строгий","cards-scroll":"Карточки с прокруткой",modern:"Современный",travel:"Морской бриз"};
 const socialLabels={telegram:"Telegram",whatsapp:"WhatsApp",max:"MAX",vk:"ВКонтакте"};
 function initCollectionControls(collection){
  currentCollection=collection;currentTemplate=collection.template||"modern";
@@ -220,16 +220,16 @@ function initCollectionControls(collection){
  const allowedTemplates=Array.isArray(collection.availableTemplates)?new Set(collection.availableTemplates):null;
  menu.querySelectorAll("[data-template]").forEach(button=>{
   const key=button.dataset.template;
-  const allowed=!allowedTemplates||allowedTemplates.has(key)||(key==="cards-scroll"&&allowedTemplates.has("tearoff"));
+  const allowed=!allowedTemplates||allowedTemplates.has(key);
   button.hidden=!allowed;
  });
  const visibleTemplateButtons=[...menu.querySelectorAll("[data-template]")].filter(button=>!button.hidden);
  choose.disabled=visibleTemplateButtons.length===0;
  if(!visibleTemplateButtons.length)choose.title="По тарифу организации нет доступных шаблонов";
  function closeMenus(){menu.hidden=true;socialMenu.hidden=true;choose.setAttribute("aria-expanded","false");socialButton.setAttribute("aria-expanded","false")}
- function refreshTemplateMenu(){menu.querySelectorAll("[data-template]").forEach(button=>{const active=button.dataset.template===(currentTemplate==="tearoff"?"cards-scroll":currentTemplate);button.setAttribute("aria-checked",String(active));button.classList.toggle("selected",active);button.innerHTML=esc(templateLabels[button.dataset.template])+ (active?' <span class="template-check" aria-hidden="true">✓</span>':"")})}
+ function refreshTemplateMenu(){menu.querySelectorAll("[data-template]").forEach(button=>{const active=button.dataset.template===currentTemplate;button.setAttribute("aria-checked",String(active));button.classList.toggle("selected",active);button.innerHTML=esc(templateLabels[button.dataset.template])+ (active?' <span class="template-check" aria-hidden="true">✓</span>':"")})}
  refreshTemplateMenu();choose.onclick=()=>{const opening=menu.hidden;closeMenus();menu.hidden=!opening;choose.setAttribute("aria-expanded",String(opening))};
- menu.querySelectorAll("[data-template]").forEach(button=>button.onclick=async()=>{const next=button.dataset.template;closeMenus();if(next===currentTemplate||(currentTemplate==="tearoff"&&next==="cards-scroll"))return;status.textContent="Сохраняем шаблон…";try{const response=await fetch("/api/collections/"+encodeURIComponent(id),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({template:next})}),data=await response.json();if(!response.ok)throw Error(data.error||"Не удалось изменить шаблон");currentTemplate=next;currentCollection.template=next;refreshTemplateMenu();render(currentCollection);status.textContent="Шаблон применён"}catch(e){status.textContent=e.message}});
+ menu.querySelectorAll("[data-template]").forEach(button=>button.onclick=async()=>{const next=button.dataset.template;closeMenus();if(next===currentTemplate)return;status.textContent="Сохраняем шаблон…";try{const response=await fetch("/api/collections/"+encodeURIComponent(id),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({template:next})}),data=await response.json();if(!response.ok)throw Error(data.error||"Не удалось изменить шаблон");currentTemplate=next;currentCollection.template=next;refreshTemplateMenu();render(currentCollection);status.textContent="Шаблон применён"}catch(e){status.textContent=e.message}});
  const socials=Object.entries(socialLabels).filter(([key])=>/^https?:\/\//i.test(String(managerSettings[key]||"")));
  socialMenu.innerHTML=socials.length?socials.map(([key,label])=>`<button type="button" role="menuitem" data-social="${key}">${label}</button>`).join(""):'<div class="collection-social-empty">Социальные сети не указаны в настройках</div>';
  socialButton.onclick=()=>{const opening=socialMenu.hidden;closeMenus();socialMenu.hidden=!opening;socialButton.setAttribute("aria-expanded",String(opening))};
@@ -850,7 +850,7 @@ function render(c){
  document.title=value(c.title,"Подбор отдыха");
  const offers=c.offers||[];
  const rawTemplate=c.template||"modern";
- const template=rawTemplate==="tearoff"?"cards-scroll":(["detailed","simple","cards-scroll","modern","travel"].includes(rawTemplate)?rawTemplate:"modern");
+ const template=["detailed","simple","cards-scroll","modern","travel"].includes(rawTemplate)?rawTemplate:"modern";
  document.body.className="client-page client-template-"+template;
  const first=offers[0]||{};
  const heading=value(c.title,"Подбор отдыха");
