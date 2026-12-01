@@ -50,7 +50,7 @@ async function main() {
     );
 
     const loaded = await store.initialize(schemaSql, migrations);
-    assert.deepEqual(loaded.tariffs, {}, "The store should load an empty tariff table");
+    assert.equal(loaded.tariffs[tariffId]?.monthlyPrice, 1490, "The store should load the legacy tariff seeded before migrations");
     const inAppTable = await bootstrap.query("SELECT to_regclass('organization_notifications') AS table_name");
     assert.equal(inAppTable.rows[0].table_name, "organization_notifications", "The in-app organization notification table must be migrated");
 
