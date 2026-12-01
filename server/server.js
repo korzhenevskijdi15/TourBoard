@@ -531,7 +531,7 @@ const app=http.createServer(async(req,res)=>{
   }catch(error){console.error("Organization deletion error:",error.message);return send(res,503,{error:"Не удалось удалить организацию. Данные не должны считаться удалёнными до успешного ответа сервера."})}
  }
 
- const orgTariffChangeMatch=u.pathname.match(/^\\/api\\/organizations\\/([^/]+)\\/tariff-change$/);
+ const orgTariffChangeMatch=u.pathname.match(/^\/api\\/organizations\\/([^/]+)\\/tariff-change$/);
  if(req.method==="POST"&&orgTariffChangeMatch){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   try{
@@ -566,7 +566,7 @@ const app=http.createServer(async(req,res)=>{
    return send(res,200,{ok:true,mode:"downgrade_scheduled",tariffId:targetId,tariffName:target.name,effectiveAt:expiresAt.toISOString()});
   }catch(error){console.error("Organization tariff change error:",error.message);return send(res,400,{error:error.message||"Не удалось сменить тариф"})}
  }
- const orgTariffChangeCancelMatch=u.pathname.match(/^\\/api\\/organizations\\/([^/]+)\\/tariff-change\\/cancel$/);
+ const orgTariffChangeCancelMatch=u.pathname.match(/^\/api\\/organizations\\/([^/]+)\\/tariff-change\\/cancel$/);
  if(req.method==="POST"&&orgTariffChangeCancelMatch){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   try{const orgId=decodeURIComponent(orgTariffChangeCancelMatch[1]),admin=db.users?.[orgId];if(!admin||admin.role!=="admin")return send(res,404,{error:"Организация не найдена"});
