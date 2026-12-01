@@ -30,7 +30,8 @@ async function main() {
     "009_order_status_history.sql",
     "010_tariff_period_prices.sql",
     "011_system_event_idempotency.sql",
-    "012_organization_auto_renewal.sql"
+    "012_organization_auto_renewal.sql",
+    "013_organization_tariff_changes.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });
@@ -124,6 +125,8 @@ async function main() {
       "Provider webhook event IDs must be unique"
     );
 
+    const tariffChangesTable=await bootstrap.query("SELECT to_regclass('organization_tariff_changes') AS table_name");
+    assert.equal(tariffChangesTable.rows[0].table_name,"organization_tariff_changes");
     const autoRenewTable = await bootstrap.query("SELECT to_regclass('organization_auto_renewals') AS table_name");
     assert.equal(autoRenewTable.rows[0].table_name, 'organization_auto_renewals');
     const autoRenewColumns = await bootstrap.query("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='organization_auto_renewals'");
