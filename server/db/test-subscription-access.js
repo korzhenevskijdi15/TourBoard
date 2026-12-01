@@ -20,6 +20,7 @@ function main(){
  const renewed=fixture("2026-12-31T20:59:59.999Z");assert.equal(organizationAccessState(renewed,admin,suspendedInstant).restricted,false);assert.equal(blocksSubscriptionWrite(organizationAccessState(renewed,manager,suspendedInstant),"POST"),false);
  const changed=fixture(expiry);changed.organizations[organizationId].tariffId="tariff-team";assert.equal(organizationAccessState(changed,admin,suspendedInstant).restricted,true);
  const snapshot=structuredClone(db);organizationAccessState(db,admin,suspendedInstant);assert.deepEqual(db,snapshot);
- assert.deepEqual(grace.availableTemplates,["modern","travel"]);\n console.log("Subscription access tests passed: inclusive expiry, three-day full-access grace period, suspension boundary, role inheritance, Creator exemption, renewal and data retention.");
+ assert.deepEqual(grace.availableTemplates,["modern","travel"]);
+ console.log("Subscription access tests passed: inclusive expiry, three-day full-access grace period, suspension boundary, role inheritance, Creator exemption, renewal and data retention.");
 }
 main();
