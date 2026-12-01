@@ -738,7 +738,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    if(to){params.push(to);conditions.push("e.occurred_at < ($"+params.length+"::date + INTERVAL '1 day')")}
    const where=conditions.length?" WHERE "+conditions.join(" AND "):"";
    const fromSql=" FROM system_events e LEFT JOIN organizations o ON o.id=e.organization_id LEFT JOIN users org_admin ON org_admin.id=e.organization_id AND org_admin.role='admin' LEFT JOIN users actor ON actor.id=e.actor_user_id";
-   const select="SELECT e.id,e.organization_id,e.event_type,e.description,e.actor_user_id,e.occurred_at,e.payload,COALESCE(NULLIF(o.payload->'settings'->>'companyName',''),NULLIF(org_admin.name,''),org_admin.username,NULLIF(e.payload->>'organizationName',''),e.organization_id,'—') AS organization_name,COALESCE(NULLIF(actor.name,''),NULLIF(actor.username,''),CASE WHEN e.actor_user_id IS NULL THEN 'Система' END,'Неизвестный пользователь') AS actor_name";
+   const select="SELECT e.id,e.organization_id,e.event_type,e.description,e.actor_user_id,e.occurred_at,e.payload,COALESCE(NULLIF(o.payload->'settings'->>'companyName',''),NULLIF(org_admin.payload->>'name',''),NULLIF(org_admin.payload->>'username',''),NULLIF(e.payload->>'organizationName',''),e.organization_id,'—') AS organization_name,COALESCE(NULLIF(actor.payload->>'name',''),NULLIF(actor.payload->>'username',''),CASE WHEN e.actor_user_id IS NULL THEN 'Система' END,'Неизвестный пользователь') AS actor_name";
    const exportMode=u.pathname==="/api/creator/events/export.xlsx";
    if(exportMode){
     const result=await pgStore.pool.query(select+fromSql+where+" ORDER BY e.occurred_at DESC,e.id DESC",params);
@@ -753,7 +753,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
     pgStore.pool.query("SELECT COUNT(*)::int AS total"+fromSql+where,params),
     pgStore.pool.query(select+fromSql+where+" ORDER BY e.occurred_at DESC,e.id DESC LIMIT $"+(params.length+1)+" OFFSET $"+(params.length+2),[...params,pageSize,offset]),
     pgStore.pool.query("SELECT DISTINCT event_type FROM system_events ORDER BY event_type"),
-    pgStore.pool.query("SELECT DISTINCT e.organization_id AS id,COALESCE(NULLIF(o.payload->'settings'->>'companyName',''),NULLIF(org_admin.name,''),org_admin.username,NULLIF(e.payload->>'organizationName',''),e.organization_id,'—') AS name"+fromSql+" WHERE e.organization_id IS NOT NULL ORDER BY 2")
+    pgStore.pool.query("SELECT DISTINCT e.organization_id AS id,COALESCE(NULLIF(o.payload->'settings'->>'companyName',''),NULLIF(org_admin.payload->>'name',''),NULLIF(org_admin.payload->>'username',''),NULLIF(e.payload->>'organizationName',''),e.organization_id,'—') AS name"+fromSql+" WHERE e.organization_id IS NOT NULL ORDER BY 2")
    ]);
    return send(res,200,{events:eventsResult.rows,total:countResult.rows[0]?.total||0,page,pageSize,eventTypes:typeResult.rows.map(row=>row.event_type),organizations:organizationResult.rows});
   }catch(error){console.error("Creator event journal error:",error.message);return send(res,503,{error:"Не удалось загрузить журнал событий"})}
