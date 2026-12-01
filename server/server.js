@@ -152,7 +152,7 @@ const {createSubscriptionNotificationService}=require("./subscription-notificati
 const {createCreatorNotificationService}=require("./creator-notifications");
 const {normalizeOrderEmail,normalizeIdempotencyKey,createOrderSnapshot,serializeOrder}=require("./order-service");
 const {normalizeRenewalPeriod,renewalPrice,renewalIdempotencyKey,priceChangeNotice,prepareDueRenewalOrders}=require("./auto-renewal");
-const {applyDueTariffChanges,isValidEmail}=require("./tariff-change");
+const {applyDueTariffChanges,isValidEmail,subtractCalendarMonths}=require("./tariff-change");
 let subscriptionNotifications=null,creatorNotifications=null;
 async function runSubscriptionLifecycle(){
  if(!pgStore||!subscriptionNotifications)return;
@@ -407,11 +407,11 @@ const app=http.createServer(async(req,res)=>{
     const companyName=String(input.companyName||"").trim().slice(0,180),tariff=db.tariffs?.[String(input.tariffId||"")];
     if(!companyName)return send(res,400,{error:"Укажите название организации администратора"});
     if(!tariff||tariff.status!=="active")return send(res,400,{error:"Для нового администратора необходимо выбрать действующий тариф"});
-    const timeZone=normalizeTimeZone(input.timeZone||DEFAULT_TIME_ZONE);let accessExpiresAt=null;if(input.accessExpiresAt){accessExpiresAt=localDateEndToISOString(input.accessExpiresAt,timeZone);}
+    const timeZone=normalizeTimeZone(input.timeZone||DEFAULT_TIME_ZONE);const periodMonths=Number(input.periodMonths);if(![1,3,6,12].includes(periodMonths))return send(res,400,{error:"Укажите оплаченный период: 1, 3, 6 или 12 месяцев"});let accessExpiresAt,accessStartsAt;if(input.accessExpiresAt){accessExpiresAt=localDateEndToISOString(input.accessExpiresAt,timeZone);accessStartsAt=subtractCalendarMonths(accessExpiresAt,periodMonths);}else{accessStartsAt=new Date().toISOString();accessExpiresAt=require("./order-provisioning").addCalendarMonths(accessStartsAt,periodMonths);}
     const admin={id,username,passwordHash:await passwordHash(input.password),role:"admin",managerId:null,adminId:null,organizationId:id,name,settings:{...Object.fromEntries(personalKeys.map(k=>[k,""])),name},createdAt};
     db.users=db.users||{};db.users[id]=admin;
-    db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,userLimit:null,tariffId:tariff.id,accessExpiresAt,accessType:"paid",settings:{...defaultOrganization,companyName,timeZone}};
-    await recordTariffAssignment(id,null,tariff.id,user.id,"Создание организации",accessExpiresAt);await recordAccessEvent(id,"paid_access_created",user.id,"Создание организации",{tariffId:tariff.id,expiresAt:accessExpiresAt});await recordSystemEvent(id,"organization_created","Создатель создал организацию «"+companyName+"»",{organizationName:companyName,adminName:name,tariffId:tariff.id},null,user.id);
+    db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,userLimit:null,tariffId:tariff.id,accessExpiresAt,accessStartsAt,paidPeriodMonths:periodMonths,accessType:"paid",settings:{...defaultOrganization,companyName,timeZone}};
+    await recordTariffAssignment(id,null,tariff.id,user.id,"Создание организации",accessExpiresAt);await recordAccessEvent(id,"paid_access_created",user.id,"Создание организации",{tariffId:tariff.id,periodMonths,startsAt:accessStartsAt,expiresAt:accessExpiresAt});await recordSystemEvent(id,"organization_created","Создатель создал организацию «"+companyName+"»",{organizationName:companyName,adminName:name,tariffId:tariff.id},null,user.id);
     write(db);return send(res,201,{user:safeUser(admin)})
    }
    const adminId=String(input.adminId||"").trim(),admin=db.users?.[adminId];
@@ -478,7 +478,7 @@ const app=http.createServer(async(req,res)=>{
   const admins=Object.values(db.users||{}).filter(x=>x.role==="admin");
   const pendingChanges=await pgStore.pool.query("SELECT organization_id,new_tariff_id,effective_at FROM organization_tariff_changes");
   const pendingByOrg=new Map(pendingChanges.rows.map(item=>[item.organization_id,item]));
-  const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),org=db.organizations?.[admin.id]||{},tariff=organizationTariff(db,admin.id),userCount=organizationUserCount(db,admin.id),userLimit=organizationUserLimit(db,admin.id),access=organizationAccessState(db,admin);return {id:orgIdFor(admin),name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,userLimit,unlimited:userLimit===null,overLimit:userLimit!==null&&userCount>userLimit,tariffId:org.tariffId||null,tariffName:tariff?.name||"Не назначен",tariffStatus:tariff?.status||null,pendingTariffChange:pendingByOrg.has(admin.id)?{tariffId:pendingByOrg.get(admin.id).new_tariff_id,tariffName:db.tariffs?.[pendingByOrg.get(admin.id).new_tariff_id]?.name||pendingByOrg.get(admin.id).new_tariff_id,effectiveAt:pendingByOrg.get(admin.id).effective_at}:null,accessExpiresAt:org.accessExpiresAt||null,accessType:access.accessType||"paid",trialStartedAt:org.trialStartedAt||null,trialExtendedDays:Number(org.trialExtendedDays)||0,trialExtensionDaysRemaining:org.trialRegistryId?Math.max(0,7-(Number(org.trialExtendedDays)||0)):0,freeAccessReason:org.freeAccessReason||"",freeAccessTerminatedAt:org.freeAccessTerminatedAt||null,paidAccessTerminationMode:org.paidAccessTerminationMode||null,paidAccessTerminationReason:org.paidAccessTerminationReason||"",timeZone:settings.timeZone||DEFAULT_TIME_ZONE,accessStatus:access.status,graceEndsAt:access.graceEndsAt,accessExpired:access.restricted,phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
+  const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),org=db.organizations?.[admin.id]||{},tariff=organizationTariff(db,admin.id),userCount=organizationUserCount(db,admin.id),userLimit=organizationUserLimit(db,admin.id),access=organizationAccessState(db,admin);return {id:orgIdFor(admin),paidPeriodMonths:Number(org.paidPeriodMonths)||null,accessStartsAt:org.accessStartsAt||null,name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,userLimit,unlimited:userLimit===null,overLimit:userLimit!==null&&userCount>userLimit,tariffId:org.tariffId||null,tariffName:tariff?.name||"Не назначен",tariffStatus:tariff?.status||null,pendingTariffChange:pendingByOrg.has(admin.id)?{tariffId:pendingByOrg.get(admin.id).new_tariff_id,tariffName:db.tariffs?.[pendingByOrg.get(admin.id).new_tariff_id]?.name||pendingByOrg.get(admin.id).new_tariff_id,effectiveAt:pendingByOrg.get(admin.id).effective_at}:null,accessExpiresAt:org.accessExpiresAt||null,accessType:access.accessType||"paid",trialStartedAt:org.trialStartedAt||null,trialExtendedDays:Number(org.trialExtendedDays)||0,trialExtensionDaysRemaining:org.trialRegistryId?Math.max(0,7-(Number(org.trialExtendedDays)||0)):0,freeAccessReason:org.freeAccessReason||"",freeAccessTerminatedAt:org.freeAccessTerminatedAt||null,paidAccessTerminationMode:org.paidAccessTerminationMode||null,paidAccessTerminationReason:org.paidAccessTerminationReason||"",timeZone:settings.timeZone||DEFAULT_TIME_ZONE,accessStatus:access.status,graceEndsAt:access.graceEndsAt,accessExpired:access.restricted,phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
   return send(res,200,organizations)
  }
  const orgArchiveMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/archive$/);
@@ -615,19 +615,27 @@ const app=http.createServer(async(req,res)=>{
     return send(res,200,{ok:true,mode:"downgrade_scheduled",tariffId:targetId,tariffName:target.name,effectiveAt:expiresAt.toISOString()});
    }
    const paid=await pgStore.pool.query("SELECT period_months,access_starts_at,access_expires_at FROM orders WHERE organization_id=$1 AND status='paid' AND access_starts_at IS NOT NULL AND access_expires_at IS NOT NULL ORDER BY paid_at DESC LIMIT 1",[orgId]);
-   if(!paid.rowCount)return send(res,400,{error:"Не найдена история оплаченного заказа, необходимая для точного расчёта повышения тарифа"});
-   const {calculateUpgrade}=require("./tariff-change"),order=paid.rows[0],period=Number(order.period_months),oldPrice=Number(current.periodPrices?.[String(period)]||0),newPrice=Number(target.periodPrices?.[String(period)]||0);
-   if(newPrice>oldPrice){
-    const calc=calculateUpgrade({oldTariff:current,newTariff:target,periodMonths:period,startsAt:order.access_starts_at,expiresAt:order.access_expires_at});
+    let period,startsAt,paidExpiresAt;
+    if(paid.rowCount){period=Number(paid.rows[0].period_months);startsAt=paid.rows[0].access_starts_at;paidExpiresAt=paid.rows[0].access_expires_at;}
+    else{
+     period=Number(org.paidPeriodMonths||input.periodMonths);
+     if(![1,3,6,12].includes(period))return send(res,400,{error:"Для этой организации не сохранён оплаченный период. Укажите, на сколько месяцев был предоставлен оплаченный доступ."});
+     paidExpiresAt=org.accessExpiresAt;
+     startsAt=org.accessStartsAt||subtractCalendarMonths(paidExpiresAt,period);
+     org.paidPeriodMonths=period;org.accessStartsAt=startsAt;
+    }
+    const {calculateUpgrade}=require("./tariff-change"),oldPrice=Number(current.periodPrices?.[String(period)]||0),newPrice=Number(target.periodPrices?.[String(period)]||0);
+    if(newPrice>oldPrice){
+    const calc=calculateUpgrade({oldTariff:current,newTariff:target,periodMonths:period,startsAt,expiresAt:paidExpiresAt});
     const email=String(orgSettingsFor(db,admin).email||admin.username||"").trim().toLowerCase();
     if(!isValidEmail(email))return send(res,400,{error:"У организации должен быть указан корректный Email для заказа доплаты"});
     const orderId="order_"+crypto.randomBytes(12).toString("hex"),key="tariff-upgrade:"+orgId+":"+currentId+":"+targetId+":"+Math.floor(Date.now()/60000);
     const snapshot={schemaVersion:2,tariffId:targetId,tariffName:target.name,periodMonths:period,amount:calc.amount,paymentType:"one_time",orderPurpose:"tariff_upgrade",organizationId:orgId,previousTariffId:currentId,proration:calc,userLimit:target.userLimit,availableTemplates:target.availableTemplates||[],analyticsLevel:target.analyticsLevel,snapshotAt:new Date().toISOString()};
-    const inserted=await pgStore.pool.query("INSERT INTO orders(id,idempotency_key,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot,organization_id) VALUES($1,$2,$3,$4,$5,'one_time',$6,'pending',$7::jsonb,$8) ON CONFLICT(idempotency_key) DO NOTHING RETURNING id",[orderId,key,email,targetId,period,calc.amount,JSON.stringify(snapshot),orgId]);
+    const inserted=await pgStore.pool.query("INSERT INTO orders(id,idempotency_key,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot,organization_id,access_starts_at,access_expires_at) VALUES($1,$2,$3,$4,$5,'one_time',$6,'pending',$7::jsonb,$8,$9,$10) ON CONFLICT(idempotency_key) DO NOTHING RETURNING id",[orderId,key,email,targetId,period,calc.amount,JSON.stringify(snapshot),orgId,startsAt,paidExpiresAt]);
     if(!inserted.rowCount)return send(res,409,{error:"Заказ доплаты для этой смены уже существует"});
     await pgStore.pool.query("INSERT INTO order_status_history(id,order_id,previous_status,new_status,source,comment) VALUES($1,$2,NULL,'pending','tariff_upgrade','Создан заказ доплаты за переход на более дорогой тариф')",[crypto.randomBytes(12).toString("hex"),orderId]);
     await recordSystemEvent(orgId,"tariff_upgrade_order_created","Создан заказ доплаты для перехода на тариф «"+target.name+"»",{orderId,previousTariffId:currentId,newTariffId:targetId,amount:calc.amount,periodMonths:period,expiresAt:org.accessExpiresAt},"tariff-upgrade-order:"+orderId,user.id);
-    return send(res,201,{ok:true,mode:"upgrade_payment_required",orderId,amount:calc.amount,tariffName:target.name,accessExpiresAt:org.accessExpiresAt,calculation:calc});
+    write(db);return send(res,201,{ok:true,mode:"upgrade_payment_required",orderId,amount:calc.amount,tariffName:target.name,accessExpiresAt:org.accessExpiresAt,calculation:calc,periodMonths:period});
    }
 
   }catch(error){console.error("Organization tariff change error:",error.message);return send(res,400,{error:error.message||"Не удалось сменить тариф"})}
@@ -776,7 +784,8 @@ const orgTariffMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff$/)
    const settings=validSettings(input,organizationKeys,{...defaultOrganization,companyName:String(input.companyName).trim()});
    const trialRequested=input.trialPeriod!==false,trialEmail=trialRequested?normalizeTrialEmail(settings.email||username):null;if(trialRequested&&!settings.email)settings.email=trialEmail;
    const trial=trialRequested?createTrialPeriod(new Date(),settings.timeZone):null;
-   let accessExpiresAt=trial?trial.expiresAt:null;if(!trial&&input.accessExpiresAt){accessExpiresAt=localDateEndToISOString(input.accessExpiresAt,settings.timeZone);}
+   let accessExpiresAt=trial?trial.expiresAt:null,accessStartsAt=null,paidPeriodMonths=null;
+   if(!trial){paidPeriodMonths=Number(input.periodMonths);if(![1,3,6,12].includes(paidPeriodMonths))return send(res,400,{error:"Укажите оплаченный период: 1, 3, 6 или 12 месяцев"});if(input.accessExpiresAt){accessExpiresAt=localDateEndToISOString(input.accessExpiresAt,settings.timeZone);accessStartsAt=subtractCalendarMonths(accessExpiresAt,paidPeriodMonths);}else{accessStartsAt=new Date().toISOString();accessExpiresAt=require("./order-provisioning").addCalendarMonths(accessStartsAt,paidPeriodMonths);}}
    const id="admin_"+crypto.randomBytes(12).toString("hex"),now=new Date().toISOString();
    let trialRegistryId=null;
    if(trialRequested){
@@ -785,10 +794,10 @@ const orgTariffMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff$/)
     if(!registry.rowCount)return send(res,409,{error:"Пробный период для этого email уже использовался. Повторно предоставить его нельзя."});
    }
    const admin={id,username,passwordHash:await passwordHash(input.password),role:"admin",managerId:null,adminId:null,organizationId:id,name,settings:{...Object.fromEntries(personalKeys.map(k=>[k,""])),name},createdAt:now};
-   db.users=db.users||{};db.users[id]=admin;db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,userLimit:null,tariffId:tariff.id,accessExpiresAt,accessType:trialRequested?"trial":"paid",...(trialRequested?{trialStartedAt:trial.startedAt,trialOriginalExpiresAt:trial.expiresAt,trialExtendedDays:0,trialRegistryId}:{}),settings:{...settings,allowManagerSocials:!!input.allowManagerSocials}};
+   db.users=db.users||{};db.users[id]=admin;db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,userLimit:null,tariffId:tariff.id,accessExpiresAt,accessType:trialRequested?"trial":"paid",...(!trialRequested?{accessStartsAt,paidPeriodMonths}:{}),...(trialRequested?{trialStartedAt:trial.startedAt,trialOriginalExpiresAt:trial.expiresAt,trialExtendedDays:0,trialRegistryId}:{}),settings:{...settings,allowManagerSocials:!!input.allowManagerSocials}};
    try{
     await recordTariffAssignment(id,null,tariff.id,user.id,trialRequested?"Начало пробного периода":"Создание организации",accessExpiresAt);
-    await recordAccessEvent(id,trialRequested?"trial_access_granted":"paid_access_created",user.id,trialRequested?"Начало пробного периода на 7 дней":"Создание организации",{tariffId:tariff.id,expiresAt:accessExpiresAt,accessType:trialRequested?"trial":"paid",...(trialRequested?{trialStartedAt:trial.startedAt,trialMaxDays:14}:{})});
+    await recordAccessEvent(id,trialRequested?"trial_access_granted":"paid_access_created",user.id,trialRequested?"Начало пробного периода на 7 дней":"Создание организации",{tariffId:tariff.id,expiresAt:accessExpiresAt,accessType:trialRequested?"trial":"paid",...(!trialRequested?{periodMonths:paidPeriodMonths,startsAt:accessStartsAt}:{}),...(trialRequested?{trialStartedAt:trial.startedAt,trialMaxDays:14}:{})});
     await recordSystemEvent(id,"organization_created","Создатель создал организацию «"+settings.companyName+"»",{organizationName:settings.companyName,adminName:name,tariffId:tariff.id,accessType:trialRequested?"trial":"paid"},null,user.id);
     write(db);await pendingDbWrite;
    }catch(error){
