@@ -3,7 +3,7 @@ const authResponse=await fetch("/api/auth/me");
 if(!authResponse.ok){location.replace("/login");return;}
 const authData=await authResponse.json(),currentUser=authData.user,subscriptionAccess=authData.access||null;
 const $=id=>document.getElementById(id);
-if(["admin","manager"].includes(currentUser.role)&&subscriptionAccess?.organizationId){
+if(currentUser.role==="admin"&&subscriptionAccess?.organizationId){
  const info=$("organizationSubscriptionInfo");if(info){
   const date=value=>value?new Date(value).toLocaleString("ru-RU",{timeZone:subscriptionAccess.timeZone||"Europe/Moscow"}):"";
   info.hidden=false;
@@ -34,10 +34,13 @@ if(subscriptionAccess?.restricted){
 }
 $("logoutButton").addEventListener("click",async()=>{await fetch("/api/auth/logout",{method:"POST"});location.replace("/login")});
 if(currentUser.role==="admin"){
+ $("adminTariffTab").hidden=false;$("adminTariffTab").style.display="";
+ $("adminSettingsTab").hidden=false;$("adminSettingsTab").style.display="";
+ $("managerSettingsTab").hidden=true;$("managerSettingsTab").style.display="none";
  $("clientsTab").hidden=false;$("clientsTab").style.display="";
  $("organizationTab").hidden=false;$("organizationTab").style.display="";
  $("managersTab").hidden=false;$("managersTab").style.display="";
- $("organizationsTab").hidden=true;$("organizationsTab").style.display="none";
+ $("organizationsTab").hidden=true;$("organizationsTab").style.display="none";$("creatorOrdersTab").hidden=true;$("creatorOrdersTab").style.display="none";
  $("tariffsTab").hidden=true;$("tariffsTab").style.display="none";
  $("tariffsPanel").hidden=true;$("tariffsPanel").style.display="none";
  $("databaseControlTab").hidden=true;$("databaseControlTab").style.display="none";
@@ -151,9 +154,9 @@ $("create").onclick=()=>submit(false);$("save").onclick=()=>submit(true);$("new"
 $("archiveToggleButton").onclick=async()=>{await loadArchivedList();$("activeCollectionsContent").hidden=true;$("archivedPanel").hidden=false;$("archiveToggleButton").hidden=true;};
 $("backToActiveCollections").onclick=()=>{$("archivedPanel").hidden=true;$("activeCollectionsContent").hidden=false;$("archiveToggleButton").hidden=false;};["collectionDateFrom","collectionDateTo","collectionClientSearch","collectionTitleSearch"].forEach(id=>$(id).addEventListener("input",()=>{collectionsPage=1;renderCollections()}));$("clearCollectionFilters").onclick=()=>{["collectionDateFrom","collectionDateTo","collectionClientSearch","collectionTitleSearch"].forEach(id=>$(id).value="");collectionsPage=1;renderCollections()};$("addOffer").onclick=()=>{offers.push(blankOffer());drawOffers();document.querySelector(".offer-edit-card:last-child")?.scrollIntoView({behavior:"smooth",block:"start"})};
 const editRoute=location.pathname.match(/^\/edit\/([^/]+)\/?$/);
-const cabinetTabSections=["collectionsPanel","managerSettings","organizationSettings","managersPanel","clientsPanel","organizationsPanel","creatorOrdersPanel","creatorOrderDetailPanel","tariffsPanel","creatorEventsPanel","databaseControlPanel","notificationReviewPanel","userCreationPanel","editor"];
-function activateCabinetTab(id){if(id==="creatorEventsPanel"&&currentUser.role!=="creator")return;cabinetTabSections.forEach(sectionId=>$(sectionId).hidden=sectionId!==id);document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.classList.toggle("active",tab.dataset.tab===id));}
-document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.addEventListener("click",()=>{if(tab.dataset.tab==="editor"&&!editingId){if(!offers.length)offers.push(blankOffer());drawOffers();}activateCabinetTab(tab.dataset.tab);if(tab.dataset.tab==="managerSettings")loadManagerSettings();if(tab.dataset.tab==="managerSettings"&&currentUser.role==="creator")loadCreatorNotificationSettings();if(tab.dataset.tab==="organizationSettings"&&currentUser.role==="admin")loadOrgSettings();if(tab.dataset.tab==="managersPanel"&&currentUser.role==="admin")loadManagers();if(tab.dataset.tab==="clientsPanel"&&["admin","manager"].includes(currentUser.role))loadClients();if(tab.dataset.tab==="organizationsPanel"&&currentUser.role==="creator")loadOrganizations();if(tab.dataset.tab==="creatorOrdersPanel"&&currentUser.role==="creator")loadCreatorOrders(1);if(tab.dataset.tab==="tariffsPanel"&&currentUser.role==="creator")loadTariffs();if(tab.dataset.tab==="creatorEventsPanel"&&currentUser.role==="creator")loadCreatorEvents(1);if(tab.dataset.tab==="databaseControlPanel"&&currentUser.role==="creator")loadDatabaseControl();if(tab.dataset.tab==="notificationReviewPanel"&&currentUser.role==="creator")loadNotificationReview();if(tab.dataset.tab==="userCreationPanel"&&currentUser.role==="creator")loadUsers();}));
+const cabinetTabSections=["collectionsPanel","tariffPanel","managerSettings","organizationSettings","managersPanel","clientsPanel","organizationsPanel","creatorOrdersPanel","creatorOrderDetailPanel","tariffsPanel","creatorEventsPanel","databaseControlPanel","notificationReviewPanel","userCreationPanel","editor"];
+function activateCabinetTab(id){if(id==="creatorEventsPanel"&&currentUser.role!=="creator")return;cabinetTabSections.forEach(sectionId=>{const el=$(sectionId);if(el)el.hidden=sectionId!==id;});if(currentUser.role==="admin"){ $("managerSettings").hidden=id!=="settingsPanel";$("organizationSettings").hidden=id!=="settingsPanel";}document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.classList.toggle("active",tab.dataset.tab===id));}
+document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.addEventListener("click",()=>{if(tab.dataset.tab==="editor"&&!editingId){if(!offers.length)offers.push(blankOffer());drawOffers();}activateCabinetTab(tab.dataset.tab);if(tab.dataset.tab==="managerSettings"||tab.dataset.tab==="settingsPanel")loadManagerSettings();if(tab.dataset.tab==="managerSettings"&&currentUser.role==="creator")loadCreatorNotificationSettings();if((tab.dataset.tab==="organizationSettings"||tab.dataset.tab==="settingsPanel")&&currentUser.role==="admin")loadOrgSettings();if(tab.dataset.tab==="managersPanel"&&currentUser.role==="admin")loadManagers();if(tab.dataset.tab==="clientsPanel"&&["admin","manager"].includes(currentUser.role))loadClients();if(tab.dataset.tab==="organizationsPanel"&&currentUser.role==="creator")loadOrganizations();if(tab.dataset.tab==="creatorOrdersPanel"&&currentUser.role==="creator")loadCreatorOrders(1);if(tab.dataset.tab==="tariffsPanel"&&currentUser.role==="creator")loadTariffs();if(tab.dataset.tab==="creatorEventsPanel"&&currentUser.role==="creator")loadCreatorEvents(1);if(tab.dataset.tab==="databaseControlPanel"&&currentUser.role==="creator")loadDatabaseControl();if(tab.dataset.tab==="notificationReviewPanel"&&currentUser.role==="creator")loadNotificationReview();if(tab.dataset.tab==="userCreationPanel"&&currentUser.role==="creator")loadUsers();}));
 if(editRoute){
  const id=decodeURIComponent(editRoute[1]);
  $("editor").hidden=false;
