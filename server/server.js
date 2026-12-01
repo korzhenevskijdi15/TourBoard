@@ -674,7 +674,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
   const organization=orgSettingsFor(db,organizationOwner);
   return send(res,200,{authenticated:true,companyName:organization.companyName||"TourBoard",logo:organization.logo||"/logo/tourboard-logo.png",user:safeUser(user)});
  }
- if(req.method==="GET"&&/^\\/api\\/creator\\/orders\\/[^/]+$/.test(u.pathname)){
+ if(req.method==="GET"&&/^\/api\/creator\/orders\/[^/]+$/.test(u.pathname)){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   try{
    const orderId=decodeURIComponent(u.pathname.split("/").pop());
