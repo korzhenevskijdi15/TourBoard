@@ -139,11 +139,12 @@ const SUBSCRIPTION_CHECK_INTERVAL_MS=15*60*1000;
 const {createSubscriptionNotificationService}=require("./subscription-notifications");
 const {createCreatorNotificationService}=require("./creator-notifications");
 const {normalizeOrderEmail,normalizeIdempotencyKey,createOrderSnapshot,serializeOrder}=require("./order-service");
-const {normalizeRenewalPeriod,renewalPrice,renewalIdempotencyKey,priceChangeNotice}=require("./auto-renewal");
+const {normalizeRenewalPeriod,renewalPrice,renewalIdempotencyKey,priceChangeNotice,prepareDueRenewalOrders}=require("./auto-renewal");
 let subscriptionNotifications=null,creatorNotifications=null;
 async function runSubscriptionLifecycle(){
  if(!pgStore||!subscriptionNotifications)return;
  await subscriptionNotifications.runLifecycle({db:read(),recordAccessEvent,recordSystemEvent});
+ try{await prepareDueRenewalOrders({pool:pgStore.pool,createOrderSnapshot,recordSystemEvent});}catch(error){console.error("Auto-renewal preparation error:",error.message)}
  const currentDb=read(),now=Date.now();
  for(const admin of Object.values(currentDb.users||{}).filter(item=>item.role==="admin")){
   const org=currentDb.organizations?.[admin.id];if(!org?.accessExpiresAt)continue;
