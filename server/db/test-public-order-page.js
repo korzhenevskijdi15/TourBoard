@@ -11,6 +11,8 @@ function main() {
   assert.doesNotThrow(() => new vm.Script(scripts[0][1]), "Order page script must be valid JavaScript");
   assert.match(page, /name="email" type="email"/);
   assert.match(page, /name="tariffId"/);
+  assert.match(page, /name="periodMonths"/);
+  assert.match(page, /periodPrices/);
   assert.match(page, /fetch\("\/api\/public\/tariffs"/);
   assert.match(page, /fetch\("\/api\/orders"/);
   assert.match(page, /Idempotency-Key/);
