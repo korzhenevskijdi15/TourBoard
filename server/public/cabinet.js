@@ -592,7 +592,7 @@ $("organizationList").addEventListener("submit",async e=>{
 const organizationCreateForm=$("organizationCreateForm");
 if(organizationCreateForm){
  const trialToggle=organizationCreateForm.elements.trialPeriod,emailField=organizationCreateForm.elements.email,expiryField=organizationCreateForm.elements.accessExpiresAt,usernameField=organizationCreateForm.elements.username;
- const syncTrialFields=()=>{const loginIsEmail=/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(usernameField.value.trim());emailField.required=trialToggle.checked&&!loginIsEmail;expiryField.disabled=trialToggle.checked;};
+ const syncTrialFields=()=>{const loginIsEmail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(usernameField.value.trim());emailField.required=trialToggle.checked&&!loginIsEmail;expiryField.disabled=trialToggle.checked;};
  trialToggle.addEventListener("change",syncTrialFields);usernameField.addEventListener("input",syncTrialFields);syncTrialFields();
 }
 $("organizationCreateForm").addEventListener("submit",async e=>{
