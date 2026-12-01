@@ -63,7 +63,7 @@ if(currentUser.role==="admin"){
  $("creatorAccountSettings").hidden=false;
 }else{
  ["adminTariffTab","adminSettingsTab"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
- if(currentUser.role==="manager"){document.querySelector('[data-tab="managerSettings"] span').textContent="Настройки";const personalDetails=$("managerSettings").querySelector("details.admin-personal-settings");if(personalDetails){personalDetails.open=true;const summary=personalDetails.querySelector("summary");if(summary)summary.hidden=true;}}
+ if(currentUser.role==="manager"){document.querySelector('[data-tab="managerSettings"] span').textContent="Настройки";const personalDetails=$("managerSettings").querySelector("details.admin-personal-settings");if(personalDetails){personalDetails.open=true;const summary=personalDetails.querySelector("summary");if(summary){summary.hidden=true;summary.style.display="none";}}}
  $("clientsTab").hidden=false;$("clientsTab").style.display="";
  ["organizationTab","managersTab","organizationsTab","creatorOrdersTab","tariffsTab","databaseControlTab","userCreationTab","creatorEventsTab"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
  ["organizationSettings","managersPanel","organizationsPanel","creatorOrdersPanel","tariffsPanel","userCreationPanel","creatorEventsPanel"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
