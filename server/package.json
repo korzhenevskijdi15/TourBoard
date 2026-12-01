@@ -5,7 +5,7 @@
     "start": "node server.js",
     "db:migrate-json": "node scripts/migrate-json-to-postgres.js",
     "test:db": "node db/test-migrations.js",
-    "test": "npm run test:db && npm run test:notifications && npm run test:access && npm run test:timezone && npm run test:organization-archive && npm run test:organization-deletion && npm run test:creator-notifications && npm run test:creator-event-export && npm run test:orders && npm run test:public-order-page && npm run test:creator-orders",
+    "test": "npm run test:db && npm run test:notifications && npm run test:access && npm run test:timezone && npm run test:organization-archive && npm run test:organization-deletion && npm run test:creator-notifications && npm run test:creator-event-export && npm run test:orders && npm run test:public-order-page && npm run test:creator-orders && npm run test:creator-event-access",
     "test:notifications": "node db/test-subscription-notifications.js",
     "test:access": "node db/test-subscription-access.js",
     "test:timezone": "node db/test-time-zone.js",
@@ -15,7 +15,8 @@
     "test:creator-event-export": "node db/test-creator-event-export.js",
     "test:orders": "node db/test-order-foundation.js",
     "test:public-order-page": "node db/test-public-order-page.js",
-    "test:creator-orders": "node db/test-creator-orders.js"
+    "test:creator-orders": "node db/test-creator-orders.js",
+    "test:creator-event-access": "node db/test-creator-event-access.js"
   },
   "dependencies": {
     "nodemailer": "^7.0.10",
