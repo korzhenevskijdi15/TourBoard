@@ -286,6 +286,21 @@ const app=http.createServer(async(req,res)=>{
  }
  if(req.method==="POST"&&u.pathname==="/api/auth/logout"){clearSession(req,res);return send(res,200,{ok:true})}
  if(req.method==="GET"&&u.pathname==="/api/auth/me"){const user=currentUser(req);return user?send(res,200,{user:safeUser(user),access:organizationAccessState(db,user)}):send(res,401,{error:"Не авторизован"})}
+ if(req.method==="GET"&&u.pathname==="/api/notifications/unread-count"){
+  const user=requireUser(req,res);if(!user)return;
+  try{
+   let count=0;
+   if(user.role==="creator"){
+    const result=await pgStore.pool.query("SELECT COUNT(*)::int AS count FROM notification_deliveries WHERE status='unknown'");
+    count=Number(result.rows[0]?.count||0);
+   }else if(["admin","manager"].includes(user.role)){
+    const organizationId=user.role==="admin"?user.id:user.adminId;
+    const result=await pgStore.pool.query("SELECT COUNT(*)::int AS count FROM organization_notifications WHERE organization_id=$1 AND read_at IS NULL",[organizationId]);
+    count=Number(result.rows[0]?.count||0);
+   }else return send(res,403,{error:"Уведомления недоступны для этой роли"});
+   return send(res,200,{count});
+  }catch(error){console.error("Notification unread count error:",error.message);return send(res,503,{error:"Не удалось получить количество непрочитанных уведомлений"})}
+ }
  if(req.method==="GET"&&u.pathname==="/api/organization/notifications"){
   const user=requireUser(req,res);if(!user)return;if(!["admin","manager"].includes(user.role))return send(res,403,{error:"Раздел доступен Администратору и Менеджеру"});
   const orgId=user.role==="admin"?user.id:user.adminId;
