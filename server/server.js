@@ -759,11 +759,14 @@ const orgTariffMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff$/)
     await recordAccessEvent(id,trialRequested?"trial_access_granted":"paid_access_created",user.id,trialRequested?"Начало пробного периода на 7 дней":"Создание организации",{tariffId:tariff.id,expiresAt:accessExpiresAt,accessType:trialRequested?"trial":"paid",...(trialRequested?{trialStartedAt:trial.startedAt,trialMaxDays:14,normalizedEmail:trialEmail}:{})});
     await recordSystemEvent(id,"organization_created","Создатель создал организацию «"+settings.companyName+"»",{organizationName:settings.companyName,adminName:name,tariffId:tariff.id,accessType:trialRequested?"trial":"paid"},null,user.id);
     write(db);await pendingDbWrite;
-    if(trialRequested&&subscriptionNotifications){await subscriptionNotifications.enqueue(id,db.organizations[id],settings,"trial_started",accessExpiresAt,new Date());await subscriptionNotifications.deliverPending();}
    }catch(error){
     if(trialRequested&&trialRegistryId)await pgStore.pool.query("DELETE FROM trial_registry WHERE id=$1 AND organization_id=$2",[trialRegistryId,id]).catch(()=>{});
     if(db.users)delete db.users[id];if(db.organizations)delete db.organizations[id];
     throw error;
+   }
+   if(trialRequested&&subscriptionNotifications){
+    try{await subscriptionNotifications.enqueue(id,db.organizations[id],settings,"trial_started",accessExpiresAt,new Date());await subscriptionNotifications.deliverPending();}
+    catch(error){console.error("Trial start notification error:",error.message);}
    }
    return send(res,201,{id,organization:db.organizations[id],trial:trialRequested?{startedAt:trial.startedAt,expiresAt:accessExpiresAt,days:7,maxDays:14}:null});
   }catch(e){return send(res,400,{error:e.message})}
