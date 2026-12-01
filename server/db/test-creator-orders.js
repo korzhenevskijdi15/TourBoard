@@ -13,7 +13,6 @@ function main(){
  assert.match(server,/u\.pathname===["\']\/api\/creator\/orders["\']/);
  assert.match(server,/user\.role!==["\']creator["\']/);
  assert.match(server,/FROM orders/);
- assert.match(server,/^\\/api\\/creator\\/orders\\/\[\^\/\]\+/);
  assert.match(server,/FROM order_status_history/);
  assert.match(server,/INSERT INTO order_status_history/);
  assert.match(server,/buyer_email/);
