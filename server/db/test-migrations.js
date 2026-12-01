@@ -28,7 +28,8 @@ async function main() {
     "007_creator_event_journal.sql",
     "008_order_foundation.sql",
     "009_order_status_history.sql",
-    "010_tariff_period_prices.sql"
+    "010_tariff_period_prices.sql",
+    "011_system_event_idempotency.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });
@@ -53,6 +54,20 @@ async function main() {
     assert.equal(loaded.tariffs[tariffId]?.monthlyPrice, 1490, "The store should load the legacy tariff seeded before migrations");
     const inAppTable = await bootstrap.query("SELECT to_regclass('organization_notifications') AS table_name");
     assert.equal(inAppTable.rows[0].table_name, "organization_notifications", "The in-app organization notification table must be migrated");
+
+    const eventKeyColumn = await bootstrap.query("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='system_events' AND column_name='event_key'");
+    assert.equal(eventKeyColumn.rowCount, 1, "System events must support idempotency keys");
+    const eventKey = "ci-event-key-" + process.pid;
+    await bootstrap.query(
+      "INSERT INTO system_events(id,organization_id,event_type,description,payload,event_key) VALUES($1,NULL,'ci_test','first',$2::jsonb,$3) ON CONFLICT(event_key) DO NOTHING",
+      ["ci-event-first-" + process.pid, "{}", eventKey]
+    );
+    await bootstrap.query(
+      "INSERT INTO system_events(id,organization_id,event_type,description,payload,event_key) VALUES($1,NULL,'ci_test','duplicate',$2::jsonb,$3) ON CONFLICT(event_key) DO NOTHING",
+      ["ci-event-duplicate-" + process.pid, "{}", eventKey]
+    );
+    const eventKeyCount = await bootstrap.query("SELECT COUNT(*)::int AS total FROM system_events WHERE event_key=$1", [eventKey]);
+    assert.equal(eventKeyCount.rows[0].total, 1, "System event idempotency keys must prevent duplicate rows");
 
     const orderTables = await bootstrap.query("SELECT to_regclass('orders') AS orders_table, to_regclass('payment_webhook_events') AS webhook_table");
     const orderHistoryTable = await bootstrap.query("SELECT to_regclass('order_status_history') AS table_name");
