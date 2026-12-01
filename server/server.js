@@ -138,6 +138,7 @@ function runCollectionRetention(){const db=read(),now=Date.now();let changed=fal
 const SUBSCRIPTION_CHECK_INTERVAL_MS=15*60*1000;
 const {createSubscriptionNotificationService}=require("./subscription-notifications");
 const {createCreatorNotificationService}=require("./creator-notifications");
+const {normalizeOrderEmail,normalizeIdempotencyKey,createOrderSnapshot,serializeOrder}=require("./order-service");
 let subscriptionNotifications=null,creatorNotifications=null;
 async function runSubscriptionLifecycle(){
  if(!pgStore||!subscriptionNotifications)return;
@@ -976,7 +977,42 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
   const hasAdmin=Object.values(db.users||{}).some(x=>x.role==="admin"),user=currentUser(req);
   return sendPage(res,user?"cabinet.html":(hasAdmin?"login.html":"setup.html"))
  }
- if(req.method==="GET"&&u.pathname==="/api/public/tariffs"){
+ if(req.method==="POST"&&u.pathname==="/api/orders"){
+   let client=null,transactionOpen=false;
+   try{
+    const input=await body(req),buyerEmail=normalizeOrderEmail(input.email),idempotencyKey=normalizeIdempotencyKey(req.headers["idempotency-key"]||input.idempotencyKey),tariffId=String(input.tariffId||"").trim();
+    if(!tariffId||tariffId.length>100)return send(res,400,{error:"Выберите тариф"});
+    client=await pgStore.pool.connect();await client.query("BEGIN");transactionOpen=true;
+    const existing=await client.query("SELECT id,idempotency_key,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot,created_at FROM orders WHERE idempotency_key=$1",[idempotencyKey]);
+    if(existing.rowCount){
+     const row=existing.rows[0];
+     if(row.buyer_email!==buyerEmail||row.tariff_id!==tariffId){await client.query("ROLLBACK");transactionOpen=false;return send(res,409,{error:"Этот ключ запроса уже использован для другого заказа"})}
+     await client.query("COMMIT");transactionOpen=false;
+     return send(res,200,serializeOrder(row));
+    }
+    const tariffResult=await client.query("SELECT id,name,monthly_price,user_limit,available_templates,analytics_level FROM tariffs WHERE id=$1 AND status='active' AND publish_on_site=TRUE FOR SHARE",[tariffId]);
+    if(!tariffResult.rowCount){await client.query("ROLLBACK");transactionOpen=false;return send(res,404,{error:"Опубликованный активный тариф не найден"})}
+    const tariffRow=tariffResult.rows[0],tariff={id:tariffRow.id,name:tariffRow.name,monthlyPrice:Number(tariffRow.monthly_price),userLimit:tariffRow.user_limit,availableTemplates:tariffRow.available_templates||[],analyticsLevel:tariffRow.analytics_level};
+    const createdAt=new Date().toISOString(),snapshot=createOrderSnapshot(tariff,createdAt),orderId="order_"+crypto.randomBytes(12).toString("hex");
+    const inserted=await client.query("INSERT INTO orders(id,idempotency_key,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot) VALUES($1,$2,$3,$4,1,'one_time',$5,'pending',$6::jsonb) ON CONFLICT(idempotency_key) DO NOTHING RETURNING id,idempotency_key,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot,created_at",[orderId,idempotencyKey,buyerEmail,tariffId,snapshot.amount,JSON.stringify(snapshot)]);
+    if(!inserted.rowCount){
+     const duplicate=await client.query("SELECT id,idempotency_key,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot,created_at FROM orders WHERE idempotency_key=$1",[idempotencyKey]);
+     const row=duplicate.rows[0];
+     if(!row||row.buyer_email!==buyerEmail||row.tariff_id!==tariffId){await client.query("ROLLBACK");transactionOpen=false;return send(res,409,{error:"Этот ключ запроса уже использован для другого заказа"})}
+     await client.query("COMMIT");transactionOpen=false;
+     return send(res,200,serializeOrder(row));
+    }
+    const order=inserted.rows[0];
+    await client.query("INSERT INTO system_events(id,organization_id,event_type,description,actor_user_id,payload,event_key) VALUES($1,NULL,'order_created',$2,NULL,$3::jsonb,$4) ON CONFLICT(event_key) DO NOTHING",[crypto.randomBytes(12).toString("hex"),"Клиент оформил заказ на тариф «"+tariff.name+"» на 1 месяц",{orderId:order.id,buyerEmail,tariffId,tariffName:tariff.name,amount:snapshot.amount,periodMonths:1,paymentType:"one_time"},"order-created:"+order.id]);
+    await client.query("COMMIT");transactionOpen=false;
+    return send(res,201,serializeOrder(order));
+   }catch(error){
+    if(client&&transactionOpen)await client.query("ROLLBACK").catch(()=>{});
+    if(error.message==="Укажите корректный Email"||error.message==="Для создания заказа передайте корректный ключ Idempotency-Key"||error.message==="Заказ доступен только для тарифа с положительной стоимостью")return send(res,400,{error:error.message});
+    console.error("Order creation error:",error.message);return send(res,503,{error:"Не удалось оформить заказ"});
+   }finally{if(client)client.release()}
+  }
+  if(req.method==="GET"&&u.pathname==="/api/public/tariffs"){
   try{
    const result=await pgStore.pool.query("SELECT id,name,monthly_price,user_limit,available_templates,analytics_level FROM tariffs WHERE status='active' AND publish_on_site=TRUE ORDER BY user_limit,monthly_price,name");
    return send(res,200,result.rows.map(row=>({id:row.id,name:row.name,monthlyPrice:Number(row.monthly_price)||0,userLimit:row.user_limit,availableTemplates:row.available_templates||[],analyticsLevel:row.analytics_level})));
