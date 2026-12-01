@@ -103,7 +103,7 @@ function offerPriceLabel(o){
 }
 let editingId=null,offers=[],collectionTemplate="modern";
 const fields=[["hotel","Название объекта"],["location","Адрес"],["customImage","URL фото отеля"],["descriptionLink","Ссылка на описание"],["price","Стоимость"],["currency","Валюта (код: RUB, USD, EUR…)"],["tariff","Тариф"],["room","Номер"],["meal","Питание"],["flightIncluded","Перелёт"],["description","Описание"],["comment","Комментарий для клиента"]];
-const templateOptions=[["detailed","Универсальный"],["simple","Строгий"],["cards-scroll","Карточки с прокруткой"],["modern","Современный"],["travel","Морской бриз"]];
+const templateOptions=[["detailed","Универсальный"],["simple","Строгий"],["cards-scroll","Карточки с прокруткой"],["modern","Современный"],["travel","Морской бриз"],["journal","Журнал"]];
 const templateNames=Object.fromEntries(templateOptions);
 const allowedCollectionTemplates=Array.isArray(subscriptionAccess?.availableTemplates)?new Set(subscriptionAccess.availableTemplates):null;
 function configureCollectionTemplateOptions(selectedValue,keepUnavailable=false){
@@ -500,7 +500,7 @@ $("notificationReviewList").addEventListener("click",async event=>{
 });
 $("refreshDatabaseControl").addEventListener("click",loadDatabaseControl);
 
-const tariffTemplates=[["detailed","Универсальный"],["simple","Строгий"],["cards-scroll","Карточки с прокруткой"],["modern","Современный"],["travel","Морской бриз"]];
+const tariffTemplates=[["detailed","Универсальный"],["simple","Строгий"],["cards-scroll","Карточки с прокруткой"],["modern","Современный"],["travel","Морской бриз"],["journal","Журнал"]];
 let tariffsCache=[];
 function resetTariffForm(clearResult=true){
  const form=$("tariffForm");form.reset();form.elements.id.value="";form.elements.userLimit.value="2";form.elements.analyticsLevel.value="basic";for(const period of [1,3,6,12])form.elements["price"+period].value="0";
