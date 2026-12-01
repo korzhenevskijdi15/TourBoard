@@ -75,3 +75,73 @@ header .brand{min-width:0;overflow:hidden}
 .login-modal{position:fixed;inset:0;z-index:100;background:rgba(15,28,48,.52);display:flex;align-items:center;justify-content:center;padding:18px}.login-modal[hidden]{display:none!important}.login-modal-card{width:100%;max-width:390px;background:#fff;border-radius:14px;padding:20px;box-shadow:0 18px 55px rgba(0,0,0,.28)}.login-modal-card h2{font-size:18px;margin:0 0 5px;color:#17243a}.login-modal-hint{font-size:12px;color:#718096;margin:0 0 16px}.login-modal-card label{display:block;font-size:12px;font-weight:600;color:#4b5b70;margin:11px 0}.login-modal-card input{display:block;width:100%;margin-top:5px;padding:10px;border:1px solid #d5deea;border-radius:8px;font:13px Arial,sans-serif;color:#26354a}.login-modal-card input:focus{outline:2px solid #c5dcff;border-color:#1769e0}.login-modal-actions{display:flex;gap:8px;margin-top:16px}.login-modal-actions button{flex:1;width:auto;margin:0;padding:10px 8px;border-radius:8px;font-size:12px}.login-modal-actions .secondary{background:#fff}.login-modal-actions .primary{background:#1769e0;color:#fff;border:0}#loginStatus{min-height:16px;color:#c0392b;font-size:12px;margin-top:8px;overflow-wrap:anywhere}
 
 .login-recovery-link{text-align:center;margin-top:12px;font-size:12px;color:#718096}.login-recovery-link a{color:#1769e0;text-decoration:underline;cursor:pointer}
+
+
+/* v0.18.27: адаптивное окно расширения для разных размеров экрана */
+html{min-width:0;max-width:100%;overflow:hidden}
+body{
+  width:min(720px, calc(100vw - 16px));
+  min-width:min(320px, calc(100vw - 16px));
+  max-width:calc(100vw - 16px);
+  height:auto;
+  max-height:min(760px, calc(100vh - 16px));
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+}
+header{flex:0 0 auto;min-width:0}
+main{
+  flex:1 1 auto;
+  min-height:0;
+  max-height:none;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+footer{flex:0 0 auto;min-width:0}
+#list,.offer,.offer-data,.edit-offer-fields{min-width:0;max-width:100%}
+.offer-data p,.offer h3,.conditions,#saveStatus{overflow-wrap:anywhere}
+input,select,textarea,button{max-width:100%}
+.client-modal-card,.login-modal-card{min-width:0;max-width:100%}
+.client-modal-actions,.login-modal-actions{flex-wrap:wrap}
+.client-modal-actions button,.login-modal-actions button{min-width:0}
+
+@media(max-width:560px){
+  body{width:calc(100vw - 12px);max-width:calc(100vw - 12px);min-width:0;max-height:calc(100vh - 12px)}
+  header{padding:10px;gap:8px}
+  .logo{width:32px;height:32px;flex:0 0 32px}
+  #companyLogoWrap{max-width:88px;min-width:32px;height:36px}
+  #companyLogoWrap img{max-width:88px;max-height:36px}
+  .brand-line{gap:5px;white-space:normal;flex-wrap:wrap;font-size:13px}
+  #managerName{font-size:12px}
+  header .brand small{font-size:10px}
+  .cabinet-button{padding:7px 8px;font-size:10px;white-space:normal}
+  main{padding:10px}
+  .offer{padding:9px}
+  .offer h3{font-size:14px}
+  .offer-data{padding:7px 8px}
+  .offer-data p{font-size:12px}
+  footer{padding:10px}
+  footer #save{padding:10px}
+  #saveStatus{font-size:10px}
+  .empty{padding:22px 8px;font-size:12px}
+}
+
+@media(max-width:400px){
+  body{width:calc(100vw - 8px);max-width:calc(100vw - 8px);max-height:calc(100vh - 8px)}
+  header{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center}
+  #companyLogoWrap{grid-column:1;grid-row:1;max-width:72px}
+  header .brand{grid-column:2;grid-row:1}
+  header .cabinet-button{grid-column:1/-1;grid-row:2;width:100%;white-space:normal}
+  .brand-line{display:block;line-height:1.35}
+  #companyName,#managerName{display:inline;white-space:normal;overflow-wrap:anywhere}
+  .brand-separator{margin:0 4px}
+  .collection-title-label{font-size:11px}
+  .edit-field{font-size:12px}
+  .footer-actions{flex-wrap:wrap}
+  .footer-actions button{flex:1 1 100%}
+  .client-modal{padding:8px}
+  .client-modal-card{padding:13px}
+  .login-modal{padding:8px}
+  .login-modal-card{padding:15px}
+}
