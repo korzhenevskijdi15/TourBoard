@@ -12,7 +12,7 @@ function createPool() {
     rows,
     async query(sql, params = []) {
       if (sql.startsWith("INSERT INTO notification_deliveries")) {
-        const [id, dedupeKey, organizationId, recipient, notificationType, , payload] = params;
+        const [id, dedupeKey, organizationId, recipient, notificationType, payload] = params;
         if (![...rows.values()].some(row => row.dedupe_key === dedupeKey)) {
           rows.set(id, {id,dedupe_key:dedupeKey,organization_id:organizationId,recipient,notification_type:notificationType,payload:JSON.parse(payload),status:"pending",attempts:0});
         }
