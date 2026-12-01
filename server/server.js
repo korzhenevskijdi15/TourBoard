@@ -674,6 +674,17 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
   const organization=orgSettingsFor(db,organizationOwner);
   return send(res,200,{authenticated:true,companyName:organization.companyName||"TourBoard",logo:organization.logo||"/logo/tourboard-logo.png",user:safeUser(user)});
  }
+ if(req.method==="GET"&&/^\\/api\\/creator\\/orders\\/[^/]+$/.test(u.pathname)){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  try{
+   const orderId=decodeURIComponent(u.pathname.split("/").pop());
+   const result=await pgStore.pool.query("SELECT id,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot,created_at,paid_at,access_starts_at,access_expires_at,organization_id,payment_provider,provider_payment_id,updated_at FROM orders WHERE id=$1",[orderId]);
+   if(!result.rowCount)return send(res,404,{error:"Заказ не найден"});
+   const history=await pgStore.pool.query("SELECT id,previous_status,new_status,source,comment,actor_user_id,created_at FROM order_status_history WHERE order_id=$1 ORDER BY created_at ASC,id ASC",[orderId]);
+   const row=result.rows[0];
+   return send(res,200,{order:{...row,amount:Number(row.amount),period_months:Number(row.period_months),snapshot:row.snapshot||{}},history:history.rows});
+  }catch(error){console.error("Creator order detail error:",error.message);return send(res,503,{error:"Не удалось загрузить карточку заказа"})}
+ }
  if(req.method==="GET"&&u.pathname==="/api/creator/orders"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   try{
@@ -1024,6 +1035,7 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
      return send(res,200,serializeOrder(row));
     }
     const order=inserted.rows[0];
+    await client.query("INSERT INTO order_status_history(id,order_id,previous_status,new_status,source,comment) VALUES($1,$2,NULL,$3,$4,$5)",[crypto.randomBytes(12).toString("hex"),order.id,order.status,"checkout","Заказ создан"]);
     await client.query("INSERT INTO system_events(id,organization_id,event_type,description,actor_user_id,payload,event_key) VALUES($1,NULL,'order_created',$2,NULL,$3::jsonb,$4) ON CONFLICT(event_key) DO NOTHING",[crypto.randomBytes(12).toString("hex"),"Клиент оформил заказ на тариф «"+tariff.name+"» на 1 месяц",{orderId:order.id,buyerEmail,tariffId,tariffName:tariff.name,amount:snapshot.amount,periodMonths:1,paymentType:"one_time"},"order-created:"+order.id]);
     await client.query("COMMIT");transactionOpen=false;
     return send(res,201,serializeOrder(order));
