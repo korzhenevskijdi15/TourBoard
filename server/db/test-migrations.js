@@ -27,7 +27,8 @@ async function main() {
     "006_creator_notifications.sql",
     "007_creator_event_journal.sql",
     "008_order_foundation.sql",
-    "009_order_status_history.sql"
+    "009_order_status_history.sql",
+    "010_tariff_period_prices.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });
