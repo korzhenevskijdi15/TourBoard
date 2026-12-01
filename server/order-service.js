@@ -16,17 +16,20 @@ function normalizeIdempotencyKey(value) {
   return key;
 }
 
-function createOrderSnapshot(tariff, createdAt = new Date().toISOString()) {
+function createOrderSnapshot(tariff, periodMonths = 1, createdAt = new Date().toISOString()) {
   if (!tariff || !tariff.id || !tariff.name) throw new Error("Не удалось сформировать снимок тарифа");
-  const monthlyPrice = Number(tariff.monthlyPrice);
-  if (!Number.isFinite(monthlyPrice) || monthlyPrice <= 0) throw new Error("Заказ доступен только для тарифа с положительной стоимостью");
+  const allowedPeriods = [1, 3, 6, 12];
+  if (!allowedPeriods.includes(Number(periodMonths))) throw new Error("Выберите период 1, 3, 6 или 12 месяцев");
+  const periodPrices = tariff.periodPrices || {1: tariff.monthlyPrice};
+  const selectedPrice = Number(periodPrices[String(periodMonths)]);
+  if (!Number.isFinite(selectedPrice) || selectedPrice <= 0) throw new Error("Для выбранного периода не задана положительная стоимость");
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     tariffId: String(tariff.id),
     tariffName: String(tariff.name),
-    monthlyPrice: Number(monthlyPrice.toFixed(2)),
-    amount: Number(monthlyPrice.toFixed(2)),
-    periodMonths: 1,
+    periodPrices: Object.fromEntries(allowedPeriods.map(period => [String(period), Number(periodPrices[String(period)]) || 0])),
+    amount: Number(selectedPrice.toFixed(2)),
+    periodMonths: Number(periodMonths),
     paymentType: "one_time",
     userLimit: Number(tariff.userLimit),
     availableTemplates: Array.isArray(tariff.availableTemplates) ? [...tariff.availableTemplates] : [],

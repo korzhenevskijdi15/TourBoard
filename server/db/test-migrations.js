@@ -27,7 +27,8 @@ async function main() {
     "006_creator_notifications.sql",
     "007_creator_event_journal.sql",
     "008_order_foundation.sql",
-    "009_order_status_history.sql"
+    "009_order_status_history.sql",
+    "010_tariff_period_prices.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });
@@ -39,8 +40,17 @@ async function main() {
       [JSON.stringify({ organizations: {}, users: {}, clients: {}, collections: {} })]
     );
 
+    // Apply the original tariff foundation first, then seed a legacy tariff before migration 010.
+    // initialize() safely replays migration 001 because its DDL is idempotent.
+    await bootstrap.query(migrations[0].sql);
+    const tariffId = "ci-order-tariff-" + process.pid;
+    await bootstrap.query(
+      "INSERT INTO tariffs(id,name,user_limit,analytics_level,monthly_price) VALUES($1,'CI order tariff',2,'basic',1490)",
+      [tariffId]
+    );
+
     const loaded = await store.initialize(schemaSql, migrations);
-    assert.deepEqual(loaded.tariffs, {}, "The store should load an empty tariff table");
+    assert.equal(loaded.tariffs[tariffId]?.monthlyPrice, 1490, "The store should load the legacy tariff seeded before migrations");
     const inAppTable = await bootstrap.query("SELECT to_regclass('organization_notifications') AS table_name");
     assert.equal(inAppTable.rows[0].table_name, "organization_notifications", "The in-app organization notification table must be migrated");
 
@@ -50,11 +60,9 @@ async function main() {
     assert.equal(orderTables.rows[0].orders_table, "orders", "The order table must be migrated");
     assert.equal(orderTables.rows[0].webhook_table, "payment_webhook_events", "The future webhook inbox must be migrated");
 
-    const tariffId = "ci-order-tariff-" + process.pid;
-    await bootstrap.query(
-      "INSERT INTO tariffs(id,name,user_limit,analytics_level,monthly_price) VALUES($1,'CI order tariff',2,'basic',1490)",
-      [tariffId]
-    );
+    const tariffPrices = await bootstrap.query("SELECT period_prices FROM tariffs WHERE id=$1", [tariffId]);
+    assert.deepEqual(tariffPrices.rows[0].period_prices, {"1":1490}, "Existing tariffs keep their one-month price without inventing longer-period prices");
+    await bootstrap.query("UPDATE tariffs SET period_prices=$2::jsonb WHERE id=$1", [tariffId, JSON.stringify({"1":1490,"3":3990,"6":7490,"12":13990})]);
     const orderId = "ci-order-" + process.pid;
     const orderKey = "ci-order-idempotency-" + process.pid;
     const snapshot = {schemaVersion:1,tariffId,tariffName:"CI order tariff",monthlyPrice:1490,amount:1490,periodMonths:1,paymentType:"one_time"};
@@ -67,6 +75,20 @@ async function main() {
     assert.equal(Number(storedOrder.rows[0].amount), 1490, "The order amount must remain fixed after tariff changes");
     assert.equal(storedOrder.rows[0].snapshot.tariffName, "CI order tariff", "The tariff snapshot must remain unchanged after tariff changes");
     assert.equal(storedOrder.rows[0].snapshot.amount, 1490);
+    const multiOrderId = orderId + "-multi";
+    await bootstrap.query(
+      "INSERT INTO orders(id,idempotency_key,buyer_email,tariff_id,period_months,payment_type,amount,snapshot) VALUES($1,$2,'buyer@example.test',$3,3,'one_time',3990,$4::jsonb)",
+      [multiOrderId, orderKey + "-multi", tariffId, JSON.stringify({schemaVersion:2,tariffId,tariffName:"CI order tariff",periodPrices:{"1":1490,"3":3990,"6":7490,"12":13990},amount:3990,periodMonths:3,paymentType:"one_time"})]
+    );
+    await assert.rejects(
+      bootstrap.query(
+        "INSERT INTO orders(id,idempotency_key,buyer_email,tariff_id,period_months,payment_type,amount,snapshot) VALUES($1,$2,'buyer@example.test',$3,2,'one_time',2000,$4::jsonb)",
+        [orderId + "-invalid-period", orderKey + "-invalid-period", tariffId, JSON.stringify(snapshot)]
+      ),
+      error => error.code === "23514",
+      "Only 1, 3, 6 and 12-month orders are allowed"
+    );
+
     await assert.rejects(
       bootstrap.query(
         "INSERT INTO orders(id,idempotency_key,buyer_email,tariff_id,amount,snapshot) VALUES($1,$2,'buyer@example.test',$3,1490,$4::jsonb)",
