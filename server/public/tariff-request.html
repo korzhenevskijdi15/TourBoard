@@ -1,5 +1,70 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Подключение тарифа — TourBoard</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#f4f7fb;color:#20314a;font:16px/1.6 Arial,sans-serif}.card{width:min(620px,100%);background:#fff;border:1px solid #e0e8f2;border-radius:20px;padding:clamp(24px,5vw,42px);box-shadow:0 8px 28px #1d35570b}.brand{font-size:22px;font-weight:800;color:#1769e0;text-decoration:none}.mark{width:54px;height:54px;margin:30px 0 16px;border-radius:16px;background:#eaf2ff;color:#1769e0;display:grid;place-items:center;font-size:28px}.card h1{font-size:30px;line-height:1.2;margin:0 0 14px}.card p{color:#65758c;margin:10px 0}.chosen{margin:20px 0;padding:14px 16px;background:#f5f8fc;border-radius:12px;font-weight:700}.back{display:inline-block;margin-top:18px;padding:12px 18px;background:#1769e0;color:white;border-radius:10px;text-decoration:none;font-weight:700}</style></head>
-<body><main class="card"><a class="brand" href="/tariffs">TourBoard</a><div class="mark" aria-hidden="true">✓</div><h1>Подключение тарифа</h1><p>Спасибо за интерес к TourBoard!</p><div class="chosen" id="chosen" hidden></div><p>На данный момент подключение тарифа оформляется через представителя TourBoard. Свяжитесь с нами по адресу <a href="mailto:offers@tourboard.online">offers@tourboard.online</a>, чтобы обсудить условия и подключение.</p><p>Онлайн-оплата и автоматическая регистрация появятся позже.</p><a class="back" href="/tariffs">Вернуться к тарифам</a></main>
-<script>const name=new URLSearchParams(location.search).get("tariff");if(name){const el=document.getElementById("chosen");el.textContent="Вы выбрали тариф: "+name;el.hidden=false}</script></body></html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Оформление заказа — TourBoard</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#f4f7fb;color:#20314a;font:16px/1.6 Arial,sans-serif}.card{width:min(620px,100%);background:#fff;border:1px solid #e0e8f2;border-radius:20px;padding:clamp(24px,5vw,42px);box-shadow:0 8px 28px #1d35570b}.brand{font-size:22px;font-weight:800;color:#1769e0;text-decoration:none}.mark{width:54px;height:54px;margin:26px 0 16px;border-radius:16px;background:#eaf2ff;color:#1769e0;display:grid;place-items:center;font-size:26px}.card h1{font-size:30px;line-height:1.2;margin:0 0 10px}.intro,.muted{color:#65758c}.field{display:block;margin:20px 0 0;font-weight:700}.field span{display:block;margin-bottom:7px}.field input,.field select{width:100%;min-height:48px;padding:11px 13px;border:1px solid #cfd9e6;border-radius:10px;background:#fff;color:#20314a;font:inherit}.field input:focus,.field select:focus{outline:3px solid #dceaff;border-color:#1769e0}.summary{margin:20px 0;padding:15px 17px;background:#f5f8fc;border-radius:12px}.summary strong{display:block;font-size:18px}.summary small{color:#65758c}.submit{width:100%;margin-top:22px;border:0;border-radius:10px;padding:14px 18px;background:#1769e0;color:#fff;font:700 16px Arial,sans-serif;cursor:pointer}.submit:disabled{opacity:.55;cursor:wait}.notice,.error,.success{margin-top:16px;padding:13px 15px;border-radius:10px;font-size:14px}.notice{background:#fff8e8;color:#75551b}.error{background:#fff0f0;color:#a52d2d}.success{background:#edf8f0;color:#24643a}.back{display:inline-block;margin-top:20px;color:#1769e0}.hidden{display:none!important}
+</style>
+</head>
+<body>
+<main class="card">
+<a class="brand" href="/tariffs">TourBoard</a>
+<div class="mark" aria-hidden="true">✓</div>
+<h1>Оформление заказа</h1>
+<p class="intro">Выберите тариф и укажите электронную почту. Она будет использоваться как логин администратора организации после подключения онлайн-оплаты.</p>
+<form id="order-form">
+<label class="field"><span>Тариф</span><select id="tariff" name="tariffId" required disabled><option value="">Загружаем тарифы…</option></select></label>
+<div class="summary" id="summary"><strong id="summary-name">Выберите тариф</strong><small id="summary-price">Стоимость будет показана здесь</small></div>
+<label class="field"><span>Электронная почта</span><input id="email" name="email" type="email" autocomplete="email" maxlength="254" placeholder="name@example.com" required></label>
+<button class="submit" id="submit" type="submit" disabled>Создать заказ</button>
+<div id="message" aria-live="polite"></div>
+</form>
+<div class="notice">Онлайн-оплата пока не подключена. Сейчас создаётся заказ со статусом «Ожидает оплаты»; организация и учётная запись будут созданы только после подтверждения успешного платежа.</div>
+<a class="back" href="/tariffs">← Вернуться к тарифам</a>
+</main>
+<script>
+(()=>{
+ const form=document.getElementById("order-form"),select=document.getElementById("tariff"),email=document.getElementById("email"),submit=document.getElementById("submit"),message=document.getElementById("message"),summaryName=document.getElementById("summary-name"),summaryPrice=document.getElementById("summary-price");
+ let tariffs=[],idempotencyKey=null;
+ const money=value=>new Intl.NumberFormat("ru-RU",{maximumFractionDigits:0}).format(value)+" ₽";
+ const show=(kind,text)=>{message.className=kind;message.textContent=text};
+ const key=()=>"order-"+(window.crypto&&crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+"-"+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2));
+ const updateSummary=()=>{
+  const tariff=tariffs.find(item=>String(item.id)===select.value);
+  summaryName.textContent=tariff?tariff.name:"Выберите тариф";
+  summaryPrice.textContent=tariff&&Number(tariff.monthlyPrice)>0?money(tariff.monthlyPrice)+" за 1 месяц":"Стоимость будет показана здесь";
+  submit.disabled=!tariff||Number(tariff.monthlyPrice)<=0;
+ };
+ const load=async()=>{
+  try{
+   const response=await fetch("/api/public/tariffs",{headers:{Accept:"application/json"}});
+   const data=await response.json();if(!response.ok)throw new Error(data.error||"Не удалось загрузить тарифы");
+   tariffs=Array.isArray(data)?data:[];
+   select.innerHTML='<option value="">Выберите тариф</option>'+tariffs.map(t=>'<option value="'+String(t.id).replace(/&/g,"&amp;").replace(/"/g,"&quot;")+'">'+String(t.name).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))+'</option>').join("");
+   const params=new URLSearchParams(location.search),requested=params.get("tariffId"),legacyName=params.get("tariff");
+   const match=tariffs.find(t=>requested&&String(t.id)===requested)||tariffs.find(t=>legacyName&&t.name===legacyName);
+   if(match)select.value=String(match.id);
+   select.disabled=false;updateSummary();
+   if(!tariffs.length)show("error","Сейчас нет тарифов, доступных для оформления заказа.");
+  }catch(error){show("error",error.message||"Не удалось загрузить тарифы. Обновите страницу.");}
+ };
+ select.addEventListener("change",()=>{idempotencyKey=null;message.textContent="";message.className="";updateSummary();});
+ form.addEventListener("submit",async event=>{
+  event.preventDefault();const tariff=tariffs.find(item=>String(item.id)===select.value);
+  if(!tariff)return show("error","Выберите доступный тариф.");
+  if(!email.reportValidity())return;
+  if(!idempotencyKey)idempotencyKey=key();
+  submit.disabled=true;submit.textContent="Создаём заказ…";message.textContent="";message.className="";
+  try{
+   const response=await fetch("/api/orders",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","Idempotency-Key":idempotencyKey},body:JSON.stringify({tariffId:String(tariff.id),email:email.value})});
+   const result=await response.json();if(!response.ok)throw new Error(result.error||"Не удалось создать заказ");
+   show("success","Заказ создан. Номер: "+result.id+". Статус: "+(result.status==="pending"?"ожидает оплаты":result.status)+". Сумма: "+money(result.amount)+". Онлайн-оплата пока недоступна — повторно отправлять форму не нужно.");
+   form.querySelectorAll("input,select,button").forEach(control=>control.disabled=true);
+   document.getElementById("summary").scrollIntoView({block:"nearest"});
+  }catch(error){show("error",error.message||"Не удалось создать заказ. Попробуйте ещё раз.");submit.disabled=false;submit.textContent="Повторить создание заказа";}
+ });
+ load();
+})();
+</script>
+</body></html>

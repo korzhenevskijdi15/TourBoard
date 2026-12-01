@@ -26,7 +26,7 @@
   box.innerHTML=tariffs.map(t=>{
    const templates=(t.availableTemplates||[]).map(x=>labels[x]||x).filter(Boolean);
    const price=Number(t.monthlyPrice)>0?money(t.monthlyPrice):"Стоимость уточняется";
-   return '<article class="plan"><h2>'+esc(t.name)+'</h2><div class="price">'+esc(price)+'</div><div class="price-note">'+(Number(t.monthlyPrice)>0?"за месяц":"уточните у представителя TourBoard")+'</div><div class="users">До '+Number(t.userLimit)+' пользователей</div><ul class="features"><li>'+(t.analyticsLevel==="advanced"?"Расширенная аналитика":"Базовая аналитика")+'</li><li>'+(templates.length?"Шаблоны: "+templates.map(esc).join(", "):"Доступные шаблоны не указаны")+'</li></ul><a class="cta" href="/tariff-request?tariff='+encodeURIComponent(t.name)+'">Выбрать тариф</a></article>';
+   return '<article class="plan"><h2>'+esc(t.name)+'</h2><div class="price">'+esc(price)+'</div><div class="price-note">'+(Number(t.monthlyPrice)>0?"за месяц":"уточните у представителя TourBoard")+'</div><div class="users">До '+Number(t.userLimit)+' пользователей</div><ul class="features"><li>'+(t.analyticsLevel==="advanced"?"Расширенная аналитика":"Базовая аналитика")+'</li><li>'+(templates.length?"Шаблоны: "+templates.map(esc).join(", "):"Доступные шаблоны не указаны")+'</li></ul><a class="cta" href="/tariff-request?tariffId='+encodeURIComponent(t.id)+'">Выбрать тариф</a></article>';
   }).join("");
  }catch(error){box.innerHTML='<div class="error">Не удалось загрузить тарифы. Попробуйте обновить страницу позже.</div>';console.error(error)}
 })();
