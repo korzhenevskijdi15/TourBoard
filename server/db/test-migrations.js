@@ -41,6 +41,8 @@ async function main() {
     assert.deepEqual(loaded.tariffs, {}, "The store should load an empty tariff table");
     const inAppTable = await bootstrap.query("SELECT to_regclass('organization_notifications') AS table_name");
     assert.equal(inAppTable.rows[0].table_name, "organization_notifications", "The in-app organization notification table must be migrated");
+    const journalIndex = await bootstrap.query("SELECT to_regclass('system_events_actor_time_idx') AS index_name");
+    assert.equal(journalIndex.rows[0].index_name, "system_events_actor_time_idx", "Creator journal actor/time index must be migrated");
 
     // Re-running initialization must be safe and must not reapply migrations.
     await store.initialize(schemaSql, migrations);
