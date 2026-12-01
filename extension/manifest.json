@@ -9,8 +9,6 @@
   "host_permissions": [
     "https://www.delfin-tour.ru/*",
     "https://tourboard.online/*",
-    "http://localhost:8787/*",
-    "http://127.0.0.1:8787/*",
     "https://alean.ru/*",
     "https://www.alean.ru/*",
     "http://alean.ru/*",
