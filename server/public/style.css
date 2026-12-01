@@ -1443,6 +1443,15 @@ body.subscription-readonly #editor .actions{opacity:.55}
 .organization-free-access-form>strong,.organization-free-termination-form>strong{color:#20344d}
 .organization-free-access-form label,.organization-free-termination-form label{display:grid;gap:5px}
 .organization-free-access-form textarea,.organization-free-termination-form textarea{width:100%;min-height:64px;resize:vertical}
+
+/* Tighter vertical rhythm in creator free-access forms */
+.organization-free-access-form,.organization-free-termination-form{gap:7px;margin:10px 0;padding:12px}
+.organization-free-access-form label,.organization-free-termination-form label{gap:4px;margin:0}
+.organization-free-access-form input,.organization-free-access-form select,.organization-free-access-form textarea,
+.organization-free-termination-form input,.organization-free-termination-form select,.organization-free-termination-form textarea{margin-top:0}
+.organization-free-access-form textarea,.organization-free-termination-form textarea{min-height:56px}
+.organization-free-access-form button,.organization-free-termination-form button{margin-top:2px}
+
 .organization-access-history{margin:8px 0;padding:10px 12px;border-radius:8px;background:#f4f7fb}
 .organization-in-app-notification{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid rgba(116,85,29,.18)}
 .organization-in-app-notification button{flex:0 0 auto}
