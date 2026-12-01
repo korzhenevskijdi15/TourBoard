@@ -18,6 +18,7 @@ const scrypt=promisify(crypto.scrypt);
 const PORT=Number(process.env.PORT||8787),HOST=String(process.env.HOST||"0.0.0.0"),DATA=path.join(__dirname,"data.json"),PUBLIC_URL=String(process.env.PUBLIC_URL||"https://tourboard.online").replace(/\/$/,"");
 const {PostgresStore}=require("./db/postgres-store");
 const {createZip}=require("./organization-archive");
+const {createCreatorEventsXlsx}=require("./creator-event-export");
 const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");const {DEFAULT_TIME_ZONE,normalizeTimeZone,localDateTimeToISOString,localDateEndToISOString}=require("./time-zone");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
 const sessions=new Map(),SESSION_MS=12*60*60*1000;
 const defaultOrganization={timeZone:DEFAULT_TIME_ZONE,emailCollectionBcc:false,companyName:"Рюкзак путешествий",logo:"",address:"Республика Крым, ул. Екатерининская, 48, 2 этаж",website:"https://bagtravels.ru/",phone:"+7 978 550-03-00",email:"",telegram:"",whatsapp:"",max:"https://max.ru/u/f9LHodD0cOK8RdqaCnUtHKiJmyXJ0IAIXk5Vf3rNh9LRhvKIG94lDfi9ZBc",vk:"https://vk.com/bag_travels"};
@@ -675,6 +676,42 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
   const organizationOwner=user.role==="manager"?(db.users?.[user.adminId]||user):user;
   const organization=orgSettingsFor(db,organizationOwner);
   return send(res,200,{authenticated:true,companyName:organization.companyName||"TourBoard",logo:organization.logo||"/logo/tourboard-logo.png",user:safeUser(user)});
+ }
+ if((req.method==="GET"&&u.pathname==="/api/creator/events")||(req.method==="GET"&&u.pathname==="/api/creator/events/export.xlsx")){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  try{
+   const organizationId=String(u.searchParams.get("organizationId")||"").trim();
+   const eventType=String(u.searchParams.get("eventType")||"").trim();
+   const from=String(u.searchParams.get("from")||"").trim(),to=String(u.searchParams.get("to")||"").trim();
+   const validDate=value=>!value||(/^\\d{4}-\\d{2}-\\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value);
+   if(!validDate(from)||!validDate(to))return send(res,400,{error:"Укажите корректный период фильтра"});
+   if(from&&to&&from>to)return send(res,400,{error:"Начало периода не может быть позже окончания"});
+   const conditions=[],params=[];
+   if(organizationId){params.push(organizationId);conditions.push("e.organization_id=$"+params.length)}
+   if(eventType){params.push(eventType);conditions.push("e.event_type=$"+params.length)}
+   if(from){params.push(from);conditions.push("e.occurred_at >= $"+params.length+"::date")}
+   if(to){params.push(to);conditions.push("e.occurred_at < ($"+params.length+"::date + INTERVAL '1 day')")}
+   const where=conditions.length?" WHERE "+conditions.join(" AND "):"";
+   const fromSql=" FROM system_events e LEFT JOIN organizations o ON o.id=e.organization_id LEFT JOIN users org_admin ON org_admin.id=e.organization_id AND org_admin.role='admin' LEFT JOIN users actor ON actor.id=e.actor_user_id";
+   const select="SELECT e.id,e.organization_id,e.event_type,e.description,e.actor_user_id,e.occurred_at,e.payload,COALESCE(NULLIF(o.payload->'settings'->>'companyName',''),NULLIF(org_admin.name,''),org_admin.username,e.organization_id,'—') AS organization_name,COALESCE(NULLIF(actor.name,''),NULLIF(actor.username,''),CASE WHEN e.actor_user_id IS NULL THEN 'Система' END,'Неизвестный пользователь') AS actor_name";
+   const exportMode=u.pathname==="/api/creator/events/export.xlsx";
+   if(exportMode){
+    const result=await pgStore.pool.query(select+fromSql+where+" ORDER BY e.occurred_at DESC,e.id DESC",params);
+    const file=createCreatorEventsXlsx(result.rows);
+    await pendingDbWrite;
+    const filename="tourboard-event-journal-"+new Date().toISOString().slice(0,10)+".xlsx";
+    res.writeHead(200,{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","Content-Disposition":"attachment; filename="+filename,"Cache-Control":"no-store","Content-Length":file.length});
+    return res.end(file);
+   }
+   const page=Math.max(1,Math.min(100000,Number.parseInt(u.searchParams.get("page")||"1",10)||1)),pageSize=50,offset=(page-1)*pageSize;
+   const [countResult,eventsResult,typeResult]=await Promise.all([
+    pgStore.pool.query("SELECT COUNT(*)::int AS total"+fromSql+where,params),
+    pgStore.pool.query(select+fromSql+where+" ORDER BY e.occurred_at DESC,e.id DESC LIMIT $"+(params.length+1)+" OFFSET $"+(params.length+2),[...params,pageSize,offset]),
+    pgStore.pool.query("SELECT DISTINCT event_type FROM system_events ORDER BY event_type")
+   ]);
+   const organizations=Object.values(db.users||{}).filter(item=>item.role==="admin").map(admin=>({id:admin.id,name:orgSettingsFor(db,admin).companyName||admin.name||admin.username})).sort((a,b)=>a.name.localeCompare(b.name,"ru"));
+   return send(res,200,{events:eventsResult.rows,total:countResult.rows[0]?.total||0,page,pageSize,eventTypes:typeResult.rows.map(row=>row.event_type),organizations});
+  }catch(error){console.error("Creator event journal error:",error.message);return send(res,503,{error:"Не удалось загрузить журнал событий"})}
  }
  if(req.method==="GET"&&u.pathname==="/api/creator/notification-settings"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
