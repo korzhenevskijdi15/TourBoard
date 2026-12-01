@@ -18,6 +18,14 @@ function main(){
  assert.match(server,/creator_manual/);
  assert.match(server,/DELETE FROM organization_tariff_changes WHERE organization_id=\$1 RETURNING previous_tariff_id,new_tariff_id,effective_at"\s*,\s*\[orgId\]/);
  assert.match(server,/if\(!isValidEmail\(email\)\)/);
+ assert.match(server,/paidPeriodMonths:periodMonths/);
+ assert.match(server,/accessStartsAt,paidPeriodMonths/);
+ assert.match(server,/period=Number\(org\.paidPeriodMonths\|\|input\.periodMonths\)/);
+ assert.match(server,/subtractCalendarMonths\(paidExpiresAt,period\)/);
+ assert.match(client,/Исходный оплаченный период/);
+ assert.match(client,/name="periodMonths" required/);
+ assert.match(page,/id="organizationCreatePeriodField"/);
+ assert.match(page,/id="newUserPeriodField"/);
  assert.match(server,/setInterval\(\(\)=>applyDueTariffChanges/);
  assert.match(server,/account_setup_tokens/);
  assert.match(server,/buyer_email/);
