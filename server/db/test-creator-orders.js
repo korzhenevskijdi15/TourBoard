@@ -16,6 +16,9 @@ function main(){
  assert.match(server,/FROM order_status_history/);
  assert.match(server,/INSERT INTO order_status_history/);
  assert.match(server,/creator_manual/);
+ assert.match(server,/DELETE FROM organization_tariff_changes WHERE organization_id=\$1 RETURNING previous_tariff_id,new_tariff_id,effective_at"\s*,\s*\[orgId\]/);
+ assert.match(server,/if\(!isValidEmail\(email\)\)/);
+ assert.match(server,/setInterval\(\(\)=>applyDueTariffChanges/);
  assert.match(server,/account_setup_tokens/);
  assert.match(server,/buyer_email/);
  assert.match(server,/snapshot->>\'tariffName\'/);

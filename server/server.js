@@ -152,7 +152,7 @@ const {createSubscriptionNotificationService}=require("./subscription-notificati
 const {createCreatorNotificationService}=require("./creator-notifications");
 const {normalizeOrderEmail,normalizeIdempotencyKey,createOrderSnapshot,serializeOrder}=require("./order-service");
 const {normalizeRenewalPeriod,renewalPrice,renewalIdempotencyKey,priceChangeNotice,prepareDueRenewalOrders}=require("./auto-renewal");
-const {applyDueTariffChanges}=require("./tariff-change");
+const {applyDueTariffChanges,isValidEmail}=require("./tariff-change");
 let subscriptionNotifications=null,creatorNotifications=null;
 async function runSubscriptionLifecycle(){
  if(!pgStore||!subscriptionNotifications)return;
@@ -620,7 +620,7 @@ const app=http.createServer(async(req,res)=>{
    if(newPrice>oldPrice){
     const calc=calculateUpgrade({oldTariff:current,newTariff:target,periodMonths:period,startsAt:order.access_starts_at,expiresAt:order.access_expires_at});
     const email=String(orgSettingsFor(db,admin).email||admin.username||"").trim().toLowerCase();
-    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return send(res,400,{error:"У организации должен быть указан корректный Email для заказа доплаты"});
+    if(!isValidEmail(email))return send(res,400,{error:"У организации должен быть указан корректный Email для заказа доплаты"});
     const orderId="order_"+crypto.randomBytes(12).toString("hex"),key="tariff-upgrade:"+orgId+":"+currentId+":"+targetId+":"+Math.floor(Date.now()/60000);
     const snapshot={schemaVersion:2,tariffId:targetId,tariffName:target.name,periodMonths:period,amount:calc.amount,paymentType:"one_time",orderPurpose:"tariff_upgrade",organizationId:orgId,previousTariffId:currentId,proration:calc,userLimit:target.userLimit,availableTemplates:target.availableTemplates||[],analyticsLevel:target.analyticsLevel,snapshotAt:new Date().toISOString()};
     const inserted=await pgStore.pool.query("INSERT INTO orders(id,idempotency_key,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot,organization_id) VALUES($1,$2,$3,$4,$5,'one_time',$6,'pending',$7::jsonb,$8) ON CONFLICT(idempotency_key) DO NOTHING RETURNING id",[orderId,key,email,targetId,period,calc.amount,JSON.stringify(snapshot),orgId]);
@@ -636,7 +636,7 @@ const app=http.createServer(async(req,res)=>{
  if(req.method==="POST"&&orgTariffChangeCancelMatch){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   try{const orgId=decodeURIComponent(orgTariffChangeCancelMatch[1]),admin=db.users?.[orgId];if(!admin||admin.role!=="admin")return send(res,404,{error:"Организация не найдена"});
-   const result=await pgStore.pool.query("DELETE FROM organization_tariff_changes WHERE organization_id=$1 RETURNING previous_tariff_id,new_tariff_id,effective_at");if(!result.rowCount)return send(res,404,{error:"Запланированное понижение не найдено"});
+   const result=await pgStore.pool.query("DELETE FROM organization_tariff_changes WHERE organization_id=$1 RETURNING previous_tariff_id,new_tariff_id,effective_at",[orgId]);if(!result.rowCount)return send(res,404,{error:"Запланированное понижение не найдено"});
    const item=result.rows[0];await pgStore.pool.query("INSERT INTO organization_tariff_history(id,organization_id,previous_tariff_id,new_tariff_id,action,reason,actor_user_id,effective_at,payload) VALUES($1,$2,$3,$4,'downgrade_cancelled','Создатель отменил запланированное понижение тарифа',$5,NOW(),$6::jsonb)",[crypto.randomBytes(12).toString("hex"),orgId,item.previous_tariff_id,item.new_tariff_id,user.id,JSON.stringify({effectiveAt:item.effective_at})]);await recordSystemEvent(orgId,"tariff_downgrade_cancelled","Создатель отменил запланированное понижение тарифа",{previousTariffId:item.previous_tariff_id,newTariffId:item.new_tariff_id,effectiveAt:item.effective_at},"tariff-downgrade-cancelled:"+orgId+":"+new Date(item.effective_at).toISOString(),user.id);
    return send(res,200,{ok:true});
   }catch(error){console.error("Tariff downgrade cancellation error:",error.message);return send(res,503,{error:"Не удалось отменить запланированное понижение"})}
