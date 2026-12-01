@@ -545,7 +545,7 @@ const app=http.createServer(async(req,res)=>{
    const registry=await client.query("SELECT id,first_trial_at,max_trial_days,payload FROM trial_registry WHERE organization_id=$1 FOR UPDATE",[orgId]);
    if(!registry.rowCount)throw new Error("Запись о праве на пробный период не найдена");
    const row=registry.rows[0],stored=row.payload||{},extendedDays=Number(stored.extendedDays??org.trialExtendedDays??0);
-   const extension=extendTrialPeriod({startedAt:row.first_trial_at,expiresAt:org.accessExpiresAt,extendedDays,requestedDays,maxDays:Number(row.max_trial_days)||14,now:Date.now(),timeZone:orgSettingsFor(db,admin).timeZone});
+   const extension=extendTrialPeriod({startedAt:row.first_trial_at,expiresAt:stored.expiresAt||org.accessExpiresAt,extendedDays,requestedDays,maxDays:Number(row.max_trial_days)||14,now:Date.now(),timeZone:orgSettingsFor(db,admin).timeZone});
    org.accessExpiresAt=extension.expiresAt;org.trialExtendedDays=extension.extendedDays;
    await recordAccessEvent(orgId,"trial_access_extended",user.id,"Создатель продлил пробный период",{previousExpiresAt:previousExpiry,expiresAt:extension.expiresAt,addedDays:extension.addedDays,totalExtendedDays:extension.extendedDays,maxTrialDays:Number(row.max_trial_days)||14},null,"trial");
    await client.query("UPDATE trial_registry SET payload=$2::jsonb WHERE id=$1",[row.id,JSON.stringify({...stored,extendedDays:extension.extendedDays,lastExtendedAt:new Date().toISOString(),expiresAt:extension.expiresAt})]);
@@ -749,7 +749,7 @@ const orgTariffMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff$/)
    let trialRegistryId=null;
    if(trialRequested){
     trialRegistryId=crypto.randomBytes(12).toString("hex");
-    const registry=await pgStore.pool.query("INSERT INTO trial_registry(id,normalized_email,organization_id,first_trial_at,max_trial_days,payload) VALUES($1,$2,$3,$4,14,$5::jsonb) ON CONFLICT(normalized_email) DO NOTHING RETURNING id",[trialRegistryId,trialEmail,id,trial.startedAt,JSON.stringify({initialDays:7,maxDays:14,originalExpiresAt:trial.expiresAt,extendedDays:0})]);
+    const registry=await pgStore.pool.query("INSERT INTO trial_registry(id,normalized_email,organization_id,first_trial_at,max_trial_days,payload) VALUES($1,$2,$3,$4,14,$5::jsonb) ON CONFLICT(normalized_email) DO NOTHING RETURNING id",[trialRegistryId,trialEmail,id,trial.startedAt,JSON.stringify({initialDays:7,maxDays:14,originalExpiresAt:trial.expiresAt,expiresAt:trial.expiresAt,extendedDays:0})]);
     if(!registry.rowCount)return send(res,409,{error:"Пробный период для этого email уже использовался. Повторно предоставить его нельзя."});
    }
    const admin={id,username,passwordHash:await passwordHash(input.password),role:"admin",managerId:null,adminId:null,organizationId:id,name,settings:{...Object.fromEntries(personalKeys.map(k=>[k,""])),name},createdAt:now};
