@@ -50,6 +50,7 @@ if(currentUser.role==="admin"){
  $("creatorEventsTab").hidden=true;$("creatorEventsTab").style.display="none";
  $("creatorEventsPanel").hidden=true;$("creatorEventsPanel").style.display="none";
 }else if(currentUser.role==="creator"){
+ ["adminTariffTab","adminSettingsTab"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
  ["collectionsTab","clientsTab","organizationTab","managersTab"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
  ["collectionsPanel","organizationSettings","managersPanel","clientsPanel"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
  $("organizationsTab").hidden=false;$("organizationsTab").style.display="";
@@ -61,7 +62,8 @@ if(currentUser.role==="admin"){
  const tabs=$("cabinetTabs");tabs.append($("organizationsTab"),$("creatorOrdersTab"),$("tariffsTab"),$("creatorEventsTab"),$("databaseControlTab"),$("userCreationTab"),document.querySelector('[data-tab="managerSettings"]'));
  $("creatorAccountSettings").hidden=false;
 }else{
- if(currentUser.role==="manager")document.querySelector('[data-tab="managerSettings"] span').textContent="Настройки";
+ ["adminTariffTab","adminSettingsTab"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
+ if(currentUser.role==="manager"){document.querySelector('[data-tab="managerSettings"] span').textContent="Настройки";const personalDetails=$("managerSettings").querySelector("details.admin-personal-settings");if(personalDetails){personalDetails.open=true;const summary=personalDetails.querySelector("summary");if(summary){summary.hidden=true;summary.style.display="none";}}}
  $("clientsTab").hidden=false;$("clientsTab").style.display="";
  ["organizationTab","managersTab","organizationsTab","creatorOrdersTab","tariffsTab","databaseControlTab","userCreationTab","creatorEventsTab"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
  ["organizationSettings","managersPanel","organizationsPanel","creatorOrdersPanel","tariffsPanel","userCreationPanel","creatorEventsPanel"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
