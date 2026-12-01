@@ -109,7 +109,9 @@ function travelOffer(o,i){
  const detail=o.comment?'<section class="travel-manager-comment"><strong>Комментарий менеджера</strong><div>'+esc(o.comment)+'</div></section>':"";
  const date=value(o.date),meal=value(o.meal),room=value(o.room),nights=value(o.nights);
  const nightCount=Number.parseInt(nights,10),nightWord=nightCount===1?"ночь":nightCount>=2&&nightCount<=4?"ночи":"ночей";
- const dates=date?'<div class="travel-object-detail"><span>Даты</span><strong>'+esc(date)+(nights?' на '+esc(nights)+' '+nightWord+(o.flightIncluded==="yes"?" · С перелётом":o.flightIncluded==="no"?" · Без перелёта":""):"")+'</strong></div>':"";
+ const dates=date?'<div class="travel-object-detail"><span>Даты</span><strong>'+esc(date)+(nights?' на '+esc(nights)+' '+nightWord:'')+'</strong></div>':"";
+ const departureRow=o.departureCity?'<div class="travel-object-detail"><span>Город вылета</span><strong>'+esc(o.departureCity)+'</strong></div>':"";
+ const flightRow=o.flightIncluded==="yes"?'<div class="travel-object-detail"><span>Перелёт</span><strong>С перелётом</strong></div>':o.flightIncluded==="no"?'<div class="travel-object-detail"><span>Перелёт</span><strong>Без перелёта</strong></div>':"";
  const cleanMeal=meal.replace(/\s*\binfo\b[\s\S]*$/i,"").replace(/[\s|,;·-]+$/,"").trim();
  const mealRow=cleanMeal?'<div class="travel-object-detail"><span>Питание</span><strong>'+esc(cleanMeal)+'</strong></div>':"";
  const roomRow=room?'<div class="travel-object-detail"><span>Номер</span><strong>'+esc(room)+'</strong></div>':"";
@@ -119,7 +121,7 @@ function travelOffer(o,i){
  '<div class="client-offer-body travel-object-body"><div class="client-offer-title-row"><h2>'+objectTitleLink(o,hotel)+'</h2></div>'+
  (o.location?'<div class="client-location">'+esc(o.location)+'</div>':"")+
  (description?'<p class="client-description travel-object-description" data-full="'+esc(description)+'">'+esc(descriptionExcerpt)+'</p>':"")+
- '<div class="travel-object-details">'+dates+mealRow+roomRow+'</div>'+
+ '<div class="travel-object-details">'+dates+departureRow+flightRow+mealRow+roomRow+'</div>'+
  '<div class="client-price-panel travel-object-price"><div class="client-price-block"><div class="client-price">'+esc(price)+'</div><div class="client-price-caption">'+priceCaption+'</div></div><a class="client-cta" href="'+primaryContact()+'" target="_blank" rel="noopener">Забронировать</a></div>'+
  detail+'</div></article>';
 }
@@ -182,7 +184,7 @@ function cardsScrollOffer(o,i){
  const location=value(o.location);
  const occupants=[o.adults?`${esc(o.adults)} взрослых`:"",childrenLabel(o)?esc(childrenLabel(o)):""].filter(Boolean).join(" · ");
  const room=value(o.room),meal=value(o.meal),tariff=value(o.tariff);
- const info=[value(o.departureCity)?`<div><strong>Город вылета:</strong> ${esc(o.departureCity)}</div>`:"",meal?`<div><strong>Питание:</strong> ${esc(meal)}</div>`:"",room?`<div><strong>Номер:</strong> ${esc(room)}</div>`:"",tariff?`<div><strong>Тариф:</strong> ${esc(tariff)}</div>`:"",occupants?`<span class="cards-occupants">👥 ${occupants}</span>`:""].filter(Boolean).join("");
+ const info=[value(o.departureCity)?`<div><strong>Город вылета:</strong> ${esc(o.departureCity)}</div>`:"",o.flightIncluded==="yes"?`<div><strong>Перелёт:</strong> С перелётом</div>`:o.flightIncluded==="no"?`<div><strong>Перелёт:</strong> Без перелёта</div>`:"",meal?`<div><strong>Питание:</strong> ${esc(meal)}</div>`:"",room?`<div><strong>Номер:</strong> ${esc(room)}</div>`:"",tariff?`<div><strong>Тариф:</strong> ${esc(tariff)}</div>`:"",occupants?`<span class="cards-occupants">👥 ${occupants}</span>`:""].filter(Boolean).join("");
  return `<article class="client-offer cards-scroll-offer">
   <div class="client-photo-wrap cards-photo-wrap">
    ${image?`<a class="client-object-link client-photo-link" href="${esc(objectDescriptionUrl(o))}" target="_blank" rel="noopener"><img class="client-photo" src="${esc(image)}" alt="${esc(hotel)}" loading="${i>0?"lazy":"eager"}" onerror="this.closest('.client-photo-wrap').classList.add('image-error');this.style.display='none'"></a>`:`<div class="client-photo-fallback cards-photo-fallback">Фото отеля</div>`}
