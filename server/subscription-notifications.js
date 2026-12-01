@@ -66,7 +66,7 @@ function dueSubscriptionReminder(expiresAt, now = Date.now(), requestedTimeZone 
   const nowTimestamp = new Date(now).getTime();
   if (!Number.isFinite(expiry.getTime()) || !Number.isFinite(nowTimestamp) || expiry.getTime() <= nowTimestamp) return null;
   const timeZone = normalizeTimeZone(requestedTimeZone), todayKey = dateKey(nowTimestamp, timeZone);
-  const schedule = accessType === "free" ? [[7, "7"], [1, "1"], [0, "today"]] : accessType === "trial" ? [[3, "3"], [1, "1"], [0, "today"]] : [[7, "7"], [3, "3"], [1, "1"], [0, "today"]];
+  const schedule = accessType === "free" ? [[7, "7"], [1, "1"], [0, "today"]] : accessType === "trial" ? [[3, "3"], [1, "1"]] : [[7, "7"], [3, "3"], [1, "1"], [0, "today"]];
   return schedule
     .map(([days, type]) => ({ type, dueAt: subscriptionNoticeTime(expiresAt, days, timeZone) }))
     .filter(item => item.dueAt.getTime() <= nowTimestamp && dateKey(item.dueAt, timeZone) === todayKey)
