@@ -7,11 +7,13 @@ function main(){
  const root=path.join(__dirname,"..");
  const server=fs.readFileSync(path.join(root,"server.js"),"utf8");
  const page=fs.readFileSync(path.join(root,"public/cabinet.html"),"utf8");
+ assert.doesNotThrow(()=>new vm.Script(server),"Server script must remain valid JavaScript");
  const client=fs.readFileSync(path.join(root,"public/cabinet.js"),"utf8");
  assert.doesNotThrow(()=>new vm.Script(client),"Cabinet script must remain valid JavaScript");
  assert.match(server,/u\.pathname===["\']\/api\/creator\/orders["\']/);
  assert.match(server,/user\.role!==["\']creator["\']/);
  assert.match(server,/FROM orders/);
+ assert.match(server,/^\\/api\\/creator\\/orders\\/\[\^\/\]\+/);
  assert.match(server,/FROM order_status_history/);
  assert.match(server,/INSERT INTO order_status_history/);
  assert.match(server,/buyer_email/);
