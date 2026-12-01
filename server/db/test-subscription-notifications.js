@@ -49,6 +49,7 @@ async function main() {
     sendCount++; sentMessages.push(message); return { messageId: "mock-" + sendCount };
   }};
   let transportFactory = () => sentTransport;
+  let generatedId = 0;
   const eventLog = [];
   const db = { users: {}, organizations: {} };
   const orgSettingsFor = (_db, user) => ({ email: _db.organizations[user.id]?.settings?.email || "", companyName: "Тестовая организация", timeZone: _db.organizations[user.id]?.settings?.timeZone || "Europe/Moscow" });
@@ -56,7 +57,7 @@ async function main() {
     pool, read: () => db, orgSettingsFor, resetMailTransport: () => transportFactory(),
     recordSystemEvent: async (...args) => eventLog.push(args),
     now: () => now,
-    randomBytes: size => Buffer.alloc(size, Math.floor(Math.random() * 255)),
+    randomBytes: size => Buffer.from(String(++generatedId).padStart(size * 2, "0").slice(-size * 2), "hex"),
     logger: { error() {} }
   });
 
