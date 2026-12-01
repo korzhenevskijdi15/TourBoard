@@ -19,7 +19,7 @@ const PORT=Number(process.env.PORT||8787),HOST=String(process.env.HOST||"0.0.0.0
 const {PostgresStore}=require("./db/postgres-store");
 const {createZip}=require("./organization-archive");
 const {createCreatorEventsXlsx}=require("./creator-event-export");
-const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");const {DEFAULT_TIME_ZONE,normalizeTimeZone,localDateTimeToISOString,localDateEndToISOString}=require("./time-zone");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
+const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");const {DEFAULT_TIME_ZONE,normalizeTimeZone,localDateTimeToISOString,localDateEndToISOString}=require("./time-zone");const {normalizeTrialEmail,createTrialPeriod,extendTrialPeriod}=require("./trial-period");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
 const sessions=new Map(),SESSION_MS=12*60*60*1000;
 const defaultOrganization={timeZone:DEFAULT_TIME_ZONE,emailCollectionBcc:false,companyName:"Рюкзак путешествий",logo:"",address:"Республика Крым, ул. Екатерининская, 48, 2 этаж",website:"https://bagtravels.ru/",phone:"+7 978 550-03-00",email:"",telegram:"",whatsapp:"",max:"https://max.ru/u/f9LHodD0cOK8RdqaCnUtHKiJmyXJ0IAIXk5Vf3rNh9LRhvKIG94lDfi9ZBc",vk:"https://vk.com/bag_travels"};
 const personalKeys=["name","phone","email","telegram","whatsapp","max","vk","managerPhoto","welcomeText"];
@@ -446,7 +446,7 @@ const app=http.createServer(async(req,res)=>{
   const admins=Object.values(db.users||{}).filter(x=>x.role==="admin");
   const pendingChanges=await pgStore.pool.query("SELECT organization_id,new_tariff_id,effective_at FROM organization_tariff_changes");
   const pendingByOrg=new Map(pendingChanges.rows.map(item=>[item.organization_id,item]));
-  const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),org=db.organizations?.[admin.id]||{},tariff=organizationTariff(db,admin.id),userCount=organizationUserCount(db,admin.id),userLimit=organizationUserLimit(db,admin.id),access=organizationAccessState(db,admin);return {id:orgIdFor(admin),name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,userLimit,unlimited:userLimit===null,overLimit:userLimit!==null&&userCount>userLimit,tariffId:org.tariffId||null,tariffName:tariff?.name||"Не назначен",tariffStatus:tariff?.status||null,pendingTariffChange:pendingByOrg.has(admin.id)?{tariffId:pendingByOrg.get(admin.id).new_tariff_id,tariffName:db.tariffs?.[pendingByOrg.get(admin.id).new_tariff_id]?.name||pendingByOrg.get(admin.id).new_tariff_id,effectiveAt:pendingByOrg.get(admin.id).effective_at}:null,accessExpiresAt:org.accessExpiresAt||null,accessType:access.accessType||"paid",freeAccessReason:org.freeAccessReason||"",freeAccessTerminatedAt:org.freeAccessTerminatedAt||null,paidAccessTerminationMode:org.paidAccessTerminationMode||null,paidAccessTerminationReason:org.paidAccessTerminationReason||"",timeZone:settings.timeZone||DEFAULT_TIME_ZONE,accessStatus:access.status,graceEndsAt:access.graceEndsAt,accessExpired:access.restricted,phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
+  const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),org=db.organizations?.[admin.id]||{},tariff=organizationTariff(db,admin.id),userCount=organizationUserCount(db,admin.id),userLimit=organizationUserLimit(db,admin.id),access=organizationAccessState(db,admin);return {id:orgIdFor(admin),name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,userLimit,unlimited:userLimit===null,overLimit:userLimit!==null&&userCount>userLimit,tariffId:org.tariffId||null,tariffName:tariff?.name||"Не назначен",tariffStatus:tariff?.status||null,pendingTariffChange:pendingByOrg.has(admin.id)?{tariffId:pendingByOrg.get(admin.id).new_tariff_id,tariffName:db.tariffs?.[pendingByOrg.get(admin.id).new_tariff_id]?.name||pendingByOrg.get(admin.id).new_tariff_id,effectiveAt:pendingByOrg.get(admin.id).effective_at}:null,accessExpiresAt:org.accessExpiresAt||null,accessType:access.accessType||"paid",trialStartedAt:org.trialStartedAt||null,trialExtendedDays:Number(org.trialExtendedDays)||0,trialRemainingDays:Math.max(0,7-(Number(org.trialExtendedDays)||0)),freeAccessReason:org.freeAccessReason||"",freeAccessTerminatedAt:org.freeAccessTerminatedAt||null,paidAccessTerminationMode:org.paidAccessTerminationMode||null,paidAccessTerminationReason:org.paidAccessTerminationReason||"",timeZone:settings.timeZone||DEFAULT_TIME_ZONE,accessStatus:access.status,graceEndsAt:access.graceEndsAt,accessExpired:access.restricted,phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
   return send(res,200,organizations)
  }
  const orgArchiveMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/archive$/);
@@ -529,6 +529,34 @@ const app=http.createServer(async(req,res)=>{
    await creatorNotifications?.enqueue("organization_deleted",{organizationId:orgId,organizationName,details:{deletedAt,counts:audit.counts},eventKey:"organization-deleted:"+orgId+":"+deletedAt});
    return send(res,200,{ok:true,organizationId:orgId,organizationName,deletedAt,counts:audit.counts});
   }catch(error){console.error("Organization deletion error:",error.message);return send(res,503,{error:"Не удалось удалить организацию. Данные не должны считаться удалёнными до успешного ответа сервера."})}
+ }
+
+ const orgTrialExtendMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/trial\/extend$/);
+ if(req.method==="POST"&&orgTrialExtendMatch){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  const orgId=decodeURIComponent(orgTrialExtendMatch[1]),admin=db.users?.[orgId];
+  if(!admin||admin.role!=="admin")return send(res,404,{error:"Организация не найдена"});
+  const org=ensureOrganization(db,admin.id,orgSettingsFor(db,admin)),previousExpiry=org.accessExpiresAt,previousExtendedDays=Number(org.trialExtendedDays)||0;
+  let client=null;
+  try{
+   if(org.accessType!=="trial"||!org.trialStartedAt||!org.accessExpiresAt)return send(res,409,{error:"У организации нет активного пробного периода"});
+   const input=await body(req),requestedDays=Number(input.days);
+   client=await pgStore.pool.connect();await client.query("BEGIN");
+   const registry=await client.query("SELECT id,first_trial_at,max_trial_days,payload FROM trial_registry WHERE organization_id=$1 FOR UPDATE",[orgId]);
+   if(!registry.rowCount)return send(res,409,{error:"Запись о праве на пробный период не найдена"});
+   const row=registry.rows[0],stored=row.payload||{},extendedDays=Number(stored.extendedDays??org.trialExtendedDays??0);
+   const extension=extendTrialPeriod({startedAt:row.first_trial_at,expiresAt:org.accessExpiresAt,extendedDays,requestedDays,maxDays:Number(row.max_trial_days)||14,now:Date.now(),timeZone:orgSettingsFor(db,admin).timeZone});
+   org.accessExpiresAt=extension.expiresAt;org.trialExtendedDays=extension.extendedDays;
+   await recordAccessEvent(orgId,"trial_period_extended",user.id,"Создатель продлил пробный период",{previousExpiresAt:previousExpiry,expiresAt:extension.expiresAt,addedDays:extension.addedDays,totalExtendedDays:extension.extendedDays,maxTrialDays:Number(row.max_trial_days)||14},null,"trial");
+   await client.query("UPDATE trial_registry SET payload=$2::jsonb WHERE id=$1",[row.id,JSON.stringify({...stored,extendedDays:extension.extendedDays,lastExtendedAt:new Date().toISOString(),expiresAt:extension.expiresAt})]);
+   write(db);await pendingDbWrite;await client.query("COMMIT");
+   return send(res,200,{ok:true,expiresAt:extension.expiresAt,addedDays:extension.addedDays,extendedDays:extension.extendedDays,remainingDays:extension.remainingDays});
+  }catch(error){
+   org.accessExpiresAt=previousExpiry;org.trialExtendedDays=previousExtendedDays;
+   if(client)await client.query("ROLLBACK").catch(()=>{});
+   console.error("Trial extension error:",error.message);
+   return send(res,400,{error:error.message||"Не удалось продлить пробный период"});
+  }finally{client?.release();}
  }
 
  const orgTariffChangeMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff-change$/);
@@ -713,10 +741,30 @@ const orgTariffMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff$/)
    if(!passwordValid(input.password))return send(res,400,{error:"Пароль должен содержать не менее 10 символов"});
    if(Object.values(db.users||{}).some(x=>x.username===username))return send(res,409,{error:"Такой логин уже существует"});
    const tariff=db.tariffs?.[String(input.tariffId||"")];if(!tariff||tariff.status!=="active")return send(res,400,{error:"Для новой организации необходимо выбрать действующий тариф"});
-   const settings=validSettings(input,organizationKeys,{...defaultOrganization,companyName:String(input.companyName).trim()});let accessExpiresAt=null;if(input.accessExpiresAt){accessExpiresAt=localDateEndToISOString(input.accessExpiresAt,settings.timeZone);}
-   const id="admin_"+crypto.randomBytes(12).toString("hex");
-   const admin={id,username,passwordHash:await passwordHash(input.password),role:"admin",managerId:null,adminId:null,organizationId:id,name,settings:{...Object.fromEntries(personalKeys.map(k=>[k,""])),name},createdAt:new Date().toISOString()};
-   db.users=db.users||{};db.users[id]=admin;db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,userLimit:null,tariffId:tariff.id,accessExpiresAt,accessType:"paid",settings:{...settings,allowManagerSocials:!!input.allowManagerSocials}};await recordTariffAssignment(id,null,tariff.id,user.id,"Создание организации",accessExpiresAt);await recordAccessEvent(id,"paid_access_created",user.id,"Создание организации",{tariffId:tariff.id,expiresAt:accessExpiresAt});await recordSystemEvent(id,"organization_created","Создатель создал организацию «"+settings.companyName+"»",{organizationName:settings.companyName,adminName:name,tariffId:tariff.id},null,user.id);write(db);return send(res,201,{id,organization:db.organizations[id]});
+   const settings=validSettings(input,organizationKeys,{...defaultOrganization,companyName:String(input.companyName).trim()});
+   const trialRequested=input.trialPeriod!==false,trialEmail=trialRequested?normalizeTrialEmail(settings.email||username):null;
+   const trial=trialRequested?createTrialPeriod(new Date(),settings.timeZone):null;
+   let accessExpiresAt=trial?trial.expiresAt:null;if(!trial&&input.accessExpiresAt){accessExpiresAt=localDateEndToISOString(input.accessExpiresAt,settings.timeZone);}
+   const id="admin_"+crypto.randomBytes(12).toString("hex"),now=new Date().toISOString();
+   let trialRegistryId=null;
+   if(trialRequested){
+    trialRegistryId=crypto.randomBytes(12).toString("hex");
+    const registry=await pgStore.pool.query("INSERT INTO trial_registry(id,normalized_email,organization_id,first_trial_at,max_trial_days,payload) VALUES($1,$2,$3,$4,14,$5::jsonb) ON CONFLICT(normalized_email) DO NOTHING RETURNING id",[trialRegistryId,trialEmail,id,trial.startedAt,JSON.stringify({initialDays:7,maxDays:14,originalExpiresAt:trial.expiresAt,extendedDays:0})]);
+    if(!registry.rowCount)return send(res,409,{error:"Пробный период для этого email уже использовался. Повторно предоставить его нельзя."});
+   }
+   const admin={id,username,passwordHash:await passwordHash(input.password),role:"admin",managerId:null,adminId:null,organizationId:id,name,settings:{...Object.fromEntries(personalKeys.map(k=>[k,""])),name},createdAt:now};
+   db.users=db.users||{};db.users[id]=admin;db.organizations=db.organizations||{};db.organizations[id]={id,adminId:id,userLimit:null,tariffId:tariff.id,accessExpiresAt,accessType:trialRequested?"trial":"paid",...(trialRequested?{trialStartedAt:trial.startedAt,trialOriginalExpiresAt:trial.expiresAt,trialExtendedDays:0,trialRegistryId}:{}),settings:{...settings,allowManagerSocials:!!input.allowManagerSocials}};
+   try{
+    await recordTariffAssignment(id,null,tariff.id,user.id,trialRequested?"Начало пробного периода":"Создание организации",accessExpiresAt);
+    await recordAccessEvent(id,trialRequested?"trial_period_started":"paid_access_created",user.id,trialRequested?"Начало пробного периода на 7 дней":"Создание организации",{tariffId:tariff.id,expiresAt:accessExpiresAt,accessType:trialRequested?"trial":"paid",...(trialRequested?{trialStartedAt:trial.startedAt,trialMaxDays:14,normalizedEmail:trialEmail}:{})});
+    await recordSystemEvent(id,"organization_created","Создатель создал организацию «"+settings.companyName+"»",{organizationName:settings.companyName,adminName:name,tariffId:tariff.id,accessType:trialRequested?"trial":"paid"},null,user.id);
+    write(db);await pendingDbWrite;
+    if(trialRequested&&subscriptionNotifications){await subscriptionNotifications.enqueue(id,db.organizations[id],settings,"trial_started",accessExpiresAt,new Date());await subscriptionNotifications.deliverPending();}
+   }catch(error){
+    if(trialRequested&&trialRegistryId)await pgStore.pool.query("DELETE FROM trial_registry WHERE id=$1 AND organization_id=$2",[trialRegistryId,id]).catch(()=>{});
+    throw error;
+   }
+   return send(res,201,{id,organization:db.organizations[id],trial:trialRequested?{startedAt:trial.startedAt,expiresAt:accessExpiresAt,days:7,maxDays:14}:null});
   }catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="GET"&&u.pathname==="/api/managers"){
