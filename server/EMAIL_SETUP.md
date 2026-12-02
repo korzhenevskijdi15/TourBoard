@@ -64,7 +64,9 @@ systemctl restart ИМЯ_СЛУЖБЫ
 
 ## Как настроена отправка
 
-- Подборки и запросы на бронирование: `TourBoard <offers@tourboard.online>`.\n- Системные письма: `TourBoard <info@tourboard.online>`.\n- Для обратной совместимости старые `SMTP_USER`, `SMTP_PASS` и `SMTP_FROM` используются только для канала `offers`.
+- Подборки и запросы на бронирование: `TourBoard <offers@tourboard.online>`. 
+- Системные письма: `TourBoard <info@tourboard.online>`. 
+- Для обратной совместимости старые `SMTP_USER`, `SMTP_PASS` и `SMTP_FROM` используются только для канала `offers`.
 - Reply-To: Email организации из настроек админ-панели.
 - BCC: Email организации, если включён флажок «Отправлять скрытые копии подборок на указанную почту».
 - SMTP-пароль хранится только на сервере.
