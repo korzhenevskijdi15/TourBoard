@@ -279,7 +279,7 @@ function modernEmailBodyHtml(collection){
  const nights=value(offers[0]?.nights);
  const meta=[arrival?`🗓️ Заезд: ${arrival}`:"",nights?`🌙 ${nights} ночей`:""] .filter(Boolean);
  const metaMarkup=meta.length?`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr><td style="padding:14px 0 0;font:14px/1.5 Arial,Helvetica,sans-serif;color:#dceafa">${meta.map(esc).join("&nbsp;&nbsp;&nbsp;")}</td></tr></table>`:"";
- const managerLinks=[ ["telegram","Telegram"],["whatsapp","WhatsApp"],["max","MAX"],["vk","ВКонтакте"] ].filter(([key])=>/^https?:\\/\\//i.test(String(settings[key]||""))).map(([key,label])=>{
+ const managerLinks=[ ["telegram","Telegram"],["whatsapp","WhatsApp"],["max","MAX"],["vk","ВКонтакте"] ].filter(([key])=>/^https?:\/\//i.test(String(settings[key]||""))).map(([key,label])=>{
   const icons={telegram:"telegram.png",whatsapp:"whatsapp.png",max:"max.png",vk:"vk.png"};
   const icon=emailImageUrl(new URL(`/icons/${icons[key]}`,location.origin).href);
   return `<tr><td align="left" style="padding:0 0 8px;max-width:100%;overflow-wrap:anywhere;word-break:break-word"><a href="${emailSafeHref(settings[key])}" style="display:inline-block;max-width:100%;box-sizing:border-box;padding:8px 11px;border:1px solid #e2eaf2;border-radius:8px;background:#f6f9fd;color:#356cae;text-decoration:none;font:12px/1.3 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;word-break:break-word">${icon?`<img src="${icon}" width="16" height="16" alt="" style="display:inline-block;width:16px;height:16px;vertical-align:middle;border:0;margin-right:5px">`:""}${esc(label)}</a></td></tr>`;
