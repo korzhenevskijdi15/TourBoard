@@ -1215,7 +1215,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
     catch(copyError){organizationCopySent=false;console.error("Organization copy email error:",copyError.code||"",copyError.message)}
    }
    return send(res,200,{ok:true,messageId:info.messageId,accepted:info.accepted,analyticsSkipped:organizationRecipient,organizationCopySent,warning:organizationCopySent?undefined:"Письмо туристу отправлено, но копию организации отправить не удалось."});
-  }catch(e){console.error("Collection email error:",e.code||"",e.message);return send(res,502,{error:e.code==="EAUTH"?"SMTP не принял логин или пароль. Проверьте SMTP_USER и SMTP_PASS.":e.code==="ETIMEDOUT"||e.code==="ECONNECTION"?"Не удалось подключиться к SMTP-серверу. Проверьте SMTP_HOST, порт и TLS.":e.message||"Не удалось отправить письмо"})}
+  }catch(e){console.error("Collection email error:",e.code||"",e.message);return send(res,502,{error:e.code==="EAUTH"?"SMTP не принял логин или пароль. Проверьте SMTP_OFFERS_USER и SMTP_OFFERS_PASS (или старые SMTP_USER и SMTP_PASS).":e.code==="ETIMEDOUT"||e.code==="ECONNECTION"?"Не удалось подключиться к SMTP-серверу. Проверьте SMTP_OFFERS_HOST, порт и TLS.":e.message||"Не удалось отправить письмо"})}
  }
  if(req.method==="POST"&&u.pathname==="/api/booking-request"){
   try{
@@ -1252,7 +1252,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const transport=resetMailTransport("offers"),from=mailFrom("offers");
    const info=await transport.sendMail({from,to,subject:"Запрос на бронирование — "+val(item.title).slice(0,120),html,text:plain,replyTo:to});
    return send(res,200,{ok:true,message:"Запрос отправлен",messageId:info.messageId});
-  }catch(e){console.error("Booking request email error:",e.code||"",e.message);return send(res,502,{error:e.code==="EAUTH"?"SMTP не принял логин или пароль. Проверьте SMTP_USER и SMTP_PASS.":e.code==="ETIMEDOUT"||e.code==="ECONNECTION"?"Не удалось подключиться к SMTP-серверу. Проверьте SMTP_HOST, порт и TLS.":e.message||"Не удалось отправить запрос"})}
+  }catch(e){console.error("Booking request email error:",e.code||"",e.message);return send(res,502,{error:e.code==="EAUTH"?"SMTP не принял логин или пароль. Проверьте SMTP_OFFERS_USER и SMTP_OFFERS_PASS (или старые SMTP_USER и SMTP_PASS).":e.code==="ETIMEDOUT"||e.code==="ECONNECTION"?"Не удалось подключиться к SMTP-серверу. Проверьте SMTP_HOST, порт и TLS.":e.message||"Не удалось отправить запрос"})}
  }
  if(req.method==="GET"&&u.pathname==="/api/collections"){
   const user=requireUser(req,res);if(!user)return;
