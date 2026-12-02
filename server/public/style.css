@@ -1537,3 +1537,6 @@ body.subscription-readonly #editor .actions{opacity:.55}
  .client-template-journal .journal-final{padding:34px 18px}
 }
 .preview-journal{background:#f6f1e7!important;border-color:#b0432a!important;font-family:Arial,Helvetica,sans-serif!important}
+
+/* Desktop: distribute Manager and Administrator navigation tabs across the full tab bar. */
+@media(min-width:901px){.header-tabs.stretch-role-tabs{display:flex;flex-wrap:nowrap}.header-tabs.stretch-role-tabs .cabinet-tab{flex:1 1 0;min-width:0;white-space:normal;text-align:center;justify-content:center}}
