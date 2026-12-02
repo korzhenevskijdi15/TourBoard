@@ -1778,3 +1778,11 @@ body.subscription-readonly #editor .actions{opacity:.55}
  .client-template-detailed .universal-params-cell{width:100%!important}
  .client-template-detailed .universal-section-label{text-align:left}
 }
+
+
+/* Universal: keep a visible image/parameters gutter and left-align description label. */
+.client-template-detailed .universal-image-cell{padding-right:20px!important}
+.client-template-detailed .universal-description-block .universal-section-label{text-align:left!important}
+@media(max-width:640px){
+ .client-template-detailed .universal-image-cell{padding:0 0 14px!important}
+}
