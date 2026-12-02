@@ -46,7 +46,7 @@
    select.innerHTML='<option value="">Выберите тариф</option>'+tariffs.map(t=>'<option value="'+String(t.id).replace(/&/g,"&amp;").replace(/"/g,"&quot;")+'">'+String(t.name).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))+'</option>').join("");
    const params=new URLSearchParams(location.search),requested=params.get("tariffId"),legacyName=params.get("tariff");
    const match=tariffs.find(t=>requested&&String(t.id)===requested)||tariffs.find(t=>legacyName&&t.name===legacyName);
-   if(match)select.value=String(match.id);
+   if(match){select.value=String(match.id);const requestedPeriod=Number(params.get("periodMonths")),available=[1,3,6,12].filter(p=>Number((match.periodPrices||{})[String(p)]||0)>0);periodSelect.value=String(available.includes(requestedPeriod)?requestedPeriod:(available[0]||1));}
    select.disabled=false;periodSelect.disabled=false;updateSummary();
    if(!tariffs.length)show("error","Сейчас нет тарифов, доступных для оформления заказа.");
   }catch(error){show("error",error.message||"Не удалось загрузить тарифы. Обновите страницу.");}
