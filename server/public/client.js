@@ -275,9 +275,7 @@ function emailImageUrl(raw){
  const src=String(raw||"").trim();if(!src||/^(?:data:|blob:)/i.test(src))return "";
  try{const url=new URL(src,location.href);if(!/^https?:$/i.test(url.protocol))return "";url.protocol="https:";return esc(url.href)}catch{return ""}
 }
-function emailLineText(raw){return esc(raw).replace(/\r
-?|
-/g,"<br>")}
+function emailLineText(raw){return esc(raw).replace(/\r\n?|\n/g,"<br>")}
 function modernEmailBodyHtml(collection){
  const title=value(collection.title,"Подборка отдыха"),offers=Array.isArray(collection.offers)?collection.offers:[];
  const settings=managerSettings||{},company=value(settings.companyName,"Рюкзак путешествий"),manager=value(settings.name,"Ваш менеджер");
