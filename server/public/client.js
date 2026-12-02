@@ -755,7 +755,7 @@ function defaultEmailBodyHtml(){
  .client-template-detailed .universal-layout,.client-template-detailed .universal-layout tbody,.client-template-detailed .universal-layout tr{display:block!important;width:100%!important;max-width:100%!important}
  .client-template-detailed .universal-image-cell,.client-template-detailed .universal-params-cell{display:block!important;width:100%!important;max-width:100%!important;padding:0!important}
  .client-template-detailed .universal-image-cell{margin-bottom:14px!important}
- .client-template-detailed .universal-image-link,.client-template-detailed .universal-image-link img{display:block!important;width:100%!important;max-width:100%!important;height:auto!important}
+ .client-template-detailed .universal-image-link{position:static!important;display:block!important;width:100%!important;max-width:100%!important;height:auto!important;min-height:0!important}\n .client-template-detailed .universal-image-link img{display:block!important;width:100%!important;max-width:100%!important;height:auto!important}
  .client-template-detailed .universal-price-row{table-layout:fixed!important}
  .client-template-detailed .universal-price-cell{width:55%!important;padding-right:6px!important}
  .client-template-detailed .universal-cta-cell{width:45%!important}
