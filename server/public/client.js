@@ -479,8 +479,8 @@ function defaultEmailBodyHtml(){
     if(paramsCell){paramsCell.removeAttribute("width");paramsCell.style.cssText="display:block;width:100%;max-width:100%;padding:0;vertical-align:top"}
     const tbody=table.querySelector("tbody")||table;
     const imageRow=doc.createElement("tr"),paramsRow=doc.createElement("tr");
-    if(imageCell){const cell=doc.createElement("td");cell.setAttribute("width","100%");cell.style.cssText="width:100%;padding:0 0 14px;vertical-align:top";cell.appendChild(imageCell);imageRow.appendChild(cell)}
-    if(paramsCell){const cell=doc.createElement("td");cell.setAttribute("width","100%");cell.style.cssText="width:100%;padding:0;vertical-align:top";cell.appendChild(paramsCell);paramsRow.appendChild(cell)}
+    if(imageCell){imageCell.setAttribute("width","100%");imageCell.style.cssText="display:block;width:100%;max-width:100%;padding:0 0 14px;vertical-align:top";imageRow.appendChild(imageCell)}
+    if(paramsCell){paramsCell.setAttribute("width","100%");paramsCell.style.cssText="display:block;width:100%;max-width:100%;padding:0;vertical-align:top";paramsRow.appendChild(paramsCell)}
     tbody.innerHTML="";if(imageCell)tbody.appendChild(imageRow);if(paramsCell)tbody.appendChild(paramsRow);
     table.setAttribute("width","100%");
     table.style.cssText="display:table;width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 18px";
