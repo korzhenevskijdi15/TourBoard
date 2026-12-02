@@ -1553,7 +1553,9 @@ body.subscription-readonly #editor .actions{opacity:.55}
 .organization-auto-renewal .actions{margin-top:12px}
 .organization-auto-renewal .result:empty{display:none}
 @media(max-width:650px){.organization-auto-renewal{padding:14px}.organization-auto-renewal .field-grid{grid-template-columns:1fr}}
-\n\n/* v0.23.4 — Премиум шаблон */\n/* v0.23.3 — Премиум шаблон */
+
+
+/* v0.23.4 — Премиум шаблон */\n/* v0.23.3 — Премиум шаблон */
 .client-template-premium{background:#10231f;color:#f3eee2;font-family:Arial,Helvetica,sans-serif}
 .client-template-premium .client-shell{width:min(100% - 24px,900px);max-width:900px}
 .client-template-premium .client-main{background:#10231f;box-shadow:none;border-radius:0;overflow:visible}
