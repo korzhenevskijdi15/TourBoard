@@ -481,20 +481,35 @@ async function loadDatabaseControl(){
  }catch(e){updated.textContent="";result.hidden=false;result.textContent="Не удалось загрузить статистику: "+e.message}
 }
 async function loadNotificationReview(){
- const box=$("notificationReviewList"),updated=$("notificationReviewUpdated");box.textContent="Загружаем историю уведомлений…";updated.textContent="";
+ const box=$("notificationReviewList"),updated=$("notificationReviewUpdated"),organizationFilter=$("notificationOrganizationFilter");
+ box.textContent="Загружаем историю уведомлений…";updated.textContent="";
  try{
-  const r=await fetch("/api/notification-deliveries"),items=await r.json();if(!r.ok)throw Error(items.error||"Ошибка загрузки");
-  if(!items.length){box.innerHTML='<div class="empty">История уведомлений пока пуста.</div>';updated.textContent="Отображаются последние 100 системных уведомлений.";return}
+  const params=new URLSearchParams();
+  const dateFrom=$("notificationDateFrom").value,dateTo=$("notificationDateTo").value,organizationId=organizationFilter.value;
+  if(dateFrom)params.set("dateFrom",dateFrom);if(dateTo)params.set("dateTo",dateTo);if(organizationId)params.set("organizationId",organizationId);
+  const r=await fetch("/api/notification-deliveries"+(params.toString()?"?"+params.toString():"")),data=await r.json();if(!r.ok)throw Error(data.error||"Ошибка загрузки");
+  const items=data.items||[],selectedOrganization=organizationFilter.value;
+  organizationFilter.innerHTML='<option value="">Все организации</option>'+(data.organizations||[]).map(item=>'<option value="'+esc(item.id)+'">'+esc(item.name)+'</option>').join("");
+  organizationFilter.value=selectedOrganization;
+  if(!items.length){box.innerHTML='<div class="empty">По выбранным фильтрам уведомлений не найдено.</div>';updated.textContent="Можно изменить период или выбрать другую организацию.";return}
   const labels={"subscription_7":"За 7 дней","subscription_3":"За 3 дня","subscription_1":"За 1 день","subscription_today":"В день окончания","subscription_expired":"После окончания","free_access_7":"Бесплатный доступ · за 7 дней","free_access_1":"Бесплатный доступ · за 1 день","free_access_today":"Бесплатный доступ · в день окончания","free_access_expired":"Бесплатный доступ · окончание","free_access_terminated":"Бесплатный доступ · досрочное прекращение","creator_event_paid_period_ended":"Окончание оплаченного периода","creator_event_access_suspended":"Приостановка доступа","creator_event_payment_failed":"Неудачная оплата","creator_event_paid_access_terminated":"Досрочное прекращение доступа","creator_event_paid_access_restored":"Восстановление доступа","creator_event_organization_deleted":"Удаление организации"};
   const statuses={pending:"В очереди",sending:"Отправляется",sent:"Отправлено",failed:"Ошибка отправки",cancelled:"Отменено",skipped:"Пропущено",unknown:"Требует проверки"};
   box.innerHTML=items.map(item=>{
    const label=labels[item.notification_type]||item.payload?.subject||item.notification_type||"Уведомление",status=item.status||"unknown",date=item.sent_at||item.updated_at||item.scheduled_for,when=date?new Date(date).toLocaleString("ru-RU"):"—",subject=item.payload?.subject||"",actions=status==="unknown"?'<div class="actions"><button type="button" class="secondary" data-notification-action="confirm_sent" data-notification-id="'+esc(item.id)+'">Подтвердить отправку</button><button type="button" data-notification-action="retry" data-notification-id="'+esc(item.id)+'">Повторить отправку</button></div>':"",error=item.last_error?'<div class="meta">Подробности: '+esc(item.last_error)+'</div>':"";
    return '<article class="organization-row"><div><h4>'+esc(item.organizationName||"Системное уведомление")+'</h4><div class="meta">'+esc(label)+' · '+esc(item.recipient||"")+'</div>'+(subject&&subject!==label?'<div>'+esc(subject)+'</div>':"")+'<div class="meta">'+esc(statuses[status]||status)+' · '+esc(when)+' · Попыток: '+Number(item.attempts||0)+'</div>'+error+actions+'</div></article>';
   }).join("");
-  updated.textContent="Показаны последние "+items.length+" уведомлений. Неопределённый результат требует проверки почтового ящика перед повторной отправкой.";
+  updated.textContent="Показаны "+items.length+" уведомлений (не более 100). Неопределённый результат требует проверки почтового ящика перед повторной отправкой.";
  }catch(e){box.textContent="Не удалось загрузить историю уведомлений: "+e.message}
 }
 $("refreshNotificationReview").addEventListener("click",loadNotificationReview);
+$("applyNotificationFilters").addEventListener("click",()=>{
+ const from=$("notificationDateFrom").value,to=$("notificationDateTo").value;
+ if(from&&to&&from>to){$("notificationReviewUpdated").textContent="Дата начала периода не может быть позже даты окончания.";return}
+ loadNotificationReview();
+});
+$("resetNotificationFilters").addEventListener("click",()=>{
+ $("notificationDateFrom").value="";$("notificationDateTo").value="";$("notificationOrganizationFilter").value="";loadNotificationReview();
+});
 $("notificationReviewList").addEventListener("click",async event=>{
  const button=event.target.closest("[data-notification-action]");if(!button)return;
  const action=button.dataset.notificationAction;
