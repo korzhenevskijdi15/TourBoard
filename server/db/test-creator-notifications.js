@@ -84,6 +84,7 @@ async function main() {
   }
   assert.equal(sent.length,4);
   assert.ok(sent.every(message=>message.to==="owner@example.com"));
+  assert.ok(sent.every(message=>message.from==="TourBoard <info@tourboard.online>"));
   assert.match(sent.find(message=>message.subject.includes("Удаление организации")).subject,/Альфа/);
   assert.equal([...pool.rows.values()].filter(row=>row.status==="sent").length,4);
   assert.equal(events.length,4);
