@@ -341,8 +341,8 @@ function premiumEmailBodyHtml(collection){
  html=html.replace(/margin:7px 10px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none/g,"margin:10px 8px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none");
  html=html.replace(/padding:22px 24px 16px;text-align:center/g,"padding:22px 24px 16px;text-align:left");
  html=html.replace(/letter-spacing:2px;color:#cfae6d;text-align:center;text-transform:uppercase/g,"letter-spacing:2px;color:#cfae6d;text-align:left;text-transform:uppercase");
- html=html.replace(/max-width:30ch;margin:0 auto;font:25px\\/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center/g,'max-width:30ch;margin:0;font:25px\\/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:left');
- html=html.replace(/padding-top:7px;font:12px\\/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:center/g,"padding-top:7px;font:12px\\/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:left");
+ html=html.replaceAll('max-width:30ch;margin:0 auto;font:25px/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center','max-width:30ch;margin:0;font:25px/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:left');
+ html=html.replaceAll('padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:center','padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:left');
  html=html.replace(/padding:16px 24px 10px/g,"padding:22px 24px 16px;text-align:center");
  html=html.replace(/font:10px Arial,Helvetica,sans-serif;letter-spacing:2px;color:#cfae6d/g,'font:10px Arial,Helvetica,sans-serif;letter-spacing:2px;color:#cfae6d;text-align:center;text-transform:uppercase');
  html=html.replace(/padding-top:5px;font:25px\/1\.2 Georgia,Times New Roman,serif;color:#f3eee2/g,'padding-top:8px;max-width:30ch;margin:0 auto;font:25px\/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center');
@@ -359,8 +359,8 @@ function premiumEmailBodyHtml(collection){
  html=html.replace(/border-top:1px solid #f3eee2;font:11px\/1\.6 Arial,Helvetica,sans-serif;color:#a9b8b1/g,'border-top:1px solid #365049;font:11px\/1.6 Arial,Helvetica,sans-serif;color:#a9b8b1');
  html=html.replace(/padding:22px 24px 16px;text-align:center/g,"padding:22px 24px 16px;text-align:left");
  html=html.replace(/letter-spacing:2px;color:#cfae6d;text-align:center;text-transform:uppercase/g,"letter-spacing:2px;color:#cfae6d;text-align:left;text-transform:uppercase");
- html=html.replace(/margin:0 auto;font:25px\\/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center/g,'margin:0;font:25px\\/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:left');
- html=html.replace(/font:12px\\/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:center/g,"font:12px\\/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:left");
+ html=html.replaceAll('max-width:30ch;margin:0 auto;font:25px/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center','max-width:30ch;margin:0;font:25px/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:left');
+
  return html;
 }
 function recolorPremiumMarkup(markup){let html=String(markup).replace(/background:\s*#231f1c/gi,"background:#0a1815").replace(/background:\s*#fffaf0/gi,"background:#0a1815").replace(/background:\s*#fff\b/gi,"background:#10231f").replace(/color:\s*#fff\b/gi,"color:#10231f");const colors={"#f6f1e7":"#10231f","#231f1c":"#f3eee2","#b0432a":"#cfae6d","#756c61":"#a9b8b1","#e8dfd1":"#365049","#e6ded2":"#365049","#eee8df":"#365049","#f0a58f":"#cfae6d","#39332e":"#f3eee2","#665532":"#a9b8b1"};return html.replace(/#(?:f6f1e7|231f1c|b0432a|756c61|e8dfd1|e6ded2|eee8df|f0a58f|39332e|665532)/gi,color=>colors[color.toLowerCase()]||color);}
