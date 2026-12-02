@@ -339,6 +339,19 @@ function premiumEmailBodyHtml(collection){
  html=html.replace(/font:13px\/1\.5 Arial,Helvetica,sans-serif/g,'font:13px\/1.5 Arial,Helvetica,sans-serif;text-align:center');
  html=html.replace(/(<strong>[^<]*<\/strong>)(<a href="[^"]+" style="display:inline-block;margin:7px 10px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none">)/g,'$1<br>$2');
  html=html.replace(/margin:7px 10px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none/g,"margin:10px 8px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none");
+ const managerBlock=html.match(/<td align="center" style="padding:40px 30px;background:#0a1815;color:#f3eee2;border:1px solid #cfae6d;text-align:center">([\\s\\S]*?)<\\/td>/);
+ if(managerBlock){
+  const inner=managerBlock[1];
+  const welcome=(inner.match(/<div[^>]*>([\\s\\S]*?)<\\/div>/)||[])[1]||"";
+  const name=(inner.match(/<strong>([\\s\\S]*?)<\\/strong>/)||[])[1]||"";
+  const socials=(inner.match(/(?:<br>)?(?:<a href="[^"]+" style="display:inline-block;margin:[\\s\\S]*?<\\/a>)+/ )||[])[0]||"";
+  const socialLinks=inner.match(/<a href="[^"]+" style="display:inline-block;margin:[\\s\\S]*?<\\/a>/g)||[];
+  const socialHtml=socialLinks.map(link=>link.replace(/margin:[^;]+;/,'margin:0 8px;')).join("");
+  const managerHtml='<td align="center" style="padding:40px 30px;background:#0a1815;color:#f3eee2;border:1px solid #cfae6d;text-align:center"><div style="font:400 27px/1.2 Georgia,Times New Roman,serif;color:#f3eee2">'+name+'</div><div style="margin-top:14px;font:14px/1.6 Arial,Helvetica,sans-serif;color:#f3eee2">'+welcome+'</div>'+(socialHtml?'<div style="margin-top:12px;text-align:center">'+socialHtml+'</div>':'')+'</td>';
+  html=html.replace(managerBlock[0],managerHtml);
+ }
+ html=html.replace(/(<div style="padding-top:7px;font:12px\\/1\\.5 Arial,Helvetica,sans-serif;color:#a9b8b1)(?=">)/g,'$1;text-align:left');
+
  html=html.replace(/padding:22px 24px 16px;text-align:center/g,"padding:22px 24px 16px;text-align:left");
  html=html.replace(/letter-spacing:2px;color:#cfae6d;text-align:center;text-transform:uppercase/g,"letter-spacing:2px;color:#cfae6d;text-align:left;text-transform:uppercase");
  html=html.replaceAll('max-width:30ch;margin:0 auto;font:25px/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center','max-width:30ch;margin:0;font:25px/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:left');
