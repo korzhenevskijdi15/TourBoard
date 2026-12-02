@@ -1761,3 +1761,20 @@ body.subscription-readonly #editor .actions{opacity:.55}
  .client-template-detailed .universal-image-link img{height:auto;max-height:none;object-fit:cover}
  .client-template-detailed .universal-image-placeholder{position:static;min-height:180px}
 }
+
+
+/* Universal template refinement v0.24.2 */
+.client-template-detailed .client-shell{width:min(100% - 32px,700px);max-width:700px}
+.client-template-detailed .client-offers-heading{display:none!important}
+.client-template-detailed .universal-layout{border-collapse:separate!important;border-spacing:0!important;table-layout:fixed;width:100%}
+.client-template-detailed .universal-image-cell{width:44%!important;padding:0 20px 0 0!important;box-sizing:border-box;vertical-align:top}
+.client-template-detailed .universal-params-cell{width:56%!important;padding:0!important;box-sizing:border-box;vertical-align:top}
+.client-template-detailed .universal-details{width:100%;table-layout:fixed}
+.client-template-detailed .universal-details tr td:first-child{text-align:left!important}
+.client-template-detailed .universal-details tr td+td{text-align:right!important}
+.client-template-detailed .universal-section-label{text-align:right}
+@media(max-width:640px){
+ .client-template-detailed .universal-image-cell{width:100%!important;padding:0 0 14px!important}
+ .client-template-detailed .universal-params-cell{width:100%!important}
+ .client-template-detailed .universal-section-label{text-align:left}
+}
