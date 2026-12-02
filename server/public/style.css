@@ -1659,3 +1659,8 @@ body.subscription-readonly #editor .actions{opacity:.55}
 @media(max-width:650px){.organization-auto-renewal{padding:14px}.organization-auto-renewal .field-grid{grid-template-columns:1fr}}
 
 .client-template-premium .premium-brand,.client-template-premium .premium-brand a,.client-template-premium .premium-brand strong{background:transparent!important;color:#f3eee2!important;border:0!important;box-shadow:none!important}
+
+/* Premium: center object heading and description above the photo. */
+.client-template-premium .premium-offer-content>.premium-offer-kicker,.client-template-premium .premium-offer-content>h2,.client-template-premium .premium-offer-content>.premium-location,.client-template-premium .premium-offer-content>.premium-description,.client-template-premium .premium-offer-content>.premium-description-toggle{text-align:center}
+.client-template-premium .premium-offer-content>.premium-description{max-width:680px;margin:17px auto 7px}
+.client-template-premium .premium-offer-content>.premium-description-toggle{display:block;margin:0 auto 8px}
