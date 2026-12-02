@@ -126,35 +126,25 @@ function travelOffer(o,i){
  detail+'</div></article>';
 }
 function universalOffer(o,i){
- const image=value(o.customImage||o.image||o.sourceImage),hotel=value(o.hotel,"Вариант размещения"),description=value(o.description);
- const price=formatOfferPrice(o),locationText=value(o.location),nights=value(o.nights);
- const date=value(o.date),room=value(o.room),meal=value(o.meal),comment=value(o.comment);
- const adults=value(o.adults),children=value(o.children);
- const guests=[adults?`${adults} взрослых`:"",childrenLabel(o)].filter(Boolean).join(" + ");
- const extras=[["Состав туристов",guests],["Город вылета",o.departureCity],["Перелёт",o.flightIncluded==="yes"?"С перелётом":o.flightIncluded==="no"?"Без перелёта":""],["Тариф",o.tariff]].filter(([,v])=>value(v));
- const row=(label,v)=>value(v)?`<tr><td style="padding:8px 12px;border-bottom:1px solid #dce2e9;color:#68788c;font:14px Arial,sans-serif;width:35%;vertical-align:top">${esc(label)}</td><td style="padding:8px 12px;border-bottom:1px solid #dce2e9;color:#14243b;font:bold 14px Arial,sans-serif;vertical-align:top">${esc(v)}</td></tr>`:"";
- const extraRows=extras.map(([label,v])=>row(label,v)).join("");
- const descriptionExcerpt=description.length>400?description.slice(0,399).trimEnd()+"…":description;
- const descriptionHtml=description?`<div class="client-description universal-description" data-full="${esc(description)}" style="color:#52657d;font:14px/1.6 Arial,sans-serif;white-space:pre-line">${esc(descriptionExcerpt)}</div>`:"";
- const commentHtml=comment?`<div style="margin:14px 0;padding:12px 14px;background:#f5f7fa;color:#52657d;font:14px/1.6 Arial,sans-serif"><strong>Комментарий менеджера:</strong> ${esc(comment)}</div>`:"";
- const terms=o.cancellation?`<div style="margin:10px 0;color:#52657d;font:13px/1.5 Arial,sans-serif"><strong>Условия:</strong> ${esc(o.cancellation)}</div>`:"";
- const photo= image?`<td width="${descriptionHtml?"48%":"100%"}" valign="top" style="width:${descriptionHtml?"48%":"100%"};padding:${descriptionHtml?"0 14px 0 0":"0"}"><a href="${esc(objectDescriptionUrl(o))}" target="_blank" rel="noopener"><img src="${esc(image)}" alt="${esc(hotel)}" style="display:block;width:100%;max-width:100%;height:auto;border:0"></a></td>`:"";
- const descCell=descriptionHtml?`<td valign="top" style="padding:0;color:#52657d;font:14px/1.6 Arial,sans-serif">${descriptionHtml}</td>`:"";
- return `<article class="client-offer universal-offer" style="width:100%;max-width:100%;margin:0 auto 28px;background:#fff;color:#14243b;font-family:Arial,sans-serif;box-sizing:border-box">
-  <div style="padding:22px 24px 24px">
-   <h2 style="margin:0 0 8px;color:#14243b;font:26px/1.25 Georgia,serif">${objectTitleLink(o,hotel)}</h2>
-   ${locationText?`<div style="margin:0 0 16px;color:#68788c;font:14px/1.5 Arial,sans-serif">${esc(locationText)}</div>`:""}
-   ${image||description?`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:0 0 16px"><tr>${photo}${descCell}</tr></table>`:""}
-   <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:0">
-    ${row("Даты размещения",date)}${row("Количество ночей",nights)}${row("Номер",room)}${row("Питание",meal)}${extraRows}
-   </table>
-   ${commentHtml}${terms}
-   <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:18px 0 0;border-top:1px solid #dce2e9"><tr>
-    <td valign="middle" style="padding:18px 12px 0 0"><div style="color:#14243b;font:30px/1.2 Georgia,serif">${esc(price)}</div><div style="margin-top:5px;color:#68788c;font:13px Arial,sans-serif">за весь тур${nights?` · ${esc(nights)} ночей`:""}</div></td>
-    <td valign="middle" align="right" style="padding:18px 0 0"><a href="${primaryContact()}" target="_blank" rel="noopener" style="display:inline-block;padding:14px 18px;background:#14243b;color:#fff;text-decoration:none;font:bold 14px Arial,sans-serif">Уточнить и забронировать&nbsp; ↗</a></td>
-   </tr></table>
-  </div>
- </article>`;
+ const image=value(o.customImage||o.image||o.sourceImage),hotel=value(o.hotel,"Вариант размещения"),price=formatOfferPrice(o),locationText=value(o.location),description=value(o.description);
+ const date=value(o.date),nights=value(o.nights),room=value(o.room),meal=value(o.meal),adults=value(o.adults),guests=[adults?adults+" взрослых":"",childrenLabel(o)].filter(Boolean).join(" + "),comment=value(o.comment),cancellation=value(o.cancellation);
+ const fields=[["Даты тура",date],["Количество ночей",nights],["Туристы",guests],["Номер",room],["Питание",meal],["Город вылета",o.departureCity],["Перелёт",o.flightIncluded==="yes"?"Включён":o.flightIncluded==="no"?"Не включён":""],["Тариф",o.tariff]].filter(([,v])=>value(v));
+ const rows=fields.map(([label,v])=>'<tr><td style="width:39%;padding:7px 8px 7px 0;border-bottom:1px solid #e3e8ef;color:#68788c;font:12px/1.4 Arial,Helvetica,sans-serif;vertical-align:top">'+esc(label)+'</td><td style="padding:7px 0;border-bottom:1px solid #e3e8ef;color:#263b59;font:600 13px/1.45 Arial,Helvetica,sans-serif;vertical-align:top;overflow-wrap:anywhere">'+esc(value(v))+'</td></tr>').join("");
+ const descriptionExcerpt=description.length>360?Array.from(description).slice(0,359).join("").trimEnd()+"…":description;
+ const descriptionHtml=description?'<section class="universal-description-block"><div class="universal-section-label">Об объекте</div><div class="client-description universal-description" data-full="'+esc(description)+'">'+esc(descriptionExcerpt)+'</div>'+(description.length>360?'<button type="button" class="client-description-toggle universal-description-toggle" aria-expanded="false">Подробнее</button>':"")+'</section>':"";
+ const commentHtml=comment?'<section class="universal-comment"><div class="universal-section-label">Комментарий менеджера</div><div>'+esc(comment)+'</div></section>':"";
+ const termsHtml=cancellation?'<section class="universal-terms"><strong>Условия:</strong> '+esc(cancellation)+'</section>':"";
+ const photoHtml=image?'<a class="universal-image-link" href="'+esc(objectDescriptionUrl(o))+'" target="_blank" rel="noopener"><img src="'+esc(image)+'" alt="'+esc(hotel)+'" loading="'+(i>0?"lazy":"eager")+'" onerror="this.style.display=\'none\'"></a>':'<div class="universal-image-placeholder">Фотография объекта не добавлена</div>';
+ return '<article class="client-offer universal-offer"><div class="universal-offer-inner">'+
+  '<header class="universal-offer-heading"><h2>'+objectTitleLink(o,hotel)+'</h2>'+(locationText?'<div class="client-location">'+esc(locationText)+'</div>':"")+'</header>'+
+  '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="universal-layout" style="width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 18px"><tbody><tr>'+
+   '<td class="universal-image-cell" width="44%" valign="top" style="width:44%;padding:0 18px 0 0;vertical-align:top">'+photoHtml+'</td>'+
+   '<td class="universal-params-cell" width="56%" valign="top" style="width:56%;padding:0;vertical-align:top"><div class="universal-section-label">Параметры предложения</div><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="universal-details" style="width:100%;border-collapse:collapse;table-layout:fixed">'+rows+'</table></td>'+
+  '</tr></tbody></table>'+descriptionHtml+commentHtml+termsHtml+
+  '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="universal-price-row" style="width:100%;border-collapse:collapse;margin:18px 0 0;border-top:1px solid #dce2e9"><tbody><tr>'+
+   '<td class="universal-price-cell" width="58%" valign="middle" style="width:58%;padding:16px 10px 0 0;vertical-align:middle"><div class="universal-price" style="color:#14243b;font:30px/1.2 Georgia,serif">'+esc(price)+'</div><div class="universal-price-caption" style="margin-top:5px;color:#68788c;font:12px/1.4 Arial,Helvetica,sans-serif">Стоимость всего предложения</div></td>'+
+   '<td class="universal-cta-cell" width="42%" align="right" valign="middle" style="width:42%;padding:16px 0 0;vertical-align:middle;text-align:right"><a class="client-cta universal-cta" href="'+esc(primaryContact())+'" target="_blank" rel="noopener" style="display:inline-block;padding:13px 17px;background:#14243b;border-radius:6px;color:#fff;text-decoration:none;font:600 13px/1.3 Arial,Helvetica,sans-serif;text-align:center">Забронировать</a></td>'+
+  '</tr></tbody></table></div></article>';
 }
 
 function strictOffer(o,i){
@@ -617,8 +607,8 @@ function defaultEmailBodyHtml(){
  // «Морской бриз»: заголовок и счетчик вариантов не включаем в письмо.
  if(currentTemplate==="travel") clone.querySelector(".client-offers-heading")?.remove();
  const rootClass=esc(document.body.className||"client-page");
- const outerMax=(currentTemplate==="simple"||currentTemplate==="modern")?"600px":"880px";
- const emailStyle=(currentTemplate==="simple"||currentTemplate==="modern")?`<style>
+ const outerMax=(currentTemplate==="simple"||currentTemplate==="modern")?"600px":currentTemplate==="detailed"?"760px":"880px";
+ const emailStyle=(currentTemplate==="simple"||currentTemplate==="modern"||currentTemplate==="detailed")?`<style>
 @media only screen and (max-width:600px){
  .email-outer-canvas{width:100%!important;max-width:600px!important}
  .client-template-simple,.client-template-simple .client-shell,.client-template-simple .client-main,.client-template-simple .strict-offer,.client-template-simple .strict-offer-body,.client-template-simple .client-manager-intro,.client-template-simple .client-footer{width:100%!important;max-width:100%!important;min-width:0!important;margin-left:0!important;margin-right:0!important;box-sizing:border-box!important}
@@ -719,9 +709,29 @@ function defaultEmailBodyHtml(){
  .client-template-modern .modern-email-social-cell img{display:inline-block!important;width:18px!important;height:18px!important;max-width:18px!important;max-height:18px!important;vertical-align:middle!important}
  .client-template-modern .client-header-contacts,.client-template-modern .client-header-contacts a{width:100%!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-word!important}
  .client-template-modern .client-header-contacts .client-phone{font-size:14px!important;line-height:1.35!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-word!important}
+}@media only screen and (max-width:640px){
+ .client-template-detailed .client-shell{width:100%!important;max-width:100%!important;padding:0!important}
+ .client-template-detailed .client-header{margin:0!important;padding:18px 16px!important}
+ .client-template-detailed .client-main{width:100%!important;max-width:100%!important}
+ .client-template-detailed .client-hero{padding:24px 18px 18px!important}
+ .client-template-detailed .client-manager-intro{margin:0 16px 18px!important}
+ .client-template-detailed .client-offers-heading{margin:0 16px!important}
+ .client-template-detailed .client-offers{padding:0 16px 8px!important}
+ .client-template-detailed .universal-offer{width:100%!important;max-width:100%!important;margin:0 0 18px!important}
+ .client-template-detailed .universal-offer-inner{padding:18px 14px!important}
+ .client-template-detailed .universal-layout,.client-template-detailed .universal-layout tbody,.client-template-detailed .universal-layout tr{display:block!important;width:100%!important;max-width:100%!important}
+ .client-template-detailed .universal-image-cell,.client-template-detailed .universal-params-cell{display:block!important;width:100%!important;max-width:100%!important;padding:0!important}
+ .client-template-detailed .universal-image-cell{margin-bottom:14px!important}
+ .client-template-detailed .universal-image-link,.client-template-detailed .universal-image-link img{display:block!important;width:100%!important;max-width:100%!important;height:auto!important}
+ .client-template-detailed .universal-price-row{table-layout:fixed!important}
+ .client-template-detailed .universal-price-cell{width:55%!important;padding-right:6px!important}
+ .client-template-detailed .universal-cta-cell{width:45%!important}
+ .client-template-detailed .universal-price{font-size:23px!important;overflow-wrap:anywhere!important}
+ .client-template-detailed .universal-cta{display:block!important;padding:11px 6px!important;font-size:12px!important;white-space:normal!important}
 }
+
 </style>`:"";
- return `${emailStyle}<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" width="600" class="email-outer-canvas" style="width:600px;max-width:100%;margin:0 auto;border-collapse:collapse;table-layout:fixed;background:#fff"><tr><td align="center" style="padding:0;text-align:center"><div class="${rootClass}" style="display:block;width:100%;max-width:${outerMax};min-width:0;margin:0 auto;padding:0;background:#fff;font-family:Arial,Helvetica,sans-serif;text-align:left;overflow:visible;box-sizing:border-box">${clone.outerHTML}</div></td></tr></table>`;
+ return `${emailStyle}<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" width="${currentTemplate==="detailed"?"760":"600"}" class="email-outer-canvas" style="width:${currentTemplate==="detailed"?"760px":"600px"};max-width:100%;margin:0 auto;border-collapse:collapse;table-layout:fixed;background:#fff"><tr><td align="center" style="padding:0;text-align:center"><div class="${rootClass}" style="display:block;width:100%;max-width:${outerMax};min-width:0;margin:0 auto;padding:0;background:#fff;font-family:Arial,Helvetica,sans-serif;text-align:left;overflow:visible;box-sizing:border-box">${clone.outerHTML}</div></td></tr></table>`;
 }
 function sanitizeEmailHtml(html){
  const doc=new DOMParser().parseFromString(String(html||""),"text/html");
@@ -954,7 +964,7 @@ function render(c){
  const arrival=rawDate?rawDate.split(/\s+(?:по|–|—|-)\s+/i)[0].replace(/^с\s*/i,"").trim(): "";
  const nightCount=Number.parseInt(first.nights,10);
  const nightWord=Number.isFinite(nightCount)?(nightCount%10===1&&nightCount%100!==11?"ночь":nightCount%10>=2&&nightCount%10<=4&&(nightCount%100<12||nightCount%100>14)?"ночи":"ночей"):"ночей";
- const travelMeta=[arrival?{kind:"arrival",text:`🗓️ Заезд: ${arrival}`} : null,first.nights?{kind:"nights",text:`🌙 ${first.nights} ${nightWord}`} : null].filter(Boolean);
+ const travelMeta=template==="detailed"?[]:[arrival?{kind:"arrival",text:`🗓️ Заезд: ${arrival}`} : null,first.nights?{kind:"nights",text:`🌙 ${first.nights} ${nightWord}`} : null].filter(Boolean);
  const offersHeading=(template==="simple"||template==="travel") ? "" : template==="cards-scroll"
   ? `<div class="client-offers-heading"><div><h2>Предложения для вас</h2><span class="cards-scroll-subtitle">Листайте вправо — все варианты ниже</span></div><div class="cards-scroll-controls"><button type="button" class="cards-scroll-arrow" id="offersPrev" aria-label="Предыдущие предложения">←</button><button type="button" class="cards-scroll-arrow" id="offersNext" aria-label="Следующие предложения">→</button></div></div>`
   : `<div class="client-offers-heading"><h2>Предложения для вас</h2><span>${offers.length} вариантов</span></div>`;
