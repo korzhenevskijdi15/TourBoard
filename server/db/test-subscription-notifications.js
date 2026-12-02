@@ -121,6 +121,7 @@ async function main() {
     assert.equal(Number(success.rows[0].attempts), 1);
     assert.equal(sentMessages.length, 1);
     assert.equal(sentMessages[0].to, organizations.get(successOrg));
+    assert.equal(sentMessages[0].from, "TourBoard <info@tourboard.online>");
 
     // Two concurrent workers can observe the same due row, but only one can claim and send it.
     const concurrentOrg = prefix + "-concurrent";
