@@ -339,17 +339,22 @@ function premiumEmailBodyHtml(collection){
  html=html.replace(/font:13px\/1\.5 Arial,Helvetica,sans-serif/g,'font:13px\/1.5 Arial,Helvetica,sans-serif;text-align:center');
  html=html.replace(/(<strong>[^<]*<\/strong>)(<a href="[^"]+" style="display:inline-block;margin:7px 10px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none">)/g,'$1<br>$2');
  html=html.replace(/margin:7px 10px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none/g,"margin:10px 8px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none");
- const managerStart=html.indexOf('<td align="center" style="padding:40px 30px;background:#0a1815;color:#f3eee2;border:1px solid #cfae6d;text-align:center">');
+ const managerMarker='<td align="center" style="padding:40px 30px;background:#0a1815;color:#f3eee2;border:1px solid #cfae6d;text-align:center">';
+ const managerStart=html.indexOf(managerMarker);
  if(managerStart>=0){
   const managerEnd=html.indexOf('</td>',managerStart);
   if(managerEnd>managerStart){
    const managerBlock=html.slice(managerStart,managerEnd+5);
-   const inner=managerBlock.slice(managerBlock.indexOf('>')+1,-5);
-   const welcome=(inner.match(/<div[^>]*>([\\s\\S]*?)<\\/div>/)||[])[1]||"";
-   const name=(inner.match(/<strong>([\\s\\S]*?)<\\/strong>/)||[])[1]||"";
-   const socialLinks=inner.match(/<a href="[^"]+" style="display:inline-block;margin:[\\s\\S]*?<\\/a>/g)||[];
-   const socialHtml=socialLinks.map(link=>link.replace(/margin:[^;]+;/,'margin:0 8px;')).join("");
-   const managerHtml='<td align="center" style="padding:40px 30px;background:#0a1815;color:#f3eee2;border:1px solid #cfae6d;text-align:center"><div style="font:400 27px/1.2 Georgia,Times New Roman,serif;color:#f3eee2">'+name+'</div><div style="margin-top:14px;font:14px/1.6 Arial,Helvetica,sans-serif;color:#f3eee2">'+welcome+'</div>'+(socialHtml?'<div style="margin-top:12px;text-align:center">'+socialHtml+'</div>':'')+'</td>';
+   const inner=managerBlock.slice(managerMarker.length,-5);
+   const firstDivEnd=inner.indexOf('</div>');
+   const welcome=firstDivEnd>=0?inner.slice(inner.indexOf('>')+1,firstDivEnd):"";
+   const strongStart=inner.indexOf('<strong>');
+   const strongEnd=inner.indexOf('</strong>',strongStart);
+   const name=strongStart>=0&&strongEnd>strongStart?inner.slice(strongStart+8,strongEnd):"";
+   const socialStart=strongEnd>=0?inner.indexOf('<a href=',strongEnd):-1;
+   const socialEnd=inner.lastIndexOf('</div>');
+   const socialHtml=socialStart>=0&&socialEnd>socialStart?inner.slice(socialStart,socialEnd).replaceAll('<br>','').replaceAll('margin:10px 8px 0 0;','margin:0 8px;'):"";
+   const managerHtml=managerMarker+'<div style="font:400 27px/1.2 Georgia,Times New Roman,serif;color:#f3eee2">'+name+'</div><div style="margin-top:14px;font:14px/1.6 Arial,Helvetica,sans-serif;color:#f3eee2">'+welcome+'</div>'+(socialHtml?'<div style="margin-top:12px;text-align:center">'+socialHtml+'</div>':'')+'</td>';
    html=html.slice(0,managerStart)+managerHtml+html.slice(managerEnd+5);
   }
  }
