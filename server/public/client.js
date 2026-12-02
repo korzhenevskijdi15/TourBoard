@@ -275,7 +275,9 @@ function emailImageUrl(raw){
  const src=String(raw||"").trim();if(!src||/^(?:data:|blob:)/i.test(src))return "";
  try{const url=new URL(src,location.href);if(!/^https?:$/i.test(url.protocol))return "";url.protocol="https:";return esc(url.href)}catch{return ""}
 }
-function emailLineText(raw){return esc(raw).replace(/\r\n?|\n/g,"<br>")}
+function emailLineText(raw){return esc(raw).replace(/\r
+?|
+/g,"<br>")}
 function modernEmailBodyHtml(collection){
  const title=value(collection.title,"Подборка отдыха"),offers=Array.isArray(collection.offers)?collection.offers:[];
  const settings=managerSettings||{},company=value(settings.companyName,"Рюкзак путешествий"),manager=value(settings.name,"Ваш менеджер");
@@ -332,7 +334,8 @@ function premiumCollectionHtml(collection,offers){return recolorPremiumMarkup(jo
 function premiumEmailBodyHtml(collection){return recolorPremiumMarkup(journalEmailBodyHtml(collection));}
 function recolorPremiumMarkup(markup){const colors={"#f6f1e7":"#10231f","#231f1c":"#f3eee2","#b0432a":"#cfae6d","#756c61":"#a9b8b1","#e8dfd1":"#365049","#f0a58f":"#cfae6d"};return String(markup).replace(/#(?:f6f1e7|231f1c|b0432a|756c61|e8dfd1|f0a58f)/gi,color=>colors[color.toLowerCase()]||color);}
 function defaultEmailBodyHtml(){
- if(currentTemplate==="journal"&&currentCollection)return journalEmailBodyHtml(currentCollection);\n if(currentTemplate==="premium"&&currentCollection)return premiumEmailBodyHtml(currentCollection);
+ if(currentTemplate==="journal"&&currentCollection)return journalEmailBodyHtml(currentCollection);
+ if(currentTemplate==="premium"&&currentCollection)return premiumEmailBodyHtml(currentCollection);
  if(currentTemplate==="modern"&&currentCollection)return modernEmailBodyHtml(currentCollection);
  if(currentTemplate==="travel"&&currentCollection)return travelEmailBodyHtml(currentCollection);
  const shell=document.querySelector(".client-shell");
@@ -913,7 +916,8 @@ function render(c){
  ${offersHeading}
  <section class="client-offers ${template==="cards-scroll"?"client-offers-scroll":""}">${offers.length?offers.map(template==="cards-scroll"?cardsScrollOffer:template==="simple"?strictOffer:template==="detailed"?universalOffer:template==="travel"?travelOffer:offerCard).join(""):'<div class="client-empty">В подборке пока нет предложений.</div>'}</section>
  <section class="client-last-cta"><h2>Не нашли подходящий вариант?</h2><p>Напишите менеджеру — подберём отдых под ваши пожелания.</p><a href="${primaryContact()}" target="_blank" rel="noopener">Связаться с менеджером</a></section>`;
- if(template==="journal")app.innerHTML=journalCollectionHtml(c,offers);\n if(template==="premium")app.innerHTML=premiumCollectionHtml(c,offers);
+ if(template==="journal")app.innerHTML=journalCollectionHtml(c,offers);
+ if(template==="premium")app.innerHTML=premiumCollectionHtml(c,offers);
  app.querySelectorAll(".client-offer").forEach((article,index)=>{const button=article.querySelector(".client-cta");if(button){button.href=location.origin+"/booking?collectionId="+encodeURIComponent(id)+"&offerIndex="+index;button.target="_blank";button.rel="noopener noreferrer";}});
  if(template!=="cards-scroll"){
   app.querySelectorAll(".client-description-toggle").forEach(button=>button.addEventListener("click",()=>{
