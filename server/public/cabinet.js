@@ -33,6 +33,7 @@ if(subscriptionAccess?.restricted){
  document.querySelectorAll("main form input, main form textarea, main form select, main form button[type=submit], #editor input, #editor textarea, #editor select").forEach(control=>{control.disabled=true});
 }
 $("logoutButton").addEventListener("click",async()=>{await fetch("/api/auth/logout",{method:"POST"});location.replace("/login")});
+$("cabinetTabs").classList.toggle("stretch-role-tabs",["admin","manager"].includes(currentUser.role));
 if(currentUser.role==="admin"){
  $("adminTariffTab").hidden=false;$("adminTariffTab").style.display="";
  $("adminSettingsTab").hidden=false;$("adminSettingsTab").style.display="";
