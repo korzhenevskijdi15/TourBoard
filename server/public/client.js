@@ -334,7 +334,7 @@ function premiumEmailBodyHtml(collection){
  let html=recolorPremiumMarkup(journalEmailBodyHtml(collection));
  html=html.replace(/max-width:600px/g,"max-width:620px").replace(/width:600px/g,"width:100%");
  html=html.replace(/border-top:3px double #f3eee2;border-bottom:3px double #f3eee2/g,"border-top:1px solid #365049;border-bottom:1px solid #365049");
- html=html.replace(/<td style="padding:22px 26px;background:#f3eee2;color:#10231f">/g,'<td align="center" style="padding:40px 30px;background:#0a1815;color:#f3eee2;border:1px solid #cfae6d;text-align:center">');
+ html=html.replace(/<td style="padding:22px 26px;background:#0a1815;color:#10231f">/g,'<td align="center" style="padding:40px 30px;background:#0a1815;color:#f3eee2;border:1px solid #cfae6d;text-align:center">');
  html=html.replace(/font:italic 18px\/1\.55 Georgia,Times New Roman,serif/g,'font:400 27px\/1.2 Georgia,"Times New Roman",serif;text-align:center');
  html=html.replace(/font:13px\/1\.5 Arial,Helvetica,sans-serif/g,'font:13px\/1.5 Arial,Helvetica,sans-serif;text-align:center');
  html=html.replace(/padding:16px 24px 10px/g,"padding:22px 24px 16px;text-align:center");
