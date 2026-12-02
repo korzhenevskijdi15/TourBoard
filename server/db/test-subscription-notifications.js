@@ -62,7 +62,8 @@ async function main() {
   const db = { users: {}, organizations: {} };
   const orgSettingsFor = (_db, user) => ({ email: _db.organizations[user.id]?.settings?.email || "", companyName: "Тестовая организация", timeZone: _db.organizations[user.id]?.settings?.timeZone || "Europe/Moscow" });
   const service = createSubscriptionNotificationService({
-    pool, read: () => db, orgSettingsFor, resetMailTransport: () => transportFactory(),
+    pool, read: () => db, orgSettingsFor, resetMailTransport: channel => { assert.equal(channel, "info"); return transportFactory(); },
+    mailFrom: channel => { assert.equal(channel, "info"); return "TourBoard <info@tourboard.online>"; },
     recordSystemEvent: async (...args) => eventLog.push(args),
     now: () => now,
     randomBytes: size => Buffer.from(String(++generatedId).padStart(size * 2, "0").slice(-size * 2), "hex"),
