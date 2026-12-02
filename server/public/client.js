@@ -443,8 +443,11 @@ function defaultEmailBodyHtml(){
     const targetLink=table.querySelector(".universal-image-link");
     const targetImg=targetLink?.querySelector("img");
     const measuredHeight=originalParams?Math.round(originalParams.getBoundingClientRect().height):0;
+    if(targetImage)targetImage.style.cssText="width:44%;padding:0 20px 0 0;vertical-align:top;box-sizing:border-box";
+    const descriptionLabel=table.parentElement?.querySelector(".universal-description-block .universal-section-label");
+    if(descriptionLabel)descriptionLabel.style.textAlign="left";
     if(targetImage&&targetLink&&targetImg&&measuredHeight>0){
-     targetImage.style.cssText="width:44%;padding:0 18px 0 0;vertical-align:top";
+     targetImage.style.cssText="width:44%;padding:0 20px 0 0;vertical-align:top;box-sizing:border-box";
      targetLink.style.cssText="display:block;width:100%;height:"+measuredHeight+"px;overflow:hidden;border-radius:8px";
      targetImg.setAttribute("height",String(measuredHeight));
      targetImg.style.cssText="display:block;width:100%;height:"+measuredHeight+"px;max-width:100%;object-fit:cover;border:0";
