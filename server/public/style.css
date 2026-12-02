@@ -1675,3 +1675,13 @@ body.subscription-readonly #editor .actions{opacity:.55}
 .client-template-premium .premium-detail span,.client-template-premium .premium-detail strong{font-family:Arial,Helvetica,sans-serif}
 .client-template-premium .premium-price-caption,.client-template-premium .premium-cta,.client-template-premium .premium-final a,.client-template-premium .premium-footer{font-family:Arial,Helvetica,sans-serif}
 .client-template-premium .premium-contacts,.client-template-premium .premium-contacts a,.client-template-premium .premium-trip-meta span,.client-template-premium .premium-eyebrow,.client-template-premium .premium-offer-kicker{font-family:Arial,Helvetica,sans-serif}
+
+/* Premium manager panel: centered layout with gold frame and text-only social links. */
+.client-template-premium .premium-manager{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:42px 38px;margin:26px 30px;background:transparent;border:1px solid #cfae6d;text-align:center;box-sizing:border-box}
+.client-template-premium .premium-manager>img{width:64px;height:64px;object-fit:cover;border-radius:50%;margin:0 auto}
+.client-template-premium .premium-manager>div{width:100%;text-align:center}
+.client-template-premium .premium-manager strong{display:block;text-align:center;font:400 28px/1.2 Georgia,"Times New Roman",serif}
+.client-template-premium .premium-manager p{margin:14px auto 0;max-width:680px;text-align:center;font:14px/1.6 Arial,Helvetica,sans-serif;font-style:normal}
+.client-template-premium .premium-manager-links{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:10px 22px;margin-top:22px}
+.client-template-premium .premium-manager-links a{display:inline-block;color:#cfae6d!important;font:13px/1.5 Arial,Helvetica,sans-serif;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:600px){.client-template-premium .premium-manager{margin:20px 12px;padding:32px 20px;gap:12px}.client-template-premium .premium-manager strong{font-size:25px}.client-template-premium .premium-manager-links{gap:9px 16px;margin-top:18px}}
