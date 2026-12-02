@@ -1558,11 +1558,11 @@ body.subscription-readonly #editor .actions{opacity:.55}
 /* v0.23.4 — Премиум шаблон */
 /* v0.23.3 — Премиум шаблон */
 .client-template-premium{background:#10231f;color:#f3eee2;font-family:Arial,Helvetica,sans-serif}
-.client-template-premium .client-shell{width:min(100% - 24px,900px);max-width:900px}
-.client-template-premium .client-main{background:#10231f;box-shadow:none;border-radius:0;overflow:visible}
+.client-template-premium .client-shell{width:min(100% - 24px,900px);max-width:900px;border:0!important;outline:0!important;background:transparent!important;box-shadow:none!important}
+.client-template-premium .client-main{background:#10231f!important;border:0!important;outline:0!important;box-shadow:none!important;border-radius:0!important;overflow:visible}
 .client-template-premium .premium-page{max-width:760px;margin:0 auto;background:#10231f;color:#f3eee2;font-family:Arial,Helvetica,sans-serif}
 .client-template-premium .client-header{display:none!important}
-.client-template-premium .premium-header{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:18px 30px 28px;border:0;text-align:center}
+.client-template-premium .premium-header{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:18px 30px 28px;border:0!important;outline:0!important;text-align:center;background:transparent!important;color:#f3eee2!important;box-shadow:none!important}
 .client-template-premium .premium-brand{display:flex;justify-content:center;align-items:center}.client-template-premium .premium-brand img{display:block;width:130px;max-width:100%;height:auto;background:transparent}
 .client-template-premium .premium-brand strong{font:bold 18px Arial,Helvetica,sans-serif}
 .client-template-premium .premium-contacts{display:flex;flex-direction:row;justify-content:center;align-items:center;flex-wrap:wrap;gap:5px 12px;font:12px/1.5 Arial,Helvetica,sans-serif}
@@ -1657,3 +1657,5 @@ body.subscription-readonly #editor .actions{opacity:.55}
 .organization-auto-renewal .actions{margin-top:12px}
 .organization-auto-renewal .result:empty{display:none}
 @media(max-width:650px){.organization-auto-renewal{padding:14px}.organization-auto-renewal .field-grid{grid-template-columns:1fr}}
+
+.client-template-premium .premium-brand,.client-template-premium .premium-brand a,.client-template-premium .premium-brand strong{background:transparent!important;color:#f3eee2!important;border:0!important;box-shadow:none!important}
