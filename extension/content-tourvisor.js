@@ -219,7 +219,9 @@ function dateAndNights(row) {
   // the exact selected date including its year (for example j_date_from=05.05.2027).
   const params = new URLSearchParams(location.search);
   const queryDate = [
+    params.get("s_j_date_from"),
     params.get("j_date_from"),
+    params.get("s_date_from"),
     params.get("date_from"),
     params.get("date")
   ].find(value => /^\d{2}\.\d{2}\.\d{4}$/.test(String(value || "").trim())) || "";
