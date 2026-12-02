@@ -368,7 +368,7 @@ const app=http.createServer(async(req,res)=>{
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   try{
    const dateFrom=u.searchParams.get("dateFrom")||"",dateTo=u.searchParams.get("dateTo")||"",organizationId=u.searchParams.get("organizationId");
-   const validDate=value=>!value||/^\\d{4}-\\d{2}-\\d{2}$/.test(value);
+   const validDate=value=>!value||/^\d{4}-\d{2}-\d{2}$/.test(value);
    if(!validDate(dateFrom)||!validDate(dateTo))return send(res,400,{error:"Укажите корректный период дат"});
    const conditions=[],params=[];
    if(dateFrom){params.push(dateFrom);conditions.push("COALESCE(sent_at,updated_at,scheduled_for)::date >= $"+params.length+"::date")}
