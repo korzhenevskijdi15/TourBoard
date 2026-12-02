@@ -521,7 +521,7 @@ $("notificationReviewList").addEventListener("click",async event=>{
 });
 $("refreshDatabaseControl").addEventListener("click",loadDatabaseControl);
 
-const tariffTemplates=[["detailed","Универсальный"],["simple","Строгий"],["cards-scroll","Карточки с прокруткой"],["modern","Современный"],["travel","Морской бриз"],["journal","Журнал"]];
+const tariffTemplates=[["detailed","Универсальный"],["simple","Строгий"],["cards-scroll","Карточки с прокруткой"],["modern","Современный"],["travel","Морской бриз"],["journal","Журнал"],["premium","Премиум"]];
 let tariffsCache=[];
 function resetTariffForm(clearResult=true){
  const form=$("tariffForm");form.reset();form.elements.id.value="";form.elements.userLimit.value="2";form.elements.analyticsLevel.value="basic";for(const period of [1,3,6,12])form.elements["price"+period].value="0";
