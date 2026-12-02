@@ -1730,3 +1730,34 @@ body.subscription-readonly #editor .actions{opacity:.55}
  .client-template-detailed .universal-price{font-size:23px}
  .client-template-detailed .universal-cta{display:block;padding:11px 6px;font-size:12px;white-space:normal}
 }
+
+
+/* Universal template refinement v0.24.1 */
+.client-template-detailed .client-shell{width:min(100% - 32px,680px);max-width:680px}
+.client-template-detailed .client-manager-intro{
+ display:flex;align-items:flex-start;gap:16px;
+ margin:0 30px 22px!important;padding:22px 24px!important;
+ border:1px solid #e3e8ef!important;border-radius:10px!important;
+ background:#f5f7fa;box-sizing:border-box
+}
+.client-template-detailed .client-manager-copy{flex:1;min-width:0}
+.client-template-detailed .client-manager-copy>strong{display:block;margin:0 0 6px;color:#263b59}
+.client-template-detailed .client-manager-copy p{margin:0;color:#68788c;line-height:1.6}
+.client-template-detailed .client-manager-buttons{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+.client-template-detailed .client-manager-buttons a{margin:0;padding:8px 13px}
+.client-template-detailed .universal-offer-heading{display:block;width:100%;clear:both}
+.client-template-detailed .universal-offer-heading h2{display:block;width:100%;margin:0 0 6px}
+.client-template-detailed .universal-offer-heading .client-location{display:block;width:100%;clear:both;margin:0;color:#68788c;font:13px/1.5 Arial,Helvetica,sans-serif}
+.client-template-detailed .universal-image-cell{position:relative;vertical-align:top}
+.client-template-detailed .universal-image-link{position:absolute;inset:0;display:block;width:100%;height:100%;overflow:hidden;border-radius:8px;background:#f0f3f7}
+.client-template-detailed .universal-image-link img{display:block;width:100%;height:100%;max-width:100%;object-fit:cover;object-position:center;border:0}
+.client-template-detailed .universal-image-placeholder{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;min-height:0;padding:20px;box-sizing:border-box}
+@media(max-width:640px){
+ .client-template-detailed .client-manager-intro{display:block;margin:0 16px 18px!important;padding:18px 16px!important}
+ .client-template-detailed .client-manager-copy{width:100%}
+ .client-template-detailed .client-manager-buttons{gap:7px}
+ .client-template-detailed .universal-image-cell{position:static!important;height:auto!important}
+ .client-template-detailed .universal-image-link{position:static;height:auto;min-height:0}
+ .client-template-detailed .universal-image-link img{height:auto;max-height:none;object-fit:cover}
+ .client-template-detailed .universal-image-placeholder{position:static;min-height:180px}
+}
