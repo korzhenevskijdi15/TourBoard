@@ -1803,3 +1803,7 @@ body.subscription-readonly #editor .actions{opacity:.55}
  .client-template-detailed .universal-image-link{position:static!important;height:auto!important}
  .client-template-detailed .universal-image-link img{height:auto!important;max-height:none!important}
 }
+
+
+/* Universal: manager comment label is consistently left-aligned. */
+.client-template-detailed .universal-comment .universal-section-label{text-align:left!important}
