@@ -330,7 +330,29 @@ function journalEmailBodyHtml(collection){
 }
 function premiumManagerContactLinks(){const entries=[["telegram","Telegram"],["whatsapp","WhatsApp"],["max","MAX"],["vk","ВКонтакте"]];return entries.filter(([key])=>/^https?:\/\//i.test(String(managerSettings[key]||"").trim())).map(([key,label])=>`<a href="${esc(String(managerSettings[key]).trim())}" target="_blank" rel="noopener">${label}</a>`).join("");}
 function premiumCollectionHtml(collection,offers){const html=journalCollectionHtml(collection,offers).replaceAll("journal-","premium-");const reordered=html.replace(/(<article class="premium-offer"[^>]*>)(<a class="premium-photo-link"[\s\S]*?<\/a>|<div class="premium-no-photo"[\s\S]*?<\/div>)(<div class="premium-offer-content"><div class="premium-offer-kicker">[\s\S]*?<\/div><h2>[\s\S]*?<\/h2>(?:<div class="premium-location">[\s\S]*?<\/div>)?)/g,"$1$3$2").replace(/<div class="premium-manager-links">[\s\S]*?<\/div>/,`<div class="premium-manager-links">${premiumManagerContactLinks()}</div>`);return recolorPremiumMarkup(reordered);}
-function premiumEmailBodyHtml(collection){return recolorPremiumMarkup(journalEmailBodyHtml(collection));}
+function premiumEmailBodyHtml(collection){
+ let html=recolorPremiumMarkup(journalEmailBodyHtml(collection));
+ html=html.replace(/max-width:600px/g,"max-width:620px").replace(/width:600px/g,"width:100%");
+ html=html.replace(/border-top:3px double #f3eee2;border-bottom:3px double #f3eee2/g,"border-top:1px solid #365049;border-bottom:1px solid #365049");
+ html=html.replace(/<td style="padding:22px 26px;background:#f3eee2;color:#10231f">/g,'<td align="center" style="padding:40px 30px;background:#0a1815;color:#f3eee2;border:1px solid #cfae6d;text-align:center">');
+ html=html.replace(/font:italic 18px\/1\.55 Georgia,Times New Roman,serif/g,'font:400 27px\/1.2 Georgia,"Times New Roman",serif;text-align:center');
+ html=html.replace(/font:13px\/1\.5 Arial,Helvetica,sans-serif/g,'font:13px\/1.5 Arial,Helvetica,sans-serif;text-align:center');
+ html=html.replace(/padding:16px 24px 10px/g,"padding:22px 24px 16px;text-align:center");
+ html=html.replace(/font:10px Arial,Helvetica,sans-serif;letter-spacing:2px;color:#cfae6d/g,'font:10px Arial,Helvetica,sans-serif;letter-spacing:2px;color:#cfae6d;text-align:center;text-transform:uppercase');
+ html=html.replace(/padding-top:5px;font:25px\/1\.2 Georgia,Times New Roman,serif;color:#f3eee2/g,'padding-top:8px;max-width:30ch;margin:0 auto;font:25px\/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center');
+ html=html.replace(/padding-top:6px;font:12px\/1\.5 Arial,Helvetica,sans-serif;color:#a9b8b1/g,'padding-top:7px;font:12px\/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:center');
+ html=html.replace(/<td style="padding:0"><a href=/g,'<td align="center" style="padding:8px"><a href=');
+ html=html.replace(/max-width:620px;height:auto;border:0/g,'max-width:100%;height:auto;border:1px solid #cfae6d');
+ html=html.replace(/padding:0 24px 16px;font:15px\/1\.7 Georgia,Times New Roman,serif;color:#f3eee2/g,'padding:8px 24px 18px;font:15px\/1.7 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center');
+ html=html.replace(/font:14px\/1\.5 Georgia,Times New Roman,serif;color:#f3eee2/g,'font:14px\/1.5 Arial,Helvetica,sans-serif;color:#f3eee2;text-align:right');
+ html=html.replace(/font:30px\/1\.2 Georgia,Times New Roman,serif;color:#f3eee2/g,'font:30px\/1.2 Georgia,"Times New Roman",serif;color:#cfae6d');
+ html=html.replace(/background:#cfae6d;color:#fff;text-decoration:none;font:12px Arial,Helvetica,sans-serif;text-transform:uppercase/g,'background:#cfae6d;color:#10231f;text-decoration:none;font:12px Arial,Helvetica,sans-serif;text-transform:uppercase;border-radius:0');
+ html=html.replace(/font:italic 24px\/1\.3 Georgia,Times New Roman,serif/g,'font:italic 24px\/1.3 Georgia,"Times New Roman",serif;text-align:center');
+ html=html.replace(/font:14px\/1\.6 Georgia,Times New Roman,serif/g,'font:14px\/1.6 Arial,Helvetica,sans-serif;text-align:center');
+ html=html.replace(/border:1px solid #f3eee2;color:#f3eee2;text-decoration:none;font:13px Arial,Helvetica,sans-serif/g,'border:0;background:#cfae6d;color:#10231f;text-decoration:none;font:13px Arial,Helvetica,sans-serif;border-radius:0');
+ html=html.replace(/border-top:1px solid #f3eee2;font:11px\/1\.6 Arial,Helvetica,sans-serif;color:#a9b8b1/g,'border-top:1px solid #365049;font:11px\/1.6 Arial,Helvetica,sans-serif;color:#a9b8b1');
+ return html;
+}
 function recolorPremiumMarkup(markup){let html=String(markup).replace(/background:\s*#231f1c/gi,"background:#0a1815").replace(/background:\s*#fffaf0/gi,"background:#0a1815").replace(/background:\s*#fff\b/gi,"background:#10231f").replace(/color:\s*#fff\b/gi,"color:#10231f");const colors={"#f6f1e7":"#10231f","#231f1c":"#f3eee2","#b0432a":"#cfae6d","#756c61":"#a9b8b1","#e8dfd1":"#365049","#e6ded2":"#365049","#eee8df":"#365049","#f0a58f":"#cfae6d","#39332e":"#f3eee2","#665532":"#a9b8b1"};return html.replace(/#(?:f6f1e7|231f1c|b0432a|756c61|e8dfd1|e6ded2|eee8df|f0a58f|39332e|665532)/gi,color=>colors[color.toLowerCase()]||color);}
 function defaultEmailBodyHtml(){
  if(currentTemplate==="journal"&&currentCollection)return journalEmailBodyHtml(currentCollection);
