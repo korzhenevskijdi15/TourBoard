@@ -435,9 +435,9 @@ function defaultEmailBodyHtml(){
     const welcome=manager.querySelector(".client-manager-copy>p");if(welcome)welcome.style.cssText="display:block;margin:0;color:#68788c;font:14px/1.6 Arial,Helvetica,sans-serif";
     const socials=manager.querySelector(".client-manager-buttons");if(socials){socials.style.cssText="display:block;width:100%;max-width:100%;margin:14px 0 0;padding:0;box-sizing:border-box";socials.querySelectorAll("a").forEach(a=>a.style.cssText="display:inline-block;margin:0 8px 6px 0;padding:8px 13px;border-radius:20px;background:#eef2f7;color:#315b83;text-decoration:none;font:700 12px/1.3 Arial,Helvetica,sans-serif;white-space:nowrap;box-sizing:border-box");}
    }
-   clone.querySelectorAll(".universal-layout").forEach(table=>{
+   clone.querySelectorAll(".universal-layout").forEach((table,index)=>{
     table.style.cssText="width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 18px";
-    const originalTable=shell.querySelector(".universal-layout");
+    const originalTable=shell.querySelectorAll(".universal-layout")[index];
     const originalParams=originalTable?.querySelector(".universal-params-cell");
     const targetImage=table.querySelector(".universal-image-cell");
     const targetLink=table.querySelector(".universal-image-link");
