@@ -337,6 +337,12 @@ function premiumEmailBodyHtml(collection){
  html=html.replace(/<td style="padding:22px 26px;background:#0a1815;color:#10231f">/g,'<td align="center" style="padding:40px 30px;background:#0a1815;color:#f3eee2;border:1px solid #cfae6d;text-align:center">');
  html=html.replace(/font:italic 18px\/1\.55 Georgia,Times New Roman,serif/g,'font:400 27px\/1.2 Georgia,"Times New Roman",serif;text-align:center');
  html=html.replace(/font:13px\/1\.5 Arial,Helvetica,sans-serif/g,'font:13px\/1.5 Arial,Helvetica,sans-serif;text-align:center');
+ html=html.replace(/(<strong>[^<]*<\\/strong>)(<a href="[^"]+" style="display:inline-block;margin:7px 10px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none">)/g,'$1<br><a href="$2'.replace('<a href="$2','<a href="'));
+ html=html.replace(/margin:7px 10px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none/g,"margin:10px 8px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none");
+ html=html.replace(/padding:22px 24px 16px;text-align:center/g,"padding:22px 24px 16px;text-align:left");
+ html=html.replace(/letter-spacing:2px;color:#cfae6d;text-align:center;text-transform:uppercase/g,"letter-spacing:2px;color:#cfae6d;text-align:left;text-transform:uppercase");
+ html=html.replace(/max-width:30ch;margin:0 auto;font:25px\\/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center/g,'max-width:30ch;margin:0;font:25px\\/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:left');
+ html=html.replace(/padding-top:7px;font:12px\\/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:center/g,"padding-top:7px;font:12px\\/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:left");
  html=html.replace(/padding:16px 24px 10px/g,"padding:22px 24px 16px;text-align:center");
  html=html.replace(/font:10px Arial,Helvetica,sans-serif;letter-spacing:2px;color:#cfae6d/g,'font:10px Arial,Helvetica,sans-serif;letter-spacing:2px;color:#cfae6d;text-align:center;text-transform:uppercase');
  html=html.replace(/padding-top:5px;font:25px\/1\.2 Georgia,Times New Roman,serif;color:#f3eee2/g,'padding-top:8px;max-width:30ch;margin:0 auto;font:25px\/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center');
