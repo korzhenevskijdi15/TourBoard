@@ -1540,3 +1540,16 @@ body.subscription-readonly #editor .actions{opacity:.55}
 
 /* Desktop: distribute Manager and Administrator navigation tabs across the full tab bar. */
 @media(min-width:901px){.header-tabs.stretch-role-tabs{display:flex;flex-wrap:nowrap}.header-tabs.stretch-role-tabs .cabinet-tab{flex:1 1 0;min-width:0;white-space:normal;text-align:center;justify-content:center}}
+
+/* Match the tariff auto-renewal section to the organization usage information card. */
+.organization-auto-renewal{margin:0 0 0;padding:18px;border:1px solid #dbe4ef;border-radius:14px;background:#f8fafc}
+.organization-auto-renewal>.toolbar{margin-bottom:14px}
+.organization-auto-renewal>.toolbar h3{margin:0;color:#20314a;font-size:18px}
+.organization-auto-renewal .field-grid{gap:14px 18px;align-items:center}
+.organization-auto-renewal .field-grid>div{align-self:center}
+.organization-auto-renewal #autoRenewPrice,.organization-auto-renewal #autoRenewDate{display:inline-block;margin-left:5px;color:#20314a;font-size:16px}
+.organization-auto-renewal #autoRenewStatus{margin:12px 0}
+.organization-auto-renewal .checkbox-setting{margin:12px 0;color:#52647a;line-height:1.45}
+.organization-auto-renewal .actions{margin-top:12px}
+.organization-auto-renewal .result:empty{display:none}
+@media(max-width:650px){.organization-auto-renewal{padding:14px}.organization-auto-renewal .field-grid{grid-template-columns:1fr}}
