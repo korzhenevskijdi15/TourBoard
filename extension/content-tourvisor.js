@@ -20,16 +20,19 @@ function currencyFromText(raw){
  return "";
 }
 
-// /search and /search.php are Tourvisor's flight-tour results pages.
-// /poisk-otelej remains the separate hotel-only search flow.
-const isFlightSearch = /^\/search(?:\.php)?\/?$/i.test(location.pathname);
+// Tourvisor's /search and /tours pages both expose the departure city
+// in the search form. /poisk-otelej remains a separate hotel-only flow.
+const isFlightSearch = /^\/(?:search(?:\.php)?|tours(?:\/|$))\/?$/i.test(location.pathname);
 
 function departureCityOf() {
   if (!isFlightSearch) return "";
   const node = document.querySelector(
     ".TVDepartureSelect .TVMainSelectContent, .TVDepartureSelect [title], .TVDepartureSelect"
   );
-  return norm(node?.getAttribute("title") || text(node)).replace(/^Город\s+вылета\s*/i, "").trim();
+  const city = norm(node?.getAttribute("title") || text(node))
+    .replace(/^Город\s+вылета\s*/i, "")
+    .trim();
+  return /^(?:город вылета|выберите(?: город)?|укажите(?: город)?|откуда)$/i.test(city) ? "" : city;
 }
 
 const norm = value => String(value || "").replace(/\u00a0/g, " ").replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
@@ -212,14 +215,23 @@ function locationOf(card) {
 function dateAndNights(row) {
   const dateText = text(row.querySelector(".TVTourResultItemDate"));
   const dates = parseDateRange(dateText);
+  // On /tours/ the row may show only "5 мая", while the URL keeps
+  // the exact selected date including its year (for example j_date_from=05.05.2027).
+  const params = new URLSearchParams(location.search);
+  const queryDate = [
+    params.get("j_date_from"),
+    params.get("date_from"),
+    params.get("date")
+  ].find(value => /^\d{2}\.\d{2}\.\d{4}$/.test(String(value || "").trim())) || "";
   const nights = text(row.querySelector(".TVTourResultItemNights")).match(/\d+/)?.[0] ||
     dateText.match(/\((\d+)\s*нч\)/i)?.[1] || "";
-  return {...dates, nights};
+  return {...dates, date:queryDate || dates.date, nights};
 }
 function offerData(row) {
   const card = hotelFor(row);
   const dates = dateAndNights(row);
   const guests = guestData();
+  const departureCity = departureCityOf();
   const room = text(row.querySelector(".TVTourResultItemRoom"));
   const tourists = text(row.querySelector(".TVTourResultItemTourists"));
   const meal = text(row.querySelector(".TVTourResultItemMeal"));
@@ -235,7 +247,7 @@ function offerData(row) {
     source:"Турвизор", sourceUrl:location.href, hotel, location:locationOf(card),
     description, descriptionLink:"", adults:guests.adults, children:guests.children,
     childAges:guests.childAges, date:dates.date, endDate:dates.endDate, nights:dates.nights,
-    departureCity:departureCityOf(), flightIncluded:isFlightSearch ? "yes" : "",
+    departureCity, flightIncluded:departureCity ? "yes" : "no",
     room, meal, tariff:"", price,
     currency:currencyFromText(currencyLabel)||currencyFromText(row.getAttribute("data-qq-currency"))||currencyFromText(price)||"", operator,
     comment:"", image, sourceImage:image, customImage:"",
