@@ -1,18 +1,14 @@
 const http=require("http"),fs=require("fs"),path=require("path"),crypto=require("crypto");
 // Load optional server/.env; SMTP credentials never leave the server.
 try{for(const line of fs.readFileSync(path.join(__dirname,".env"),"utf8").split(/\r?\n/)){const m=line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);if(m&&!process.env[m[1]])process.env[m[1]]=m[2].replace(/^(["'])(.*)\1$/,"$2")}}catch{}
-let mailTransport=null;
+const {createMailTransportFactory}=require("./mail");
+const mailTransportFactory=createMailTransportFactory();
+const resetMailTransport=channel=>mailTransportFactory.getTransport(channel);
+const mailFrom=channel=>mailTransportFactory.getFrom(channel);
 const passwordResetCodes=new Map(),passwordResetTokens=new Map(),passwordResetRequests=new Map();
 const PASSWORD_RESET_CODE_TTL=3*60*1000,PASSWORD_RESET_TOKEN_TTL=5*60*1000;
-function resetMailTransport(){
- if(mailTransport)return mailTransport;
- const smtpPass=process.env.SMTP_PASS;if(!smtpPass)throw new Error("SMTP не настроен на сервере: задайте SMTP_PASS в server/.env");
- const nodemailer=require("nodemailer");
- mailTransport=nodemailer.createTransport({host:process.env.SMTP_HOST||"smtp.spaceweb.ru",port:Number(process.env.SMTP_PORT||465),secure:String(process.env.SMTP_SECURE||"true").toLowerCase()==="true",auth:{user:process.env.SMTP_USER||"offers@tourboard.online",pass:smtpPass},connectionTimeout:15000,greetingTimeout:15000,socketTimeout:30000});
- return mailTransport;
-}
 async function sendAccountSetupEmail(email,token){
- const url=PUBLIC_URL+"/create-password?token="+encodeURIComponent(token),transport=resetMailTransport(),from=process.env.SMTP_FROM||"TourBoard <offers@tourboard.online>";
+ const url=PUBLIC_URL+"/create-password?token="+encodeURIComponent(token),transport=resetMailTransport("info"),from=mailFrom("info");
  const html='<div style="font-family:Arial,sans-serif;color:#20344d;max-width:560px;margin:auto"><h2 style="color:#1769b2">Добро пожаловать в TourBoard</h2><p>Создатель подтвердил ваш заказ. Для доступа к личному кабинету создайте пароль по одноразовой ссылке:</p><p style="margin:24px 0"><a href="'+url+'" style="display:inline-block;background:#1769b2;color:#fff;text-decoration:none;padding:13px 20px;border-radius:8px">Создать пароль</a></p><p>Ссылка действует 24 часа и может быть использована только один раз. Если вы не оформляли заказ, проигнорируйте это письмо.</p></div>';
  await transport.sendMail({from,to:email,subject:"Создайте пароль для TourBoard",html,text:"Создатель подтвердил ваш заказ в TourBoard. Создайте пароль по ссылке: "+url+"\nСсылка действует 24 часа и используется один раз."});
 }
@@ -259,7 +255,7 @@ const app=http.createServer(async(req,res)=>{
     const code=String(crypto.randomInt(0,1000000)).padStart(6,"0"),key=user.id;
     const resetRecord={codeHash:crypto.createHash("sha256").update(code).digest("hex"),expiresAt:Date.now()+PASSWORD_RESET_CODE_TTL,attempts:0};passwordResetCodes.set(key,resetRecord);setTimeout(()=>{if(passwordResetCodes.get(key)===resetRecord)passwordResetCodes.delete(key)},PASSWORD_RESET_CODE_TTL);
     for(const [token,value] of passwordResetTokens)if(value.userId===user.id)passwordResetTokens.delete(token);
-    const transport=resetMailTransport(),from=process.env.SMTP_FROM||"TourBoard <offers@tourboard.online>";
+    const transport=resetMailTransport("info"),from=mailFrom("info");
     const html='<div style="font-family:Arial,sans-serif;color:#20344d;max-width:560px;margin:auto"><h2 style="color:#1769b2">Восстановление пароля TourBoard</h2><p>Код для восстановления пароля:</p><div style="font-size:32px;font-weight:700;letter-spacing:8px;padding:16px 20px;background:#f1f6fc;border-radius:10px;text-align:center">'+code+'</div><p>Код действует 3 минуты. Если вы не запрашивали восстановление пароля, просто проигнорируйте это письмо.</p></div>';
     await transport.sendMail({from,to:storedEmail,subject:"Код восстановления пароля TourBoard",html,text:"Код восстановления пароля TourBoard: "+code+"\nКод действует 3 минуты."});
    }
@@ -1164,10 +1160,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to))return send(res,400,{error:"Укажите корректный Email получателя"});
    if(!subject)return send(res,400,{error:"Укажите тему письма"});
    if(!html||html.length>8000000)return send(res,400,{error:"Письмо пустое или слишком большое (максимум 8 МБ)"});
-   const smtpHost=process.env.SMTP_HOST||"smtp.spaceweb.ru",smtpPort=Number(process.env.SMTP_PORT||465),smtpUser=process.env.SMTP_USER||"offers@tourboard.online",smtpPass=process.env.SMTP_PASS;
-   if(!smtpPass)return send(res,503,{error:"SMTP не настроен на сервере: задайте SMTP_PASS в server/.env"});
-   let nodemailer;try{nodemailer=require("nodemailer")}catch{return send(res,503,{error:"Не установлен Nodemailer. Выполните npm install в папке server"})}
-   if(!mailTransport)mailTransport=nodemailer.createTransport({host:smtpHost,port:smtpPort,secure:String(process.env.SMTP_SECURE||"true").toLowerCase()==="true",auth:{user:smtpUser,pass:smtpPass},connectionTimeout:15000,greetingTimeout:15000,socketTimeout:30000});
+   const transport=resetMailTransport("offers");
    // Compact the editor-generated computed CSS before transport.
    html=compactEmailHtmlStyles(html);
    html=html.replace(/>\s+</g, "><").replace(/<!--[\s\S]*?-->/g, "");
@@ -1209,20 +1202,20 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
     });
     html+="<img src=\""+PUBLIC_URL+"/t/p/"+token+".gif\" width=\"1\" height=\"1\" alt=\"\" style=\"display:none!important;width:1px;height:1px;border:0\">";
    }
-   const from=process.env.SMTP_FROM||'TourBoard <offers@tourboard.online>',replyTo=organizationEmail||undefined;
+   const from=mailFrom("offers"),replyTo=organizationEmail||undefined;
    const plainFromHtml=source=>source.replace(/<\/\s*(p|div|tr|h[1-6])\s*>/gi,"\n").replace(/<br\s*\/?\s*>/gi,"\n").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/\s{2,}/g," ").trim();
    const text=plainFromHtml(html);
-   const info=await mailTransport.sendMail({from,to,subject,html,text,replyTo});
+   const info=await transport.sendMail({from,to,subject,html,text,replyTo});
    if(pendingShare){
     db.analyticsShares=db.analyticsShares||{};db.analyticsShares[shareId]=pendingShare;recordAnalyticsEvent(db,pendingShare,"share_created");recordAnalyticsEvent(db,pendingShare,"email_sent");write(db);
    }
    let organizationCopySent=true;
    if(sendOrganizationCopy){
-    try{await mailTransport.sendMail({from,to:organizationEmail,subject,html:organizationCopyHtml,text:plainFromHtml(organizationCopyHtml),replyTo});}
+    try{await transport.sendMail({from,to:organizationEmail,subject,html:organizationCopyHtml,text:plainFromHtml(organizationCopyHtml),replyTo});}
     catch(copyError){organizationCopySent=false;console.error("Organization copy email error:",copyError.code||"",copyError.message)}
    }
    return send(res,200,{ok:true,messageId:info.messageId,accepted:info.accepted,analyticsSkipped:organizationRecipient,organizationCopySent,warning:organizationCopySent?undefined:"Письмо туристу отправлено, но копию организации отправить не удалось."});
-  }catch(e){console.error("Collection email error:",e.code||"",e.message);return send(res,502,{error:e.code==="EAUTH"?"SMTP не принял логин или пароль. Проверьте SMTP_USER и SMTP_PASS.":e.code==="ETIMEDOUT"||e.code==="ECONNECTION"?"Не удалось подключиться к SMTP-серверу. Проверьте SMTP_HOST, порт и TLS.":e.message||"Не удалось отправить письмо"})}
+  }catch(e){console.error("Collection email error:",e.code||"",e.message);return send(res,502,{error:e.code==="EAUTH"?"SMTP не принял логин или пароль. Проверьте SMTP_OFFERS_USER и SMTP_OFFERS_PASS (или старые SMTP_USER и SMTP_PASS).":e.code==="ETIMEDOUT"||e.code==="ECONNECTION"?"Не удалось подключиться к SMTP-серверу. Проверьте SMTP_OFFERS_HOST, порт и TLS.":e.message||"Не удалось отправить письмо"})}
  }
  if(req.method==="POST"&&u.pathname==="/api/booking-request"){
   try{
@@ -1256,14 +1249,10 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const table=rows=>rows.map(([label,value])=>'<tr><td style="padding:9px 12px;color:#68788c;border-bottom:1px solid #e7edf4;width:38%">'+escHtml(label)+'</td><td style="padding:9px 12px;font-weight:600;border-bottom:1px solid #e7edf4">'+escHtml(value)+'</td></tr>').join("");
    const html='<div style="font-family:Arial,sans-serif;color:#20344d;max-width:700px;margin:auto"><h2 style="color:#1769b2">Новый запрос на бронирование</h2><p>Клиент оставил запрос со страницы обратной связи TourBoard.</p><h3>Подборка</h3><p><strong>'+escHtml(val(item.title))+'</strong></p><p>Менеджер, который отправлял подборку: <strong>'+escHtml(managerName)+'</strong></p><h3>Выбранный вариант и данные бронирования</h3><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">'+table(booking)+'</table><h3>Клиент в сервисе TourBoard</h3><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">'+table([["Имя",val(client.name)],["Телефон",val(client.phone)],["Почта",val(client.email)]])+'</table><h3>Контактные данные из запроса</h3><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">'+table([["Имя",name],["Телефон",phone]])+'</table><p style="margin-top:24px;color:#78879a;font-size:12px">Письмо сформировано автоматически сервисом TourBoard.</p></div>';
    const plain="Новый запрос на бронирование\n\nПодборка: "+val(item.title)+"\nМенеджер, который отправлял подборку: "+managerName+"\n\n"+booking.map(([k,v])=>k+": "+v).join("\n")+"\n\nКлиент в сервисе TourBoard:\nИмя: "+val(client.name)+"\nТелефон: "+val(client.phone)+"\nПочта: "+val(client.email)+"\n\nДанные из запроса:\nИмя: "+name+"\nТелефон: "+phone;
-   const smtpHost=process.env.SMTP_HOST||"smtp.spaceweb.ru",smtpPort=Number(process.env.SMTP_PORT||465),smtpUser=process.env.SMTP_USER||"offers@tourboard.online",smtpPass=process.env.SMTP_PASS;
-   if(!smtpPass)return send(res,503,{error:"SMTP не настроен на сервере: задайте SMTP_PASS в server/.env"});
-   let nodemailer;try{nodemailer=require("nodemailer")}catch{return send(res,503,{error:"Не установлен Nodemailer. Выполните npm install в папке server"})}
-   if(!mailTransport)mailTransport=nodemailer.createTransport({host:smtpHost,port:smtpPort,secure:String(process.env.SMTP_SECURE||"true").toLowerCase()==="true",auth:{user:smtpUser,pass:smtpPass},connectionTimeout:15000,greetingTimeout:15000,socketTimeout:30000});
-   const from=process.env.SMTP_FROM||"TourBoard <offers@tourboard.online>";
-   const info=await mailTransport.sendMail({from,to,subject:"Запрос на бронирование — "+val(item.title).slice(0,120),html,text:plain,replyTo:to});
+   const transport=resetMailTransport("offers"),from=mailFrom("offers");
+   const info=await transport.sendMail({from,to,subject:"Запрос на бронирование — "+val(item.title).slice(0,120),html,text:plain,replyTo:to});
    return send(res,200,{ok:true,message:"Запрос отправлен",messageId:info.messageId});
-  }catch(e){console.error("Booking request email error:",e.code||"",e.message);return send(res,502,{error:e.code==="EAUTH"?"SMTP не принял логин или пароль. Проверьте SMTP_USER и SMTP_PASS.":e.code==="ETIMEDOUT"||e.code==="ECONNECTION"?"Не удалось подключиться к SMTP-серверу. Проверьте SMTP_HOST, порт и TLS.":e.message||"Не удалось отправить запрос"})}
+  }catch(e){console.error("Booking request email error:",e.code||"",e.message);return send(res,502,{error:e.code==="EAUTH"?"SMTP не принял логин или пароль. Проверьте SMTP_OFFERS_USER и SMTP_OFFERS_PASS (или старые SMTP_USER и SMTP_PASS).":e.code==="ETIMEDOUT"||e.code==="ECONNECTION"?"Не удалось подключиться к SMTP-серверу. Проверьте SMTP_HOST, порт и TLS.":e.message||"Не удалось отправить запрос"})}
  }
  if(req.method==="GET"&&u.pathname==="/api/collections"){
   const user=requireUser(req,res);if(!user)return;
@@ -1395,8 +1384,8 @@ async function start(){
  const migrationsDir=path.join(__dirname,"db","migrations");
  const migrations=fs.readdirSync(migrationsDir).filter(name=>name.endsWith(".sql")&&/^[0-9]{3}_/.test(name)).sort().map(name=>({name,sql:fs.readFileSync(path.join(migrationsDir,name),"utf8")}));
  dbCache=await pgStore.initialize(schema,migrations);
- subscriptionNotifications=createSubscriptionNotificationService({pool:pgStore.pool,read,orgSettingsFor,resetMailTransport,recordSystemEvent});
- creatorNotifications=createCreatorNotificationService({pool:pgStore.pool,read,resetMailTransport,recordSystemEvent});
+ subscriptionNotifications=createSubscriptionNotificationService({pool:pgStore.pool,read,orgSettingsFor,resetMailTransport,mailFrom,recordSystemEvent});
+ creatorNotifications=createCreatorNotificationService({pool:pgStore.pool,read,resetMailTransport,mailFrom,recordSystemEvent});
  fs.writeFileSync(DATA,JSON.stringify(dbCache,null,2),"utf8");
  await provisionCreator();
  runCollectionRetention();

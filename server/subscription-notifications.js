@@ -74,7 +74,7 @@ function dueSubscriptionReminder(expiresAt, now = Date.now(), requestedTimeZone 
 }
 
 function createSubscriptionNotificationService({
-  pool, read, orgSettingsFor, resetMailTransport, recordSystemEvent,
+  pool, read, orgSettingsFor, resetMailTransport, mailFrom, recordSystemEvent,
   now = () => Date.now(), randomBytes = crypto.randomBytes, logger = console
 }) {
   if (!pool || typeof read !== "function" || typeof orgSettingsFor !== "function") {
@@ -153,7 +153,7 @@ function createSubscriptionNotificationService({
           await pool.query("UPDATE notification_deliveries SET status='cancelled',last_error='Отменено: досрочное прекращение доступа отменено до отправки',updated_at=NOW() WHERE id=$1", [item.id]);
           continue;
         }
-        const transport = resetMailTransport(), from = process.env.SMTP_FROM || "TourBoard <offers@tourboard.online>";
+        const transport = resetMailTransport("info"), from = typeof mailFrom === "function" ? mailFrom("info") : (process.env.SMTP_INFO_FROM || "TourBoard <info@tourboard.online>");
         smtpAttempted = true;
         const info = await transport.sendMail({ from, to: item.recipient, subject: item.payload.subject, html: item.payload.html, text: item.payload.text });
         await pool.query("UPDATE notification_deliveries SET status='sent',sent_at=NOW(),last_error=NULL,updated_at=NOW() WHERE id=$1", [item.id]);

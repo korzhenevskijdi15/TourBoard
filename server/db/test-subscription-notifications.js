@@ -62,7 +62,8 @@ async function main() {
   const db = { users: {}, organizations: {} };
   const orgSettingsFor = (_db, user) => ({ email: _db.organizations[user.id]?.settings?.email || "", companyName: "Тестовая организация", timeZone: _db.organizations[user.id]?.settings?.timeZone || "Europe/Moscow" });
   const service = createSubscriptionNotificationService({
-    pool, read: () => db, orgSettingsFor, resetMailTransport: () => transportFactory(),
+    pool, read: () => db, orgSettingsFor, resetMailTransport: channel => { assert.equal(channel, "info"); return transportFactory(); },
+    mailFrom: channel => { assert.equal(channel, "info"); return "TourBoard <info@tourboard.online>"; },
     recordSystemEvent: async (...args) => eventLog.push(args),
     now: () => now,
     randomBytes: size => Buffer.from(String(++generatedId).padStart(size * 2, "0").slice(-size * 2), "hex"),
@@ -120,6 +121,7 @@ async function main() {
     assert.equal(Number(success.rows[0].attempts), 1);
     assert.equal(sentMessages.length, 1);
     assert.equal(sentMessages[0].to, organizations.get(successOrg));
+    assert.equal(sentMessages[0].from, "TourBoard <info@tourboard.online>");
 
     // Two concurrent workers can observe the same due row, but only one can claim and send it.
     const concurrentOrg = prefix + "-concurrent";

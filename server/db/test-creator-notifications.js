@@ -61,7 +61,8 @@ async function main() {
   const service=createCreatorNotificationService({
     pool,
     read:()=>({users:{creator}}),
-    resetMailTransport:()=>({sendMail:async message=>{sent.push(message)}}),
+    resetMailTransport:channel=>{assert.equal(channel,"info");return {sendMail:async message=>{sent.push(message)}};},
+    mailFrom:channel=>{assert.equal(channel,"info");return "TourBoard <info@tourboard.online>";},
     recordSystemEvent:async (...args)=>events.push(args),
     logger:{error(){}}
   });
@@ -83,6 +84,7 @@ async function main() {
   }
   assert.equal(sent.length,4);
   assert.ok(sent.every(message=>message.to==="owner@example.com"));
+  assert.ok(sent.every(message=>message.from==="TourBoard <info@tourboard.online>"));
   assert.match(sent.find(message=>message.subject.includes("Удаление организации")).subject,/Альфа/);
   assert.equal([...pool.rows.values()].filter(row=>row.status==="sent").length,4);
   assert.equal(events.length,4);
