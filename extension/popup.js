@@ -22,7 +22,7 @@ async function loadOrganizationBrand(){
   const brand=response.ok?await response.json():{authenticated:false};
   isAuthenticated=!!brand.authenticated;
   if(company)company.textContent=brand.companyName||"TourBoard";
-  if(manager)manager.textContent=isAuthenticated?(brand.user?.name||brand.user?.username||"Менеджер"):"";
+  if(manager)manager.textContent=isAuthenticated?(brand.user?.displayName||brand.user?.name||brand.user?.username||"Менеджер"):"";
   if(cabinetButton){
    cabinetButton.textContent=isAuthenticated?"В личный кабинет":"Войти";
    cabinetButton.title=isAuthenticated?"Открыть веб-кабинет":"Войти в TourBoard";
