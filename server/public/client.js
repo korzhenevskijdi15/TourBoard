@@ -449,11 +449,11 @@ function defaultEmailBodyHtml(){
     const socials=manager.querySelector(".client-manager-buttons");
     if(socials){
      const links=[...socials.querySelectorAll("a")].filter(a=>{const href=a.getAttribute("href")||"";return href.startsWith("https://")||href.startsWith("http://")});
-     const contactTable=doc.createElement("table");contactTable.setAttribute("role","presentation");contactTable.setAttribute("cellpadding","0");contactTable.setAttribute("cellspacing","0");contactTable.setAttribute("border","0");contactTable.setAttribute("width","100%");
+     const contactTable=document.createElement("table");contactTable.setAttribute("role","presentation");contactTable.setAttribute("cellpadding","0");contactTable.setAttribute("cellspacing","0");contactTable.setAttribute("border","0");contactTable.setAttribute("width","100%");
      contactTable.style.cssText="width:100%;max-width:100%;border-collapse:collapse;table-layout:auto;margin:12px 0 0";
-     const tbody=doc.createElement("tbody");contactTable.appendChild(tbody);
+     const tbody=document.createElement("tbody");contactTable.appendChild(tbody);
      links.forEach(link=>{
-      const tr=doc.createElement("tr"),td=doc.createElement("td");
+      const tr=document.createElement("tr"),td=document.createElement("td");
       td.setAttribute("align","left");td.style.cssText="padding:0 0 7px;text-align:left;white-space:normal";
       const a=link.cloneNode(true);a.style.cssText="display:inline-block;width:auto;max-width:100%;margin:0;padding:8px 12px;background:#eef2f7;border:1px solid #e2eaf2;border-radius:18px;color:#315b83;text-decoration:none;font:700 12px/1.3 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;word-break:break-word";
       a.querySelectorAll("img").forEach(img=>{img.setAttribute("width","18");img.setAttribute("height","18");img.style.cssText="display:inline-block;width:18px;height:18px;max-width:18px;max-height:18px;border:0;vertical-align:middle;margin-right:5px"});
@@ -478,7 +478,7 @@ function defaultEmailBodyHtml(){
     }
     if(paramsCell){paramsCell.removeAttribute("width");paramsCell.style.cssText="display:block;width:100%;max-width:100%;padding:0;vertical-align:top"}
     const tbody=table.querySelector("tbody")||table;
-    const imageRow=doc.createElement("tr"),paramsRow=doc.createElement("tr");
+    const imageRow=document.createElement("tr"),paramsRow=document.createElement("tr");
     if(imageCell){imageCell.setAttribute("width","100%");imageCell.style.cssText="display:block;width:100%;max-width:100%;padding:0 0 14px;vertical-align:top";imageRow.appendChild(imageCell)}
     if(paramsCell){paramsCell.setAttribute("width","100%");paramsCell.style.cssText="display:block;width:100%;max-width:100%;padding:0;vertical-align:top";paramsRow.appendChild(paramsCell)}
     tbody.innerHTML="";if(imageCell)tbody.appendChild(imageRow);if(paramsCell)tbody.appendChild(paramsRow);
