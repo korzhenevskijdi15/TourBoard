@@ -337,7 +337,7 @@ function premiumEmailBodyHtml(collection){
  html=html.replace(/<td style="padding:22px 26px;background:#0a1815;color:#10231f">/g,'<td align="center" style="padding:40px 30px;background:#0a1815;color:#f3eee2;border:1px solid #cfae6d;text-align:center">');
  html=html.replace(/font:italic 18px\/1\.55 Georgia,Times New Roman,serif/g,'font:400 27px\/1.2 Georgia,"Times New Roman",serif;text-align:center');
  html=html.replace(/font:13px\/1\.5 Arial,Helvetica,sans-serif/g,'font:13px\/1.5 Arial,Helvetica,sans-serif;text-align:center');
- html=html.replace(/(<strong>[^<]*<\\/strong>)(<a href="[^"]+" style="display:inline-block;margin:7px 10px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none">)/g,'$1<br><a href="$2'.replace('<a href="$2','<a href="'));
+ html=html.replace(/(<strong>[^<]*<\/strong>)(<a href="[^"]+" style="display:inline-block;margin:7px 10px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none">)/g,'$1<br>$2');
  html=html.replace(/margin:7px 10px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none/g,"margin:10px 8px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none");
  html=html.replace(/padding:22px 24px 16px;text-align:center/g,"padding:22px 24px 16px;text-align:left");
  html=html.replace(/letter-spacing:2px;color:#cfae6d;text-align:center;text-transform:uppercase/g,"letter-spacing:2px;color:#cfae6d;text-align:left;text-transform:uppercase");
@@ -357,6 +357,10 @@ function premiumEmailBodyHtml(collection){
  html=html.replace(/font:14px\/1\.6 Georgia,Times New Roman,serif/g,'font:14px\/1.6 Arial,Helvetica,sans-serif;text-align:center');
  html=html.replace(/border:1px solid #f3eee2;color:#f3eee2;text-decoration:none;font:13px Arial,Helvetica,sans-serif/g,'border:0;background:#cfae6d;color:#10231f;text-decoration:none;font:13px Arial,Helvetica,sans-serif;border-radius:0');
  html=html.replace(/border-top:1px solid #f3eee2;font:11px\/1\.6 Arial,Helvetica,sans-serif;color:#a9b8b1/g,'border-top:1px solid #365049;font:11px\/1.6 Arial,Helvetica,sans-serif;color:#a9b8b1');
+ html=html.replace(/padding:22px 24px 16px;text-align:center/g,"padding:22px 24px 16px;text-align:left");
+ html=html.replace(/letter-spacing:2px;color:#cfae6d;text-align:center;text-transform:uppercase/g,"letter-spacing:2px;color:#cfae6d;text-align:left;text-transform:uppercase");
+ html=html.replace(/margin:0 auto;font:25px\\/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center/g,'margin:0;font:25px\\/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:left');
+ html=html.replace(/font:12px\\/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:center/g,"font:12px\\/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:left");
  return html;
 }
 function recolorPremiumMarkup(markup){let html=String(markup).replace(/background:\s*#231f1c/gi,"background:#0a1815").replace(/background:\s*#fffaf0/gi,"background:#0a1815").replace(/background:\s*#fff\b/gi,"background:#10231f").replace(/color:\s*#fff\b/gi,"color:#10231f");const colors={"#f6f1e7":"#10231f","#231f1c":"#f3eee2","#b0432a":"#cfae6d","#756c61":"#a9b8b1","#e8dfd1":"#365049","#e6ded2":"#365049","#eee8df":"#365049","#f0a58f":"#cfae6d","#39332e":"#f3eee2","#665532":"#a9b8b1"};return html.replace(/#(?:f6f1e7|231f1c|b0432a|756c61|e8dfd1|e6ded2|eee8df|f0a58f|39332e|665532)/gi,color=>colors[color.toLowerCase()]||color);}
