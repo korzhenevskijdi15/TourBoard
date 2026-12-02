@@ -61,7 +61,8 @@ async function main() {
   const service=createCreatorNotificationService({
     pool,
     read:()=>({users:{creator}}),
-    resetMailTransport:()=>({sendMail:async message=>{sent.push(message)}}),
+    resetMailTransport:channel=>{assert.equal(channel,"info");return {sendMail:async message=>{sent.push(message)}};},
+    mailFrom:channel=>{assert.equal(channel,"info");return "TourBoard <info@tourboard.online>";},
     recordSystemEvent:async (...args)=>events.push(args),
     logger:{error(){}}
   });
