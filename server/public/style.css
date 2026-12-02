@@ -1664,3 +1664,14 @@ body.subscription-readonly #editor .actions{opacity:.55}
 .client-template-premium .premium-offer-content>.premium-offer-kicker,.client-template-premium .premium-offer-content>h2,.client-template-premium .premium-offer-content>.premium-location,.client-template-premium .premium-offer-content>.premium-description,.client-template-premium .premium-offer-content>.premium-description-toggle{text-align:center}
 .client-template-premium .premium-offer-content>.premium-description{max-width:680px;margin:17px auto 7px}
 .client-template-premium .premium-offer-content>.premium-description-toggle{display:block;margin:0 auto 8px}
+
+/* Premium typography system: Georgia for editorial emphasis, Arial for interface data. */
+.client-template-premium .premium-hero h1{font-family:Georgia,"Times New Roman",serif}
+.client-template-premium .premium-manager strong{font:400 18px/1.3 Georgia,"Times New Roman",serif}
+.client-template-premium .premium-manager p{font:14px/1.6 Arial,Helvetica,sans-serif;font-style:normal}
+.client-template-premium .premium-manager-links,.client-template-premium .premium-manager-links a{font:13px/1.5 Arial,Helvetica,sans-serif}
+.client-template-premium .premium-offer h2,.client-template-premium .premium-description,.client-template-premium .premium-price,.client-template-premium .premium-final h2{font-family:Georgia,"Times New Roman",serif}
+.client-template-premium .premium-location{font:13px/1.5 Arial,Helvetica,sans-serif;font-style:normal}
+.client-template-premium .premium-detail span,.client-template-premium .premium-detail strong{font-family:Arial,Helvetica,sans-serif}
+.client-template-premium .premium-price-caption,.client-template-premium .premium-cta,.client-template-premium .premium-final a,.client-template-premium .premium-footer{font-family:Arial,Helvetica,sans-serif}
+.client-template-premium .premium-contacts,.client-template-premium .premium-contacts a,.client-template-premium .premium-trip-meta span,.client-template-premium .premium-eyebrow,.client-template-premium .premium-offer-kicker{font-family:Arial,Helvetica,sans-serif}
