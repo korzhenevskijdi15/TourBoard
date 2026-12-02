@@ -367,8 +367,8 @@ const app=http.createServer(async(req,res)=>{
  if(req.method==="GET"&&u.pathname==="/api/notification-deliveries"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   try{
-   const result=await pgStore.pool.query("SELECT id,organization_id,recipient,notification_type,scheduled_for,updated_at,attempts,last_error FROM notification_deliveries WHERE status='unknown' ORDER BY updated_at DESC LIMIT 100");
-   return send(res,200,result.rows.map(row=>{const admin=db.users?.[row.organization_id],settings=admin?orgSettingsFor(db,admin):{};return {...row,organizationName:settings.companyName||row.organization_id}}));
+   const result=await pgStore.pool.query("SELECT id,organization_id,recipient,notification_type,scheduled_for,sent_at,updated_at,status,attempts,last_error,payload FROM notification_deliveries ORDER BY COALESCE(sent_at,updated_at,scheduled_for) DESC,id DESC LIMIT 100");
+   return send(res,200,result.rows.map(row=>{const admin=db.users?.[row.organization_id],settings=admin?orgSettingsFor(db,admin):{};return {...row,organizationName:settings.companyName||row.organization_id||"Системное уведомление"}}));
   }catch(error){console.error("Unknown notification list error:",error.message);return send(res,503,{error:"Не удалось загрузить уведомления с неопределённым результатом"})}
  }
  const deliveryResolveMatch=u.pathname.match(/^\/api\/notification-deliveries\/([^/]+)\/resolve$/);
