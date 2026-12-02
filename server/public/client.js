@@ -418,7 +418,40 @@ function defaultEmailBodyHtml(){
  const emailMaxWidth=(currentTemplate==="simple"||currentTemplate==="modern")?"600px":"880px";
  clone.style.cssText=`width:100%;max-width:${emailMaxWidth};margin:0 auto;padding:0;background:#fff;color:#263b59;font-family:Arial,sans-serif;box-sizing:border-box`;
  const emailShell=clone.querySelector(".client-shell");if(emailShell){emailShell.style.setProperty("width","100%","important");emailShell.style.setProperty("max-width",(currentTemplate==="simple"||currentTemplate==="modern")?"600px":"880px","important");emailShell.style.setProperty("margin-left","auto","important");emailShell.style.setProperty("margin-right","auto","important");emailShell.style.setProperty("box-sizing","border-box","important");}const emailMain=clone.querySelector(".client-main");if(emailMain){emailMain.style.setProperty("margin-left","auto","important");emailMain.style.setProperty("margin-right","auto","important");emailMain.style.setProperty("width","100%","important");}
- if(currentTemplate==="simple"){
+ // Universal template email normalization: padded manager panel, stacked address,
+  // and image height matched to the rendered parameter column.
+  if(currentTemplate==="detailed"){
+   clone.querySelectorAll(".universal-offer-heading").forEach(header=>{
+    header.style.cssText="display:block;width:100%;margin:0 0 18px;padding:0;clear:both;box-sizing:border-box";
+    const title=header.querySelector("h2");if(title)title.style.cssText="display:block;width:100%;margin:0 0 6px;padding:0;color:#14243b;font:26px/1.25 Georgia,'Times New Roman',serif;white-space:normal;overflow-wrap:anywhere;box-sizing:border-box";
+    const address=header.querySelector(".client-location");if(address)address.style.cssText="display:block;width:100%;max-width:100%;clear:both;margin:0;padding:0;color:#68788c;font:13px/1.5 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;word-break:break-word;box-sizing:border-box";
+   });
+   const manager=clone.querySelector(".client-manager-intro");
+   if(manager){
+    manager.style.cssText="display:block;width:100%;max-width:100%;margin:0 0 22px;padding:22px 24px;background:#f5f7fa;border:1px solid #e3e8ef;border-radius:10px;box-sizing:border-box;overflow:hidden";
+    const avatar=manager.querySelector(".client-manager-avatar");if(avatar)avatar.style.cssText="display:inline-flex;vertical-align:middle;margin:0 12px 10px 0";
+    const copy=manager.querySelector(".client-manager-copy");if(copy)copy.style.cssText="display:block;width:100%;max-width:100%;min-width:0;margin:0;padding:0;box-sizing:border-box";
+    const name=manager.querySelector(".client-manager-copy>strong");if(name)name.style.cssText="display:block;margin:0 0 6px;color:#263b59;font:700 18px/1.35 Arial,Helvetica,sans-serif";
+    const welcome=manager.querySelector(".client-manager-copy>p");if(welcome)welcome.style.cssText="display:block;margin:0;color:#68788c;font:14px/1.6 Arial,Helvetica,sans-serif";
+    const socials=manager.querySelector(".client-manager-buttons");if(socials){socials.style.cssText="display:block;width:100%;max-width:100%;margin:14px 0 0;padding:0;box-sizing:border-box";socials.querySelectorAll("a").forEach(a=>a.style.cssText="display:inline-block;margin:0 8px 6px 0;padding:8px 13px;border-radius:20px;background:#eef2f7;color:#315b83;text-decoration:none;font:700 12px/1.3 Arial,Helvetica,sans-serif;white-space:nowrap;box-sizing:border-box");}
+   }
+   clone.querySelectorAll(".universal-layout").forEach(table=>{
+    table.style.cssText="width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 18px";
+    const originalTable=shell.querySelector(".universal-layout");
+    const originalParams=originalTable?.querySelector(".universal-params-cell");
+    const targetImage=table.querySelector(".universal-image-cell");
+    const targetLink=table.querySelector(".universal-image-link");
+    const targetImg=targetLink?.querySelector("img");
+    const measuredHeight=originalParams?Math.round(originalParams.getBoundingClientRect().height):0;
+    if(targetImage&&targetLink&&targetImg&&measuredHeight>0){
+     targetImage.style.cssText="width:44%;padding:0 18px 0 0;vertical-align:top";
+     targetLink.style.cssText="display:block;width:100%;height:"+measuredHeight+"px;overflow:hidden;border-radius:8px";
+     targetImg.setAttribute("height",String(measuredHeight));
+     targetImg.style.cssText="display:block;width:100%;height:"+measuredHeight+"px;max-width:100%;object-fit:cover;border:0";
+    }
+   });
+  }
+  if(currentTemplate==="simple"){
   // The template contains inline fixed widths (often 600px) copied from the
   // live page. Those widths keep cards/photo/body pinned to the left in the
   // email editor even when the outer shell is centered. Normalize the whole
