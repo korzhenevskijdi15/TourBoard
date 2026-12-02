@@ -211,7 +211,7 @@ function equalizeCardsPricePanels(){
  });
 }
 let currentCollection=null,currentTemplate="modern",managerMode=false;
-const templateLabels={detailed:"Универсальный",simple:"Строгий","cards-scroll":"Карточки с прокруткой",modern:"Современный",travel:"Морской бриз",journal:"Журнал"};
+const templateLabels={detailed:"Универсальный",simple:"Строгий","cards-scroll":"Карточки с прокруткой",modern:"Современный",travel:"Морской бриз",journal:"Журнал",premium:"Премиум"};
 const socialLabels={telegram:"Telegram",whatsapp:"WhatsApp",max:"MAX",vk:"ВКонтакте"};
 function initCollectionControls(collection){
  currentCollection=collection;currentTemplate=collection.template||"modern";
@@ -328,8 +328,8 @@ function journalEmailBodyHtml(collection){
  const contacts=(phone?"<a href=\""+emailSafeHref("tel:"+phone.replace(/[^+\d]/g,""))+"\" style=\"display:block;color:#231f1c;text-decoration:none;font:13px/1.5 Arial,Helvetica,sans-serif\">"+esc(phone)+"</a>":"")+(email?"<a href=\""+emailSafeHref("mailto:"+email)+"\" style=\"display:block;color:#b0432a;text-decoration:none;font:12px/1.5 Arial,Helvetica,sans-serif\">"+esc(email)+"</a>":"");
  return "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" align=\"center\" style=\"width:100%;max-width:600px;margin:0 auto;border-collapse:collapse;background:#f6f1e7;color:#231f1c;font-family:Arial,Helvetica,sans-serif\"><tr><td><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td style=\"padding:18px 22px;border-bottom:1px solid #231f1c\">"+(logo?"<img src=\""+logo+"\" width=\"130\" alt=\""+esc(company)+"\" style=\"display:block;width:130px;max-width:100%;height:auto;border:0\">":"<strong style=\"font:16px Arial,Helvetica,sans-serif\">"+esc(company)+"</strong>")+"</td><td align=\"right\" style=\"padding:18px 22px 18px 0;border-bottom:1px solid #231f1c\">"+contacts+"</td></tr></table></td></tr><tr><td style=\"padding:38px 26px 26px;text-align:center\"><div style=\"font:10px Arial,Helvetica,sans-serif;letter-spacing:3px;color:#b0432a\">ПОДБОРКА ТУРОВ</div><div style=\"padding:14px 0 18px;font:italic 38px/1.1 Georgia,Times New Roman,serif;color:#231f1c\">"+esc(value(collection.title,"Подборка отдыха"))+"</div>"+(meta?"<table role=\"presentation\" align=\"center\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>"+meta+"</tr></table>":"")+"</td></tr>"+managerRow+"<tr><td style=\"padding:0 26px 24px\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">"+offerRows+"</table></td></tr><tr><td style=\"padding:28px 26px;text-align:center\"><div style=\"font:italic 24px/1.3 Georgia,Times New Roman,serif\">Не нашли подходящий вариант?</div><p style=\"font:14px/1.6 Georgia,Times New Roman,serif\">Напишите менеджеру — подберём отдых под ваши пожелания.</p><a href=\""+emailSafeHref(primaryContact())+"\" style=\"display:inline-block;padding:12px 22px;border:1px solid #231f1c;color:#231f1c;text-decoration:none;font:13px Arial,Helvetica,sans-serif\">Связаться с менеджером</a></td></tr><tr><td style=\"padding:18px;text-align:center;border-top:1px solid #231f1c;font:11px/1.6 Arial,Helvetica,sans-serif;color:#756c61\"><strong style=\"color:#231f1c\">"+esc(company)+"</strong>"+(address?"<br>"+esc(address):"")+(website?"<br><a href=\""+emailSafeHref(website)+"\" style=\"color:#b0432a;text-decoration:none\">"+esc(website.replace(/^https?:\/\//,""))+"</a>":"")+"</td></tr></table>";
 }
-function defaultEmailBodyHtml(){
- if(currentTemplate==="journal"&&currentCollection)return journalEmailBodyHtml(currentCollection);
+function premiumCollectionHtml(collection,offers){return recolorPremiumMarkup(journalCollectionHtml(collection,offers).replaceAll("journal-","premium-"));}\nfunction premiumEmailBodyHtml(collection){return recolorPremiumMarkup(journalEmailBodyHtml(collection));}\nfunction recolorPremiumMarkup(markup){const colors={"#f6f1e7":"#10231f","#231f1c":"#f3eee2","#b0432a":"#cfae6d","#756c61":"#a9b8b1","#e8dfd1":"#365049","#f0a58f":"#cfae6d"};return String(markup).replace(/#(?:f6f1e7|231f1c|b0432a|756c61|e8dfd1|f0a58f)/gi,color=>colors[color.toLowerCase()]||color);}\nfunction defaultEmailBodyHtml(){
+ if(currentTemplate==="journal"&&currentCollection)return journalEmailBodyHtml(currentCollection);\n if(currentTemplate==="premium"&&currentCollection)return premiumEmailBodyHtml(currentCollection);
  if(currentTemplate==="modern"&&currentCollection)return modernEmailBodyHtml(currentCollection);
  if(currentTemplate==="travel"&&currentCollection)return travelEmailBodyHtml(currentCollection);
  const shell=document.querySelector(".client-shell");
@@ -884,7 +884,7 @@ function render(c){
  document.title=value(c.title,"Подбор отдыха");
  const offers=c.offers||[];
  const rawTemplate=c.template||"modern";
- const template=["detailed","simple","cards-scroll","modern","travel","journal"].includes(rawTemplate)?rawTemplate:"modern";
+ const template=["detailed","simple","cards-scroll","modern","travel","journal","premium"].includes(rawTemplate)?rawTemplate:"modern";
  document.body.className="client-page client-template-"+template;
  const first=offers[0]||{};
  const heading=value(c.title,"Подбор отдыха");
@@ -910,7 +910,7 @@ function render(c){
  ${offersHeading}
  <section class="client-offers ${template==="cards-scroll"?"client-offers-scroll":""}">${offers.length?offers.map(template==="cards-scroll"?cardsScrollOffer:template==="simple"?strictOffer:template==="detailed"?universalOffer:template==="travel"?travelOffer:offerCard).join(""):'<div class="client-empty">В подборке пока нет предложений.</div>'}</section>
  <section class="client-last-cta"><h2>Не нашли подходящий вариант?</h2><p>Напишите менеджеру — подберём отдых под ваши пожелания.</p><a href="${primaryContact()}" target="_blank" rel="noopener">Связаться с менеджером</a></section>`;
- if(template==="journal")app.innerHTML=journalCollectionHtml(c,offers);
+ if(template==="journal")app.innerHTML=journalCollectionHtml(c,offers);\n if(template==="premium")app.innerHTML=premiumCollectionHtml(c,offers);
  app.querySelectorAll(".client-offer").forEach((article,index)=>{const button=article.querySelector(".client-cta");if(button){button.href=location.origin+"/booking?collectionId="+encodeURIComponent(id)+"&offerIndex="+index;button.target="_blank";button.rel="noopener noreferrer";}});
  if(template!=="cards-scroll"){
   app.querySelectorAll(".client-description-toggle").forEach(button=>button.addEventListener("click",()=>{

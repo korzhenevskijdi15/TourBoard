@@ -104,7 +104,7 @@ function offerPriceLabel(o){
 }
 let editingId=null,offers=[],collectionTemplate="modern";
 const fields=[["hotel","Название объекта"],["location","Адрес"],["customImage","URL фото отеля"],["descriptionLink","Ссылка на описание"],["price","Стоимость"],["currency","Валюта (код: RUB, USD, EUR…)"],["tariff","Тариф"],["room","Номер"],["meal","Питание"],["flightIncluded","Перелёт"],["description","Описание"],["comment","Комментарий для клиента"]];
-const templateOptions=[["detailed","Универсальный"],["simple","Строгий"],["cards-scroll","Карточки с прокруткой"],["modern","Современный"],["travel","Морской бриз"],["journal","Журнал"]];
+const templateOptions=[["detailed","Универсальный"],["simple","Строгий"],["cards-scroll","Карточки с прокруткой"],["modern","Современный"],["travel","Морской бриз"],["journal","Журнал"],["premium","Премиум"]];
 const templateNames=Object.fromEntries(templateOptions);
 const allowedCollectionTemplates=Array.isArray(subscriptionAccess?.availableTemplates)?new Set(subscriptionAccess.availableTemplates):null;
 function configureCollectionTemplateOptions(selectedValue,keepUnavailable=false){
