@@ -423,9 +423,9 @@ function defaultEmailBodyHtml(){
   img.setAttribute("width","18");img.setAttribute("height","18");
   img.setAttribute("style","display:inline-block;width:18px;height:18px;max-width:18px;max-height:18px;object-fit:contain;border:0;vertical-align:middle");
  });
- const emailMaxWidth=(currentTemplate==="simple"||currentTemplate==="modern")?"600px":"880px";
+ const emailMaxWidth=(currentTemplate==="simple"||currentTemplate==="modern"||currentTemplate==="detailed")?"600px":"880px";
  clone.style.cssText=`width:100%;max-width:${emailMaxWidth};margin:0 auto;padding:0;background:#fff;color:#263b59;font-family:Arial,sans-serif;box-sizing:border-box`;
- const emailShell=clone.querySelector(".client-shell");if(emailShell){emailShell.style.setProperty("width","100%","important");emailShell.style.setProperty("max-width",(currentTemplate==="simple"||currentTemplate==="modern")?"600px":"880px","important");emailShell.style.setProperty("margin-left","auto","important");emailShell.style.setProperty("margin-right","auto","important");emailShell.style.setProperty("box-sizing","border-box","important");}const emailMain=clone.querySelector(".client-main");if(emailMain){emailMain.style.setProperty("margin-left","auto","important");emailMain.style.setProperty("margin-right","auto","important");emailMain.style.setProperty("width","100%","important");}
+ const emailShell=clone.querySelector(".client-shell");if(emailShell){emailShell.style.setProperty("width","100%","important");emailShell.style.setProperty("max-width",(currentTemplate==="simple"||currentTemplate==="modern"||currentTemplate==="detailed")?"600px":"880px","important");emailShell.style.setProperty("margin-left","auto","important");emailShell.style.setProperty("margin-right","auto","important");emailShell.style.setProperty("box-sizing","border-box","important");}const emailMain=clone.querySelector(".client-main");if(emailMain){emailMain.style.setProperty("margin-left","auto","important");emailMain.style.setProperty("margin-right","auto","important");emailMain.style.setProperty("width","100%","important");}
  // Universal template email normalization: padded manager panel, stacked address,
   // and image height matched to the rendered parameter column.
   if(currentTemplate==="detailed"){
@@ -436,39 +436,58 @@ function defaultEmailBodyHtml(){
    });
    const manager=clone.querySelector(".client-manager-intro");
    if(manager){
-    // Match the manager panel to the actual offer-card width, not the wider
-    // main column. Email clients may ignore percentage sizing on nested blocks.
-    const referenceOffer=shell.querySelector(".universal-offer");
-    const referenceOfferWidth=referenceOffer?Math.round(referenceOffer.getBoundingClientRect().width):0;
-    const managerWidth=referenceOfferWidth>0?referenceOfferWidth:600;
-    manager.style.cssText="display:block;width:"+managerWidth+"px;max-width:100%;min-width:0;margin:0 auto 22px;padding:18px 16px;background:#f5f7fa;border:1px solid #e3e8ef;border-radius:10px;box-sizing:border-box;overflow:hidden";
-    const avatar=manager.querySelector(".client-manager-avatar");if(avatar)avatar.style.cssText="display:inline-flex;vertical-align:middle;margin:0 12px 10px 0";
-    const copy=manager.querySelector(".client-manager-copy");if(copy)copy.style.cssText="display:block;width:100%;max-width:100%;min-width:0;margin:0;padding:0;box-sizing:border-box";
-    const name=manager.querySelector(".client-manager-copy>strong");if(name)name.style.cssText="display:block;margin:0 0 6px;color:#263b59;font:700 18px/1.35 Arial,Helvetica,sans-serif";
-    const welcome=manager.querySelector(".client-manager-copy>p");if(welcome)welcome.style.cssText="display:block;margin:0;color:#68788c;font:14px/1.6 Arial,Helvetica,sans-serif";
-    const socials=manager.querySelector(".client-manager-buttons");if(socials){socials.style.cssText="display:block;width:100%;max-width:100%;min-width:0;margin:14px 0 0;padding:0;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere";socials.querySelectorAll("a").forEach(a=>a.style.cssText="display:inline-block;max-width:100%;margin:0 8px 6px 0;padding:8px 13px;border-radius:20px;background:#eef2f7;color:#315b83;text-decoration:none;font:700 12px/1.3 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;box-sizing:border-box");}
+    // Use auto width and symmetric margins: email clients may ignore box-sizing.
+    manager.style.cssText="display:block;width:auto;max-width:none;min-width:0;margin:0 16px 18px;padding:16px 14px;background:#f5f7fa;border:1px solid #e3e8ef;border-radius:10px;overflow:hidden";
+    const avatar=manager.querySelector(".client-manager-avatar");
+    if(avatar){avatar.style.cssText="display:block;width:48px;height:48px;margin:0 0 10px;padding:0";const avatarImg=avatar.querySelector("img");if(avatarImg)avatarImg.style.cssText="display:block;width:48px;height:48px;max-width:48px;border:0;border-radius:50%;object-fit:cover";}
+    const copy=manager.querySelector(".client-manager-copy");
+    if(copy)copy.style.cssText="display:block;width:auto;max-width:100%;min-width:0;margin:0;padding:0";
+    const name=manager.querySelector(".client-manager-copy>strong");
+    if(name)name.style.cssText="display:block;width:auto;margin:0 0 6px;padding:0;color:#263b59;font:700 18px/1.35 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere";
+    const welcome=manager.querySelector(".client-manager-copy>p");
+    if(welcome)welcome.style.cssText="display:block;width:auto;margin:0;padding:0;color:#68788c;font:14px/1.6 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;word-wrap:break-word;word-break:break-word";
+    const socials=manager.querySelector(".client-manager-buttons");
+    if(socials){
+     const links=[...socials.querySelectorAll("a")].filter(a=>{const href=a.getAttribute("href")||"";return href.startsWith("https://")||href.startsWith("http://")});
+     const contactTable=doc.createElement("table");contactTable.setAttribute("role","presentation");contactTable.setAttribute("cellpadding","0");contactTable.setAttribute("cellspacing","0");contactTable.setAttribute("border","0");contactTable.setAttribute("width","100%");
+     contactTable.style.cssText="width:100%;max-width:100%;border-collapse:collapse;table-layout:auto;margin:12px 0 0";
+     const tbody=doc.createElement("tbody");contactTable.appendChild(tbody);
+     links.forEach(link=>{
+      const tr=doc.createElement("tr"),td=doc.createElement("td");
+      td.setAttribute("align","left");td.style.cssText="padding:0 0 7px;text-align:left;white-space:normal";
+      const a=link.cloneNode(true);a.style.cssText="display:inline-block;width:auto;max-width:100%;margin:0;padding:8px 12px;background:#eef2f7;border:1px solid #e2eaf2;border-radius:18px;color:#315b83;text-decoration:none;font:700 12px/1.3 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;word-break:break-word";
+      a.querySelectorAll("img").forEach(img=>{img.setAttribute("width","18");img.setAttribute("height","18");img.style.cssText="display:inline-block;width:18px;height:18px;max-width:18px;max-height:18px;border:0;vertical-align:middle;margin-right:5px"});
+      td.appendChild(a);tr.appendChild(td);tbody.appendChild(tr);
+     });
+     socials.replaceWith(contactTable);
+    }
    }
    clone.querySelectorAll(".universal-comment .universal-section-label").forEach(label=>{label.style.cssText="display:block;width:100%;margin:0 0 8px;padding:0;text-align:left;color:#315b83;font:700 12px/1.4 Arial,Helvetica,sans-serif;letter-spacing:.04em"});
    clone.querySelectorAll(".universal-comment").forEach(comment=>{comment.style.setProperty("width","100%","important");comment.style.setProperty("max-width","100%","important");comment.style.setProperty("min-width","0","important");comment.style.setProperty("box-sizing","border-box","important")});
-   clone.querySelectorAll(".universal-layout").forEach((table,index)=>{
-    table.style.cssText="width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 18px";
-    const originalTable=shell.querySelectorAll(".universal-layout")[index];
-    const originalParams=originalTable?.querySelector(".universal-params-cell");
-    const targetImage=table.querySelector(".universal-image-cell");
-    const targetLink=table.querySelector(".universal-image-link");
-    const targetImg=targetLink?.querySelector("img");
-    const measuredHeight=originalParams?Math.round(originalParams.getBoundingClientRect().height):0;
-    if(targetImage)targetImage.style.cssText="width:42%;padding:0;vertical-align:top;box-sizing:border-box";
-    const gutterCell=table.querySelector(".universal-gutter-cell");
-    if(gutterCell)gutterCell.style.cssText="width:20px;min-width:20px;padding:0;font-size:0;line-height:0";
+   clone.querySelectorAll(".universal-layout").forEach(table=>{
+    // Email clients may ignore media queries: use a real stacked table layout.
+    const imageCell=table.querySelector(".universal-image-cell");
+    const paramsCell=table.querySelector(".universal-params-cell");
+    const imageLink=imageCell?.querySelector(".universal-image-link");
+    const image=imageLink?.querySelector("img");
+    if(imageCell){
+     imageCell.removeAttribute("width");
+     imageCell.style.cssText="display:block;width:100%;max-width:100%;padding:0 0 14px;vertical-align:top";
+     if(imageLink)imageLink.style.cssText="display:block;width:100%;max-width:100%;height:auto;min-height:0;overflow:hidden;border-radius:8px";
+     if(image){image.removeAttribute("height");image.style.cssText="display:block;width:100%;max-width:100%;height:auto;max-height:none;object-fit:cover;border:0;border-radius:8px"}
+    }
+    if(paramsCell){paramsCell.removeAttribute("width");paramsCell.style.cssText="display:block;width:100%;max-width:100%;padding:0;vertical-align:top"}
+    const tbody=table.querySelector("tbody")||table;
+    const imageRow=doc.createElement("tr"),paramsRow=doc.createElement("tr");
+    if(imageCell){const cell=doc.createElement("td");cell.setAttribute("width","100%");cell.style.cssText="width:100%;padding:0 0 14px;vertical-align:top";cell.appendChild(imageCell);imageRow.appendChild(cell)}
+    if(paramsCell){const cell=doc.createElement("td");cell.setAttribute("width","100%");cell.style.cssText="width:100%;padding:0;vertical-align:top";cell.appendChild(paramsCell);paramsRow.appendChild(cell)}
+    tbody.innerHTML="";if(imageCell)tbody.appendChild(imageRow);if(paramsCell)tbody.appendChild(paramsRow);
+    table.setAttribute("width","100%");
+    table.style.cssText="display:table;width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 18px";
+    const details=table.querySelector(".universal-details");
+    if(details){details.setAttribute("width","100%");details.style.cssText="width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse"}
     const descriptionLabel=table.parentElement?.querySelector(".universal-description-block .universal-section-label");
     if(descriptionLabel)descriptionLabel.style.textAlign="left";
-    if(targetImage&&targetLink&&targetImg&&measuredHeight>0){
-     targetImage.style.cssText="width:42%;padding:0;vertical-align:top;box-sizing:border-box";
-     targetLink.style.cssText="display:block;width:100%;height:"+measuredHeight+"px;overflow:hidden;border-radius:8px";
-     targetImg.setAttribute("height",String(measuredHeight));
-     targetImg.style.cssText="display:block;width:100%;height:"+measuredHeight+"px;max-width:100%;object-fit:cover;border:0";
-    }
    });
   }
   if(currentTemplate==="simple"){
@@ -784,7 +803,7 @@ function defaultEmailBodyHtml(){
 }
 
 </style>`:"";
- return `${emailStyle}<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" width="${currentTemplate==="detailed"?"760":"600"}" class="email-outer-canvas" style="width:${currentTemplate==="detailed"?"760px":"600px"};max-width:100%;margin:0 auto;border-collapse:collapse;table-layout:fixed;background:#fff"><tr><td align="center" style="padding:0;text-align:center"><div class="${rootClass}" style="display:block;width:100%;max-width:${outerMax};min-width:0;margin:0 auto;padding:0;background:#fff;font-family:Arial,Helvetica,sans-serif;text-align:left;overflow:visible;box-sizing:border-box">${clone.outerHTML}</div></td></tr></table>`;
+ return `${emailStyle}<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" width="${"600"}" class="email-outer-canvas" style="width:${"600px"};max-width:100%;margin:0 auto;border-collapse:collapse;table-layout:fixed;background:#fff"><tr><td align="center" style="padding:0;text-align:center"><div class="${rootClass}" style="display:block;width:100%;max-width:${outerMax};min-width:0;margin:0 auto;padding:0;background:#fff;font-family:Arial,Helvetica,sans-serif;text-align:left;overflow:visible;box-sizing:border-box">${clone.outerHTML}</div></td></tr></table>`;
 }
 function sanitizeEmailHtml(html){
  const doc=new DOMParser().parseFromString(String(html||""),"text/html");
