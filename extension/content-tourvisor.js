@@ -22,7 +22,7 @@ function currencyFromText(raw){
 
 // Tourvisor's /search and /tours pages both expose the departure city
 // in the search form. /poisk-otelej remains a separate hotel-only flow.
-const isFlightSearch = /^\/(?:search(?:\.php)?|tours(?:\/|$))\/?$/i.test(location.pathname);
+const isFlightSearch = /^\/(?:search(?:\.php)?\/?$|tours(?:\/|$))/i.test(location.pathname);
 
 function departureCityOf() {
   if (!isFlightSearch) return "";
