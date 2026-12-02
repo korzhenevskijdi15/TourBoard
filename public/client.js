@@ -423,9 +423,9 @@ function defaultEmailBodyHtml(){
   img.setAttribute("width","18");img.setAttribute("height","18");
   img.setAttribute("style","display:inline-block;width:18px;height:18px;max-width:18px;max-height:18px;object-fit:contain;border:0;vertical-align:middle");
  });
- const emailMaxWidth=(currentTemplate==="simple"||currentTemplate==="modern"||currentTemplate==="detailed")?"600px":"880px";
+ const emailMaxWidth=(currentTemplate==="simple"||currentTemplate==="modern")?"600px":currentTemplate==="detailed"?"700px":"880px";
  clone.style.cssText=`width:100%;max-width:${emailMaxWidth};margin:0 auto;padding:0;background:#fff;color:#263b59;font-family:Arial,sans-serif;box-sizing:border-box`;
- const emailShell=clone.querySelector(".client-shell");if(emailShell){emailShell.style.setProperty("width","100%","important");emailShell.style.setProperty("max-width",(currentTemplate==="simple"||currentTemplate==="modern"||currentTemplate==="detailed")?"600px":"880px","important");emailShell.style.setProperty("margin-left","auto","important");emailShell.style.setProperty("margin-right","auto","important");emailShell.style.setProperty("box-sizing","border-box","important");}const emailMain=clone.querySelector(".client-main");if(emailMain){emailMain.style.setProperty("margin-left","auto","important");emailMain.style.setProperty("margin-right","auto","important");emailMain.style.setProperty("width","100%","important");}
+ const emailShell=clone.querySelector(".client-shell");if(emailShell){emailShell.style.setProperty("width","100%","important");emailShell.style.setProperty("max-width",(currentTemplate==="simple"||currentTemplate==="modern")?"600px":currentTemplate==="detailed"?"700px":"880px","important");emailShell.style.setProperty("margin-left","auto","important");emailShell.style.setProperty("margin-right","auto","important");emailShell.style.setProperty("box-sizing","border-box","important");}const emailMain=clone.querySelector(".client-main");if(emailMain){emailMain.style.setProperty("margin-left","auto","important");emailMain.style.setProperty("margin-right","auto","important");emailMain.style.setProperty("width","100%","important");}
  // Universal template email normalization: padded manager panel, stacked address,
   // and image height matched to the rendered parameter column.
   if(currentTemplate==="detailed"){
@@ -488,6 +488,53 @@ function defaultEmailBodyHtml(){
     if(details){details.setAttribute("width","100%");details.style.cssText="width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse"}
     const descriptionLabel=table.parentElement?.querySelector(".universal-description-block .universal-section-label");
     if(descriptionLabel)descriptionLabel.style.textAlign="left";
+   });
+  }
+  if(currentTemplate==="detailed"){
+   // Keep the universal email layout inside its 700px canvas. Some mail
+   // editors preserve source table widths and ignore the responsive CSS,
+   // which can otherwise push the price/action column beyond the right edge.
+   clone.querySelectorAll(".universal-offer,.universal-offer-inner,.universal-description-block,.universal-comment,.universal-terms").forEach(el=>{
+    el.style.setProperty("display","block","important");
+    el.style.setProperty("width","auto","important");
+    el.style.setProperty("max-width","100%","important");
+    el.style.setProperty("min-width","0","important");
+    el.style.setProperty("box-sizing","border-box","important");
+    el.style.setProperty("margin-left","0","important");
+    el.style.setProperty("margin-right","0","important");
+   });
+   clone.querySelectorAll(".universal-price-row").forEach(table=>{
+    table.setAttribute("width","100%");
+    table.style.cssText="display:table;width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;box-sizing:border-box";
+   });
+   clone.querySelectorAll(".universal-price-cell,.universal-cta-cell").forEach(cell=>{
+    cell.style.setProperty("max-width","100%","important");
+    cell.style.setProperty("min-width","0","important");
+    cell.style.setProperty("box-sizing","border-box","important");
+    cell.style.setProperty("overflow","hidden","important");
+   });
+   clone.querySelectorAll(".universal-price-cell").forEach(cell=>{
+    cell.setAttribute("width","58%");
+    cell.style.setProperty("width","58%","important");
+    cell.style.setProperty("text-align","left","important");
+    cell.style.setProperty("padding-right","8px","important");
+   });
+   clone.querySelectorAll(".universal-cta-cell").forEach(cell=>{
+    cell.setAttribute("width","42%");
+    cell.style.setProperty("width","42%","important");
+    cell.style.setProperty("text-align","right","important");
+    cell.style.setProperty("padding-left","4px","important");
+   });
+   clone.querySelectorAll(".universal-cta").forEach(button=>{
+    button.style.setProperty("display","inline-block","important");
+    button.style.setProperty("width","auto","important");
+    button.style.setProperty("max-width","100%","important");
+    button.style.setProperty("min-width","0","important");
+    button.style.setProperty("padding","11px 10px","important");
+    button.style.setProperty("white-space","normal","important");
+    button.style.setProperty("overflow-wrap","anywhere","important");
+    button.style.setProperty("word-break","break-word","important");
+    button.style.setProperty("box-sizing","border-box","important");
    });
   }
   if(currentTemplate==="simple"){
@@ -679,7 +726,7 @@ function defaultEmailBodyHtml(){
  // «Морской бриз»: заголовок и счетчик вариантов не включаем в письмо.
  if(currentTemplate==="travel") clone.querySelector(".client-offers-heading")?.remove();
  const rootClass=esc(document.body.className||"client-page");
- const outerMax=(currentTemplate==="simple"||currentTemplate==="modern"||currentTemplate==="detailed")?"600px":"880px";
+ const outerMax=(currentTemplate==="simple"||currentTemplate==="modern")?"600px":currentTemplate==="detailed"?"700px":"880px";
  const emailStyle=(currentTemplate==="simple"||currentTemplate==="modern"||currentTemplate==="detailed")?`<style>
 @media only screen and (max-width:600px){
  .email-outer-canvas{width:100%!important;max-width:600px!important}
@@ -803,7 +850,7 @@ function defaultEmailBodyHtml(){
 }
 
 </style>`:"";
- return `${emailStyle}<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" width="${"600"}" class="email-outer-canvas" style="width:${"600px"};max-width:100%;margin:0 auto;border-collapse:collapse;table-layout:fixed;background:#fff"><tr><td align="center" style="padding:0;text-align:center"><div class="${rootClass}" style="display:block;width:100%;max-width:${outerMax};min-width:0;margin:0 auto;padding:0;background:#fff;font-family:Arial,Helvetica,sans-serif;text-align:left;overflow:visible;box-sizing:border-box">${clone.outerHTML}</div></td></tr></table>`;
+ return `${emailStyle}<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" width="100%" class="email-outer-canvas" style="width:100%;max-width:${outerMax};margin:0 auto;border-collapse:collapse;table-layout:fixed;background:#fff"><tr><td align="center" style="width:100%;max-width:100%;padding:0;text-align:center;box-sizing:border-box"><div class="${rootClass}" style="display:block;width:100%;max-width:${outerMax};min-width:0;margin:0 auto;padding:0;background:#fff;font-family:Arial,Helvetica,sans-serif;text-align:left;overflow:visible;box-sizing:border-box">${clone.outerHTML}</div></td></tr></table>`;
 }
 function sanitizeEmailHtml(html){
  const doc=new DOMParser().parseFromString(String(html||""),"text/html");
