@@ -21,15 +21,19 @@ cp .env.example .env
 nano .env
 ```
 
-Вставьте пароль SMTP-почты `offers@tourboard.online` вместо `PUT_YOUR_SMTP_PASSWORD_HERE`. Остальные параметры для SpaceWeb:
+Укажите отдельные SMTP-учётные данные для каждого ящика. Оба канала используют SMTP SpaceWeb, но авторизуются независимо:
 
 ```env
 SMTP_HOST=smtp.spaceweb.ru
 SMTP_PORT=465
 SMTP_SECURE=true
-SMTP_USER=offers@tourboard.online
-SMTP_PASS=ВАШ_ПАРОЛЬ_SMTP
-SMTP_FROM=TourBoard <offers@tourboard.online>
+SMTP_OFFERS_USER=offers@tourboard.online
+SMTP_OFFERS_PASS=ПАРОЛЬ_ЯЩИКА_OFFERS
+SMTP_OFFERS_FROM=TourBoard <offers@tourboard.online>
+
+SMTP_INFO_USER=info@tourboard.online
+SMTP_INFO_PASS=ПАРОЛЬ_ЯЩИКА_INFO
+SMTP_INFO_FROM=TourBoard <info@tourboard.online>
 ```
 
 Сохраните файл: Ctrl+O, Enter, Ctrl+X. Не публикуйте `.env` и не вставляйте пароль в браузер или расширение. Сервер автоматически читает этот файл при запуске.
@@ -60,7 +64,7 @@ systemctl restart ИМЯ_СЛУЖБЫ
 
 ## Как настроена отправка
 
-- From: `TourBoard <offers@tourboard.online>` (можно переопределить переменной `SMTP_FROM`).
+- Подборки и запросы на бронирование: `TourBoard <offers@tourboard.online>`.\n- Системные письма: `TourBoard <info@tourboard.online>`.\n- Для обратной совместимости старые `SMTP_USER`, `SMTP_PASS` и `SMTP_FROM` используются только для канала `offers`.
 - Reply-To: Email организации из настроек админ-панели.
 - BCC: Email организации, если включён флажок «Отправлять скрытые копии подборок на указанную почту».
 - SMTP-пароль хранится только на сервере.
