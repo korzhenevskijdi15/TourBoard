@@ -429,7 +429,12 @@ function defaultEmailBodyHtml(){
    });
    const manager=clone.querySelector(".client-manager-intro");
    if(manager){
-    manager.style.cssText="display:block;width:96%;max-width:100%;min-width:0;margin:0 auto 22px;padding:18px 16px;background:#f5f7fa;border:1px solid #e3e8ef;border-radius:10px;box-sizing:border-box;overflow:hidden";
+    // Match the manager panel to the actual offer-card width, not the wider
+    // main column. Email clients may ignore percentage sizing on nested blocks.
+    const referenceOffer=shell.querySelector(".universal-offer");
+    const referenceOfferWidth=referenceOffer?Math.round(referenceOffer.getBoundingClientRect().width):0;
+    const managerWidth=referenceOfferWidth>0?referenceOfferWidth:600;
+    manager.style.cssText="display:block;width:"+managerWidth+"px;max-width:100%;min-width:0;margin:0 auto 22px;padding:18px 16px;background:#f5f7fa;border:1px solid #e3e8ef;border-radius:10px;box-sizing:border-box;overflow:hidden";
     const avatar=manager.querySelector(".client-manager-avatar");if(avatar)avatar.style.cssText="display:inline-flex;vertical-align:middle;margin:0 12px 10px 0";
     const copy=manager.querySelector(".client-manager-copy");if(copy)copy.style.cssText="display:block;width:100%;max-width:100%;min-width:0;margin:0;padding:0;box-sizing:border-box";
     const name=manager.querySelector(".client-manager-copy>strong");if(name)name.style.cssText="display:block;margin:0 0 6px;color:#263b59;font:700 18px/1.35 Arial,Helvetica,sans-serif";
