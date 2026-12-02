@@ -51,7 +51,7 @@ function creatorNotificationMessage(eventType, organizationName, details = {}) {
   };
 }
 
-function createCreatorNotificationService({ pool, read, resetMailTransport, recordSystemEvent, logger = console }) {
+function createCreatorNotificationService({ pool, read, resetMailTransport, mailFrom, recordSystemEvent, logger = console }) {
   if (!pool || typeof read !== "function" || typeof resetMailTransport !== "function") {
     throw new Error("Creator notification service requires pool, read and resetMailTransport");
   }
@@ -104,10 +104,10 @@ function createCreatorNotificationService({ pool, read, resetMailTransport, reco
           await pool.query("UPDATE notification_deliveries SET status='cancelled',last_error='Отменено: уведомления отключены или email не указан',updated_at=NOW() WHERE id=$1", [item.id]);
           continue;
         }
-        const transport = resetMailTransport();
+        const transport = resetMailTransport("info");
         smtpAttempted = true;
         await transport.sendMail({
-          from: process.env.SMTP_FROM || "TourBoard <offers@tourboard.online>",
+          from: typeof mailFrom === "function" ? mailFrom("info") : (process.env.SMTP_INFO_FROM || "TourBoard <info@tourboard.online>"),
           to: preferences.email,
           subject: item.payload.subject,
           html: item.payload.html,
