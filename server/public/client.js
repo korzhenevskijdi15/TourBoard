@@ -138,8 +138,9 @@ function universalOffer(o,i){
  return '<article class="client-offer universal-offer"><div class="universal-offer-inner">'+
   '<header class="universal-offer-heading"><h2>'+objectTitleLink(o,hotel)+'</h2>'+(locationText?'<div class="client-location">'+esc(locationText)+'</div>':"")+'</header>'+
   '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="universal-layout" style="width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 18px"><tbody><tr>'+
-   '<td class="universal-image-cell" width="44%" valign="top" style="width:44%;padding:0 18px 0 0;vertical-align:top">'+photoHtml+'</td>'+
-   '<td class="universal-params-cell" width="56%" valign="top" style="width:56%;padding:0;vertical-align:top"><div class="universal-section-label">Параметры предложения</div><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="universal-details" style="width:100%;border-collapse:collapse;table-layout:fixed">'+rows+'</table></td>'+
+   '<td class="universal-image-cell" width="42%" valign="top" style="width:42%;padding:0;vertical-align:top">'+photoHtml+'</td>'+
+   '<td class="universal-gutter-cell" width="20" style="width:20px;min-width:20px;padding:0;font-size:0;line-height:0">&nbsp;</td>'+
+   '<td class="universal-params-cell" valign="top" style="padding:0;vertical-align:top"><div class="universal-section-label">Параметры предложения</div><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="universal-details" style="width:100%;border-collapse:collapse;table-layout:fixed">'+rows+'</table></td>'+
   '</tr></tbody></table>'+descriptionHtml+commentHtml+termsHtml+
   '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="universal-price-row" style="width:100%;border-collapse:collapse;margin:18px 0 0;border-top:1px solid #dce2e9"><tbody><tr>'+
    '<td class="universal-price-cell" width="58%" valign="middle" style="width:58%;padding:16px 10px 0 0;vertical-align:middle"><div class="universal-price" style="color:#14243b;font:30px/1.2 Georgia,serif">'+esc(price)+'</div><div class="universal-price-caption" style="margin-top:5px;color:#68788c;font:12px/1.4 Arial,Helvetica,sans-serif">Стоимость всего предложения</div></td>'+
@@ -443,11 +444,13 @@ function defaultEmailBodyHtml(){
     const targetLink=table.querySelector(".universal-image-link");
     const targetImg=targetLink?.querySelector("img");
     const measuredHeight=originalParams?Math.round(originalParams.getBoundingClientRect().height):0;
-    if(targetImage)targetImage.style.cssText="width:44%;padding:0 20px 0 0;vertical-align:top;box-sizing:border-box";
+    if(targetImage)targetImage.style.cssText="width:42%;padding:0;vertical-align:top;box-sizing:border-box";
+    const gutterCell=table.querySelector(".universal-gutter-cell");
+    if(gutterCell)gutterCell.style.cssText="width:20px;min-width:20px;padding:0;font-size:0;line-height:0";
     const descriptionLabel=table.parentElement?.querySelector(".universal-description-block .universal-section-label");
     if(descriptionLabel)descriptionLabel.style.textAlign="left";
     if(targetImage&&targetLink&&targetImg&&measuredHeight>0){
-     targetImage.style.cssText="width:44%;padding:0 20px 0 0;vertical-align:top;box-sizing:border-box";
+     targetImage.style.cssText="width:42%;padding:0;vertical-align:top;box-sizing:border-box";
      targetLink.style.cssText="display:block;width:100%;height:"+measuredHeight+"px;overflow:hidden;border-radius:8px";
      targetImg.setAttribute("height",String(measuredHeight));
      targetImg.style.cssText="display:block;width:100%;height:"+measuredHeight+"px;max-width:100%;object-fit:cover;border:0";
