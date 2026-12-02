@@ -679,7 +679,7 @@ function defaultEmailBodyHtml(){
  // «Морской бриз»: заголовок и счетчик вариантов не включаем в письмо.
  if(currentTemplate==="travel") clone.querySelector(".client-offers-heading")?.remove();
  const rootClass=esc(document.body.className||"client-page");
- const outerMax=(currentTemplate==="simple"||currentTemplate==="modern")?"600px":currentTemplate==="detailed"?"760px":"880px";
+ const outerMax=(currentTemplate==="simple"||currentTemplate==="modern"||currentTemplate==="detailed")?"600px":"880px";
  const emailStyle=(currentTemplate==="simple"||currentTemplate==="modern"||currentTemplate==="detailed")?`<style>
 @media only screen and (max-width:600px){
  .email-outer-canvas{width:100%!important;max-width:600px!important}
