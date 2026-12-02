@@ -1562,14 +1562,14 @@ body.subscription-readonly #editor .actions{opacity:.55}
 .client-template-premium .client-main{background:#10231f;box-shadow:none;border-radius:0;overflow:visible}
 .client-template-premium .premium-page{max-width:760px;margin:0 auto;background:#10231f;color:#f3eee2;font-family:Arial,Helvetica,sans-serif}
 .client-template-premium .client-header{display:none!important}
-.client-template-premium .premium-header{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:22px 30px;border-bottom:1px solid #365049}
-.client-template-premium .premium-brand img{display:block;width:130px;max-width:100%;height:auto}
+.client-template-premium .premium-header{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:18px 30px 28px;border:0;text-align:center}
+.client-template-premium .premium-brand{display:flex;justify-content:center;align-items:center}.client-template-premium .premium-brand img{display:block;width:130px;max-width:100%;height:auto;background:transparent}
 .client-template-premium .premium-brand strong{font:bold 18px Arial,Helvetica,sans-serif}
-.client-template-premium .premium-contacts{display:flex;flex-direction:column;align-items:flex-end;gap:5px;font:12px/1.5 Arial,Helvetica,sans-serif}
+.client-template-premium .premium-contacts{display:flex;flex-direction:row;justify-content:center;align-items:center;flex-wrap:wrap;gap:5px 12px;font:12px/1.5 Arial,Helvetica,sans-serif}
 .client-template-premium .premium-contacts a{color:#f3eee2;text-decoration:none}
-.client-template-premium .premium-hero{padding:48px 34px 32px;text-align:center}
+.client-template-premium .premium-hero{padding:38px 34px 32px;text-align:center;border-top:1px solid #365049}
 .client-template-premium .premium-eyebrow,.client-template-premium .premium-offer-kicker{font:10px Arial,Helvetica,sans-serif;letter-spacing:3px;color:#cfae6d}
-.client-template-premium .premium-hero h1{margin:14px 0 22px;font:italic 400 clamp(34px,6vw,50px)/1.12 Georgia,"Times New Roman",serif;color:#f3eee2}
+.client-template-premium .premium-hero h1{max-width:30ch;margin:14px auto 22px;font:italic 400 clamp(34px,6vw,50px)/1.12 Georgia,"Times New Roman",serif;color:#f3eee2;overflow-wrap:anywhere}
 .client-template-premium .premium-trip-meta{display:flex;justify-content:center;flex-wrap:wrap;border-top:1px solid #365049;border-bottom:1px solid #365049}
 .client-template-premium .premium-trip-meta span{padding:10px 12px;font:11px/1.5 Arial,Helvetica,sans-serif;letter-spacing:.5px}
 .client-template-premium .premium-contents{padding:8px 34px 30px}
@@ -1579,15 +1579,15 @@ body.subscription-readonly #editor .actions{opacity:.55}
 .client-template-premium .premium-contents a{color:#f3eee2;text-decoration:none}
 .client-template-premium .premium-contents .premium-index{width:28px;padding-left:0;color:#cfae6d;font:italic 18px Georgia,serif}
 .client-template-premium .premium-contents .premium-content-price{text-align:right;white-space:nowrap}
-.client-template-premium .premium-manager{display:flex;gap:16px;align-items:flex-start;padding:24px 30px;background:#0a1815;border:1px solid #cfae6d;color:#f3eee2}
+.client-template-premium .premium-manager{display:flex;gap:16px;align-items:flex-start;padding:24px 30px;background:#0a1815;border:0;color:#f3eee2}
 .client-template-premium .premium-manager>img{width:58px;height:58px;object-fit:cover;border-radius:50%}
 .client-template-premium .premium-manager strong{font:bold 15px Arial,Helvetica,sans-serif}
 .client-template-premium .premium-manager p{margin:7px 0 0;font:italic 17px/1.55 Georgia,"Times New Roman",serif}
 .client-template-premium .premium-manager-links{margin-top:8px}
 .client-template-premium .premium-manager-links a{color:#cfae6d!important}
 .client-template-premium .premium-offers{padding:8px 30px 20px}
-.client-template-premium .premium-offer{margin:26px 0 0;background:#10231f;border:1px solid #cfae6d}
-.client-template-premium .premium-photo-link{display:block}
+.client-template-premium .premium-offer{margin:26px 0 0;background:#10231f;border:0}
+.client-template-premium .premium-photo-link{display:block;padding:8px;border:1px solid #cfae6d;box-sizing:border-box}
 .client-template-premium .premium-photo{display:block;width:100%;max-height:390px;object-fit:cover}
 .client-template-premium .premium-no-photo{padding:48px 20px;text-align:center;background:#0a1815;color:#a9b8b1;font:13px Arial,sans-serif}
 .client-template-premium .premium-offer-content{padding:22px 24px}
@@ -1600,13 +1600,13 @@ body.subscription-readonly #editor .actions{opacity:.55}
 .client-template-premium .premium-details{margin-top:18px;padding:12px 0;border-top:1px solid #f3eee2}
 .client-template-premium .premium-detail{display:grid;grid-template-columns:minmax(110px,30%) 1fr;gap:14px;padding:7px 0;border-bottom:1px solid #365049}
 .client-template-premium .premium-detail span{color:#a9b8b1;font:10px/1.5 Arial,Helvetica,sans-serif;letter-spacing:.6px;text-transform:uppercase}
-.client-template-premium .premium-detail strong{font:14px/1.5 Georgia,"Times New Roman",serif;overflow-wrap:anywhere}
+.client-template-premium .premium-detail strong{font:14px/1.5 Georgia,"Times New Roman",serif;overflow-wrap:anywhere;text-align:right}
 .client-template-premium .premium-note{margin-top:12px;padding:12px 14px;background:#0a1815;color:#a9b8b1;font:13px/1.6 Arial,Helvetica,sans-serif}
 .client-template-premium .premium-terms{background:#0a1815;color:#a9b8b1}
 .client-template-premium .premium-price-row{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:18px;padding-top:16px;border-top:1px solid #365049}
-.client-template-premium .premium-price{font:32px/1.15 Georgia,"Times New Roman",serif;color:#f3eee2}
+.client-template-premium .premium-price{font:32px/1.15 Georgia,"Times New Roman",serif;color:#cfae6d}
 .client-template-premium .premium-price-caption{margin-top:5px;color:#a9b8b1;font:10px/1.4 Arial,Helvetica,sans-serif;text-transform:uppercase;letter-spacing:.4px}
-.client-template-premium .premium-cta,.client-template-premium .premium-final a{display:inline-block;padding:13px 18px;background:#cfae6d;color:#10231f;text-decoration:none;font:bold 12px Arial,Helvetica,sans-serif;letter-spacing:.5px;text-transform:uppercase}
+.client-template-premium .premium-cta,.client-template-premium .premium-final a{display:inline-block;padding:13px 18px;background:#cfae6d;color:#10231f;text-decoration:none;font:bold 12px Arial,Helvetica,sans-serif;letter-spacing:.5px;text-transform:uppercase;border:0;border-radius:0}
 .client-template-premium .premium-final{padding:42px 28px;text-align:center;background:#0a1815}
 .client-template-premium .premium-final h2{margin:0;font:italic 27px/1.3 Georgia,"Times New Roman",serif}
 .client-template-premium .premium-final p{font:14px/1.6 Georgia,"Times New Roman",serif}
@@ -1617,7 +1617,7 @@ body.subscription-readonly #editor .actions{opacity:.55}
  .client-template-premium .client-shell{width:100%;margin:0}
  .client-template-premium .premium-header{padding:16px 18px;gap:12px}
  .client-template-premium .premium-brand img{width:105px}
- .client-template-premium .premium-contacts{font-size:11px;overflow-wrap:anywhere}
+ .client-template-premium .premium-contacts{font-size:11px;overflow-wrap:anywhere;justify-content:center}
  .client-template-premium .premium-hero{padding:34px 18px 24px}
  .client-template-premium .premium-hero h1{font-size:36px;line-height:1.08}
  .client-template-premium .premium-trip-meta span{padding:8px 7px;font-size:10px}
