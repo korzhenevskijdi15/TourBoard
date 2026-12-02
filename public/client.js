@@ -384,8 +384,8 @@ function premiumEmailBodyHtml(collection){
 
  // Final override: object address must be left-aligned after all shared email transformations.
  html=html.replaceAll('padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:center','padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:left');
- // Premium email already has a large numbered marker; remove the duplicate variant caption.
- html=html.replace(/<div style="font:10px Arial,Helvetica,sans-serif;letter-spacing:2px;color:#cfae6d[^"]*">ВАРИАНТ \d+<\/div>/g,"");
+ // Premium email already has a large numbered marker; remove duplicate variant captions regardless of inline styling.
+ html=html.replace(/<div\\b[^>]*>\\s*ВАРИАНТ\\s+\\d+\\s*<\\/div>/gi,"");
  return html;
 }
 function recolorPremiumMarkup(markup){let html=String(markup).replace(/background:\s*#231f1c/gi,"background:#0a1815").replace(/background:\s*#fffaf0/gi,"background:#0a1815").replace(/background:\s*#fff\b/gi,"background:#10231f").replace(/color:\s*#fff\b/gi,"color:#10231f");const colors={"#f6f1e7":"#10231f","#231f1c":"#f3eee2","#b0432a":"#cfae6d","#756c61":"#a9b8b1","#e8dfd1":"#365049","#e6ded2":"#365049","#eee8df":"#365049","#f0a58f":"#cfae6d","#39332e":"#f3eee2","#665532":"#a9b8b1"};return html.replace(/#(?:f6f1e7|231f1c|b0432a|756c61|e8dfd1|e6ded2|eee8df|f0a58f|39332e|665532)/gi,color=>colors[color.toLowerCase()]||color);}
