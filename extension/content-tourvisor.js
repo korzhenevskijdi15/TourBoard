@@ -53,9 +53,9 @@ const imageUrl = raw => {
 };
 const monthMap = {янв:0, фев:1, мар:2, апр:3, май:4, июн:5, июл:6, авг:7, сен:8, окт:9, ноя:10, дек:11};
 function parseDateRange(value, referenceYear) {
-  const matches = [...String(value || "").toLowerCase().matchAll(/(\\d{1,2})\\s*(янв|фев|мар|апр|май|июн|июл|авг|сен|окт|ноя|дек)/g)];
+  const matches = [...String(value || "").toLowerCase().matchAll(/(\d{1,2})\s*(янв|фев|мар|апр|май|июн|июл|авг|сен|окт|ноя|дек)/g)];
   if (!matches.length) {
-    const fullDate = String(value || "").match(/\\b(\\d{2}\\.\\d{2}\\.\\d{4})\\b/);
+    const fullDate = String(value || "").match(/\b(\d{2}\.\d{2}\.\d{4})\b/);
     return {date:fullDate?.[1] || "", endDate:""};
   }
   const now = new Date();
@@ -63,8 +63,8 @@ function parseDateRange(value, referenceYear) {
   const firstMonth = monthMap[matches[0][2]];
   if (!referenceYear && firstMonth < now.getMonth() && now.getMonth() - firstMonth > 1) year++;
   const make = (m, y) => {
-    const d = String(m[1]).padStart(2, "0"), mo = String(monthMap[m[2]] + 1).padStart(2, "0");
-    return d + "." + mo + "." + y;
+    const day = String(m[1]).padStart(2, "0"), month = String(monthMap[m[2]] + 1).padStart(2, "0");
+    return day + "." + month + "." + y;
   };
   const first = make(matches[0], year);
   let second = "";
@@ -216,10 +216,11 @@ function locationOf(card) {
   return text(card?.querySelector(".TVResultItemSubTitle, .TVResultItemSubtitle"));
 }
 function dateAndNights(row) {
-  // The departure date belongs to the clicked offer row. Never replace it
-  // with the search form's j_date_from: that is only the first date in the
-  // requested range and would make every offer show the same departure.
-  const dateText = text(row.querySelector(".TVTourResultItemDate"));
+  // Read date and duration from the exact offer row where the button was clicked.
+  const dateNode = row.querySelector(".TVTourResultItemDate");
+  const nightsNode = row.querySelector(".TVTourResultItemNights");
+  const dateText = text(dateNode);
+  const nightsText = text(nightsNode);
   const params = new URLSearchParams(location.search);
   const queryDate = [
     params.get("s_j_date_from"),
@@ -227,11 +228,11 @@ function dateAndNights(row) {
     params.get("s_date_from"),
     params.get("date_from"),
     params.get("date")
-  ].find(value => /^\\d{2}\\.\\d{2}\\.\\d{4}$/.test(String(value || "").trim())) || "";
+  ].find(value => /^\d{2}\.\d{2}\.\d{4}$/.test(String(value || "").trim())) || "";
   const referenceYear = queryDate ? queryDate.slice(-4) : "";
   const dates = parseDateRange(dateText, referenceYear);
-  const nights = text(row.querySelector(".TVTourResultItemNights")).match(/\\d+/)?.[0] ||
-    dateText.match(/\\((\\d+)\\s*нч\\)/i)?.[1] || "";
+  const nights = nightsText.match(/\d+/)?.[0] ||
+    dateText.match(/\((\d+)\s*нч\)/i)?.[1] || "";
   return {...dates, nights};
 }
 function offerData(row) {
