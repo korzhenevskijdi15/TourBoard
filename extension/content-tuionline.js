@@ -83,7 +83,7 @@ function departureCityOf() {
   }
   return "";
 }
-function guestData() {
+function readGuestDataFromDom() {
   const summary = [...document.querySelectorAll(".TVMainSelectContent")]
     .filter(visible).map(text).join(" ");
   const adultFromSummary = summary.match(/(\d+)\s*(?:взросл(?:ых|ый|ого)?|взр\.?)/i)?.[1] || "";
@@ -126,6 +126,74 @@ function guestData() {
     childAges
   };
 }
+
+const GUEST_SNAPSHOT_KEY = "tourboard.tui.guestSnapshot";
+function loadGuestSnapshot() {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(GUEST_SNAPSHOT_KEY) || "null");
+    if (!value || Date.now() - Number(value.savedAt || 0) > 12 * 60 * 60 * 1000) return {adults:"", children:"", childAges:[], savedAt:0};
+    return {
+      adults: String(value.adults || ""),
+      children: String(value.children || ""),
+      childAges: Array.isArray(value.childAges) ? value.childAges.filter(Boolean).map(String) : [],
+      savedAt: Number(value.savedAt || 0)
+    };
+  } catch {
+    return {adults:"", children:"", childAges:[], savedAt:0};
+  }
+}
+let cachedGuestData = loadGuestSnapshot();
+function persistGuestSnapshot(value) {
+  cachedGuestData = {
+    adults: String(value.adults || ""),
+    children: String(value.children || ""),
+    childAges: Array.isArray(value.childAges) ? value.childAges.filter(Boolean).map(String) : [],
+    savedAt: Date.now()
+  };
+  try { sessionStorage.setItem(GUEST_SNAPSHOT_KEY, JSON.stringify(cachedGuestData)); }
+  catch (error) { console.warn("[TourBoard] TUI guest snapshot could not be persisted", error); }
+}
+function touristTooltipIsOpen() {
+  return [".TVTouristsSelectTooltip", ".TVTouristsSelectTooltipContent"]
+    .some(selector => [...document.querySelectorAll(selector)].some(visible));
+}
+function captureGuestData() {
+  const live = readGuestDataFromDom();
+  const childRows = document.querySelectorAll(
+    ".TVTouristsSelectTooltipContent .TVTouristChildItem, .TVTouristChildItem"
+  ).length;
+  const tooltipOpen = touristTooltipIsOpen();
+
+  // The TUI widget removes all child-age nodes from the DOM when it closes.
+  // Cache ages only while the widget is open; never replace a useful snapshot
+  // with an empty list merely because the widget has been removed.
+  if (!childRows && !tooltipOpen && !live.adults && !live.children) return cachedGuestData;
+
+  const ages = childRows ? live.childAges : (tooltipOpen ? [] : cachedGuestData.childAges);
+  const children = live.children || (tooltipOpen && !childRows ? "0" : cachedGuestData.children);
+  persistGuestSnapshot({
+    adults: live.adults || cachedGuestData.adults,
+    children,
+    childAges: ages
+  });
+  return cachedGuestData;
+}
+function guestData() {
+  const live = readGuestDataFromDom();
+  const childRows = document.querySelectorAll(
+    ".TVTouristsSelectTooltipContent .TVTouristChildItem, .TVTouristChildItem"
+  ).length;
+  const tooltipOpen = touristTooltipIsOpen();
+
+  if (childRows || tooltipOpen || live.adults || live.children) captureGuestData();
+
+  return {
+    adults: live.adults || cachedGuestData.adults,
+    children: live.children || cachedGuestData.children,
+    childAges: childRows ? live.childAges : cachedGuestData.childAges
+  };
+}
+
 function hotelFor(row) {
   let node = row;
   for (let i=0; i<12 && node && node !== document.body; i++, node=node.parentElement) {
@@ -259,9 +327,16 @@ function scan() {
 }
 let timer;
 const observer = new MutationObserver(() => {
+  // Capture before the TUI widget can disappear; keep the snapshot in this tab
+  // across same-origin navigation/reloads until the next search changes guests.
+  captureGuestData();
   clearTimeout(timer);
   timer = setTimeout(scan, 300);
 });
+document.addEventListener("click", captureGuestData, true);
+document.addEventListener("change", captureGuestData, true);
+document.addEventListener("input", captureGuestData, true);
+captureGuestData();
 scan();
 observer.observe(document.documentElement, {childList:true, characterData:true, subtree:true});
 })();
