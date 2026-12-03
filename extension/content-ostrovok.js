@@ -60,7 +60,7 @@ function offerData(button) {
  const meal = fieldByPattern(lines, /завтрак|обед|ужин|питани|без питания|всё включено|все включено|полупансион|полный пансион|all inclusive|breakfast|без завтрака/i);
  const cancellation = fieldByPattern(lines, /отмен|возврат|невозвращ|без штраф|штраф|бесплатн.*отмен/i);
  const payment = fieldByPattern(lines, /оплата сейчас|оплата на месте|предоплат|оплатить при заезд|оплата картой/i);
- const tariff = fieldByPattern(lines, /тариф|невозвращаем|без возврата/i) || payment;
+ const tariff = ""; // Поле «Тариф» на Островке оставляем пустым.
  const priceNode = col.priceCell?.querySelector("[class*='Price_baseAmount'], [class*='Price_amount']");
  const price = priceFrom(text(priceNode) || rateText || localText);
  const offer = {source:"Островок!", sourceUrl:location.href, hotel:hotel.hotel || "Отель", location:hotel.location, description:hotel.description, descriptionLink:"", adults:guests.adults, children:guests.children, childAges:guests.childAges, date:dates.date, endDate:dates.endDate, nights:dates.nights, room, meal, tariff, cancellation, price, currency:currencyFromText(price), departureCity:"", flightIncluded:"", comment:"", image:hotel.image, sourceImage:hotel.image, customImage:"", offerText:combined.slice(0,2400), createdAt:new Date().toISOString()};
