@@ -88,27 +88,35 @@ function guestData() {
     .filter(visible).map(text).join(" ");
   const adultFromSummary = summary.match(/(\d+)\s*(?:взросл(?:ых|ый|ого)?|взр\.?)/i)?.[1] || "";
   const childrenFromSummary = summary.match(/(\d+)\s*(?:реб[её]?н(?:ок|ка)?|дет(?:ей|и)?|реб\.?)/i)?.[1] || "";
-  // TUI renders each selected child age through CSS ::before, not as DOM text.
+
+  // TUI displays child ages in CSS ::before of .TVTouristChild.
+  // Read every selected child row directly: the tooltip can be visually open
+  // while its outer wrapper is clipped, so do not filter rows by visibility.
   const childItems = [...document.querySelectorAll(
-    ".TVTouristChildItem"
-  )].filter(item => visible(item));
+    ".TVTouristsSelectTooltipContent .TVTouristChildItem, .TVTouristChildItem"
+  )];
   const ageUnit = age => {
     const n10=age%10,n100=age%100;
     return n10===1&&n100!==11?"год":n10>=2&&n10<=4&&!(n100>=12&&n100<=14)?"года":"лет";
   };
-  const childAges = [...new Set(childItems.map(item => {
+  const childAges = childItems.map(item => {
     const node = item.querySelector(".TVTouristChild") || item;
-    const before = getComputedStyle(node, "::before").content || "";
-    const after = getComputedStyle(node, "::after").content || "";
-    const pseudoText = [before, after].map(value =>
-      value.replace(/^["']|["']$/g, "").replace(/^none$|^normal$/i, "")
-    ).join(" ");
-    const value = [pseudoText, text(node), text(item)].join(" ");
-    const m = value.match(/(?:реб[её]?н(?:ок|ка)?\s*)?(\d+)\s*(лет|года?|год|месяца?|месяцев)?/i);
-    if (!m) return "";
-    const age = Number(m[1]);
-    return age + " " + (m[2] || ageUnit(age));
-  }).filter(Boolean))];
+    const pseudo = ["::before", "::after"].map(selector => {
+      try { return getComputedStyle(node, selector).content || ""; }
+      catch { return ""; }
+    }).join(" ");
+    const attributes = [
+      node.getAttribute("title"), node.getAttribute("aria-label"),
+      node.getAttribute("data-age"), item.getAttribute("data-age")
+    ].filter(Boolean).join(" ");
+    const value = [pseudo, attributes, text(node), text(item)]
+      .join(" ").replace(/["']/g, " ");
+    const match = value.match(/(?:реб[её]?н(?:ок|ка)?\s*)?(\d{1,2})\s*(лет|года?|год|месяца?|месяцев)?/i);
+    if (!match) return "";
+    const age = Number(match[1]);
+    return age + " " + (match[2] || ageUnit(age));
+  }).filter(Boolean);
+
   const params = new URLSearchParams(location.search);
   const urlAdults = [...params.entries()].find(([k]) => /^(?:s_)?adults?$/i.test(k))?.[1] || "";
   const urlChildren = [...params.entries()].find(([k]) => /^(?:s_)?children?$/i.test(k))?.[1] || "";
