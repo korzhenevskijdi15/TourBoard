@@ -30,3 +30,14 @@
   padding: 7px 10px !important;
   min-width: 0 !important;
 }
+
+
+/* Coral Travel: a full-width action directly below each room's “Выбрать номер” button. */
+.tsp-coral-button {
+  display: flex !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  justify-content: center !important;
+  margin: 8px 0 4px !important;
+  padding: 9px 12px !important;
+}

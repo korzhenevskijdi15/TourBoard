@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TourBoard",
-  "version": "0.18.48",
+  "version": "0.18.49",
   "description": "Собирайте туристические предложения и создавайте клиентские подборки в TourBoard.",
   "permissions": [
     "storage"
@@ -88,6 +88,12 @@
       "css": [
         "content.css"
       ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://coral.ru/*", "https://www.coral.ru/*", "http://coral.ru/*", "http://www.coral.ru/*"],
+      "js": ["content-coral.js"],
+      "css": ["content.css"],
       "run_at": "document_idle"
     }
   ],
