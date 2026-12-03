@@ -24,7 +24,9 @@
     "http://bagtravels.ru/*",
     "http://www.bagtravels.ru/*",
     "https://multitour.ru/*",
-    "https://www.multitour.ru/*"
+    "https://www.multitour.ru/*",
+    "https://ostrovok.ru/*",
+    "https://www.ostrovok.ru/*"
   ],
   "content_scripts": [
     {
@@ -60,6 +62,19 @@
       ],
       "js": [
         "content-tourvisor.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://ostrovok.ru/*",
+        "https://www.ostrovok.ru/*"
+      ],
+      "js": [
+        "content-ostrovok.js"
       ],
       "css": [
         "content.css"
