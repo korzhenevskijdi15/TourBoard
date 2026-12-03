@@ -805,3 +805,43 @@ function extractOffer(node,priceNode){
   date:queryDate|| (dateLine?dateLine[0]:""),
   nights:queryNights|| (nightsLine?(nightsLine[0].match(/\d+/)||[])[0]:""),
   adults:queryAdults,children:queryChildren,childAges:guests.childAges,
+  tariff:fields.tariff,room:fields.room,meal:fields.meal,
+  cancellation:fields.cancellation,description:extractHotelDescription(hotelContainer),
+  descriptionLink:"",comment:"",image:img,sourceImage:img,customImage:"",
+  offerText:text.slice(0,1600),createdAt:new Date().toISOString()
+ };
+ // Include the hotel and room details in deduplication: identical prices at different properties are distinct offers.
+ offer.fingerprint=[location.href,offer.hotel,offer.price,offer.room,offer.tariff,offer.meal,offer.cancellation].join("|");
+ return offer;
+}
+function addButton(priceNode){
+ if(priceNode.dataset.tspBound||priceNode.closest("."+BUTTON_CLASS))return;
+ const price=priceFrom(priceNode.innerText||priceNode.textContent);if(!price)return;
+ const offerNode=findOfferNode(priceNode);
+ priceNode.dataset.tspBound="1";
+ const btn=document.createElement("button");btn.type="button";btn.className=BUTTON_CLASS;btn.textContent="＋ В подборку";
+ btn.addEventListener("click",async e=>{
+  e.preventDefault();e.stopPropagation();
+  const offer=extractOffer(offerNode,priceNode);
+  try{
+   if(!globalThis.chrome?.storage?.local)throw new Error("Chrome Storage API недоступен. Проверьте разрешение «storage» в manifest.json и перезагрузите расширение на chrome://extensions.");
+   const {offers=[]}=await chrome.storage.local.get({offers:[]});
+   if(!offers.some(x=>x.fingerprint===offer.fingerprint)){offers.push(offer);await chrome.storage.local.set({offers});}
+   btn.textContent="✓ Добавлено";btn.classList.add("is-added");
+  }catch(err){
+   console.error("[TourBoard] Не удалось сохранить предложение:",err);
+   const message=String(err?.message||err);
+   if(message.includes("Extension context invalidated")||!globalThis.chrome?.runtime?.id){btn.textContent="Обновите страницу";btn.title="Расширение было обновлено или перезапущено. Обновите вкладку Дельфина (Ctrl+Shift+R) и попробуйте снова.";btn.classList.add("tsp-error");btn.disabled=true;}
+   else{btn.textContent="Ошибка сохранения";btn.title=message;btn.classList.add("tsp-error");}
+  }
+  if(!btn.disabled)setTimeout(()=>{btn.textContent="＋ В подборку";btn.classList.remove("is-added","tsp-error");btn.title="";},3500);
+ });
+ priceNode.insertAdjacentElement("afterend",btn); // Button immediately to the right of the price.
+}
+function scan(){
+ const candidates=[...document.querySelectorAll("body *")].filter(el=>el.children.length===0&&visible(el)&&PRICE_RE.test(el.textContent||""));
+ candidates.forEach(addButton);
+}
+let timer;const observer=new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(scan,350);});
+scan();observer.observe(document.documentElement,{childList:true,subtree:true});
+})();
