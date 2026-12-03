@@ -1,118 +1,20 @@
 {
   "manifest_version": 3,
   "name": "TourBoard",
-  "version": "0.18.51",
+  "version": "0.18.52",
   "description": "Собирайте туристические предложения и создавайте клиентские подборки в TourBoard.",
-  "permissions": [
-    "storage"
-  ],
-  "host_permissions": [
-    "https://tourboard.online/*"
-  ],
+  "permissions": ["storage"],
+  "host_permissions": ["https://tourboard.online/*"],
   "content_scripts": [
-    {
-      "matches": [
-        "http://delfin-tour.ru/*",
-        "https://delfin-tour.ru/*",
-        "https://www.delfin-tour.ru/*",
-        "https://alean.ru/*",
-        "https://www.alean.ru/*",
-        "http://alean.ru/*",
-        "http://www.alean.ru/*",
-        "https://bagtravels.ru/*",
-        "https://www.bagtravels.ru/*",
-        "http://bagtravels.ru/*",
-        "http://www.bagtravels.ru/*",
-        "https://multitour.ru/*",
-        "https://www.multitour.ru/*"
-      ],
-      "js": [
-        "content.js"
-      ],
-      "css": [
-        "content.css"
-      ],
-      "run_at": "document_idle"
-    },
-    {
-      "matches": [
-        "https://tourvisor.ru/*",
-        "https://www.tourvisor.ru/*",
-        "http://tourvisor.ru/*",
-        "http://www.tourvisor.ru/*"
-      ],
-      "js": [
-        "content-tourvisor.js"
-      ],
-      "css": [
-        "content.css"
-      ],
-      "run_at": "document_idle"
-    },
-    {
-      "matches": [
-        "https://ostrovok.ru/*",
-        "https://www.ostrovok.ru/*"
-      ],
-      "js": [
-        "content-ostrovok.js"
-      ],
-      "css": [
-        "content.css"
-      ],
-      "run_at": "document_idle"
-    },
-    {
-      "matches": [
-        "https://anextour.ru/*",
-        "https://www.anextour.ru/*"
-      ],
-      "js": [
-        "content-anextour.js"
-      ],
-      "css": [
-        "content.css"
-      ],
-      "run_at": "document_idle"
-    },
-    {
-      "matches": [
-        "https://tuionline.ru/*",
-        "https://www.tuionline.ru/*",
-        "http://tuionline.ru/*",
-        "http://www.tuionline.ru/*"
-      ],
-      "js": [
-        "content-tuionline.js"
-      ],
-      "css": [
-        "content.css"
-      ],
-      "run_at": "document_idle"
-    },
-    {
-      "matches": ["https://coral.ru/*", "https://www.coral.ru/*", "http://coral.ru/*", "http://www.coral.ru/*"],
-      "js": ["content-coral.js"],
-      "css": ["content.css"],
-      "run_at": "document_idle"
-    }
+    {"matches":["http://delfin-tour.ru/*","https://delfin-tour.ru/*","https://www.delfin-tour.ru/*","https://alean.ru/*","https://www.alean.ru/*","http://alean.ru/*","http://www.alean.ru/*","https://bagtravels.ru/*","https://www.bagtravels.ru/*","http://bagtravels.ru/*","http://www.bagtravels.ru/*","https://multitour.ru/*","https://www.multitour.ru/*"],"js":["content.js"],"css":["content.css"],"run_at":"document_idle"},
+    {"matches":["https://tourvisor.ru/*","https://www.tourvisor.ru/*","http://tourvisor.ru/*","http://www.tourvisor.ru/*"],"js":["content-tourvisor.js"],"css":["content.css"],"run_at":"document_idle"},
+    {"matches":["https://ostrovok.ru/*","https://www.ostrovok.ru/*"],"js":["content-ostrovok.js"],"css":["content.css"],"run_at":"document_idle"},
+    {"matches":["https://anextour.ru/*","https://www.anextour.ru/*"],"js":["content-anextour.js"],"css":["content.css"],"run_at":"document_idle"},
+    {"matches":["https://tuionline.ru/*","https://www.tuionline.ru/*","http://tuionline.ru/*","http://www.tuionline.ru/*"],"js":["content-tuionline.js"],"css":["content.css"],"run_at":"document_idle"},
+    {"matches":["https://coral.ru/*","https://www.coral.ru/*","http://coral.ru/*","http://www.coral.ru/*"],"js":["content-coral.js"],"css":["content.css"],"run_at":"document_idle"},
+    {"matches":["https://pegast.ru/*","https://www.pegast.ru/*"],"js":["content-pegast.js"],"css":["content.css"],"run_at":"document_idle"}
   ],
-  "action": {
-    "default_title": "Моя подборка",
-    "default_popup": "popup.html",
-    "default_icon": {
-      "16": "icons/icon-16.png",
-      "32": "icons/icon-32.png",
-      "48": "icons/icon-48.png"
-    }
-  },
-  "icons": {
-    "16": "icons/icon-16.png",
-    "32": "icons/icon-32.png",
-    "48": "icons/icon-48.png",
-    "128": "icons/icon-128.png"
-  },
-  "background": {
-    "service_worker": "background.js"
-  }
+  "action":{"default_title":"Моя подборка","default_popup":"popup.html","default_icon":{"16":"icons/icon-16.png","32":"icons/icon-32.png","48":"icons/icon-48.png"}},
+  "icons":{"16":"icons/icon-16.png","32":"icons/icon-32.png","48":"icons/icon-48.png","128":"icons/icon-128.png"},
+  "background":{"service_worker":"background.js"}
 }
