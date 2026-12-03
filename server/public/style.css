@@ -1841,3 +1841,7 @@ body.subscription-readonly #editor .actions{opacity:.55}
   text-align:right!important;padding-left:4px!important;font-weight:400!important
  }
 }
+
+
+/* Premium manager header: show social network names without icons. */
+.client-template-premium .premium-manager-links img,.client-template-premium .premium-manager-links svg{display:none!important}
