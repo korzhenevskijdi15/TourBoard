@@ -227,11 +227,11 @@ function initCollectionControls(collection){
  socialMenu.innerHTML=socials.length?socials.map(([key,label])=>`<button type="button" role="menuitem" data-social="${key}">${label}</button>`).join(""):'<div class="collection-social-empty">Социальные сети не указаны в настройках</div>';
  socialButton.onclick=()=>{const opening=socialMenu.hidden;closeMenus();socialMenu.hidden=!opening;socialButton.setAttribute("aria-expanded",String(opening))};
  socialMenu.querySelectorAll("[data-social]").forEach(button=>button.onclick=()=>{closeMenus();const url=new URL("/social-templates",location.origin);url.searchParams.set("collectionId",id);url.searchParams.set("network",button.dataset.social);window.open(url.toString(),"_blank","noopener")});
- document.getElementById("sendCollectionEmail").onclick=()=>openEmailPreview();
+ // Email button is bound centrally in initEmailPreview to avoid being overwritten by collection controls.
  document.addEventListener("click",event=>{if(!bar.contains(event.target))closeMenus()},{once:false});
 }
 let emailPreviewClient=null;
-function closeEmailPreview(){const modal=document.getElementById("emailPreviewModal");if(modal)modal.hidden=true;}
+function closeEmailPreview(){const modal=document.getElementById("emailPreviewModal");if(modal){modal.hidden=true;modal.style.removeProperty("display");modal.style.removeProperty("position");modal.style.removeProperty("inset");modal.style.removeProperty("z-index");modal.style.removeProperty("align-items");modal.style.removeProperty("justify-content");}}
 async function openEmailPreview(){
  const modal=document.getElementById("emailPreviewModal"),recipient=document.getElementById("emailPreviewRecipient"),subject=document.getElementById("emailPreviewSubject"),status=document.getElementById("emailPreviewStatus");
  if(!modal||!currentCollection)return;
@@ -241,6 +241,12 @@ async function openEmailPreview(){
  // unsupported node or malformed image URL, keep the user in the preview
  // instead of leaving the page in an apparently blank/new-tab state.
  modal.hidden=false;
+ modal.style.setProperty("display","flex","important");
+ modal.style.setProperty("position","fixed","important");
+ modal.style.setProperty("inset","0","important");
+ modal.style.setProperty("z-index","2147483000","important");
+ modal.style.setProperty("align-items","center","important");
+ modal.style.setProperty("justify-content","center","important");
  try{
   const html=defaultEmailBodyHtml();
   document.getElementById("emailBodyVisual").innerHTML=html;
@@ -1075,6 +1081,14 @@ function setEmailHtmlMode(enabled){
  else{visual.innerHTML=sanitizeEmailHtml(source.value);visual.hidden=false;source.hidden=true;actions.hidden=true;toolbar.querySelectorAll("button").forEach(b=>b.disabled=false);document.getElementById("emailHtmlMode").disabled=false;visual.focus();}
 }
 function initEmailPreview(){
+ const sendButton=document.getElementById("sendCollectionEmail");
+ if(sendButton&&!sendButton.dataset.emailPreviewBound){
+  sendButton.dataset.emailPreviewBound="1";
+  sendButton.addEventListener("click",event=>{
+   event.preventDefault();event.stopPropagation();
+   openEmailPreview();
+  },true);
+ }
  const modal=document.getElementById("emailPreviewModal"),recipient=document.getElementById("emailPreviewRecipient"),form=document.getElementById("emailPreviewForm"),visual=document.getElementById("emailBodyVisual"),toolbar=document.getElementById("emailEditorToolbar"),imageFile=document.getElementById("emailImageFile");
  document.getElementById("closeEmailPreview").onclick=closeEmailPreview;document.getElementById("cancelEmailPreview").onclick=closeEmailPreview;
  modal.addEventListener("click",event=>{if(event.target===modal)closeEmailPreview()});
