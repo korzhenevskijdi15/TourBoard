@@ -126,11 +126,15 @@ function hotelData() {
   return {hotel, description, location:locationText, image};
 }
 function offerRootFor(button) {
+  // On AnexTour the no-flight result cards expose this analytics label directly
+  // on the card wrapper; use it to keep each price tied to its own offer.
+  const explicit = button.closest('[gtm-label="room-card-item-offer"], [data-gtm-label="room-card-item-offer"]');
+  if (explicit) return explicit;
   let node = button;
   for (let i=0; i<10 && node && node !== document.body; i++, node=node.parentElement) {
-    const buttons = node.querySelectorAll('button[data-testid="room-card-item-offer-button"]');
+    const buttons = node.querySelectorAll('button[data-testid="room-card-item-offer-button"], button[class*="button-text-purple"], button[gtm-label*="room-card-item-offer"]');
     const t = text(node);
-    if (buttons.length === 1 && /Дата поездки/i.test(t) && /Ночей/i.test(t) && /Комната/i.test(t) && /Питание/i.test(t)) return node;
+    if (buttons.length === 1 && /(?:Дата поездки|Даты проживания)/i.test(t) && /Ночей/i.test(t) && /Комната/i.test(t) && /Питание/i.test(t)) return node;
   }
   return button.parentElement?.parentElement || button.parentElement || button;
 }
@@ -180,7 +184,7 @@ function offerData(button) {
         .find(value => /\b\d{1,2}\s*ноч(?:ь|и|ей)\s+с\s+\d{1,2}\s+[а-яё]+/i.test(value));
       if (value) return value;
     }
-    return fieldValue(root, "Дата поездки");
+    return fieldValue(root, "Дата поездки") || fieldValue(root, "Даты проживания");
   })();
   const nightsText = fieldValue(root, "Ночей");
   const room = fieldValue(root, "Комната") || text(root.querySelector("h3[class*='cursor-pointer']"));
@@ -286,7 +290,7 @@ function scan() {
     if (!visible(button) || !cleanPrice(buttonText) || /^от\s*/i.test(buttonText)) return;
     const root = offerRootFor(button);
     const rootText = text(root);
-    if (/Дата поездки/i.test(rootText) && /Ночей/i.test(rootText) &&
+    if (/(?:Дата поездки|Даты проживания)/i.test(rootText) && /Ночей/i.test(rootText) &&
         /Комната/i.test(rootText) && /Питание/i.test(rootText)) bindButton(button);
   });
 }
