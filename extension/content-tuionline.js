@@ -1,11 +1,11 @@
 (() => {
 "use strict";
-if (!/(^|\\.)tuionline\\.ru$/i.test(location.hostname)) return;
+if (!/(^|\.)tuionline\.ru$/i.test(location.hostname)) return;
 if (document.documentElement.dataset.tourboardTuionlineLoaded) return;
 document.documentElement.dataset.tourboardTuionlineLoaded = "1";
 
 const BUTTON_CLASS = "tsp-add-button tsp-tuionline-button";
-const norm = value => String(value || "").replace(/[\\u00a0\\u202f]/g, " ").replace(/[ \\t]+/g, " ").replace(/\\s*\\n\\s*/g, "\\n").trim();
+const norm = value => String(value || "").replace(/[\u00a0\u202f]/g, " ").replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
 const text = el => norm(el?.innerText || el?.textContent || "");
 const visible = el => {
   if (!el) return false;
@@ -14,14 +14,14 @@ const visible = el => {
 };
 function currencyFromText(value) {
   const s = String(value || "").toLowerCase();
-  if (/₽|руб|\\brub\\b|\\bр\\./i.test(s)) return "RUB";
-  if (/\\$|\\busd\\b|доллар/i.test(s)) return "USD";
-  if (/€|\\beur\\b|евро/i.test(s)) return "EUR";
-  if (/₸|\\bkzt\\b|тенге/i.test(s)) return "KZT";
-  if (/₺|\\btry\\b|лир/i.test(s)) return "TRY";
-  if (/₾|\\bgel\\b|лари/i.test(s)) return "GEL";
-  if (/د\\.إ|\\baed\\b|дирхам/i.test(s)) return "AED";
-  if (/\\bbyn\\b|белорус.*руб/i.test(s)) return "BYN";
+  if (/₽|руб|\brub\b|\bр\./i.test(s)) return "RUB";
+  if (/\$|\busd\b|доллар/i.test(s)) return "USD";
+  if (/€|\beur\b|евро/i.test(s)) return "EUR";
+  if (/₸|\bkzt\b|тенге/i.test(s)) return "KZT";
+  if (/₺|\btry\b|лир/i.test(s)) return "TRY";
+  if (/₾|\bgel\b|лари/i.test(s)) return "GEL";
+  if (/د\.إ|\baed\b|дирхам/i.test(s)) return "AED";
+  if (/\bbyn\b|белорус.*руб/i.test(s)) return "BYN";
   return "";
 }
 const imageUrl = raw => {
@@ -40,7 +40,7 @@ const monthMap = {
 };
 function parseDate(value, referenceYear) {
   const s = norm(value).toLowerCase().replace(/ё/g, "е");
-  let m = s.match(/(?:^|[^\\d])(\\d{1,2})[./](\\d{1,2})(?:[./](\\d{4}))?(?=$|[^\\d])/);
+  let m = s.match(/(?:^|[^\d])(\d{1,2})[./](\d{1,2})(?:[./](\d{4}))?(?=$|[^\d])/);
   if (m) {
     const day = Number(m[1]), month = Number(m[2]) - 1;
     let year = Number(m[3] || referenceYear || new Date().getFullYear());
@@ -50,7 +50,7 @@ function parseDate(value, referenceYear) {
     }
     return String(day).padStart(2,"0") + "." + String(month+1).padStart(2,"0") + "." + year;
   }
-  m = s.match(/(?:^|[^\\d])(\\d{1,2})\\s*(января|янв|февраля|фев|марта|мар|апреля|апр|мая|май|июня|июн|июля|июл|августа|авг|сентября|сент|сен|октября|окт|ноября|ноя|декабря|дек)(?=$|[^а-я])/i);
+  m = s.match(/(?:^|[^\d])(\d{1,2})\s*(января|янв|февраля|фев|марта|мар|апреля|апр|мая|май|июня|июн|июля|июл|августа|авг|сентября|сент|сен|октября|окт|ноября|ноя|декабря|дек)(?=$|[^а-я])/i);
   if (!m) return "";
   const day = Number(m[1]), month = monthMap[m[2]];
   if (month == null) return "";
@@ -77,7 +77,7 @@ function departureCityOf() {
     const nodes = [...document.querySelectorAll(selector)].filter(visible);
     for (const node of nodes) {
       const value = norm(node.getAttribute("title") || text(node))
-        .replace(/^Город\\s+вылета\\s*/i, "").trim();
+        .replace(/^Город\s+вылета\s*/i, "").trim();
       if (value && !/^(?:город вылета|выберите(?: город)?|укажите(?: город)?|откуда)$/i.test(value)) return value;
     }
   }
@@ -86,8 +86,8 @@ function departureCityOf() {
 function guestData() {
   const summary = [...document.querySelectorAll(".TVMainSelectContent")]
     .filter(visible).map(text).join(" ");
-  const adultFromSummary = summary.match(/(\\d+)\\s*(?:взросл(?:ых|ый|ого)?|взр\\.?)/i)?.[1] || "";
-  const childrenFromSummary = summary.match(/(\\d+)\\s*(?:реб[её]?н(?:ок|ка)?|дет(?:ей|и)?|реб\\.?)/i)?.[1] || "";
+  const adultFromSummary = summary.match(/(\d+)\s*(?:взросл(?:ых|ый|ого)?|взр\.?)/i)?.[1] || "";
+  const childrenFromSummary = summary.match(/(\d+)\s*(?:реб[её]?н(?:ок|ка)?|дет(?:ей|и)?|реб\.?)/i)?.[1] || "";
   const childNodes = [...document.querySelectorAll(
     ".TVTouristsSelectTooltipContent .TVTouristChildItem .TVTouristChild, .TVTouristChildItem .TVTouristChild"
   )];
@@ -97,7 +97,7 @@ function guestData() {
   };
   const childAges = [...new Set(childNodes.map(node => {
     const value = text(node);
-    const m = value.match(/(\\d+)\\s*(лет|года?|год|месяца?|месяцев)?/i);
+    const m = value.match(/(\d+)\s*(лет|года?|год|месяца?|месяцев)?/i);
     if (!m) return "";
     const age = Number(m[1]);
     return age + " " + (m[2] || ageUnit(age));
@@ -120,7 +120,7 @@ function hotelFor(row) {
 }
 function hotelTitle(card) {
   const node = card?.querySelector(".TVHotelInfoTitleLink, .TVResultItemTitle a, .TVResultItemTitle");
-  return text(node).replace(/\\s+/g," ");
+  return text(node).replace(/\s+/g," ");
 }
 function locationOf(card) {
   return text(card?.querySelector(".TVResultItemSubTitle, .TVResultItemSubtitle"));
@@ -133,7 +133,7 @@ function imageOf(card) {
   const backgrounds = [...card.querySelectorAll("[style*='background-image']")];
   for (const node of backgrounds) {
     const css = getComputedStyle(node).backgroundImage || node.style.backgroundImage || "";
-    const match = css.match(/url\\((.*?)\\)/i);
+    const match = css.match(/url\((.*?)\)/i);
     const url = imageUrl((match?.[1] || "").replace(/^["']|["']$/g,""));
     if (url && !/logo|icon|avatar|flag/i.test(url)) return url;
   }
@@ -152,18 +152,18 @@ function dateAndNights(row) {
   const nightsText = text(row.querySelector(".TVTourResultItemNights"));
   const params = new URLSearchParams(location.search);
   const queryDate = [...params.entries()]
-    .find(([key,value]) => /(?:date|departure|date_from)/i.test(key) && /\\d{2}[./]\\d{2}[./]\\d{4}/.test(value))?.[1] || "";
-  const referenceYear = queryDate.match(/\\d{4}/)?.[0] || "";
+    .find(([key,value]) => /(?:date|departure|date_from)/i.test(key) && /\d{2}[./]\d{2}[./]\d{4}/.test(value))?.[1] || "";
+  const referenceYear = queryDate.match(/\d{4}/)?.[0] || "";
   const date = parseDate(dateText, referenceYear) || parseDate(nightsText, referenceYear);
-  const nights = (nightsText + " " + dateText).match(/(\\d{1,2})\\s*(?:нч|ноч(?:ь|и|ей))/i)?.[1] || "";
+  const nights = (nightsText + " " + dateText).match(/(\d{1,2})\s*(?:нч|ноч(?:ь|и|ей))/i)?.[1] || "";
   const endDate = date && nights ? addDays(date, Number(nights)) : "";
   return {date, endDate, nights};
 }
 function tariffOf(row) {
   const direct = text(row.querySelector("[class*='Tariff'], [class*='tariff']"));
-  if (direct) return direct.replace(/^тариф\\s*:?\\s*/i,"").trim();
+  if (direct) return direct.replace(/^тариф\s*:?\s*/i,"").trim();
   const raw = text(row);
-  const match = raw.match(/тариф\\s*:?\\s*[«"']?([^»"'\\n]+)/i);
+  const match = raw.match(/тариф\s*:?\s*[«"']?([^»"'\n]+)/i);
   return match?.[1]?.trim() || "";
 }
 function offerData(row) {
@@ -181,8 +181,8 @@ function offerData(row) {
   const offer = {
     source:"TUI Online", sourceUrl:location.href, hotel, location:locationOf(card),
     description:descriptionOf(card), descriptionLink:"",
-    adults:guests.adults || tourists.match(/(\\d+)\\s*(?:взр|взросл)/i)?.[1] || "",
-    children:guests.children || tourists.match(/(\\d+)\\s*(?:дет|реб)/i)?.[1] || "",
+    adults:guests.adults || tourists.match(/(\d+)\s*(?:взр|взросл)/i)?.[1] || "",
+    children:guests.children || tourists.match(/(\d+)\s*(?:дет|реб)/i)?.[1] || "",
     childAges:guests.childAges, date:dates.date, endDate:dates.endDate, nights:dates.nights,
     departureCity, flightIncluded:departureCity ? "yes" : "no",
     room, meal, tariff:tariffOf(row), price,
