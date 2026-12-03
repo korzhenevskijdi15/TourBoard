@@ -186,8 +186,7 @@ function runSearchParser(){
   });
   priceNode.insertAdjacentElement("afterend",btn); // Button immediately to the right of the price.
  }
- function scan(){
-  [...document.querySelectorAll("body *")].filter(el=>el.children.length===0&&visible(el)&&PRICE_RE.test(el.textContent||"")).forEach(bindPrice);
+ function scan(){  [...document.querySelectorAll("body *")].filter(el=>el.children.length===0&&visible(el)&&PRICE_RE.test(el.textContent||"")).forEach(bindPrice);
  }
  let timer;const observer=new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(scan,350);});
  scan();observer.observe(document.documentElement,{childList:true,subtree:true});
@@ -217,17 +216,34 @@ function runAleanParser(){
 };
  const currencyOf=(t,root)=>currencyFromNode(root,t);
  const addYear=raw=>{const m=norm(raw).match(/(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?/);if(!m)return "";let y=m[3]||String(new Date().getFullYear());if(y.length===2)y="20"+y;return `${m[1].padStart(2,"0")}.${m[2].padStart(2,"0")}.${y}`;};
- function datesOf(tour){
-  let ds=[...(tour||document).querySelectorAll("[ng-bind*='Begin|simDate'],[ng-bind*='End|simDate']")].map(textOf).filter(Boolean);
-  if(ds.length<2)ds=[...(tour||document).querySelectorAll("[ng-bind*='Begin'],[ng-bind*='End']")].map(addYear).filter(Boolean);
-  if(ds.length<2){const dur=textOf(tour?.querySelector(".resultProductRoomsExpanded-offerDurationItem"));ds=dur.split("-").map(addYear).filter(Boolean);}
-  if(ds.length<2){const q=params.get("date")||"";if(q){const m=q.match(/(\d{4})-(\d{2})-(\d{2})/);ds=[m?`${m[3]}.${m[2]}.${m[1]}`:addYear(q)];}}
+ function datesOf(scope){
+  const root=scope||document;
+  let ds=[...root.querySelectorAll("[ng-bind*='Begin|simDate'],[ng-bind*='End|simDate']")].map(textOf).filter(Boolean);
+  if(ds.length<2)ds=[...root.querySelectorAll("[ng-bind*='Begin'],[ng-bind*='End']")].map(addYear).filter(Boolean);
+  if(ds.length<2){
+   const durationNodes=[...root.querySelectorAll(".resultProductRoomsExpanded-offerDurationItem")].map(textOf);
+   const dateRange=durationNodes.find(value=>/\d{1,2}\.\d{1,2}(?:\.\d{2,4})?\s*[-–—]\s*\d{1,2}\.\d{1,2}/.test(value));
+   if(dateRange){
+    const matches=[...dateRange.matchAll(/\d{1,2}\.\d{1,2}(?:\.\d{2,4})?/g)].map(match=>addYear(match[0])).filter(Boolean);
+    if(matches.length>=2)ds=matches.slice(0,2);
+   }
+  }
+  if(ds.length<2){const q=params.get("date")||"";if(q){const m=q.match(/(\d{4})-(\d{2})-(\d{2})/);ds=[m?m[3]+"."+m[2]+"."+m[1]:addYear(q)];}}
   return ds;
  }
- function nightsOf(tour,ds){
-  const n=textOf(tour?.querySelector(".resultProductRoomsExpanded-offerDurationItem,.resultProductRoomsExpanded-offerPeriod>b")).match(/\d+/);
-  if(n)return n[0];
-  if(ds.length>1){const parse=x=>{const [d,m,y]=x.split(".").map(Number);return new Date(y,m-1,d);};return Math.max(0,Math.round((parse(ds[1])-parse(ds[0]))/86400000)).toString();}
+ function nightsOf(scope,ds){
+  const root=scope||document;
+  // Each Alean offer has separate duration cells: one contains the date range
+  // (e.g. "02.06 - 08.06"), another contains the actual night count ("6 ночей").
+  // Never take the first number from a date-range cell.
+  const durationNodes=[...root.querySelectorAll(".resultProductRoomsExpanded-offerDurationItem,.resultProductRoomsExpanded-offerPeriod>b")];
+  const nightsNode=durationNodes.find(node=>/\bноч(?:ь|и|ей)\b/i.test(textOf(node)));
+  const n=textOf(nightsNode).match(/(\d+)\s*ноч(?:ь|и|ей)\b/i);
+  if(n)return n[1];
+  if(ds.length>1){
+   const parse=x=>{const [d,m,y]=x.split(".").map(Number);return new Date(y,m-1,d);};
+   return Math.max(0,Math.round((parse(ds[1])-parse(ds[0]))/86400000)).toString();
+  }
   return params.get("nights")||params.get("nights[0]")||"";
  }
  function titleOf(tour){
@@ -297,7 +313,8 @@ function runAleanParser(){
  }
  function offerData(target){
   const tour=getTour(target),offer=getOffer(target),room=getRoom(target);
-  const ds=datesOf(tour),pt=priceText(tour),price=priceNumber(pt||textOf(target)),imgs=imageList(room);
+  const durationScope=offer||tour;
+  const ds=datesOf(durationScope),pt=priceText(tour),price=priceNumber(pt||textOf(target)),imgs=imageList(room);
   const descSection=[...document.querySelectorAll(".productSection")].find(sec=>sec.querySelector(".aleanIcons-complex,.aleanIcons-hotel-ta"));
   const description=textOf(descSection?.querySelector(".productSection-content"));
   // Read the visible Alean passenger picker, including every entered child age.
@@ -329,7 +346,7 @@ function runAleanParser(){
   const adults=occupancy.adults;
   const children=occupancy.children;
   const childAges=occupancy.childAges;
-  return {tour,offer,room,hotel:titleOf(tour),location:regionOf(),price:price||"Цена уточняется",currency:currencyOf(pt,offer||target||tour),date:ds[0]||params.get("date")||"",nights:nightsOf(tour,ds),adults,children,childAges,roomType:textOf(room?.querySelector(".resultProductRoomsExpanded-name,.resultProductRoomsExpanded-title")),meal:boardOf(tour),description,images:imgs,offerText:textOf(offer||tour).slice(0,1800)};
+  return {tour,offer,room,hotel:titleOf(tour),location:regionOf(),price:price||"Цена уточняется",currency:currencyOf(pt,offer||target||tour),date:ds[0]||params.get("date")||"",nights:nightsOf(durationScope,ds),adults,children,childAges,roomType:textOf(room?.querySelector(".resultProductRoomsExpanded-name,.resultProductRoomsExpanded-title")),meal:boardOf(tour),description,images:imgs,offerText:textOf(offer||tour).slice(0,1800)};
  }
  function bind(target){
   if(!target||target.dataset.tspAleanBound||target.closest("."+BUTTON_CLASS))return;
@@ -386,8 +403,7 @@ function runBagtravelsParser(){
   const roomRoot=priceNode.closest('[class*="Room_List_roomItem"]')||block.closest('[class*="Room_List_roomItem"]')||block.parentElement;
   const roomHeading=roomRoot?.querySelector("p.fs-5, p[class*='fs-5'], [class*='roomHeading'] p")||roomRoot?.querySelector("p");
   const room=textOf(roomHeading)||String(bookingData.roomType||"");
-  const hotel=textOf(document.querySelector("h1.page-title,h1[class*='page-title'],main h1,h1"))||String(bookingData.hotelName||document.title||"");
-  const checkin=String(bookingData.checkinDt||dateValue("checkIn","checkin","checkinDt","date")||"");
+  const hotel=textOf(document.querySelector("h1.page-title,h1[class*='page-title'],main h1,h1"))||String(bookingData.hotelName||document.title||"");  const checkin=String(bookingData.checkinDt||dateValue("checkIn","checkin","checkinDt","date")||"");
   const checkout=String(bookingData.checkOutDt||dateValue("checkOut","checkout","checkoutDt")||"");
   const nights=String(bookingData.nights||dateValue("nights","night")||"");
   const russianAge=n=>{const n10=n%10,n100=n%100;return n10===1&&n100!==11?"год":n10>=2&&n10<=4&&!(n100>=12&&n100<=14)?"года":"лет";};
@@ -586,8 +602,7 @@ function runMultitourParser(){
     btn.textContent="✓ Добавлено";btn.classList.add("is-added");
    }catch(err){console.error("[TourBoard] Multitour save failed",err);btn.textContent="Ошибка сохранения";btn.title=String(err?.message||err);}
    finally{btn.disabled=false;setTimeout(()=>{btn.textContent="＋ В подборку";btn.classList.remove("is-added","tsp-error");btn.title="";},3500);}
-  });
-  const priceLabel=container.querySelector(".avk-hotel-price-item-comment,.avk-turs-list-line-price-ruble");
+  });  const priceLabel=container.querySelector(".avk-hotel-price-item-comment,.avk-turs-list-line-price-ruble");
   if(priceLabel)priceLabel.insertAdjacentElement("afterend",btn);else container.append(btn);
  }
  function scan(){[...document.querySelectorAll(".avk-hotel-price-item-price")].filter(visible).forEach(bindPrice);}
@@ -790,43 +805,3 @@ function extractOffer(node,priceNode){
   date:queryDate|| (dateLine?dateLine[0]:""),
   nights:queryNights|| (nightsLine?(nightsLine[0].match(/\d+/)||[])[0]:""),
   adults:queryAdults,children:queryChildren,childAges:guests.childAges,
-  tariff:fields.tariff,room:fields.room,meal:fields.meal,
-  cancellation:fields.cancellation,description:extractHotelDescription(hotelContainer),
-  descriptionLink:"",comment:"",image:img,sourceImage:img,customImage:"",
-  offerText:text.slice(0,1600),createdAt:new Date().toISOString()
- };
- // Include the hotel and room details in deduplication: identical prices at different properties are distinct offers.
- offer.fingerprint=[location.href,offer.hotel,offer.price,offer.room,offer.tariff,offer.meal,offer.cancellation].join("|");
- return offer;
-}
-function addButton(priceNode){
- if(priceNode.dataset.tspBound||priceNode.closest("."+BUTTON_CLASS))return;
- const price=priceFrom(priceNode.innerText||priceNode.textContent);if(!price)return;
- const offerNode=findOfferNode(priceNode);
- priceNode.dataset.tspBound="1";
- const btn=document.createElement("button");btn.type="button";btn.className=BUTTON_CLASS;btn.textContent="＋ В подборку";
- btn.addEventListener("click",async e=>{
-  e.preventDefault();e.stopPropagation();
-  const offer=extractOffer(offerNode,priceNode);
-  try{
-   if(!globalThis.chrome?.storage?.local)throw new Error("Chrome Storage API недоступен. Проверьте разрешение «storage» в manifest.json и перезагрузите расширение на chrome://extensions.");
-   const {offers=[]}=await chrome.storage.local.get({offers:[]});
-   if(!offers.some(x=>x.fingerprint===offer.fingerprint)){offers.push(offer);await chrome.storage.local.set({offers});}
-   btn.textContent="✓ Добавлено";btn.classList.add("is-added");
-  }catch(err){
-   console.error("[TourBoard] Не удалось сохранить предложение:",err);
-   const message=String(err?.message||err);
-   if(message.includes("Extension context invalidated")||!globalThis.chrome?.runtime?.id){btn.textContent="Обновите страницу";btn.title="Расширение было обновлено или перезапущено. Обновите вкладку Дельфина (Ctrl+Shift+R) и попробуйте снова.";btn.classList.add("tsp-error");btn.disabled=true;}
-   else{btn.textContent="Ошибка сохранения";btn.title=message;btn.classList.add("tsp-error");}
-  }
-  if(!btn.disabled)setTimeout(()=>{btn.textContent="＋ В подборку";btn.classList.remove("is-added","tsp-error");btn.title="";},3500);
- });
- priceNode.insertAdjacentElement("afterend",btn); // Button immediately to the right of the price.
-}
-function scan(){
- const candidates=[...document.querySelectorAll("body *")].filter(el=>el.children.length===0&&visible(el)&&PRICE_RE.test(el.textContent||""));
- candidates.forEach(addButton);
-}
-let timer;const observer=new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(scan,350);});
-scan();observer.observe(document.documentElement,{childList:true,subtree:true});
-})();
