@@ -86,8 +86,8 @@ function departureCityOf() {
 function guestData() {
   const summary = [...document.querySelectorAll(".TVMainSelectContent")]
     .filter(visible).map(text).join(" ");
-  const adultFromSummary = summary.match(/(\\d+)\\s*(?:взросл(?:ых|ый|ого)?|взр\\.?)/i)?.[1] || "";
-  const childrenFromSummary = summary.match(/(\\d+)\\s*(?:реб[её]?н(?:ок|ка)?|дет(?:ей|и)?|реб\\.?)/i)?.[1] || "";
+  const adultFromSummary = summary.match(/(\d+)\s*(?:взросл(?:ых|ый|ого)?|взр\.?)/i)?.[1] || "";
+  const childrenFromSummary = summary.match(/(\d+)\s*(?:реб[её]?н(?:ок|ка)?|дет(?:ей|и)?|реб\.?)/i)?.[1] || "";
 
   // TUI displays child ages in CSS ::before of .TVTouristChild.
   // Read every selected child row directly: the tooltip can be visually open
@@ -111,7 +111,7 @@ function guestData() {
     ].filter(Boolean).join(" ");
     const value = [pseudo, attributes, text(node), text(item)]
       .join(" ").replace(/["']/g, " ");
-    const match = value.match(/(?:реб[её]?н(?:ок|ка)?\\s*)?(\\d{1,2})\\s*(лет|года?|год|месяца?|месяцев)?/i);
+    const match = value.match(/(?:реб[её]?н(?:ок|ка)?\s*)?(\d{1,2})\s*(лет|года?|год|месяца?|месяцев)?/i);
     if (!match) return "";
     const age = Number(match[1]);
     return age + " " + (match[2] || ageUnit(age));
