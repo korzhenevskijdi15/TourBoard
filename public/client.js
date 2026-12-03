@@ -449,44 +449,75 @@ function defaultEmailBodyHtml(){
     const socials=manager.querySelector(".client-manager-buttons");
     if(socials){
      const links=[...socials.querySelectorAll("a")].filter(a=>{const href=a.getAttribute("href")||"";return href.startsWith("https://")||href.startsWith("http://")});
-     const contactTable=document.createElement("table");contactTable.setAttribute("role","presentation");contactTable.setAttribute("cellpadding","0");contactTable.setAttribute("cellspacing","0");contactTable.setAttribute("border","0");contactTable.setAttribute("width","100%");
-     contactTable.style.cssText="width:100%;max-width:100%;border-collapse:collapse;table-layout:auto;margin:12px 0 0";
-     const tbody=document.createElement("tbody");contactTable.appendChild(tbody);
-     links.forEach(link=>{
-      const tr=document.createElement("tr"),td=document.createElement("td");
-      td.setAttribute("align","left");td.style.cssText="padding:0 0 7px;text-align:left;white-space:normal";
-      const a=link.cloneNode(true);a.style.cssText="display:inline-block;width:auto;max-width:100%;margin:0;padding:8px 12px;background:#eef2f7;border:1px solid #e2eaf2;border-radius:18px;color:#315b83;text-decoration:none;font:700 12px/1.3 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;word-break:break-word";
-      a.querySelectorAll("img").forEach(img=>{img.setAttribute("width","18");img.setAttribute("height","18");img.style.cssText="display:inline-block;width:18px;height:18px;max-width:18px;max-height:18px;border:0;vertical-align:middle;margin-right:5px"});
-      td.appendChild(a);tr.appendChild(td);tbody.appendChild(tr);
-     });
-     socials.replaceWith(contactTable);
+     if(links.length){
+      const contactTable=document.createElement("table");contactTable.setAttribute("role","presentation");contactTable.setAttribute("cellpadding","0");contactTable.setAttribute("cellspacing","0");contactTable.setAttribute("border","0");contactTable.setAttribute("align","left");contactTable.setAttribute("width","auto");
+      contactTable.style.cssText="width:auto;max-width:100%;border-collapse:collapse;table-layout:auto;margin:12px 0 0";
+      const row=document.createElement("tr");
+      links.forEach((link,index)=>{
+       const td=document.createElement("td");td.setAttribute("align","left");td.setAttribute("valign","middle");
+       td.style.cssText="padding:0 "+(index===links.length-1?"0":"8px")+" 0 0;text-align:left;vertical-align:middle;white-space:nowrap";
+       const a=link.cloneNode(true);a.style.cssText="display:inline-block;width:auto;max-width:100%;margin:0;padding:7px 10px;background:#eef2f7;border:1px solid #e2eaf2;border-radius:18px;color:#315b83;text-decoration:none;font:700 12px/1.3 Arial,Helvetica,sans-serif;white-space:nowrap";
+       a.querySelectorAll("img").forEach(img=>{img.setAttribute("width","18");img.setAttribute("height","18");img.style.cssText="display:inline-block;width:18px;height:18px;max-width:18px;max-height:18px;border:0;vertical-align:middle;margin-right:5px"});
+       td.appendChild(a);row.appendChild(td);
+      });
+      const tbody=document.createElement("tbody");tbody.appendChild(row);contactTable.appendChild(tbody);
+      socials.replaceWith(contactTable);
+     }else socials.remove();
     }
    }
    clone.querySelectorAll(".universal-comment .universal-section-label").forEach(label=>{label.style.cssText="display:block;width:100%;margin:0 0 8px;padding:0;text-align:left;color:#315b83;font:700 12px/1.4 Arial,Helvetica,sans-serif;letter-spacing:.04em"});
    clone.querySelectorAll(".universal-comment").forEach(comment=>{comment.style.setProperty("width","100%","important");comment.style.setProperty("max-width","100%","important");comment.style.setProperty("min-width","0","important");comment.style.setProperty("box-sizing","border-box","important")});
-   clone.querySelectorAll(".universal-layout").forEach(table=>{
-    // Email clients may ignore media queries: use a real stacked table layout.
-    const imageCell=table.querySelector(".universal-image-cell");
-    const paramsCell=table.querySelector(".universal-params-cell");
+   clone.querySelectorAll(".universal-layout").forEach(oldTable=>{
+    // Rebuild as a clean two-row email table. Reparenting existing TD nodes
+    // and forcing display:block on TDs can make Gmail/Outlook drop the photo.
+    const imageCell=oldTable.querySelector(".universal-image-cell");
+    const paramsCell=oldTable.querySelector(".universal-params-cell");
     const imageLink=imageCell?.querySelector(".universal-image-link");
     const image=imageLink?.querySelector("img");
+    const emailTable=document.createElement("table");
+    emailTable.setAttribute("role","presentation");emailTable.setAttribute("cellpadding","0");emailTable.setAttribute("cellspacing","0");emailTable.setAttribute("border","0");emailTable.setAttribute("width","100%");
+    emailTable.setAttribute("class","universal-layout");
+    emailTable.style.cssText="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 18px";
+    const body=document.createElement("tbody");
     if(imageCell){
-     imageCell.removeAttribute("width");
-     imageCell.style.cssText="display:block;width:100%;max-width:100%;padding:0 0 14px;vertical-align:top";
-     if(imageLink)imageLink.style.cssText="display:block;width:100%;max-width:100%;height:auto;min-height:0;overflow:hidden;border-radius:8px";
-     if(image){image.removeAttribute("height");image.style.cssText="display:block;width:100%;max-width:100%;height:auto;max-height:none;object-fit:cover;border:0;border-radius:8px"}
+     const imageRow=document.createElement("tr"),imageTd=document.createElement("td");
+     imageTd.setAttribute("width","100%");imageTd.setAttribute("valign","top");
+     imageTd.style.cssText="width:100%;padding:0 0 14px;vertical-align:top";
+     if(imageLink){
+      const link=imageLink.cloneNode(true);
+      link.style.cssText="display:block;width:100%;max-width:100%;height:auto;margin:0;padding:0;text-decoration:none;overflow:hidden;border-radius:8px";
+      const picture=link.querySelector("img");
+      if(picture){
+       let source=picture.getAttribute("src")||picture.getAttribute("data-src")||picture.getAttribute("data-original")||"";
+       try{if(source){const resolved=new URL(source,location.href);if(resolved.protocol==="http:")resolved.protocol="https:";if(resolved.protocol==="https:")source=resolved.href;}}catch{}
+       if(source){picture.setAttribute("src",source);picture.setAttribute("width","600");picture.removeAttribute("height");}
+       picture.removeAttribute("srcset");picture.removeAttribute("sizes");picture.removeAttribute("loading");picture.removeAttribute("onerror");
+       picture.style.cssText="display:block;width:100%;max-width:600px;height:auto;max-height:none;margin:0;padding:0;border:0;outline:none;text-decoration:none;object-fit:cover";
+      }
+      imageTd.appendChild(link);
+     }else{
+      const placeholder=imageCell.querySelector(".universal-image-placeholder");
+      if(placeholder)imageTd.appendChild(placeholder.cloneNode(true));
+     }
+     imageRow.appendChild(imageTd);body.appendChild(imageRow);
     }
-    if(paramsCell){paramsCell.removeAttribute("width");paramsCell.style.cssText="display:block;width:100%;max-width:100%;padding:0;vertical-align:top"}
-    const tbody=table.querySelector("tbody")||table;
-    const imageRow=document.createElement("tr"),paramsRow=document.createElement("tr");
-    if(imageCell){imageCell.setAttribute("width","100%");imageCell.style.cssText="display:block;width:100%;max-width:100%;padding:0 0 14px;vertical-align:top";imageRow.appendChild(imageCell)}
-    if(paramsCell){paramsCell.setAttribute("width","100%");paramsCell.style.cssText="display:block;width:100%;max-width:100%;padding:0;vertical-align:top";paramsRow.appendChild(paramsCell)}
-    tbody.innerHTML="";if(imageCell)tbody.appendChild(imageRow);if(paramsCell)tbody.appendChild(paramsRow);
-    table.setAttribute("width","100%");
-    table.style.cssText="display:table;width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 18px";
-    const details=table.querySelector(".universal-details");
-    if(details){details.setAttribute("width","100%");details.style.cssText="width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse"}
-    const descriptionLabel=table.parentElement?.querySelector(".universal-description-block .universal-section-label");
+    if(paramsCell){
+     const paramsRow=document.createElement("tr"),paramsTd=document.createElement("td");
+     paramsTd.setAttribute("width","100%");paramsTd.setAttribute("valign","top");
+     paramsTd.style.cssText="width:100%;padding:0;vertical-align:top";
+     const details=paramsCell.querySelector(".universal-details");
+     if(details){
+      const detailsCopy=details.cloneNode(true);
+      detailsCopy.setAttribute("width","100%");
+      detailsCopy.style.cssText="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed";
+      detailsCopy.querySelectorAll("td").forEach(td=>{td.style.setProperty("max-width","100%","important");td.style.setProperty("overflow-wrap","anywhere","important");td.style.setProperty("word-break","break-word","important")});
+      paramsTd.appendChild(detailsCopy);
+     }
+     paramsRow.appendChild(paramsTd);body.appendChild(paramsRow);
+    }
+    emailTable.appendChild(body);
+    oldTable.replaceWith(emailTable);
+    const descriptionLabel=emailTable.parentElement?.querySelector(".universal-description-block .universal-section-label");
     if(descriptionLabel)descriptionLabel.style.textAlign="left";
    });
   }
