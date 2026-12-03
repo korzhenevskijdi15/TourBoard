@@ -1618,6 +1618,7 @@ body.subscription-readonly #editor .actions{opacity:.55}
 .client-template-premium .client-footer-links{display:flex;justify-content:center;align-items:center;flex-direction:row;flex-wrap:wrap;gap:8px 14px;margin:8px 0}
 .client-template-premium .client-footer-links a{display:inline-flex;align-items:center;gap:6px;color:#cfae6d;text-decoration:none;white-space:nowrap}
 .client-template-premium .client-footer-links .client-social-icon{width:18px;height:18px;max-width:18px;flex:0 0 18px}
+.client-template-premium .client-footer-links .client-social-icon{display:none!important}
 .client-template-premium #clientOrgWebsite{color:#cfae6d;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:600px){
  .client-template-premium .client-shell{width:100%;margin:0}
