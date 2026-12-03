@@ -51,9 +51,9 @@ const imageUrl = raw => {
     return u.href;
   } catch { return ""; }
 };
-const monthMap = {янв:0, фев:1, мар:2, апр:3, май:4, июн:5, июл:6, авг:7, сен:8, окт:9, ноя:10, дек:11};
+const monthMap = {янв:0, января:0, фев:1, февраля:1, мар:2, марта:2, апр:3, апреля:3, май:4, мая:4, июн:5, июня:5, июл:6, июля:6, авг:7, августа:7, сен:8, сент:8, сентября:8, окт:9, октября:9, ноя:10, ноября:10, дек:11, декабря:11};
 function parseDateRange(value, referenceYear) {
-  const matches = [...String(value || "").toLowerCase().matchAll(/(\d{1,2})\s*(янв|фев|мар|апр|май|июн|июл|авг|сен|окт|ноя|дек)/g)];
+  const matches = [...String(value || "").toLowerCase().matchAll(/(\d{1,2})\s*(сентября|сент|сент|января|февраля|марта|апреля|мая|июня|июля|августа|октября|ноября|декабря|янв|фев|мар|апр|май|июн|июл|авг|сен|окт|ноя|дек)/g)];
   if (!matches.length) {
     const fullDate = String(value || "").match(/\b(\d{2}\.\d{2}\.\d{4})\b/);
     return {date:fullDate?.[1] || "", endDate:""};
