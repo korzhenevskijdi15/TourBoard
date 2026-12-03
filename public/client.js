@@ -235,9 +235,23 @@ function closeEmailPreview(){const modal=document.getElementById("emailPreviewMo
 async function openEmailPreview(){
  const modal=document.getElementById("emailPreviewModal"),recipient=document.getElementById("emailPreviewRecipient"),subject=document.getElementById("emailPreviewSubject"),status=document.getElementById("emailPreviewStatus");
  if(!modal||!currentCollection)return;
- status.textContent="";subject.value=value(currentCollection.title,"Подборка отдыха");document.getElementById("emailBodyVisual").innerHTML=defaultEmailBodyHtml();document.getElementById("emailBodySource").value=document.getElementById("emailBodyVisual").innerHTML;setEmailHtmlMode(false);emailPreviewClient=null;
+ status.textContent="";subject.value=value(currentCollection.title,"Подборка отдыха");emailPreviewClient=null;
  recipient.value="";recipient.disabled=true;
+ // Show the dialog before building the HTML. If a template contains an
+ // unsupported node or malformed image URL, keep the user in the preview
+ // instead of leaving the page in an apparently blank/new-tab state.
  modal.hidden=false;
+ try{
+  const html=defaultEmailBodyHtml();
+  document.getElementById("emailBodyVisual").innerHTML=html;
+  document.getElementById("emailBodySource").value=html;
+  setEmailHtmlMode(false);
+ }catch(error){
+  console.error("Email preview generation failed:",error);
+  status.textContent="Не удалось сформировать предпросмотр письма: "+(error?.message||"неизвестная ошибка");
+  recipient.disabled=false;
+  return;
+ }
  try{
   if(currentCollection.clientId){const response=await fetch("/api/clients"),clients=await response.json();if(!response.ok)throw Error(clients.error||"Не удалось загрузить клиента");emailPreviewClient=clients.find(c=>c.id===currentCollection.clientId)||null;recipient.value=emailPreviewClient?.email||"";}
   recipient.disabled=false;
