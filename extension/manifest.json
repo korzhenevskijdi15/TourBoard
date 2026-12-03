@@ -1,32 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "TourBoard — Дельфин, Алеан, Турвизор и Рюкзак путешествий",
+  "name": "TourBoard",
   "version": "0.18.37",
-  "description": "TourBoard: сбор предложений с сайтов туроператоров",
+  "description": "Собирайте туристические предложения и создавайте клиентские подборки в TourBoard.",
   "permissions": [
     "storage"
   ],
   "host_permissions": [
-    "http://delfin-tour.ru/*",
-    "https://delfin-tour.ru/*",
-    "https://www.delfin-tour.ru/*",
-    "https://tourboard.online/*",
-    "https://alean.ru/*",
-    "https://www.alean.ru/*",
-    "http://alean.ru/*",
-    "http://www.alean.ru/*",
-    "https://tourvisor.ru/*",
-    "https://www.tourvisor.ru/*",
-    "http://tourvisor.ru/*",
-    "http://www.tourvisor.ru/*",
-    "https://bagtravels.ru/*",
-    "https://www.bagtravels.ru/*",
-    "http://bagtravels.ru/*",
-    "http://www.bagtravels.ru/*",
-    "https://multitour.ru/*",
-    "https://www.multitour.ru/*",
-    "https://ostrovok.ru/*",
-    "https://www.ostrovok.ru/*"
+    "https://tourboard.online/*"
   ],
   "content_scripts": [
     {
