@@ -1,16 +1,16 @@
 (() => {
 "use strict";
-if (!/(^|\\.)pegast\\.ru$/i.test(location.hostname)) return;
+if (!/(^|\.)pegast\.ru$/i.test(location.hostname)) return;
 if (document.documentElement.dataset.tourboardPegastLoaded) return;
 document.documentElement.dataset.tourboardPegastLoaded = "1";
 
 const BUTTON_CLASS = "tsp-add-button tsp-pegast-button";
-const norm = value => String(value || "").replace(/[\\u00a0\\u202f]/g," ").replace(/[ \\t]+/g," ").replace(/\\s*\\n\\s*/g,"\\n").trim();
+const norm = value => String(value || "").replace(/[\u00a0\u202f]/g," ").replace(/[ \t]+/g," ").replace(/\s*\n\s*/g,"\n").trim();
 const text = el => norm(el?.innerText || el?.textContent || "");
 const visible = el => { if (!el) return false; const r=el.getBoundingClientRect(),s=getComputedStyle(el); return r.width>0&&r.height>0&&s.display!=="none"&&s.visibility!=="hidden"; };
-const currencyFromText = s => /₽|руб|\\bRUB\\b|р\\./i.test(s)?"RUB":/€|\\bEUR\\b/i.test(s)?"EUR":/\\$|\\bUSD\\b/i.test(s)?"USD":"";
+const currencyFromText = s => /₽|руб|\bRUB\b|р\./i.test(s)?"RUB":/€|\bEUR\b/i.test(s)?"EUR":/\$|\bUSD\b/i.test(s)?"USD":"";
 function dateValue(s) {
-  const m=norm(s).match(/(\\d{1,2})[.\\/](\\d{1,2})(?:[.\\/](\\d{4}))?/);
+  const m=norm(s).match(/(\d{1,2})[.\/](\d{1,2})(?:[.\/](\d{4}))?/);
   if(!m)return "";
   let y=Number(m[3]||new Date().getFullYear()),mo=Number(m[2]),d=Number(m[1]);
   if(!m[3]&&new Date(y,mo-1,d)<new Date(new Date().getFullYear(),new Date().getMonth(),new Date().getDate()))y++;
@@ -19,22 +19,22 @@ function dateValue(s) {
 function dateRange() {
   const candidates=[...document.querySelectorAll(".holiday-search__item, [class*='holiday-search']")].filter(visible).map(text);
   const combined=candidates.join(" ");
-  const m=combined.match(/(\\d{1,2}[.\\/]\\d{1,2}(?:[.\\/]\\d{4})?)\\s*[-–—]\\s*(\\d{1,2}[.\\/]\\d{1,2}(?:[.\\/]\\d{4})?)/);
+  const m=combined.match(/(\d{1,2}[.\/]\d{1,2}(?:[.\/]\d{4})?)\s*[-–—]\s*(\d{1,2}[.\/]\d{1,2}(?:[.\/]\d{4})?)/);
   const date=dateValue(m?.[1]||combined);
   const endDate=dateValue(m?.[2]||"");
   let nights="";
-  const n=combined.match(/(\\d{1,2})\\s*(?:ноч(?:ь|и|ей)|ноч\\.)/i);
+  const n=combined.match(/(\d{1,2})\s*(?:ноч(?:ь|и|ей)|ноч\.)/i);
   if(n)nights=n[1];
   if(!nights&&date&&endDate){const [d1,m1,y1]=date.split(".").map(Number),[d2,m2,y2]=endDate.split(".").map(Number);nights=String(Math.round((Date.UTC(y2,m2-1,d2)-Date.UTC(y1,m1-1,d1))/86400000));}
   return {date,endDate,nights};
 }
 function guestData() {
   const summaries=[...document.querySelectorAll(".holiday-search__item, [class*='holiday-search']")].filter(visible).map(text).join(" ");
-  let adults=summaries.match(/(\\d+)\\s*(?:взр\\.?|взросл)/i)?.[1]||"";
-  let children=summaries.match(/(\\d+)\\s*(?:реб|дет)/i)?.[1]||"";
+  let adults=summaries.match(/(\d+)\s*(?:взр\.?|взросл)/i)?.[1]||"";
+  let children=summaries.match(/(\d+)\s*(?:реб|дет)/i)?.[1]||"";
   const ages=[...document.querySelectorAll(".tourists-selector__child-age-selector input, .tourists-selector__child-age-selector .select__value, [class*='child-age'] input")]
     .map(el=>norm(el.value||el.getAttribute("value")||text(el))).filter(Boolean)
-    .map(v=>{const m=v.match(/\\d{1,2}\\s*(?:лет|года?|год|месяц(?:а|ев)?)/i);return m?m[0]:"";}).filter(Boolean);
+    .map(v=>{const m=v.match(/\d{1,2}\s*(?:лет|года?|год|месяц(?:а|ев)?)/i);return m?m[0]:"";}).filter(Boolean);
   if(!children&&ages.length)children=String(ages.length);
   const ageKey="tourboard.pegast.guestSnapshot";
   let cached={adults:"",children:"",childAges:[],savedAt:0};
@@ -78,17 +78,17 @@ function fieldFromCard(card, patterns) {
     const t=text(node);
     if(patterns.some(re=>re.test(t)))return t;
   }
-  const lines=text(card.querySelector(".card__middle-part")).split("\\n").map(norm).filter(Boolean);
+  const lines=text(card.querySelector(".card__middle-part")).split("\n").map(norm).filter(Boolean);
   return lines.find(line=>patterns.some(re=>re.test(line)))||"";
 }
-function cleanValue(value,label) { return norm(value).replace(new RegExp("^"+label+"\\s*:?\\s*","i"),"").trim(); }
+function cleanValue(value,label) { return norm(value).replace(new RegExp("^"+label+"\s*:?\s*","i"),"").trim(); }
 function offerData(row) {
   const card=hotelFor(row), all=text(card), dates=dateRange(), guests=guestData(), from=departureCity();
   const priceButton=card.querySelector(".card__right-side .base-button--primary")||row;
-  const price=text(priceButton).match(/(?:от\\s*)?[\\d\\s\\u00a0]+(?:[.,]\\d+)?\\s*(?:₽|руб\\.?|р\\.)?/i)?.[0]||text(priceButton);
+  const price=text(priceButton).match(/(?:от\s*)?[\d\s\u00a0]+(?:[.,]\d+)?\s*(?:₽|руб\.?|р\.)?/i)?.[0]||text(priceButton);
   const middle=text(card.querySelector(".card__middle-part"));
   const room=cleanValue(fieldFromCard(card,[/номер|размещени|room/i]),"номер");
-  const meal=cleanValue(fieldFromCard(card,[/питан|завтрак|\\bAI\\b|\\bUAI\\b|\\bBB\\b|\\bHB\\b|\\bFB\\b/i]),"питание");
+  const meal=cleanValue(fieldFromCard(card,[/питан|завтрак|\bAI\b|\bUAI\b|\bBB\b|\bHB\b|\bFB\b/i]),"питание");
   const tariff=cleanValue(fieldFromCard(card,[/тариф|promo price|промо|flex|non.?ref/i]),"тариф")||text(card.querySelector(".card__promos"));
   const img=imageOf(card);
   const offer={
