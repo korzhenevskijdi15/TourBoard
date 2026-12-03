@@ -504,17 +504,25 @@ function defaultEmailBodyHtml(){
      const imageRow=document.createElement("tr"),imageTd=document.createElement("td");
      imageTd.setAttribute("width","100%");imageTd.setAttribute("valign","top");
      imageTd.style.cssText="width:100%;padding:0 0 14px;vertical-align:top";
-     if(imageLink){
-      const link=imageLink.cloneNode(true);
-      link.style.cssText="display:block;width:100%;max-width:100%;height:auto;margin:0;padding:0;text-decoration:none;overflow:hidden;border-radius:8px";
-      const picture=link.querySelector("img");
-      if(picture){
-       let source=picture.getAttribute("src")||picture.getAttribute("data-src")||picture.getAttribute("data-original")||"";
-       try{if(source){const resolved=new URL(source,location.href);if(resolved.protocol==="http:")resolved.protocol="https:";if(resolved.protocol==="https:")source=resolved.href;}}catch{}
-       if(source){picture.setAttribute("src",source);picture.setAttribute("width","600");picture.removeAttribute("height");}
-       picture.removeAttribute("srcset");picture.removeAttribute("sizes");picture.removeAttribute("loading");picture.removeAttribute("onerror");
-       picture.style.cssText="display:block;width:100%;max-width:600px;height:auto;max-height:none;margin:0;padding:0;border:0;outline:none;text-decoration:none;object-fit:cover";
-      }
+     if(imageLink&&image){
+      // Do not copy the original universal-image-link class/styles into email.
+      // On the client page it can inherit positioning/width rules that make
+      // the anchor escape its TD and collapse the table row in the email editor.
+      const link=document.createElement("a");
+      const href=imageLink.getAttribute("href");
+      if(href)link.setAttribute("href",href);
+      link.setAttribute("target","_blank");
+      link.setAttribute("rel","noopener");
+      link.style.cssText="position:static!important;display:block!important;width:100%!important;max-width:600px!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;overflow:hidden!important;border-radius:8px;text-decoration:none;box-sizing:border-box!important";
+      const picture=image.cloneNode(true);
+      let source=picture.getAttribute("src")||picture.getAttribute("data-src")||picture.getAttribute("data-original")||"";
+      try{if(source){const resolved=new URL(source,location.href);if(resolved.protocol==="http:")resolved.protocol="https:";if(resolved.protocol==="https:")source=resolved.href;}}catch{}
+      if(source)picture.setAttribute("src",source);
+      picture.removeAttribute("class");picture.removeAttribute("id");
+      picture.removeAttribute("srcset");picture.removeAttribute("sizes");picture.removeAttribute("loading");picture.removeAttribute("onerror");
+      picture.setAttribute("width","600");picture.removeAttribute("height");
+      picture.style.cssText="position:static!important;display:block!important;width:100%!important;max-width:600px!important;height:auto!important;max-height:none!important;min-width:0!important;margin:0!important;padding:0!important;border:0!important;outline:none;text-decoration:none;object-fit:cover;box-sizing:border-box!important";
+      link.appendChild(picture);
       imageTd.appendChild(link);
      }else{
       const placeholder=imageCell.querySelector(".universal-image-placeholder");
