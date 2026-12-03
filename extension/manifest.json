@@ -30,7 +30,7 @@
     {
       "matches": ["https://tuionline.ru/*", "https://www.tuionline.ru/*", "http://tuionline.ru/*", "http://www.tuionline.ru/*"],
       "js": ["content-tuionline.js"], "css": ["content.css"], "run_at": "document_idle"
-    },
+    }
   ],
   "action": {
     "default_title": "Моя подборка",
