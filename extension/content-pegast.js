@@ -73,13 +73,15 @@ function imageOf(card) {
   return "";
 }
 function fieldFromCard(card, patterns) {
-  const nodes=[...card.querySelectorAll(".card-middle__info, .card-row-info, [class*='card-middle'], [class*='card-row']")];
+  // Pegas renders the actual room/meal value in this span. The adjacent
+  // "Показать" link is a sibling, so reading the whole row/card would append
+  // unrelated UI text to the saved field.
+  const nodes=[...card.querySelectorAll(".card__middle-part .card__row-info-text")];
   for(const node of nodes){
-    const t=text(node);
-    if(patterns.some(re=>re.test(t)))return t;
+    const value=text(node);
+    if(value&&patterns.some(re=>re.test(value)))return value;
   }
-  const lines=text(card.querySelector(".card__middle-part")).split("\n").map(norm).filter(Boolean);
-  return lines.find(line=>patterns.some(re=>re.test(line)))||"";
+  return "";
 }
 function cleanValue(value,label) { return norm(value).replace(new RegExp("^"+label+"\s*:?\s*","i"),"").trim(); }
 function offerData(row) {
@@ -89,7 +91,8 @@ function offerData(row) {
   const middle=text(card.querySelector(".card__middle-part"));
   const room=cleanValue(fieldFromCard(card,[/номер|размещени|room/i]),"номер");
   const meal=cleanValue(fieldFromCard(card,[/питан|завтрак|\bAI\b|\bUAI\b|\bBB\b|\bHB\b|\bFB\b/i]),"питание");
-  const tariff=cleanValue(fieldFromCard(card,[/тариф|promo price|промо|flex|non.?ref/i]),"тариф")||text(card.querySelector(".card__promos"));
+  // Pegas tariff is intentionally not collected.
+  const tariff="";
   const img=imageOf(card);
   const offer={
     source:"Pegas Touristik",sourceUrl:location.href,hotel:hotelTitle(card)||"Отель",
