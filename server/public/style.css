@@ -1613,6 +1613,12 @@ body.subscription-readonly #editor .actions{opacity:.55}
 .client-template-premium .premium-footer{padding:20px;text-align:center;border-top:1px solid #365049;color:#a9b8b1;font:11px/1.6 Arial,Helvetica,sans-serif}
 .client-template-premium .premium-footer strong{color:#f3eee2}
 .client-template-premium .premium-footer a{color:#cfae6d}
+.client-template-premium .client-footer{color:#a9b8b1}
+.client-template-premium .client-footer-company{color:#cfae6d}
+.client-template-premium .client-footer-links{display:flex;justify-content:center;align-items:center;flex-direction:row;flex-wrap:wrap;gap:8px 14px;margin:8px 0}
+.client-template-premium .client-footer-links a{display:inline-flex;align-items:center;gap:6px;color:#cfae6d;text-decoration:none;white-space:nowrap}
+.client-template-premium .client-footer-links .client-social-icon{width:18px;height:18px;max-width:18px;flex:0 0 18px}
+.client-template-premium #clientOrgWebsite{color:#cfae6d;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:600px){
  .client-template-premium .client-shell{width:100%;margin:0}
  .client-template-premium .premium-header{padding:16px 18px;gap:12px}
