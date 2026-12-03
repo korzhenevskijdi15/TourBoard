@@ -21,3 +21,12 @@
 /* Anex Tour: place the action immediately to the left of the selected offer price. */
 .tsp-anextour-button { display:inline-flex!important; vertical-align:middle!important; margin:6px 8px 6px 0!important; padding:8px 10px!important; }
 .tsp-anextour-button { flex:0 0 auto!important; align-self:center!important; min-width:148px!important; box-sizing:border-box!important; }
+
+/* TUI Online: keep the collection action to the left of the price with a clear gap. */
+.tsp-tuionline-button {
+  flex: 0 0 auto !important;
+  align-self: center !important;
+  margin: 6px 8px 6px 0 !important;
+  padding: 7px 10px !important;
+  min-width: 0 !important;
+}
