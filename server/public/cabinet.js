@@ -480,17 +480,16 @@ async function loadDatabaseControl(){
   updated.textContent="Обновлено: "+new Date(d.generatedAt).toLocaleString("ru-RU");
  }catch(e){updated.textContent="";result.hidden=false;result.textContent="Не удалось загрузить статистику: "+e.message}
 }
+let notificationOrganizations=[];
 async function loadNotificationReview(){
- const box=$("notificationReviewList"),updated=$("notificationReviewUpdated"),organizationFilter=$("notificationOrganizationFilter");
+ const box=$("notificationReviewList"),updated=$("notificationReviewUpdated"),organizationFilter=$("notificationOrganizationFilter"),suggestions=$("notificationOrganizationSuggestions");
  box.textContent="Загружаем историю уведомлений…";updated.textContent="";
  try{
   const params=new URLSearchParams();
-  const dateFrom=$("notificationDateFrom").value,dateTo=$("notificationDateTo").value,organizationId=organizationFilter.value;
+  const dateFrom=$("notificationDateFrom").value,dateTo=$("notificationDateTo").value,organizationId=organizationFilter.dataset.organizationId||"";
   if(dateFrom)params.set("dateFrom",dateFrom);if(dateTo)params.set("dateTo",dateTo);if(organizationId)params.set("organizationId",organizationId);
   const r=await fetch("/api/notification-deliveries"+(params.toString()?"?"+params.toString():"")),data=await r.json();if(!r.ok)throw Error(data.error||"Ошибка загрузки");
-  const items=data.items||[],selectedOrganization=organizationFilter.value;
-  organizationFilter.innerHTML='<option value="">Все организации</option>'+(data.organizations||[]).map(item=>'<option value="'+esc(item.id)+'">'+esc(item.name)+'</option>').join("");
-  organizationFilter.value=selectedOrganization;
+  const items=data.items||[];notificationOrganizations=data.organizations||[];
   if(!items.length){box.innerHTML='<div class="empty">По выбранным фильтрам уведомлений не найдено.</div>';updated.textContent="Можно изменить период или выбрать другую организацию.";return}
   const labels={"subscription_7":"За 7 дней","subscription_3":"За 3 дня","subscription_1":"За 1 день","subscription_today":"В день окончания","subscription_expired":"После окончания","free_access_7":"Бесплатный доступ · за 7 дней","free_access_1":"Бесплатный доступ · за 1 день","free_access_today":"Бесплатный доступ · в день окончания","free_access_expired":"Бесплатный доступ · окончание","free_access_terminated":"Бесплатный доступ · досрочное прекращение","creator_event_paid_period_ended":"Окончание оплаченного периода","creator_event_access_suspended":"Приостановка доступа","creator_event_payment_failed":"Неудачная оплата","creator_event_paid_access_terminated":"Досрочное прекращение доступа","creator_event_paid_access_restored":"Восстановление доступа","creator_event_organization_deleted":"Удаление организации"};
   const statuses={pending:"В очереди",sending:"Отправляется",sent:"Отправлено",failed:"Ошибка отправки",cancelled:"Отменено",skipped:"Пропущено",unknown:"Требует проверки"};
@@ -508,7 +507,25 @@ $("applyNotificationFilters").addEventListener("click",()=>{
  loadNotificationReview();
 });
 $("resetNotificationFilters").addEventListener("click",()=>{
- $("notificationDateFrom").value="";$("notificationDateTo").value="";$("notificationOrganizationFilter").value="";loadNotificationReview();
+ $("notificationDateFrom").value="";$("notificationDateTo").value="";$("notificationOrganizationFilter").value="";$("notificationOrganizationFilter").dataset.organizationId="";$("notificationOrganizationSuggestions").hidden=true;loadNotificationReview();
+});
+$("notificationOrganizationFilter").addEventListener("input",event=>{
+ const input=event.currentTarget;input.dataset.organizationId="";const query=input.value.trim().toLocaleLowerCase("ru");
+ if(!query){$("notificationOrganizationSuggestions").hidden=true;$("notificationOrganizationSuggestions").innerHTML="";return}
+ const matches=notificationOrganizations.filter(item=>item.name.toLocaleLowerCase("ru").includes(query)).slice(0,8),list=$("notificationOrganizationSuggestions");
+ list.innerHTML=matches.map(item=>'<button type="button" class="notification-organization-option" data-organization-id="'+esc(item.id)+'" data-organization-name="'+esc(item.name)+'">'+esc(item.name)+'</button>').join("");
+ list.hidden=!matches.length;
+});
+$("notificationOrganizationSuggestions").addEventListener("click",event=>{
+ const option=event.target.closest("[data-organization-id]");if(!option)return;
+ const input=$("notificationOrganizationFilter");input.value=option.dataset.organizationName;input.dataset.organizationId=option.dataset.organizationId;$("notificationOrganizationSuggestions").hidden=true;
+});
+$("notificationOrganizationFilter").addEventListener("keydown",event=>{
+ if(event.key==="Escape")$("notificationOrganizationSuggestions").hidden=true;
+ if(event.key==="Enter"){
+  const first=$("notificationOrganizationSuggestions").querySelector("[data-organization-id]");
+  if(first){event.preventDefault();first.click()}
+ }
 });
 $("notificationReviewList").addEventListener("click",async event=>{
  const button=event.target.closest("[data-notification-action]");if(!button)return;
