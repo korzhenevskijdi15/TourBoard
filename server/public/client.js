@@ -231,7 +231,7 @@ function initCollectionControls(collection){
  document.addEventListener("click",event=>{if(!bar.contains(event.target))closeMenus()},{once:false});
 }
 let emailPreviewClient=null;
-function closeEmailPreview(){const modal=document.getElementById("emailPreviewModal");if(modal){modal.hidden=true;modal.style.removeProperty("display");modal.style.removeProperty("position");modal.style.removeProperty("inset");modal.style.removeProperty("z-index");modal.style.removeProperty("align-items");modal.style.removeProperty("justify-content");}}
+function closeEmailPreview(){const modal=document.getElementById("emailPreviewModal");if(modal)modal.hidden=true;}
 async function openEmailPreview(){
  const modal=document.getElementById("emailPreviewModal"),recipient=document.getElementById("emailPreviewRecipient"),subject=document.getElementById("emailPreviewSubject"),status=document.getElementById("emailPreviewStatus");
  if(!modal||!currentCollection)return;
@@ -241,12 +241,13 @@ async function openEmailPreview(){
  // unsupported node or malformed image URL, keep the user in the preview
  // instead of leaving the page in an apparently blank/new-tab state.
  modal.hidden=false;
- modal.style.setProperty("display","flex","important");
- modal.style.setProperty("position","fixed","important");
- modal.style.setProperty("inset","0","important");
- modal.style.setProperty("z-index","2147483000","important");
- modal.style.setProperty("align-items","center","important");
- modal.style.setProperty("justify-content","center","important");
+ // Let the dedicated overlay stylesheet control display and viewport layout.
+ modal.style.removeProperty("display");
+ modal.style.removeProperty("position");
+ modal.style.removeProperty("inset");
+ modal.style.removeProperty("z-index");
+ modal.style.removeProperty("align-items");
+ modal.style.removeProperty("justify-content");
  try{
   const html=defaultEmailBodyHtml();
   document.getElementById("emailBodyVisual").innerHTML=html;
@@ -1081,6 +1082,10 @@ function setEmailHtmlMode(enabled){
  else{visual.innerHTML=sanitizeEmailHtml(source.value);visual.hidden=false;source.hidden=true;actions.hidden=true;toolbar.querySelectorAll("button").forEach(b=>b.disabled=false);document.getElementById("emailHtmlMode").disabled=false;visual.focus();}
 }
 function initEmailPreview(){
+ const modalRoot=document.getElementById("emailPreviewModal");
+ // Keep the fixed dialog outside the transformed/clipped client shell.
+ // Otherwise some browsers can paint its editable image content as a standalone layer.
+ if(modalRoot&&modalRoot.parentElement!==document.body)document.body.appendChild(modalRoot);
  const sendButton=document.getElementById("sendCollectionEmail");
  if(sendButton&&!sendButton.dataset.emailPreviewBound){
   sendButton.dataset.emailPreviewBound="1";
