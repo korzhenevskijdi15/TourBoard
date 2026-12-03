@@ -1845,3 +1845,6 @@ body.subscription-readonly #editor .actions{opacity:.55}
 
 /* Premium manager header: show social network names without icons. */
 .client-template-premium .premium-manager-links img,.client-template-premium .premium-manager-links svg{display:none!important}
+
+
+.notification-organization-field{position:relative}.notification-organization-suggestions{position:absolute;z-index:30;top:100%;left:0;right:0;max-height:240px;overflow:auto;background:#fff;border:1px solid var(--border-color,#dce3ed);border-radius:10px;box-shadow:0 8px 24px rgba(20,40,70,.12);padding:5px}.notification-organization-option{display:block;width:100%;border:0;background:transparent;text-align:left;padding:9px 10px;border-radius:7px;cursor:pointer;color:inherit;font:inherit}.notification-organization-option:hover,.notification-organization-option:focus{background:#edf3fc;outline:none}
