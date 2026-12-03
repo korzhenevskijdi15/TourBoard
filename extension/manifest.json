@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TourBoard — Дельфин, Алеан, Турвизор и Рюкзак путешествий",
-  "version": "0.18.33",
+  "version": "0.18.34",
   "description": "TourBoard: сбор предложений с сайтов туроператоров",
   "permissions": [
     "storage"
