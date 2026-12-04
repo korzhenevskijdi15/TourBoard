@@ -117,9 +117,33 @@ function hotelData() {
   const addressCandidates = [...header.querySelectorAll("p,span,div")].filter(visible).map(text)
     .filter(s => s.length > 18 && s.length < 220 && /,\s*(?:Alanya|Antalya|Kemer|Side|Belek|Bodrum|Istanbul|Turkey|Турция)/i.test(s));
   const locationText = addressCandidates.sort((a,b)=>a.length-b.length)[0] || "";
-  const imageNode = document.querySelector('meta[property="og:image"]') ||
-    [...document.querySelectorAll("img")].find(img => visible(img) && img.naturalWidth > 150);
-  let image = imageNode?.content || imageNode?.currentSrc || imageNode?.src || "";
+  // Anex hotel pages render the real hotel gallery from files.anextour.ru.
+  // Do not prefer og:image or the first visible image: either can be a map,
+  // banner, recommendation, or another unrelated page image.
+  const normalizeName = value => norm(value).toLowerCase()
+    .replace(/ё/g,"е").replace(/[^a-zа-я0-9]+/gi," ").trim();
+  const hotelName = normalizeName(hotel);
+  const galleryImages = [...document.querySelectorAll('img[src*="files.anextour.ru/hotel/hotels/"], img[currentSrc*="files.anextour.ru/hotel/hotels/"], img[data-src*="files.anextour.ru/hotel/hotels/"]')];
+  const scoreImage = img => {
+    const alt = normalizeName(img.getAttribute("alt") || "");
+    const src = String(img.currentSrc || img.getAttribute("src") || img.getAttribute("data-src") || "").toLowerCase();
+    let score = 0;
+    if (alt && hotelName && (alt.includes(hotelName) || hotelName.includes(alt))) score += 100;
+    if (src.includes("files.anextour.ru/hotel/hotels/")) score += 30;
+    if (visible(img)) score += 10;
+    if ((img.naturalWidth || img.width) > 150 && (img.naturalHeight || img.height) > 100) score += 5;
+    if (/map|logo|banner|icon|avatar|placeholder/i.test(alt + " " + src)) score -= 100;
+    return score;
+  };
+  const sortedGallery = galleryImages
+    .map(img => ({img,score:scoreImage(img)}))
+    .filter(item => item.score >= 30)
+    .sort((a,b) => b.score-a.score);
+  const imageNode = sortedGallery[0]?.img ||
+    [...document.querySelectorAll('img[alt]')]
+      .filter(img => visible(img) && /hotel\\/hotels\\//i.test(img.getAttribute("src") || img.getAttribute("data-src") || ""))
+      .sort((a,b) => scoreImage(b)-scoreImage(a))[0];
+  let image = imageNode?.currentSrc || imageNode?.getAttribute("src") || imageNode?.getAttribute("data-src") || "";
   try {
     if (image) { const u = new URL(image, location.href); if (/^https?:$/.test(u.protocol)) { u.protocol="https:"; image=u.href; } else image=""; }
   } catch { image=""; }
