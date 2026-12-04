@@ -1366,6 +1366,7 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
    return send(res,200,result.rows.map(row=>({id:row.id,name:row.name,monthlyPrice:Number(row.monthly_price)||0,periodPrices:row.period_prices||{1:Number(row.monthly_price)||0},userLimit:row.user_limit,availableTemplates:row.available_templates||[],analyticsLevel:row.analytics_level})));
   }catch(error){console.error("Public tariff list error:",error.message);return send(res,503,{error:"Не удалось загрузить тарифы"})}
  }
+ if(req.method==="GET"&&u.pathname==="/privacy")return sendPage(res,"privacy.html");
  if(req.method==="GET"&&["/features","/start","/examples","/faq","/tariffs","/offer"].includes(u.pathname))return sendPage(res,"site.html");
  if(req.method==="GET"&&u.pathname==="/tariff-request")return sendPage(res,"tariff-request.html");
  if(req.method==="GET"&&u.pathname==="/login")return sendPage(res,"login.html");
