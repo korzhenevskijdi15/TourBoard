@@ -201,7 +201,17 @@ function runAleanParser(){
  const getOffer=node=>node?.closest(".resultProductRoomsExpanded-offer")||node?.closest(".resultProductRoomsExpanded-offerBuyCost")||node?.closest(".resultProductRoomsExpanded-offerCostCol")||node;
  const getTour=node=>node?.closest(".resultProductRoomsExpanded")||node?.closest(".resultProductOffers-offer")||node?.closest("[class*='resultProduct']");
  const getRoom=node=>node?.closest(".resultProductRoomsExpanded")||getTour(node);
- const priceText=node=>textOf(node?.querySelector(".resultCost-final,.ksbDiscountPrice-finalValue")||node);
+ const priceText=node=>{
+  if(!node)return "";
+  // Alean renders every concrete offer price inside its own <result-cost>
+  // component. Never search the whole tour: it can contain several prices.
+  const priceRoot=node.matches?.("result-cost")?node:node.querySelector?.("result-cost")||node.closest?.("result-cost");
+  const amount=priceRoot?.querySelector(".resultCost-finalArea .resultCost-final.ng-binding span.ng-binding")||
+   priceRoot?.querySelector(".resultCost-finalArea .resultCost-final.ng-binding")||
+   priceRoot?.querySelector(".resultCost-finalArea .resultCost-final")||
+   node.querySelector?.(".resultCost-finalArea .resultCost-final,.ksbDiscountPrice-finalValue");
+  return textOf(amount);
+ };
  const priceNumber=t=>{
   const raw=norm(t);
   // Alean sometimes renders the amount as plain digits ("49400") without
@@ -314,7 +324,11 @@ function runAleanParser(){
  function offerData(target){
   const tour=getTour(target),offer=getOffer(target),room=getRoom(target);
   const durationScope=offer||tour;
-  const ds=datesOf(durationScope),pt=priceText(tour),price=priceNumber(pt||textOf(target)),imgs=imageList(room);
+  const ds=datesOf(durationScope);
+  // Price and currency belong to the clicked offer, not the enclosing tour
+  // (which may contain multiple room/price variants).
+  const priceRoot=offer?.querySelector("result-cost")||target?.closest("result-cost")||offer||target;
+  const pt=priceText(offer)||priceText(target),price=priceNumber(pt),imgs=imageList(room);
   const descSection=[...document.querySelectorAll(".productSection")].find(sec=>sec.querySelector(".aleanIcons-complex,.aleanIcons-hotel-ta"));
   const description=textOf(descSection?.querySelector(".productSection-content"));
   // Read the visible Alean passenger picker, including every entered child age.
@@ -346,11 +360,11 @@ function runAleanParser(){
   const adults=occupancy.adults;
   const children=occupancy.children;
   const childAges=occupancy.childAges;
-  return {tour,offer,room,hotel:titleOf(tour),location:regionOf(),price:price||"Цена уточняется",currency:currencyOf(pt,offer||target||tour),date:ds[0]||params.get("date")||"",nights:nightsOf(durationScope,ds),adults,children,childAges,roomType:textOf(room?.querySelector(".resultProductRoomsExpanded-name,.resultProductRoomsExpanded-title")),meal:boardOf(tour),description,images:imgs,offerText:textOf(offer||tour).slice(0,1800)};
+  return {tour,offer,room,hotel:titleOf(tour),location:regionOf(),price:price||"Цена уточняется",currency:currencyOf(pt,priceRoot),date:ds[0]||params.get("date")||"",nights:nightsOf(durationScope,ds),adults,children,childAges,roomType:textOf(room?.querySelector(".resultProductRoomsExpanded-name,.resultProductRoomsExpanded-title")),meal:boardOf(tour),description,images:imgs,offerText:textOf(offer||tour).slice(0,1800)};
  }
  function bind(target){
   if(!target||target.dataset.tspAleanBound||target.closest("."+BUTTON_CLASS))return;
-  const price=priceText(getTour(target))||textOf(target);if(!/\d/.test(price))return;
+  const price=priceText(target)||priceText(getOffer(target));if(!/\d/.test(price))return;
   target.dataset.tspAleanBound="1";
   const btn=document.createElement("button");btn.type="button";btn.className=BUTTON_CLASS;btn.textContent="＋ В подборку";
   btn.addEventListener("click",async e=>{
