@@ -1,0 +1,35 @@
+name: Package TourBoard Chrome extension
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "extension/**"
+      - ".github/workflows/package-chrome-extension.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Validate manifest and JavaScript
+        run: |
+          node -e "const m=require('./extension/manifest.json'); if(m.manifest_version!==3) throw new Error('Expected Manifest V3'); if(!m.version) throw new Error('Missing extension version'); console.log('TourBoard extension version:',m.version)"
+          for file in extension/*.js; do node --check "$file"; done
+      - name: Create Chrome Web Store ZIP
+        run: |
+          cd extension
+          zip -r ../TourBoard-Chrome-Extension.zip . -x "README.md"
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: TourBoard-Chrome-Extension
+          path: TourBoard-Chrome-Extension.zip
+          if-no-files-found: error
+          retention-days: 14
