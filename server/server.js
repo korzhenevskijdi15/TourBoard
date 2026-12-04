@@ -347,8 +347,7 @@ const app=http.createServer(async(req,res)=>{
  }
  const orgNotificationReadMatch=u.pathname.match(/^\/api\/organization\/notifications\/([^/]+)\/read$/);
  if(req.method==="POST"&&orgNotificationReadMatch){
-  const user=requireUser(req,res);if(!user)return;if(!["admin","manager"].includes(user.role))return send(res,403,{error:"Раздел доступен Администратору и Менеджеру"});
-  const orgId=user.role==="admin"?user.id:user.adminId,id=decodeURIComponent(orgNotificationReadMatch[1]);
+  const user=requireUser(req,res);if(!user)return;if(!["admin","manager"].includes(user.role))return send(res,403,{error:"Раздел доступен Администратору и Менеджеру"});  const orgId=user.role==="admin"?user.id:user.adminId,id=decodeURIComponent(orgNotificationReadMatch[1]);
   try{const result=await pgStore.pool.query("UPDATE organization_notifications SET read_at=COALESCE(read_at,NOW()) WHERE id=$1 AND organization_id=$2 RETURNING id",[id,orgId]);if(!result.rowCount)return send(res,404,{error:"Уведомление не найдено"});return send(res,200,{ok:true})}
   catch(error){console.error("Organization notification read error:",error.message);return send(res,503,{error:"Не удалось отметить уведомление прочитанным"})}
  }
@@ -697,8 +696,7 @@ const orgFreeAccessMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/free-
    if(!tariff||tariff.status!=="active")return send(res,400,{error:"Выберите действующий тариф"});
    if(!reason)return send(res,400,{error:"Укажите причину предоставления бесплатного доступа"});
    if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(localExpiry))return send(res,400,{error:"Укажите дату и время окончания бесплатного доступа"});
-   const [date,time]=localExpiry.split("T"),[hour,minute]=time.split(":").map(Number),timeZone=orgSettingsFor(db,admin).timeZone||DEFAULT_TIME_ZONE;
-   const expiresAt=localDateTimeToISOString(date,hour,minute,0,0,timeZone);
+   const [date,time]=localExpiry.split("T"),[hour,minute]=time.split(":").map(Number),timeZone=orgSettingsFor(db,admin).timeZone||DEFAULT_TIME_ZONE;   const expiresAt=localDateTimeToISOString(date,hour,minute,0,0,timeZone);
    if(new Date(expiresAt).getTime()<=Date.now())return send(res,400,{error:"Дата окончания бесплатного доступа должна быть в будущем"});
    const org=ensureOrganization(db,admin.id,orgSettingsFor(db,admin)),oldId=org.tariffId||null,previousExpiresAt=org.accessExpiresAt||null;
    org.tariffId=tariffId;org.accessExpiresAt=expiresAt;org.accessType="free";org.freeAccessReason=reason;org.freeAccessGrantedAt=new Date().toISOString();org.freeAccessGrantedBy=user.id;org.freeAccessTerminatedAt=null;delete org.freeAccessTerminationReason;
@@ -1047,8 +1045,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const input=await body(req),currentPassword=String(input.currentPassword||""),username=String(input.username||"").trim().toLowerCase(),newPassword=String(input.newPassword||"");
    if(!(await passwordVerify(currentPassword,user.passwordHash)))return send(res,401,{error:"Текущий пароль указан неверно"});
    if(!validateUsername(username))return send(res,400,{error:"Логин: 3–40 символов или корректный Email"});
-   if(Object.values(db.users||{}).some(x=>x.id!==user.id&&x.username===username))return send(res,409,{error:"Такой логин уже существует"});
-   if(newPassword&&!passwordValid(newPassword))return send(res,400,{error:"Новый пароль должен содержать не менее 10 символов"});
+   if(Object.values(db.users||{}).some(x=>x.id!==user.id&&x.username===username))return send(res,409,{error:"Такой логин уже существует"});   if(newPassword&&!passwordValid(newPassword))return send(res,400,{error:"Новый пароль должен содержать не менее 10 символов"});
    const stored=db.users[user.id];stored.username=username;if(newPassword)stored.passwordHash=await passwordHash(newPassword);write(db);for(const [token,session] of sessions){if(session.userId===user.id)sessions.delete(token)}setSession(res,stored);return send(res,200,{ok:true,user:safeUser(stored)});
   }catch(e){return send(res,400,{error:e.message})}
  }
@@ -1269,7 +1266,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const escHtml=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
    const table=rows=>rows.map(([label,value])=>'<tr><td style="padding:9px 12px;color:#68788c;border-bottom:1px solid #e7edf4;width:38%">'+escHtml(label)+'</td><td style="padding:9px 12px;font-weight:600;border-bottom:1px solid #e7edf4">'+escHtml(value)+'</td></tr>').join("");
    const consentId="consent_"+crypto.randomBytes(12).toString("hex"),consentedAt=new Date().toISOString();
-   const contactRows=[["Имя",name],["Телефон",phone||"Не указан"],["Email",email||"Не указан"],["Согласие с Политикой обработки персональных данных","Подтверждено"],["Дата и время согласия",consentedAt],["Политика","https://tourboard.online/privacy"]];
+   const contactRows=[["Имя",name],["Телефон",phone||"Не указан"],["Email",email||"Не указан"],["Согласие на обработку персональных данных","Подтверждено"],["Дата и время согласия",consentedAt]];
    const html='<div style="font-family:Arial,sans-serif;color:#20344d;max-width:700px;margin:auto"><h2 style="color:#1769b2">Новый запрос на бронирование</h2><p>Клиент оставил запрос со страницы обратной связи TourBoard.</p><h3>Подборка</h3><p><strong>'+escHtml(val(item.title))+'</strong></p><p>Менеджер, который отправлял подборку: <strong>'+escHtml(managerName)+'</strong></p><h3>Выбранный вариант и данные бронирования</h3><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">'+table(booking)+'</table><h3>Клиент в сервисе TourBoard</h3><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">'+table([["Имя",val(client.name)],["Телефон",val(client.phone)],["Почта",val(client.email)]])+'</table><h3>Контактные данные и согласие из запроса</h3><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">'+table(contactRows)+'</table><p style="margin-top:24px;color:#78879a;font-size:12px">Письмо сформировано автоматически сервисом TourBoard.</p></div>';
    const plain="Новый запрос на бронирование\n\nПодборка: "+val(item.title)+"\nМенеджер, который отправлял подборку: "+managerName+"\n\n"+booking.map(([k,v])=>k+": "+v).join("\n")+"\n\nКлиент в сервисе TourBoard:\nИмя: "+val(client.name)+"\nТелефон: "+val(client.phone)+"\nПочта: "+val(client.email)+"\n\nКонтактные данные и согласие из запроса:\n"+contactRows.map(([k,v])=>k+": "+v).join("\n");
    await pgStore.pool.query("INSERT INTO booking_consents(id,organization_id,collection_id,offer_index,client_name,phone,email,privacy_consent,policy_version,policy_url,consented_at) VALUES($1,$2,$3,$4,$5,$6,$7,TRUE,$8,$9,$10)",[consentId,adminId,collectionId,offerIndex,name,phone||null,email||null,"2.0","https://tourboard.online/privacy",consentedAt]);
