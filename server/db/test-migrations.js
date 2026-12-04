@@ -33,7 +33,8 @@ async function main() {
     "012_organization_auto_renewal.sql",
     "013_organization_tariff_changes.sql",
     "014_trial_period_registry.sql",
-    "015_account_setup_tokens.sql"
+    "015_account_setup_tokens.sql",
+    "016_booking_consents.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });
@@ -78,6 +79,10 @@ async function main() {
     assert.equal(orderHistoryTable.rows[0].table_name, "order_status_history", "Order status history must be migrated");
     const setupTokenTable = await bootstrap.query("SELECT to_regclass('account_setup_tokens') AS table_name");
     assert.equal(setupTokenTable.rows[0].table_name, "account_setup_tokens", "One-time account setup tokens must be migrated");
+    const consentTable = await bootstrap.query("SELECT to_regclass('booking_consents') AS table_name");
+    assert.equal(consentTable.rows[0].table_name, "booking_consents", "Public booking consent evidence must be migrated");
+    const consentColumns = await bootstrap.query("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='booking_consents'");
+    for (const column of ["id","organization_id","collection_id","offer_index","client_name","phone","email","privacy_consent","policy_version","policy_url","consented_at","created_at"]) assert.ok(consentColumns.rows.some(row => row.column_name === column), "Missing booking consent column " + column);
     const setupTokenColumns = await bootstrap.query("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='account_setup_tokens'");
     for (const column of ["id","order_id","user_id","token_hash","expires_at","used_at","created_at"]) assert.ok(setupTokenColumns.rows.some(row => row.column_name === column), "Missing account setup token column " + column);
     assert.equal(orderTables.rows[0].orders_table, "orders", "The order table must be migrated");
@@ -204,7 +209,7 @@ async function main() {
     const accessCount = await bootstrap.query("SELECT COUNT(*)::int AS count FROM organization_access_history WHERE dedupe_key='ci-access-key'");
     assert.equal(accessCount.rows[0].count, 1, "Access history idempotency key must prevent duplicates");
 
-    console.log("PostgreSQL migration tests passed: ordered migrations, repeat initialization, order and account setup token tables, status CHECK, and idempotency constraints.");
+    console.log("PostgreSQL migration tests passed: ordered migrations, repeat initialization, booking consent evidence, order and account setup token tables, status CHECK, and idempotency constraints.");
   } finally {
     await store.close();
     await bootstrap.end();
