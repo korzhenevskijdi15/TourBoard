@@ -141,7 +141,7 @@ function hotelData() {
     .sort((a,b) => b.score-a.score);
   const imageNode = sortedGallery[0]?.img ||
     [...document.querySelectorAll('img[alt]')]
-      .filter(img => visible(img) && /hotel\\/hotels\\//i.test(img.getAttribute("src") || img.getAttribute("data-src") || ""))
+      .filter(img => visible(img) && String(img.getAttribute("src") || img.getAttribute("data-src") || "").toLowerCase().includes("/hotel/hotels/"))
       .sort((a,b) => scoreImage(b)-scoreImage(a))[0];
   let image = imageNode?.currentSrc || imageNode?.getAttribute("src") || imageNode?.getAttribute("data-src") || "";
   try {
