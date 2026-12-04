@@ -70,10 +70,10 @@ bookingForm.addEventListener("submit",async event=>{
  bookingSubmit.textContent="Отправляем запрос…";
  bookingStatus.hidden=true;
  try{
-  const response=await fetch("/api/booking-request",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({collectionId,offerIndex,name:document.getElementById("bookingName").value.trim(),phone:document.getElementById("bookingPhone").value.trim(),privacyConsent:privacyConsent.checked})});
+  const response=await fetch("/api/booking-request",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({collectionId,offerIndex,name:document.getElementById("bookingName").value.trim(),phone:document.getElementById("bookingPhone").value.trim(),email:document.getElementById("bookingEmail").value.trim(),privacyConsent:privacyConsent.checked})});
   const result=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(result.error||"Не удалось отправить запрос");
-  bookingStatus.textContent="Запрос отправлен! Организация получила ваши контактные данные.";
+  bookingStatus.textContent="Запрос отправлен! Организация получила ваши контактные данные и подтверждение согласия с политикой обработки персональных данных.";
   bookingStatus.style.color="#18734b";
   bookingStatus.hidden=false;
   bookingForm.reset();
