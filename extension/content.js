@@ -228,6 +228,20 @@ function runAleanParser(){
  const addYear=raw=>{const m=norm(raw).match(/(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?/);if(!m)return "";let y=m[3]||String(new Date().getFullYear());if(y.length===2)y="20"+y;return `${m[1].padStart(2,"0")}.${m[2].padStart(2,"0")}.${y}`;};
  function datesOf(scope){
   const root=scope||document;
+  // The Alean date picker contains the authoritative selected date range,
+  // including its year (for example "08.07.2027 - 15.07.2027").
+  // Read it before offer-card labels, which often omit the year and would
+  // otherwise be incorrectly assigned the current calendar year.
+  const pickerInputs=[...document.querySelectorAll(
+   "#iDrPicker-input-1, input[id*='iDrPicker-input'], input[class*='iDrPicker-input'], input[id*='DatePicker-input']"
+  )].filter(el=>visible(el)&&norm(el.value));
+  for(const input of pickerInputs){
+   const value=norm(input.value);
+   const matches=[...value.matchAll(/(\\d{1,2})[.\\/](\\d{1,2})[.\\/](\\d{4})/g)];
+   if(matches.length>=2){
+    return matches.slice(0,2).map(match=>String(match[1]).padStart(2,"0")+"."+String(match[2]).padStart(2,"0")+"."+match[3]);
+   }
+  }
   let ds=[...root.querySelectorAll("[ng-bind*='Begin|simDate'],[ng-bind*='End|simDate']")].map(textOf).filter(Boolean);
   if(ds.length<2)ds=[...root.querySelectorAll("[ng-bind*='Begin'],[ng-bind*='End']")].map(addYear).filter(Boolean);
   if(ds.length<2){
