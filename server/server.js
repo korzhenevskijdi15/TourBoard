@@ -9,13 +9,10 @@ const passwordResetCodes=new Map(),passwordResetTokens=new Map(),passwordResetRe
 const PASSWORD_RESET_CODE_TTL=3*60*1000,PASSWORD_RESET_TOKEN_TTL=5*60*1000;
 async function sendAccountSetupEmail(email,token){
  const url=PUBLIC_URL+"/create-password?token="+encodeURIComponent(token),transport=resetMailTransport("info"),from=mailFrom("info");
- const html='<div style="font-family:Arial,sans-serif;color:#20344d;max-width:560px;margin:auto"><h2 style="color:#1769b2">Добро пожаловать в TourBoard</h2><p>Создатель подтвердил ваш заказ. Для доступа к личному кабинету создайте пароль по одноразовой ссылке:</p><p style="margin:24px 0"><a href="'+url+'" style="display:inline-block;background:#1769b2;color:#fff;text-decoration:none;padding:13px 20px;border-radius:8px">Создать пароль</a></p><p>Ссылка действует 24 часа и может быть использована только один раз. Если вы не оформляли заказ, проигнорируйте это письмо.</p></div>';
- await transport.sendMail({from,to:email,subject:"Создайте пароль для TourBoard",html,text:"Создатель подтвердил ваш заказ в TourBoard. Создайте пароль по ссылке: "+url+"\nСсылка действует 24 часа и используется один раз."});
-}
-async function issueAccountSetupToken(client,orderId,userId){
- await client.query("UPDATE account_setup_tokens SET used_at=NOW() WHERE user_id=$1 AND used_at IS NULL",[userId]);
- const setup=createAccountSetupToken();
- await client.query("INSERT INTO account_setup_tokens(id,order_id,user_id,token_hash,expires_at) VALUES($1,$2,$3,$4,$5)",[crypto.randomBytes(12).toString("hex"),orderId,userId,setup.tokenHash,setup.expiresAt]);
+ const extensionUrl="https://chromewebstore.google.com/detail/tourboard/pnhhakielfikginbamegicaednabcbmi";
+ const html='<div style="font-family:Arial,sans-serif;color:#20344d;max-width:560px;margin:auto"><h2 style="color:#1769b2">Добро пожаловать в TourBoard</h2><p>Создатель подтвердил ваш заказ. Для доступа к личному кабинету создайте пароль по одноразовой ссылке:</p><p style="margin:24px 0"><a href="'+url+'" style="display:inline-block;background:#1769b2;color:#fff;text-decoration:none;padding:13px 20px;border-radius:8px">Создать пароль</a></p><p>Для полноценной работы с сервисом TourBoard необходимо установить расширение из интернет-магазина Chrome: <a href="'+extensionUrl+'">Установить расширение TourBoard</a>.</p><p>Ссылка действует 24 часа и может быть использована только один раз. Если вы не оформляли заказ, проигнорируйте это письмо.</p></div>';
+ await transport.sendMail({from,to:email,subject:"Создайте пароль для TourBoard",html,text:"Создатель подтвердил ваш заказ в TourBoard. Создайте пароль по ссылке: "+url+"\n\nДля полноценной работы с сервисом TourBoard необходимо установить расширение из интернет-магазина Chrome: "+extensionUrl+"\nСсылка действует 24 часа и используется один раз."});
+}h,setup.expiresAt]);
  return setup.token;
 }
 function resetEmailFor(db,user){const personal=String(user.settings?.email||"").trim();const organizationUser=user.role==="manager"?(db.users?.[user.adminId]||user):user;const organizationEmail=organizationUser.role==="creator"?db.organization?.email:orgSettingsFor(db,organizationUser).email;return String(personal||organizationEmail||"").trim().toLowerCase()}
