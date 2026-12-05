@@ -276,8 +276,9 @@ function renderTariffSwitchOptions(){
   return '<label class="tariff-switch-option'+(selectedTariffId===t.id?' selected':'')+'"><input type="radio" name="organizationTariffChoice" value="'+String(t.id).replace(/["&<>']/g,c=>({"&":"&amp;",'"':"&quot;","<":"&lt;",">":"&gt;","'":"&#39;"}[c]))+'" '+(selectedTariffId===t.id?'checked':'')+'><span class="tariff-switch-option-copy"><strong>'+String(t.name).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</strong><small>'+limit.toLocaleString("ru-RU")+' пользователей · '+templates+' шаблонов · '+(t.analyticsLevel==="advanced"?"расширенная аналитика":"базовая аналитика")+'</small></span><b>'+formatTariffPrice(price)+' <small>/ '+period+' мес.</small></b></label>';
  }).join("");
  box.querySelectorAll('input[name="organizationTariffChoice"]').forEach(input=>input.addEventListener("change",()=>{selectedTariffId=input.value;renderTariffSwitchOptions()}));
- button.disabled=!selectedTariffId||!!data.pendingOrder;
+ button.disabled=!selectedTariffId||!!data.pendingOrder||!!data.scheduledChange;
  if(data.pendingOrder){button.disabled=true;button.textContent="Заказ уже создан"}
+ else if(data.scheduledChange){button.disabled=true;button.textContent="Изменение запланировано"}
  else button.textContent="Создать заказ";
  const pending=$("tariffSwitchPending");
  if(data.pendingOrder){pending.hidden=false;pending.innerHTML='<strong>Заказ №'+String(data.pendingOrder.id).replace(/[&<>"']/g,"")+'</strong><p>Тариф: '+String(data.pendingOrder.tariffName||"Выбранный тариф").replace(/[&<>"']/g,"")+' · '+formatTariffPrice(data.pendingOrder.amount)+' · '+data.pendingOrder.periodMonths+' мес.</p><p>Статус: ожидает оплаты. Онлайн-оплата будет подключена позже.</p><button type="button" class="secondary" disabled>Оплатить</button>'}else{pending.hidden=true;pending.innerHTML=""}
