@@ -16,15 +16,24 @@ function dateValue(s) {
   if(!m[3]&&new Date(y,mo-1,d)<new Date(new Date().getFullYear(),new Date().getMonth(),new Date().getDate()))y++;
   return String(d).padStart(2,"0")+"."+String(mo).padStart(2,"0")+"."+y;
 }
-function dateRange() {
-  const candidates=[...document.querySelectorAll(".holiday-search__item, [class*='holiday-search']")].filter(visible).map(text);
+function dateRange(card) {
+  // Dates come from the visible search form, but nights must be read from
+  // the selected result card: Pegas shows e.g. "9 ночей в отеле + 1 ночь в пути".
+  // A broad [class*='holiday-search'] scan can match hidden/stale controls and
+  // accidentally take an unrelated night count (for example, 27).
+  const candidates=[...document.querySelectorAll(".holiday-search__item")].filter(visible).map(text);
   const combined=candidates.join(" ");
   const m=combined.match(/(\d{1,2}[.\/]\d{1,2}(?:[.\/]\d{4})?)\s*[-–—]\s*(\d{1,2}[.\/]\d{1,2}(?:[.\/]\d{4})?)/);
   const date=dateValue(m?.[1]||combined);
   const endDate=dateValue(m?.[2]||"");
   let nights="";
-  const n=combined.match(/(\d{1,2})\s*(?:ноч(?:ь|и|ей)|ноч\.)/i);
-  if(n)nights=n[1];
+  const duration=text(card?.querySelector(".card__single-flight, .card__right-side .card__single-flight"));
+  const nightParts=[...duration.matchAll(/(\d{1,2})\s*ноч(?:ь|и|ей)\b/gi)].map(match=>Number(match[1]));
+  if(nightParts.length)nights=String(nightParts.reduce((sum,value)=>sum+value,0));
+  if(!nights){
+    const searchNights=combined.match(/(\d{1,2})\s*(?:ноч(?:ь|и|ей)|ноч\.)/i);
+    if(searchNights)nights=searchNights[1];
+  }
   if(!nights&&date&&endDate){const [d1,m1,y1]=date.split(".").map(Number),[d2,m2,y2]=endDate.split(".").map(Number);nights=String(Math.round((Date.UTC(y2,m2-1,d2)-Date.UTC(y1,m1-1,d1))/86400000));}
   return {date,endDate,nights};
 }
@@ -109,7 +118,7 @@ function fieldFromCard(card, patterns) {
 }
 function cleanValue(value,label) { return norm(value).replace(new RegExp("^"+label+"\s*:?\s*","i"),"").trim(); }
 function offerData(row) {
-  const card=hotelFor(row), all=text(card), dates=dateRange(), guests=guestData(), from=departureCity();
+  const card=hotelFor(row), all=text(card), dates=dateRange(card), guests=guestData(), from=departureCity();
   const priceButton=card.querySelector(".card__right-side .base-button--primary")||row;
   const price=text(priceButton).match(/(?:от\s*)?[\d\s\u00a0]+(?:[.,]\d+)?\s*(?:₽|руб\.?|р\.)?/i)?.[0]||text(priceButton);
   const middle=text(card.querySelector(".card__middle-part"));
