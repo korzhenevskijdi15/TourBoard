@@ -30,3 +30,8 @@
 @media(max-width:900px){.guide-layout{grid-template-columns:240px minmax(0,1fr);gap:16px}.guide-nav{padding:15px}.guide-link{font-size:13px;padding:9px 7px}}
 @media(max-width:700px){.guide-layout{grid-template-columns:1fr;padding-top:8px}.guide-nav{position:static}.guide-links{grid-template-columns:1fr 1fr}.guide-article{padding:21px}.guide-figure{margin:19px auto 24px}}
 @media(max-width:460px){.guide-links{grid-template-columns:1fr}.guide-nav-head h2{font-size:19px}.guide-article h2{font-size:27px}.guide-copy{font-size:15px}.guide-actions .button{padding:0 12px;font-size:13px}}
+
+/* Make the Chrome Web Store link in the guide clearly recognizable */
+.guide-copy a{color:var(--blue);font-weight:750;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+.guide-copy a:hover{color:#084fb8;text-decoration-thickness:3px}
+.guide-copy a:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:3px}
