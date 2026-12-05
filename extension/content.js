@@ -237,7 +237,7 @@ function runAleanParser(){
   )].filter(el=>visible(el)&&norm(el.value));
   for(const input of pickerInputs){
    const value=norm(input.value);
-   const matches=[...value.matchAll(/(\\d{1,2})[.\\/](\\d{1,2})[.\\/](\\d{4})/g)];
+   const matches=[...value.matchAll(/(\d{1,2})[./](\d{1,2})[./](\d{4})/g)];
    if(matches.length>=2){
     return matches.slice(0,2).map(match=>String(match[1]).padStart(2,"0")+"."+String(match[2]).padStart(2,"0")+"."+match[3]);
    }
