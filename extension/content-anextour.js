@@ -185,9 +185,29 @@ function tariffData(root) {
   return unique.join(" / ");
 }
 function departureCity() {
-  const inputs = [...document.querySelectorAll("input")];
-  const from = inputs.find(el => /select-id-TOWNFROM|TOWNFROM/i.test([el.id, el.name, el.getAttribute("data-testid")].join(" ")));
-  return norm(from?.value || "");
+  // Read the selected departure city from Anex's departure selector.
+  // Empty values and selector placeholders must not be treated as a real city.
+  const inputs = [...document.querySelectorAll(
+    'input[id*="TOWNFROM" i], input[name*="TOWNFROM" i], input[data-testid*="TOWNFROM" i]'
+  )];
+  const ranked = inputs
+    .map(el => ({
+      el,
+      value: norm(el.value || el.getAttribute("value") || el.getAttribute("aria-label") || ""),
+      score: (/select-id-TOWNFROM/i.test(el.id) ? 100 : 0) +
+        (visible(el) ? 20 : 0) +
+        (el.type !== "hidden" ? 5 : 0)
+    }))
+    .filter(item => item.value)
+    .sort((a,b) => b.score-a.score);
+  const raw = ranked[0]?.value || "";
+  const city = raw
+    .replace(/^город\\s+вылета\\s*[:—-]?\\s*/i, "")
+    .trim();
+  if (!city || /^(?:город вылета|выберите(?: город)?|укажите(?: город)?|откуда|не выбрано|без перел[её]та|без авиа(?:перел[её]та)?)$/i.test(city)) {
+    return "";
+  }
+  return city;
 }
 function offerData(button) {
   const root = offerRootFor(button);
