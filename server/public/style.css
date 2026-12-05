@@ -1848,3 +1848,21 @@ body.subscription-readonly #editor .actions{opacity:.55}
 
 
 .notification-organization-field{position:relative}.notification-organization-suggestions{position:absolute;z-index:30;top:100%;left:0;right:0;max-height:240px;overflow:auto;background:#fff;border:1px solid var(--border-color,#dce3ed);border-radius:10px;box-shadow:0 8px 24px rgba(20,40,70,.12);padding:5px}.notification-organization-option{display:block;width:100%;border:0;background:transparent;text-align:left;padding:9px 10px;border-radius:7px;cursor:pointer;color:inherit;font:inherit}.notification-organization-option:hover,.notification-organization-option:focus{background:#edf3fc;outline:none}
+
+/* Organization self-service tariff switcher */
+.organization-tariff-switcher{margin:0 0 18px;padding:18px;border:1px solid #dbe4ef;border-radius:14px;background:#f8fafc}
+.organization-tariff-switcher>.toolbar{margin-bottom:12px}
+.organization-tariff-switcher>.toolbar h3{margin:0;color:#20314a;font-size:18px}
+.tariff-switch-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tariff-switch-option{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:12px;border:1px solid #dbe4ef;border-radius:10px;background:#fff;cursor:pointer;min-width:0}
+.tariff-switch-option.selected{border-color:#1769b2;box-shadow:0 0 0 1px #1769b2}
+.tariff-switch-option input{flex:0 0 auto}
+.tariff-switch-option-copy{display:flex;flex-direction:column;min-width:0;gap:3px}
+.tariff-switch-option-copy strong{color:#20314a}
+.tariff-switch-option-copy small,.tariff-switch-option>b small{font-size:12px;color:#64748b;font-weight:400}
+.tariff-switch-option>b{white-space:nowrap;color:#20314a}
+.tariff-switch-pending{margin-top:14px;padding:13px;border:1px solid #dbe4ef;border-radius:10px;background:#fff}
+.tariff-switch-pending p{margin:5px 0;color:#52647a;font-size:13px}
+.tariff-switch-pending button{margin-top:6px}
+.organization-tariff-switcher .result:empty{display:none}
+@media(max-width:650px){.organization-tariff-switcher{padding:14px}.tariff-switch-options{grid-template-columns:1fr}.tariff-switch-option{align-items:flex-start;flex-wrap:wrap}}

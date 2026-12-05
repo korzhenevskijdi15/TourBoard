@@ -891,11 +891,11 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    if(order.status!=="pending"){await client.query("ROLLBACK");transactionOpen=false;return send(res,409,{error:"Подтвердить можно только заказ со статусом «Ожидает оплаты»"});}
    const snapshot=order.snapshot||{},purpose=String(snapshot.orderPurpose||""),buyerEmail=String(order.buyer_email||"").trim().toLowerCase(),periodMonths=Number(order.period_months)||1;
    const db=read();db.users=db.users||{};db.organizations=db.organizations||{};
-   let admin=purpose==="auto_renewal"||purpose==="tariff_upgrade"?db.users?.[order.organization_id||snapshot.organizationId]:Object.values(db.users).find(item=>String(item.username||"").toLowerCase()===buyerEmail);
+   let admin=purpose==="auto_renewal"||purpose==="tariff_upgrade"||purpose==="tariff_downgrade"?db.users?.[order.organization_id||snapshot.organizationId]:Object.values(db.users).find(item=>String(item.username||"").toLowerCase()===buyerEmail);
    let isNewAccount=false;
    if(admin&&admin.role!=="admin"){await client.query("ROLLBACK");transactionOpen=false;return send(res,409,{error:"Этот Email уже используется другой учётной записью. Проверьте заказ вручную."});}
    if(!admin){
-    if(purpose==="auto_renewal"||purpose==="tariff_upgrade"){await client.query("ROLLBACK");transactionOpen=false;return send(res,409,{error:"Организация для этого заказа не найдена"});}
+    if(purpose==="auto_renewal"||purpose==="tariff_upgrade"||purpose==="tariff_downgrade"){await client.query("ROLLBACK");transactionOpen=false;return send(res,409,{error:"Организация для этого заказа не найдена"});}
     const id="admin_"+crypto.createHash("sha256").update(order.id).digest("hex").slice(0,24);
     const existingId=Object.values(db.users).find(item=>item.id===id);
     if(existingId&&String(existingId.username||"").toLowerCase()!==buyerEmail){await client.query("ROLLBACK");transactionOpen=false;return send(res,409,{error:"Не удалось безопасно создать учётную запись для заказа"});}
@@ -916,7 +916,11 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
     accessStartsAt=processed[order.id].accessStartsAt;accessExpiresAt=processed[order.id].accessExpiresAt;
    }else{
     const now=new Date(),currentExpiry=new Date(org.accessExpiresAt||0),hasFuturePaid=org.accessType==="paid"&&Number.isFinite(currentExpiry.getTime())&&currentExpiry>now;
-    if(purpose==="tariff_upgrade"){
+    if(purpose==="tariff_downgrade"){
+     accessStartsAt=order.access_starts_at||snapshot.effectiveAt||org.accessExpiresAt;
+     accessExpiresAt=order.access_expires_at||addCalendarMonths(accessStartsAt,periodMonths);
+     await client.query("INSERT INTO organization_tariff_changes(organization_id,previous_tariff_id,new_tariff_id,effective_at,actor_user_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT(organization_id) DO UPDATE SET previous_tariff_id=EXCLUDED.previous_tariff_id,new_tariff_id=EXCLUDED.new_tariff_id,effective_at=EXCLUDED.effective_at,actor_user_id=EXCLUDED.actor_user_id,created_at=NOW()",[orgId,snapshot.previousTariffId||oldTariffId,order.tariff_id,snapshot.effectiveAt||accessStartsAt,user.id]);
+    }else if(purpose==="tariff_upgrade"){
      accessStartsAt=order.access_starts_at||org.accessStartsAt||now.toISOString();
      accessExpiresAt=order.access_expires_at||org.accessExpiresAt||null;
      org.tariffId=order.tariff_id;
@@ -926,19 +930,25 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
      if(!oldTariffId||oldTariffId===order.tariff_id||purpose==="auto_renewal")org.tariffId=order.tariff_id;
      else if(!purpose){await client.query("ROLLBACK");transactionOpen=false;return send(res,409,{error:"Для действующей организации смена тарифа оформляется через раздел тарифа в личном кабинете."});}
     }
-    org.accessType="paid";org.accessExpiresAt=accessExpiresAt;org.accessStartsAt=accessStartsAt;
-    org.processedOrderResults={...processed,[order.id]:{accessStartsAt,accessExpiresAt,tariffId:org.tariffId}};
+    if(purpose!=="tariff_downgrade"){
+     org.accessType="paid";org.accessExpiresAt=accessExpiresAt;org.accessStartsAt=accessStartsAt;
+     org.processedOrderResults={...processed,[order.id]:{accessStartsAt,accessExpiresAt,tariffId:org.tariffId}};
+    }
    }
    admin.organizationId=orgId;admin.adminId=null;admin.username=buyerEmail;
    if(!admin.passwordHash)setupEmail=buyerEmail;
    write(db);await pendingDbWrite;
    if(!processed[order.id]){
-    if(oldTariffId!==org.tariffId)await recordTariffAssignment(orgId,oldTariffId,org.tariffId,user.id,purpose==="tariff_upgrade"?"Подтверждена доплата за повышение тарифа":"Подтверждён заказ",accessExpiresAt);
-    await recordAccessEvent(orgId,purpose==="tariff_upgrade"?"paid_tariff_upgraded":purpose==="auto_renewal"?"paid_access_renewed":"paid_access_created",user.id,"Создатель подтвердил оплату заказа",{orderId:order.id,tariffId:org.tariffId,periodMonths,accessStartsAt,accessExpiresAt},"manual-order-paid:"+order.id,"paid");
+    if(purpose!=="tariff_downgrade"){
+     if(oldTariffId!==org.tariffId)await recordTariffAssignment(orgId,oldTariffId,org.tariffId,user.id,purpose==="tariff_upgrade"?"Подтверждена доплата за повышение тарифа":"Подтверждён заказ",accessExpiresAt);
+     await recordAccessEvent(orgId,purpose==="tariff_upgrade"?"paid_tariff_upgraded":purpose==="auto_renewal"?"paid_access_renewed":"paid_access_created",user.id,"Создатель подтвердил оплату заказа",{orderId:order.id,tariffId:org.tariffId,periodMonths,accessStartsAt,accessExpiresAt},"manual-order-paid:"+order.id,"paid");
+    }else{
+     await client.query("INSERT INTO system_events(id,organization_id,event_type,description,actor_user_id,payload,event_key) VALUES($1,$2,'tariff_downgrade_paid',$3,$4,$5::jsonb,$6) ON CONFLICT(event_key) DO NOTHING",[crypto.randomBytes(12).toString("hex"),orgId,"Оплачен заказ на понижение тарифа",{orderId:order.id,previousTariffId:oldTariffId,newTariffId:order.tariff_id,effectiveAt:snapshot.effectiveAt,amount:Number(order.amount)},user.id,JSON.stringify({orderId:order.id,previousTariffId:oldTariffId,newTariffId:order.tariff_id,effectiveAt:snapshot.effectiveAt,amount:Number(order.amount)}),"tariff-downgrade-paid:"+order.id]);
+    }
    }
    if(setupEmail)setupToken=await issueAccountSetupToken(client,order.id,admin.id);
    await client.query("UPDATE orders SET status='paid',paid_at=COALESCE(paid_at,NOW()),access_starts_at=$2,access_expires_at=$3,organization_id=$4,updated_at=NOW() WHERE id=$1",[order.id,accessStartsAt,accessExpiresAt,orgId]);
-   await client.query("INSERT INTO order_status_history(id,order_id,previous_status,new_status,source,comment,actor_user_id) VALUES($1,$2,'pending','paid','creator_manual',$3,$4)",[crypto.randomBytes(12).toString("hex"),order.id,purpose==="tariff_upgrade"?"Создатель подтвердил доплату и применил новый тариф":"Создатель вручную подтвердил оплату",user.id]);
+   await client.query("INSERT INTO order_status_history(id,order_id,previous_status,new_status,source,comment,actor_user_id) VALUES($1,$2,'pending','paid','creator_manual',$3,$4)",[crypto.randomBytes(12).toString("hex"),order.id,purpose==="tariff_upgrade"?"Создатель подтвердил доплату и применил новый тариф":purpose==="tariff_downgrade"?"Создатель подтвердил оплату понижения тарифа":"Создатель вручную подтвердил оплату",user.id]);
    await client.query("INSERT INTO system_events(id,organization_id,event_type,description,actor_user_id,payload,event_key) VALUES($1,$2,'order_paid',$3,$4,$5::jsonb,$6) ON CONFLICT(event_key) DO NOTHING",[crypto.randomBytes(12).toString("hex"),orgId,"Создатель подтвердил заказ «"+order.id+"»",user.id,JSON.stringify({orderId:order.id,buyerEmail,tariffId:order.tariff_id,amount:Number(order.amount),periodMonths,accessStartsAt,accessExpiresAt}),"order-paid:"+order.id]);
    if(purpose==="auto_renewal")await client.query("UPDATE organization_auto_renewals SET status='active',pending_order_id=NULL,next_charge_at=$2,updated_at=NOW() WHERE organization_id=$1",[orgId,accessExpiresAt]);
    await client.query("COMMIT");transactionOpen=false;
@@ -1106,6 +1116,74 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
   }catch(error){console.error("Auto-renew settings update error:",error.message);return send(res,400,{error:error.message||"Не удалось сохранить настройки автопродления"})}
  }
 
+
+ if(req.method==="GET"&&u.pathname==="/api/organization/tariff-change"){
+  const user=requireAdmin(req,res);if(!user)return;
+  try{
+   const org=ensureOrganization(db,user.id,orgSettingsFor(db,user)),current=db.tariffs?.[org.tariffId]||null;
+   const tariffsResult=await pgStore.pool.query("SELECT id,name,period_prices,user_limit,available_templates,analytics_level,status FROM tariffs WHERE status='active' ORDER BY name");
+   const tariffs=tariffsResult.rows.map(row=>({id:row.id,name:row.name,periodPrices:row.period_prices||{},userLimit:row.user_limit,availableTemplates:row.available_templates||[],analyticsLevel:row.analytics_level,status:row.status}));
+   const pendingResult=await pgStore.pool.query("SELECT id,tariff_id,period_months,amount,status,snapshot,created_at FROM orders WHERE organization_id=$1 AND status='pending' AND snapshot->>'orderPurpose' IN ('tariff_upgrade','tariff_downgrade') ORDER BY created_at DESC LIMIT 1",[user.id]);
+   const scheduledResult=await pgStore.pool.query("SELECT new_tariff_id,effective_at FROM organization_tariff_changes WHERE organization_id=$1",[user.id]);
+   const paidResult=await pgStore.pool.query("SELECT period_months FROM orders WHERE organization_id=$1 AND status='paid' AND access_starts_at IS NOT NULL AND access_expires_at IS NOT NULL ORDER BY paid_at DESC LIMIT 1",[user.id]);
+   const period=Number(paidResult.rows[0]?.period_months||org.paidPeriodMonths||1);
+   const pending=pendingResult.rows[0]||null;
+   return send(res,200,{currentTariffId:org.tariffId||null,currentTariff:current?{id:current.id,name:current.name,userLimit:current.userLimit,periodPrices:current.periodPrices||{}}:null,accessType:org.accessType||null,accessExpiresAt:org.accessExpiresAt||null,periodMonths:period,tariffs,pendingOrder:pending?{id:pending.id,tariffId:pending.tariff_id,tariffName:pending.snapshot?.tariffName||null,periodMonths:Number(pending.period_months),amount:Number(pending.amount),status:pending.status,orderPurpose:pending.snapshot?.orderPurpose,createdAt:pending.created_at}:null,scheduledChange:scheduledResult.rows[0]?{tariffId:scheduledResult.rows[0].new_tariff_id,effectiveAt:scheduledResult.rows[0].effective_at}:null});
+  }catch(error){console.error("Organization tariff options error:",error.message);return send(res,503,{error:"Не удалось загрузить доступные тарифы"})}
+ }
+ if(req.method==="POST"&&u.pathname==="/api/organization/tariff-change"){
+  const user=requireAdmin(req,res);if(!user)return;
+  try{
+   const input=await body(req),orgId=user.id,admin=user,org=ensureOrganization(db,orgId,orgSettingsFor(db,admin)),targetId=String(input.tariffId||""),target=db.tariffs?.[targetId],currentId=org.tariffId||null,current=db.tariffs?.[currentId];
+   const existingSchedule=await pgStore.pool.query("SELECT new_tariff_id,effective_at FROM organization_tariff_changes WHERE organization_id=$1",[orgId]);
+   if(existingSchedule.rowCount)return send(res,409,{error:"Для организации уже запланирована смена тарифа. Дождитесь её применения или обратитесь к Создателю."});
+   if(!target||target.status!=="active")return send(res,400,{error:"Выберите действующий тариф"});
+   if(!current||currentId===targetId)return send(res,400,{error:"Выберите тариф, отличный от текущего"});
+   const expiresAt=org.accessExpiresAt?new Date(org.accessExpiresAt):null;
+   if(org.accessType==="trial"||org.accessType==="free"){
+    org.tariffId=targetId;await pgStore.pool.query("DELETE FROM organization_tariff_changes WHERE organization_id=$1",[orgId]);
+    await recordTariffAssignment(orgId,currentId,targetId,user.id,"Смена тарифа без доплаты в бесплатный период",org.accessExpiresAt||null);write(db);
+    await pgStore.pool.query("INSERT INTO organization_notifications(id,organization_id,notification_type,title,body,payload) VALUES($1,$2,'tariff_changed_free','Тариф изменён', $3,$4::jsonb)",[crypto.randomBytes(12).toString("hex"),orgId,"В бесплатный период тариф изменён на «"+target.name+"».",JSON.stringify({previousTariffId:currentId,newTariffId:targetId})]);
+    return send(res,200,{ok:true,mode:"immediate_free",tariffId:targetId,tariffName:target.name});
+   }
+   if(!expiresAt||!Number.isFinite(expiresAt.getTime())||expiresAt.getTime()<=Date.now())return send(res,400,{error:"Для смены оплаченного тарифа требуется действующий срок доступа"});
+   const paid=await pgStore.pool.query("SELECT period_months,access_starts_at,access_expires_at FROM orders WHERE organization_id=$1 AND status='paid' AND access_starts_at IS NOT NULL AND access_expires_at IS NOT NULL ORDER BY paid_at DESC LIMIT 1",[orgId]);
+   let period,startsAt,paidExpiresAt;
+   if(paid.rowCount){period=Number(paid.rows[0].period_months);startsAt=paid.rows[0].access_starts_at;paidExpiresAt=paid.rows[0].access_expires_at;}
+   else{
+    period=Number(org.paidPeriodMonths||input.periodMonths);
+    if(![1,3,6,12].includes(period))return send(res,400,{error:"Не удалось определить оплаченный период организации. Обратитесь к Создателю."});
+    paidExpiresAt=org.accessExpiresAt;startsAt=org.accessStartsAt||subtractCalendarMonths(paidExpiresAt,period);
+   }
+   if(![1,3,6,12].includes(period))return send(res,400,{error:"Для смены тарифа не удалось определить оплаченный период"});
+   const oldPrice=Number(current.periodPrices?.[String(period)]||0),newPrice=Number(target.periodPrices?.[String(period)]||0);
+   let amount=0,mode="",orderPurpose="",calculation=null,accessStartsAt=startsAt,accessExpiresAt=paidExpiresAt;
+   if(Number(target.userLimit)<Number(current.userLimit)){
+    mode="downgrade_payment_required";orderPurpose="tariff_downgrade";amount=newPrice;
+    accessStartsAt=expiresAt.toISOString();accessExpiresAt=addCalendarMonths(accessStartsAt,period);
+   }else if(newPrice>oldPrice){
+    mode="upgrade_payment_required";orderPurpose="tariff_upgrade";
+    const {calculateUpgrade}=require("./tariff-change");
+    calculation=calculateUpgrade({oldTariff:current,newTariff:target,periodMonths:period,startsAt,expiresAt:paidExpiresAt});
+    amount=Number(calculation.amount)||0;
+   }else{
+    return send(res,400,{error:"Выбранный тариф не является повышением или понижением относительно текущего. Выберите тариф с другим лимитом пользователей или более высокой стоимостью."});
+   }
+   if(!Number.isFinite(amount)||amount<=0)return send(res,400,{error:"Стоимость выбранного тарифа для этого периода не настроена"});
+   const email=String(orgSettingsFor(db,admin).email||admin.username||"").trim().toLowerCase();
+   if(!isValidEmail(email))return send(res,400,{error:"Укажите корректный Email организации в настройках кабинета"});
+   const orderId="order_"+crypto.randomBytes(12).toString("hex"),key="tariff-change:"+orgId+":"+currentId+":"+targetId+":"+period+":"+Math.floor(Date.now()/60000);
+   const effectiveAt=orderPurpose==="tariff_downgrade"?expiresAt.toISOString():null;
+   const snapshot={schemaVersion:2,tariffId:targetId,tariffName:target.name,periodMonths:period,amount,paymentType:"one_time",orderPurpose,organizationId:orgId,previousTariffId:currentId,userLimit:target.userLimit,availableTemplates:target.availableTemplates||[],analyticsLevel:target.analyticsLevel,effectiveAt,proration:calculation,snapshotAt:new Date().toISOString()};
+   const inserted=await pgStore.pool.query("INSERT INTO orders(id,idempotency_key,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot,organization_id,access_starts_at,access_expires_at) VALUES($1,$2,$3,$4,$5,'one_time',$6,'pending',$7::jsonb,$8,$9,$10) ON CONFLICT(idempotency_key) DO NOTHING RETURNING id",[orderId,key,email,targetId,period,amount,JSON.stringify(snapshot),orgId,accessStartsAt,accessExpiresAt]);
+   if(!inserted.rowCount)return send(res,409,{error:"Заказ на выбранную смену тарифа уже создан. Обновите страницу кабинета."});
+   await pgStore.pool.query("INSERT INTO order_status_history(id,order_id,previous_status,new_status,source,comment) VALUES($1,$2,NULL,'pending','organization_tariff_change',$3)",[crypto.randomBytes(12).toString("hex"),orderId,orderPurpose==="tariff_downgrade"?"Создан заказ на понижение тарифа":"Создан заказ на повышение тарифа"]);
+   const title="Создан заказ на смену тарифа",noticeBody="Заказ №"+orderId+" на тариф «"+target.name+"» создан. Сумма: "+amount.toLocaleString("ru-RU")+" ₽. "+(orderPurpose==="tariff_downgrade"?"Понижение будет применено после окончания текущего оплаченного периода при подтверждении оплаты.":"После подтверждения оплаты будет применён новый тариф.");
+   await pgStore.pool.query("INSERT INTO organization_notifications(id,organization_id,notification_type,title,body,payload) VALUES($1,$2,'tariff_change_order_created',$3,$4,$5::jsonb)",[crypto.randomBytes(12).toString("hex"),orgId,title,noticeBody,JSON.stringify({orderId,tariffId:targetId,tariffName:target.name,previousTariffId:currentId,amount,periodMonths:period,orderPurpose,effectiveAt})]);
+   await recordSystemEvent(orgId,"tariff_change_order_created",title,{orderId,previousTariffId:currentId,newTariffId:targetId,amount,periodMonths:period,orderPurpose,effectiveAt},"tariff-change-order:"+orderId,user.id);
+   return send(res,201,{ok:true,mode,orderId,amount,tariffName:target.name,periodMonths:period,effectiveAt,calculation});
+  }catch(error){console.error("Admin tariff change error:",error.message);return send(res,400,{error:error.message||"Не удалось создать заказ на смену тарифа"})}
+ }
  if(req.method==="GET"&&u.pathname==="/api/organization"){
   const user=requireAdmin(req,res);if(!user)return;const adminId=orgIdFor(user),userCount=organizationUserCount(db,adminId),userLimit=organizationUserLimit(db,adminId);return send(res,200,{...orgSettingsFor(db,user),userUsage:{userCount,userLimit,unlimited:userLimit===null,remaining:userLimit===null?null:Math.max(0,userLimit-userCount),overLimit:userLimit!==null&&userCount>userLimit}});
  }
