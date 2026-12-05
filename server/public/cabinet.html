@@ -161,22 +161,6 @@
 </select>
 <small class="settings-hint">Шаблон определяет оформление клиентской страницы.</small>
 </label>
-<section class="template-editor" id="templateEditor">
- <div class="template-editor-head"><div><h4>Предпросмотр текущего шаблона</h4><p id="templateCurrentName">Современный</p></div><span class="template-editor-tag">Живой просмотр</span></div>
- <div class="template-editor-grid">
-  <div id="templatePreview" class="template-preview preview-modern" aria-live="polite">
-   <div class="tp-heading"><strong id="tpCollectionTitle">Моя подборка</strong><span>TourBoard</span></div>
-   <div class="tp-offer"><div class="tp-photo" id="tpPhoto">Фото объекта</div><div class="tp-body"><h5 id="tpHotel">Название объекта</h5><p id="tpLocation"></p><p id="tpDescription">Описание объекта появится здесь</p><div class="tp-price" id="tpPrice">Стоимость</div></div></div>
-  </div>
-  <div class="template-preview-fields"><strong>Редактировать поля предпросмотра</strong>
-   <label>Название объекта<input id="previewHotel" placeholder="Название отеля"></label>
-   <label>Адрес<input id="previewLocation" placeholder="Регион, город"></label>
-   <label>Стоимость<input id="previewPrice" placeholder="Стоимость"></label>
-   <label>Описание<textarea id="previewDescription" rows="3" placeholder="Описание объекта"></textarea></label>
-   <small>Изменения применяются к первому предложению и сохраняются вместе с подборкой.</small>
-  </div>
- </div>
-</section>
 <div class="offers-toolbar"><h3>Предложения <span id="offerCount">0</span></h3><button id="addOffer" class="secondary">+ Добавить предложение</button></div>
 <div id="offerCards" class="offer-editor-list"></div><div class="actions"><button id="create">Создать подборку</button><button id="save" class="secondary" hidden>Сохранить изменения</button><a id="backToCabinetBottom" class="secondary back-bottom" href="/cabinet" hidden>← К подборкам</a></div><div id="result" class="result"></div></section>
 <p class="note">TourBoard · защищённый кабинет с ролями.</p></main><script src="/cabinet.js?v=0.16.3"></script></body></html>
