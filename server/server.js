@@ -1135,6 +1135,8 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
   const user=requireAdmin(req,res);if(!user)return;
   try{
    const input=await body(req),orgId=user.id,admin=user,org=ensureOrganization(db,orgId,orgSettingsFor(db,admin)),targetId=String(input.tariffId||""),target=db.tariffs?.[targetId],currentId=org.tariffId||null,current=db.tariffs?.[currentId];
+   const existingSchedule=await pgStore.pool.query("SELECT new_tariff_id,effective_at FROM organization_tariff_changes WHERE organization_id=$1",[orgId]);
+   if(existingSchedule.rowCount)return send(res,409,{error:"Для организации уже запланирована смена тарифа. Дождитесь её применения или обратитесь к Создателю."});
    if(!target||target.status!=="active")return send(res,400,{error:"Выберите действующий тариф"});
    if(!current||currentId===targetId)return send(res,400,{error:"Выберите тариф, отличный от текущего"});
    const expiresAt=org.accessExpiresAt?new Date(org.accessExpiresAt):null;
