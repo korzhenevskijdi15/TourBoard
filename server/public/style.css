@@ -1866,3 +1866,65 @@ body.subscription-readonly #editor .actions{opacity:.55}
 .tariff-switch-pending button{margin-top:6px}
 .organization-tariff-switcher .result:empty{display:none}
 @media(max-width:650px){.organization-tariff-switcher{padding:14px}.tariff-switch-options{grid-template-columns:1fr}.tariff-switch-option{align-items:flex-start;flex-wrap:wrap}}
+
+
+/* Fix compact tariff choices: reset the cabinet's global input/label rules. */
+.organization-tariff-switcher .tariff-switch-options{
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));
+ gap:8px;
+ align-items:stretch;
+}
+.organization-tariff-switcher .tariff-switch-option{
+ display:flex;
+ flex-direction:row;
+ align-items:center;
+ justify-content:flex-start;
+ gap:9px;
+ min-height:0;
+ margin:0;
+ padding:10px 11px;
+ box-sizing:border-box;
+}
+.organization-tariff-switcher .tariff-switch-option input[type="radio"]{
+ display:block;
+ appearance:auto;
+ -webkit-appearance:radio;
+ flex:0 0 16px;
+ width:16px;
+ min-width:16px;
+ max-width:16px;
+ height:16px;
+ min-height:16px;
+ margin:0;
+ padding:0;
+ border:initial;
+ border-radius:50%;
+ background:initial;
+ box-shadow:none;
+}
+.organization-tariff-switcher .tariff-switch-option-copy{
+ flex:1 1 auto;
+ gap:2px;
+}
+.organization-tariff-switcher .tariff-switch-option-copy strong{
+ font-size:13px;
+ line-height:1.25;
+}
+.organization-tariff-switcher .tariff-switch-option-copy small{
+ font-size:11px;
+ line-height:1.35;
+}
+.organization-tariff-switcher .tariff-switch-option>b{
+ flex:0 0 auto;
+ margin-left:auto;
+ font-size:13px;
+ white-space:nowrap;
+}
+.organization-tariff-switcher .tariff-switch-option>b small{
+ font-size:10px;
+}
+@media(max-width:650px){
+ .organization-tariff-switcher .tariff-switch-options{grid-template-columns:1fr}
+ .organization-tariff-switcher .tariff-switch-option{flex-wrap:nowrap;align-items:center}
+}
