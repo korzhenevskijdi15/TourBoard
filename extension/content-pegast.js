@@ -67,21 +67,45 @@ function hotelTitle(card) {
   return text(card?.querySelector(".hotel-card-header__hotel-name"))||text(card?.querySelector("h3 a, h2 a"));
 }
 function imageOf(card) {
-  const img=[...(card?.querySelectorAll("img")||[])].filter(x=>visible(x)&&(!x.naturalWidth||x.naturalWidth>100)&&!/(logo|icon|flag)/i.test(x.src+" "+x.alt)).sort((a,b)=>(b.naturalWidth*b.naturalHeight)-(a.naturalWidth*a.naturalHeight))[0];
+  // Pegas result-card photos are CSS background images, not <img> elements.
+  // Read the dedicated photo container first; fall back to a real image only
+  // when the page uses an <img> variant.
+  const photoNodes=[...(card?.querySelectorAll(".card-photo__image-bg, .card-photo__image, .card__photo")||[])];
+  const extractUrl=value=>{
+    const s=String(value||"").replace(/&quot;/g,'"').replace(/&#34;/g,'"');
+    const match=s.match(/url\\(\\s*["']?(https?:\\/\\/[^"'\\s)]+)["']?\\s*\\)/i) ||
+      s.match(/(https?:\\/\\/[^"'\\s)]+\\.(?:jpg|jpeg|png|webp)(?:\\?[^"'\\s)]*)?)/i);
+    return match?.[1]||"";
+  };
+  for(const node of photoNodes){
+    const style=getComputedStyle(node);
+    const raw=extractUrl(style.backgroundImage)||extractUrl(node.getAttribute("style"));
+    try{if(raw){const u=new URL(raw,location.href);if(/^https?:$/.test(u.protocol)){u.protocol="https:";return u.href;}}}catch{}
+  }
+  const img=[...(card?.querySelectorAll("img")||[])].filter(x=>visible(x)&&(!x.naturalWidth||x.naturalWidth>100)&&!/(logo|icon|flag)/i.test((x.currentSrc||x.src)+" "+x.alt)).sort((a,b)=>(b.naturalWidth*b.naturalHeight)-(a.naturalWidth*a.naturalHeight))[0];
   const raw=img?.currentSrc||img?.src||"";
   try{const u=new URL(raw,location.href);if(/^https?:$/.test(u.protocol)){u.protocol="https:";return u.href;}}catch{}
   return "";
 }
 function fieldFromCard(card, patterns) {
-  // Pegas renders the actual room/meal value in this span. The adjacent
-  // "Показать" link is a sibling, so reading the whole row/card would append
-  // unrelated UI text to the saved field.
+  // Pegas keeps the room and meal values in separate icon-text rows. Their
+  // descriptive text is a sibling of the "Показать" link; never read the
+  // complete row, because that would append the link label to the value.
   const nodes=[...card.querySelectorAll(".card__middle-part .card__row-info-text")];
-  for(const node of nodes){
-    const value=text(node);
-    if(value&&patterns.some(re=>re.test(value)))return value;
+  const values=nodes.map(node=>text(node)).filter(Boolean);
+  for(const value of values){
+    if(patterns.some(re=>re.test(value)))return value;
   }
-  return "";
+  const isMeal=patterns.some(re=>/питан|завтрак|\\bAI\\b|\\bUAI\\b|\\bBB\\b|\\bHB\\b|\\bFB\\b/i.test(re.source));
+  const mealLike=/без питания|все включено|ультра|питани|завтрак|полный пансион|полупансион|обед|ужин|\\b(?:AI|UAI|BB|HB|FB)\\b/i;
+  if(isMeal){
+    const meal=values.find(value=>mealLike.test(value));
+    if(meal)return meal;
+    return values[1]||"";
+  }
+  // The first icon-text row is the room category (e.g. "Superior Corridor"),
+  // even when its wording does not contain "номер", "размещение", or "room".
+  return values[0]||"";
 }
 function cleanValue(value,label) { return norm(value).replace(new RegExp("^"+label+"\s*:?\s*","i"),"").trim(); }
 function offerData(row) {
