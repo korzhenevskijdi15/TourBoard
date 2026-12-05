@@ -73,8 +73,8 @@ function imageOf(card) {
   const photoNodes=[...(card?.querySelectorAll(".card-photo__image-bg, .card-photo__image, .card__photo")||[])];
   const extractUrl=value=>{
     const s=String(value||"").replace(/&quot;/g,'"').replace(/&#34;/g,'"');
-    const match=s.match(/url\\(\\s*["']?(https?:\\/\\/[^"'\\s)]+)["']?\\s*\\)/i) ||
-      s.match(/(https?:\\/\\/[^"'\\s)]+\\.(?:jpg|jpeg|png|webp)(?:\\?[^"'\\s)]*)?)/i);
+    const match=s.match(/url\(\s*["']?(https?:\/\/[^"'\s)]+)["']?\s*\)/i) ||
+      s.match(/(https:\/\/[^"'\s)]+\.(?:jpg|jpeg|png|webp)(?:\?[^"'\s)]*)?)/i);
     return match?.[1]||"";
   };
   for(const node of photoNodes){
@@ -96,8 +96,8 @@ function fieldFromCard(card, patterns) {
   for(const value of values){
     if(patterns.some(re=>re.test(value)))return value;
   }
-  const isMeal=patterns.some(re=>/питан|завтрак|\\bAI\\b|\\bUAI\\b|\\bBB\\b|\\bHB\\b|\\bFB\\b/i.test(re.source));
-  const mealLike=/без питания|все включено|ультра|питани|завтрак|полный пансион|полупансион|обед|ужин|\\b(?:AI|UAI|BB|HB|FB)\\b/i;
+  const isMeal=patterns.some(re=>/питан|завтрак|\bAI\b|\bUAI\b|\bBB\b|\bHB\b|\bFB\b/i.test(re.source));
+  const mealLike=/без питания|все включено|ультра|питани|завтрак|полный пансион|полупансион|обед|ужин|\b(?:AI|UAI|BB|HB|FB)\b/i;
   if(isMeal){
     const meal=values.find(value=>mealLike.test(value));
     if(meal)return meal;
