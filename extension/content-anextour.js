@@ -202,7 +202,7 @@ function departureCity() {
     .sort((a,b) => b.score-a.score);
   const raw = ranked[0]?.value || "";
   const city = raw
-    .replace(/^город\\s+вылета\\s*[:—-]?\\s*/i, "")
+    .replace(/^город\s+вылета\s*[:—-]?\s*/i, "")
     .trim();
   if (!city || /^(?:город вылета|выберите(?: город)?|укажите(?: город)?|откуда|не выбрано|без перел[её]та|без авиа(?:перел[её]та)?)$/i.test(city)) {
     return "";
