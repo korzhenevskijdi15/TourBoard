@@ -32,6 +32,10 @@ function departureCityOf() {
   const city = norm(node?.getAttribute("title") || text(node))
     .replace(/^Город\s+вылета\s*/i, "")
     .trim();
+  // Tourvisor can put the literal "Без перелёта" into the departure selector.
+  // It is a flight-mode label, not a departure city: keep the city empty so
+  // offerData() stores flightIncluded="no" and the cabinet renders "Без перелёта".
+  if (/^(?:без\\s+перел[её]та|без\\s+авиа(?:перел[её]та)?)$/i.test(city)) return "";
   return /^(?:город вылета|выберите(?: город)?|укажите(?: город)?|откуда)$/i.test(city) ? "" : city;
 }
 
