@@ -28,7 +28,7 @@ function dateRange(card) {
   const endDate=dateValue(m?.[2]||"");
   let nights="";
   const duration=text(card?.querySelector(".card__single-flight, .card__right-side .card__single-flight"));
-  const nightParts=[...duration.matchAll(/(\d{1,2})\s*ноч(?:ь|и|ей)\b/gi)].map(match=>Number(match[1]));
+  const nightParts=[...duration.matchAll(/(\d{1,2})\s*ноч(?:ь|и|ей)(?=\s|$|[,+])/gi)].map(match=>Number(match[1]));
   if(nightParts.length)nights=String(nightParts.reduce((sum,value)=>sum+value,0));
   if(!nights){
     const searchNights=combined.match(/(\d{1,2})\s*(?:ноч(?:ь|и|ей)|ноч\.)/i);
