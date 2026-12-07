@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /login
+Disallow: /cabinet
+Disallow: /edit
+Disallow: /api/
+
+Sitemap: https://tourboard.online/sitemap.xml
