@@ -44,14 +44,11 @@ function getPublicStructuredData(path,meta){
   {"@type":"Organization","@id":organizationId,name:"TourBoard",url:baseUrl+"/",logo:{"@type":"ImageObject",url:baseUrl+"/logo/tourboard-logo.png"}},
   {"@type":"WebSite","@id":websiteId,url:baseUrl+"/",name:"TourBoard",inLanguage:"ru-RU",publisher:{"@id":organizationId}}
  ];
- const pageType=path==="/faq"?"FAQPage":path==="/examples"?"CollectionPage":"WebPage";
+ const pageType=path==="/examples"?"CollectionPage":"WebPage";
  const page={"@type":pageType,"@id":baseUrl+path+"#webpage",url:baseUrl+path,name:meta.title,description:meta.description,inLanguage:"ru-RU",isPartOf:{"@id":websiteId}};
  if(path==="/"||path==="/features"){
   graph.push({"@type":"SoftwareApplication","@id":softwareId,name:"TourBoard",applicationCategory:"BusinessApplication",operatingSystem:"Web browser",url:baseUrl+"/",description:"Онлайн-сервис для туристических агентств: сбор предложений с поддерживаемых туристических сайтов, оформление подборок для клиентов, отправка по ссылке или электронной почте и аналитика просмотров."});
   page.about={"@id":softwareId};
- }
- if(path==="/faq"){
-  page.mainEntity=faq.flatMap(([category,items])=>items.map(([question,answer])=>({"@type":"Question",name:question,acceptedAnswer:{"@type":"Answer",text:answer}})));
  }
  graph.push(page);
  return {"@context":"https://schema.org","@graph":graph};
