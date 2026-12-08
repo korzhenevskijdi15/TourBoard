@@ -93,7 +93,7 @@ body{color:var(--tb-ink)}
 :root{--tb-primary:#4b2fb5;--tb-primary-strong:#38218f;--tb-primary-container:#eee9ff;--tb-line:#e4def7}
 .hero-highlight,.section-highlight,.section-kicker,.feature-index,.text-link{color:#4b2fb5}
 .eyebrow-pill,.button-soft,.value-icon,.mini-icon{background:#eee9ff;color:#4b2fb5}
-.button-expressive{background:#4b2fb5;box-shadow:0 8px 0 #4b2fb51c,0 12px 26px #4b2fb525}
+.button-expressive{background:#4b2fb5;box-shadow:0 10px 24px #4b2fb51f}
 .orbit-one{background:#f0edff}.orbit-two{border-color:#b7a9ed}
 .visual-blue,.story-blue{background:#f0edff}
 .visual-lilac,.story-lilac{background:#f5f1ff}
