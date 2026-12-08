@@ -575,3 +575,27 @@
  .cabinet-expressive #creatorOrdersPagination,
  .cabinet-expressive #creatorEventsPagination{flex-wrap:wrap}
 }
+
+
+/* Notification history filters: keep action buttons compact beside the organization field. */
+.cabinet-expressive .notification-history-filters .actions{
+ display:flex;align-items:center;justify-content:flex-start;align-self:end;flex-wrap:wrap;
+ gap:10px;margin:0;min-width:0;
+}
+.cabinet-expressive .notification-history-filters .actions button{
+ flex:0 0 auto;width:auto;min-width:0;min-height:42px;height:42px;
+ padding:10px 18px;border-radius:999px;font-size:14px;line-height:1.2;
+}
+
+/* Keep the notification bell glyph legible and centered for every cabinet role. */
+.cabinet-expressive .notifications-bell{
+ display:inline-flex;align-items:center;justify-content:center;flex:0 0 42px;
+ width:42px;height:42px;min-width:42px;padding:0;line-height:1;
+}
+.cabinet-expressive .notifications-bell svg{
+ display:block;width:20px;height:20px;min-width:20px;min-height:20px;
+ fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;
+}
+@media(max-width:700px){
+ .cabinet-expressive .notification-history-filters .actions{grid-column:1/-1;align-self:start}
+}
