@@ -14,7 +14,7 @@ async function loadOrganizationBrand(){
     logo.dataset.fallback="1";logo.src=API_BASE+"/logo/tourboard-logo.png";
    }else{logo.hidden=true;if(wrap)wrap.classList.remove("has-company-logo");}
   };
-  logo.onload=()=>{logo.style.width=Math.min(logo.naturalWidth||150,150)+"px";logo.style.height="auto";};
+  logo.onload=()=>{logo.style.width="";logo.style.height="";};
   if(wrap)wrap.classList.add("has-company-logo");
  };
  try{
