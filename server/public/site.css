@@ -230,3 +230,14 @@ body{color:var(--tb-ink)}
 @media(max-width:420px){
  .related-features{grid-template-columns:minmax(0,1fr)}
 }
+
+/* FAQ: sidebar navigation and answer column, matching the guide layout */
+.faq-answers{min-width:0}
+.faq-categories nav{display:grid;gap:5px}
+.faq-categories .category-button{text-decoration:none}
+.faq-group{scroll-margin-top:110px}
+.faq-question{list-style:none}
+.faq-question::-webkit-details-marker{display:none}
+.faq-item summary.faq-question{align-items:center}
+.faq-item summary.faq-question span{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:8px;background:var(--tb-primary-container);color:var(--tb-primary);font-size:17px}
+.faq-item[open] summary.faq-question span{transform:rotate(45deg)}
