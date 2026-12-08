@@ -99,3 +99,76 @@ body{color:var(--tb-ink)}
 .visual-lilac,.story-lilac{background:#f5f1ff}
 .expressive-bottom-cta{background:#eee9ff}
 .feature-story-card.story-mint{background:#edf5f2}
+
+
+/* Expressive visual system for the remaining public pages */
+:root{--blue:#4b2fb5;--blue2:#6249ca;--ink:#102b49;--muted:#60748a;--line:#e4def7;--pale:#eee9ff}
+.button-primary{background:#4b2fb5;color:#fff;box-shadow:0 5px 16px #4b2fb51c;border-radius:16px}
+.button-primary:hover{background:#38218f}
+.button-outline{border-color:#d9d1f2;color:#4b2fb5;border-radius:16px}
+.button{min-height:48px}
+.page-hero{position:relative;padding:76px 0 42px;max-width:920px}
+.page-hero .eyebrow{display:inline-flex;align-items:center;padding:8px 13px;border-radius:999px;background:#eee9ff;color:#4b2fb5;font-size:11px;letter-spacing:.1em}
+.page-hero h1{font-size:clamp(42px,5.5vw,64px);font-weight:780;letter-spacing:-.06em;line-height:1.02;margin:20px 0 16px;color:#102b49}
+.page-hero p{font-size:18px;line-height:1.65;color:#60748a;max-width:760px}
+.accent{color:#4b2fb5}
+.pricing-intro{max-width:none;grid-template-columns:1fr auto;align-items:end;gap:32px}
+.period-switch{background:#f3f0fc;border-radius:16px;padding:5px}
+.period-switch button{border-radius:12px}
+.period-switch button.active{color:#4b2fb5;box-shadow:0 3px 12px #30205b12}
+.pricing-grid{gap:20px;padding-bottom:24px}
+.price-card,.feature-card,.example-card,.content-card{border:1px solid #e4def7;border-radius:26px;box-shadow:0 12px 34px #34245f0a}
+.price-card{padding:28px;background:linear-gradient(180deg,#fff,#fdfcff)}
+.price-card.featured{border:2px solid #b9a9ed;box-shadow:0 18px 42px #4b2fb514}
+.price-card h2{letter-spacing:-.035em}
+.price-variant{border-color:#e4def7;border-radius:16px;background:#fbfaff}
+.price-variant:hover{border-color:#b9a9ed}
+.price-variant.selected{border-color:#4b2fb5;background:#f3efff;box-shadow:0 0 0 3px #4b2fb510}
+.price-variant-cost strong{color:#38218f}
+.tag{background:#eee9ff;color:#4b2fb5;border-radius:999px}
+.example-grid{gap:20px;padding-bottom:8px}
+.example-card{padding:18px;overflow:hidden}
+.example-art{height:220px;border-radius:19px}
+.example-card h3{font-size:21px;letter-spacing:-.025em;margin:15px 0 8px}
+.example-card p{color:#60748a;line-height:1.6}
+.cta-band{border-radius:30px;background:#eee9ff;padding:38px 42px;margin:58px 0 82px}
+.cta-band h2{font-size:clamp(27px,3.3vw,39px);letter-spacing:-.045em;color:#102b49}
+.cta-band p{color:#60748a}
+.guide-hero{max-width:900px}
+.guide-layout{grid-template-columns:300px minmax(0,1fr);gap:22px}
+.guide-nav,.guide-article{border-color:#e4def7;border-radius:25px;box-shadow:0 12px 34px #34245f08}
+.guide-nav{padding:18px}
+.guide-link{border-radius:14px}
+.guide-link:hover{background:#f7f4ff}
+.guide-link.active{background:#eee9ff;color:#4b2fb5}
+.guide-number{border-color:#d9d1f2}
+.guide-link.active .guide-number{background:#4b2fb5;border-color:#4b2fb5}
+.guide-article{padding:clamp(24px,3.4vw,42px)}
+.guide-progress{color:#4b2fb5;letter-spacing:.12em}
+.guide-article h2{letter-spacing:-.045em;color:#102b49}
+.guide-copy{color:#526b83;line-height:1.75}
+.guide-figure a{border-color:#e4def7;border-radius:18px;box-shadow:0 12px 30px #34245f0b}
+.guide-actions{border-color:#e9e4f5}
+.faq-layout{grid-template-columns:290px minmax(0,1fr);gap:22px}
+.faq-categories,.faq-item{border-color:#e4def7;border-radius:20px}
+.faq-categories{padding:16px}
+.faq-categories h2,.faq-group h2{letter-spacing:-.035em;color:#102b49}
+.category-button{border-radius:13px;font-weight:650}
+.category-button.active{background:#eee9ff;color:#4b2fb5}
+.faq-item{margin:12px 0;box-shadow:0 8px 24px #34245f07}
+.faq-question{font:700 16px/1.45 Inter,Arial,sans-serif;padding:20px;background:#fff;color:#102b49}
+.faq-question span{color:#4b2fb5;font-size:20px}
+.faq-answer{color:#60748a;line-height:1.7;padding:0 20px 20px}
+.content-card{color:#526b83}
+.content-card h2{color:#102b49}
+.site-footer{border-color:#eeeaf7}
+@media(max-width:760px){
+ .page-hero{padding:52px 0 30px}
+ .page-hero h1{font-size:clamp(37px,10vw,50px)}
+ .page-hero p{font-size:16px}
+ .pricing-intro{grid-template-columns:1fr}
+ .guide-layout,.faq-layout{grid-template-columns:1fr}
+ .guide-nav{position:static}
+ .cta-band{padding:27px;border-radius:24px}
+ .example-art{height:205px}
+}
