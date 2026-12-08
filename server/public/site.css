@@ -290,3 +290,6 @@ body{color:var(--tb-ink)}
  .expressive-bottom-cta{display:block;margin:42px 0 55px;padding:28px;border-radius:25px}
  .expressive-bottom-cta .button{margin-top:22px;width:100%}
 }
+
+/* FAQ uses button-based toggles after hydration; keep one disclosure icon. */
+.faq-item.is-open .faq-question:after{content:"−"}
