@@ -599,3 +599,73 @@
 @media(max-width:700px){
  .cabinet-expressive .notification-history-filters .actions{grid-column:1/-1;align-self:start}
 }
+
+
+/* Compact vertical rhythm for cabinet forms and filters on mobile screens. */
+@media(max-width:700px){
+ .cabinet-expressive .field-grid{
+  row-gap:9px;
+  column-gap:12px;
+ }
+ .cabinet-expressive .field-grid label{
+  margin:5px 0;
+ }
+ .cabinet-expressive .field-grid input,
+ .cabinet-expressive .field-grid select,
+ .cabinet-expressive .field-grid textarea{
+  margin-top:4px;
+ }
+ .cabinet-expressive .settings-grid{
+  margin-top:12px;
+ }
+ .cabinet-expressive .actions{
+  gap:8px;
+  margin-top:10px;
+ }
+ .cabinet-expressive #managerCreateForm .actions,
+ .cabinet-expressive #creatorEventsPanel>.actions{
+  margin-top:10px;
+ }
+ .cabinet-expressive #userCreateForm{
+  margin-bottom:14px;
+  padding:14px;
+ }
+ .cabinet-expressive #userCreateForm .field-grid{
+  row-gap:9px;
+ }
+ .cabinet-expressive .creator-order-filters,
+ .cabinet-expressive .creator-event-filters,
+ .cabinet-expressive .notification-history-filters{
+  gap:9px;
+  margin:12px 0 10px;
+  padding:12px;
+ }
+ .cabinet-expressive .tariff-form{
+  padding:12px 0 16px;
+ }
+ .cabinet-expressive .tariff-form>.field-grid{
+  row-gap:10px;
+ }
+ .cabinet-expressive .tariff-template-fieldset{
+  margin:10px 0 12px;
+  padding:12px;
+ }
+ .cabinet-expressive .tariff-list-heading{
+  margin:16px 0 10px;
+ }
+ .cabinet-expressive .tariff-row+.tariff-row{
+  margin-top:8px;
+ }
+ .cabinet-expressive .organization-details-body{
+  gap:9px;
+  padding:10px;
+ }
+ .cabinet-expressive .organization-details-body .organization-tariff-form,
+ .cabinet-expressive .organization-details-body .organization-limit-form,
+ .cabinet-expressive .organization-details-body .organization-free-access-form,
+ .cabinet-expressive .organization-details-body .organization-paid-termination-form,
+ .cabinet-expressive .organization-details-body .organization-paid-restore-form,
+ .cabinet-expressive .organization-details-body .organization-delete-form{
+  padding:11px;
+ }
+}
