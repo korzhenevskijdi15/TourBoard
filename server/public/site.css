@@ -179,3 +179,19 @@ body{color:var(--tb-ink)}
 .trial-offer-band p{margin:0;color:#60748a;max-width:620px}
 .trial-offer-band .section-kicker{color:#4b2fb5}
 @media(max-width:680px){.trial-offer-band{align-items:flex-start;flex-direction:column;margin:28px 0 52px}.trial-offer-band .button{width:100%;justify-content:center}}
+
+
+/* Server-rendered public content: keep readable layout even before JavaScript runs. */
+.seo-content-section{max-width:1120px;margin:clamp(36px,6vw,72px) auto;padding:0 clamp(18px,3vw,32px)}
+.seo-content-section>h2{font-size:clamp(24px,3vw,36px);line-height:1.2;margin:0 0 18px;color:var(--text,#20344d)}
+.seo-content-section>p,.seo-content-section li,.seo-guide-step p{font-size:16px;line-height:1.75;color:var(--muted,#52647a)}
+.seo-content-section ul{padding-left:22px;display:grid;gap:10px}
+.seo-content-section a,.seo-guide-step a{color:var(--primary,#1769b2);text-decoration:underline;text-underline-offset:3px}
+.seo-guide-step{padding:24px 0;border-bottom:1px solid var(--border,#e8edf4)}
+.seo-guide-step h2{font-size:clamp(20px,2.4vw,28px);line-height:1.3;margin:0 0 10px}
+.seo-guide-step p{margin:0}
+.seo-content-section .features-mini-grid{margin-top:24px}
+.seo-content-section .features-mini-grid article{min-width:0}
+.seo-content-section .features-mini-grid h3{margin-top:0}
+.seo-content-section .example-card img{width:100%;height:100%;object-fit:cover}
+@media(max-width:640px){.seo-content-section{margin:34px auto;padding:0 18px}.seo-content-section>p,.seo-content-section li,.seo-guide-step p{font-size:15px}}
