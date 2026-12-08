@@ -35,5 +35,26 @@ function faqPage(){return '<section class="page-hero"><div class="eyebrow">По�
 function tariffs(){return '<section class="page-hero pricing-intro"><div><div class="eyebrow">Тарифы TourBoard</div><h1>Тарифы TourBoard для турагентств</h1><p>Тарифные линейки для агентств разного масштаба. Варианты отличаются количеством пользователей и доступными возможностями.</p></div></section>'+sec("Что определяет тариф?",ul(["Количество пользователей в организации","Доступные шаблоны оформления подборок","Уровень аналитики по просмотрам и взаимодействиям","Период доступа к сервису"]))+sec("Пробный доступ",p("Для знакомства с сервисом можно запросить тестовый доступ. Актуальные предложения и стоимость отображаются на странице тарифов."))+'<p><a class="button button-primary" href="/trial-request">Запросить тестовый доступ</a></p>'}
 function offer(){return '<section class="page-hero"><div class="eyebrow">Документы TourBoard</div><h1>Публичная оферта на предоставление доступа к сервису TourBoard</h1><p>Условия предоставления доступа к онлайн-сервису для туристических агентств, юридических лиц и индивидуальных предпринимателей.</p></section>'+sec("О чём этот документ?",p("Публичная оферта определяет условия заключения договора на предоставление доступа к TourBoard, порядок использования сервиса, права и обязанности сторон, условия оплаты и ограничения ответственности."))+sec("Что регулирует оферта?",ul(["Предоставление доступа к функциям TourBoard в соответствии с выбранным тарифом","Создание и использование учётных записей организации и сотрудников","Порядок оплаты и срок доступа к сервису","Обработка информации и персональных данных","Права, обязанности и ответственность сторон"]))+p('Полный текст документа доступен на этой странице при включённом JavaScript. Для связи: <a href="mailto:info@tourboard.online">info@tourboard.online</a>.')}
 function offerPage(){return '<section class="page-hero"><div class="eyebrow">Документы TourBoard</div><h1>Публичная оферта</h1><p>Договор на предоставление доступа к сервису TourBoard для юридических лиц и индивидуальных предпринимателей.</p></section><article class="content-card" style="max-width:980px;margin:0 auto 72px;padding:clamp(22px,4vw,48px);line-height:1.8"><h2 style="margin-top:0">о заключении договора на предоставление доступа к сервису TourBoard</h2><p><strong>Редакция от 4 декабря 2026 года</strong></p><p>Индивидуальный предприниматель Корженевский Дмитрий Александрович, ИНН 910608685454, ОГРНИП 326910000091015, именуемый в дальнейшем <strong>«Исполнитель»</strong>, предлагает юридическим лицам и индивидуальным предпринимателям, именуемым в дальнейшем <strong>«Заказчик»</strong>, заключить договор на условиях настоящей публичной оферты.</p><p>Настоящий документ является публичной офертой в соответствии со статьёй 437 Гражданского кодекса Российской Федерации. Акцепт оферты означает полное и безоговорочное принятие её условий.</p>'+offerParts.map(([h,ps])=>'<section style="margin-top:28px"><h2 style="font-size:22px;margin:0 0 12px">'+esc(h)+'</h2>'+ps.map(x=>'<p style="margin:9px 0">'+esc(x)+'</p>').join('')+'</section>').join('')+'<hr style="margin:30px 0;border:0;border-top:1px solid #e8edf4"><p><strong>Дата редакции: 4 декабря 2026 года.</strong></p></article>'}
+function getPublicStructuredData(path,meta){
+ const baseUrl="https://tourboard.online";
+ const organizationId=baseUrl+"/#organization";
+ const websiteId=baseUrl+"/#website";
+ const softwareId=baseUrl+"/#software";
+ const graph=[
+  {"@type":"Organization","@id":organizationId,name:"TourBoard",url:baseUrl+"/",logo:{"@type":"ImageObject",url:baseUrl+"/logo/tourboard-logo.png"}},
+  {"@type":"WebSite","@id":websiteId,url:baseUrl+"/",name:"TourBoard",inLanguage:"ru-RU",publisher:{"@id":organizationId}}
+ ];
+ const pageType=path==="/faq"?"FAQPage":path==="/examples"?"CollectionPage":"WebPage";
+ const page={"@type":pageType,"@id":baseUrl+path+"#webpage",url:baseUrl+path,name:meta.title,description:meta.description,inLanguage:"ru-RU",isPartOf:{"@id":websiteId}};
+ if(path==="/"||path==="/features"){
+  graph.push({"@type":"SoftwareApplication","@id":softwareId,name:"TourBoard",applicationCategory:"BusinessApplication",operatingSystem:"Web browser",url:baseUrl+"/",description:"Онлайн-сервис для туристических агентств: сбор предложений с поддерживаемых туристических сайтов, оформление подборок для клиентов, отправка по ссылке или электронной почте и аналитика просмотров."});
+  page.about={"@id":softwareId};
+ }
+ if(path==="/faq"){
+  page.mainEntity=faq.flatMap(([category,items])=>items.map(([question,answer])=>({"@type":"Question",name:question,acceptedAnswer:{"@type":"Answer",text:answer}})));
+ }
+ graph.push(page);
+ return {"@context":"https://schema.org","@graph":graph};
+}
 function renderPublicSeoContent(path){switch(path){case "/":return home();case "/features":return features();case "/start":return start();case "/examples":return examples();case "/faq":return faqPage();case "/tariffs":return tariffs();case "/offer":return offerPage();default:return "";}}
-module.exports={renderPublicSeoContent};
+module.exports={renderPublicSeoContent,getPublicStructuredData};
