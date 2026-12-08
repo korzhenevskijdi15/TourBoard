@@ -10,14 +10,14 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650;700;750;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light;--primary:#174a82;--primary-hover:#103b6b;--primary-container:#dcecff;--ink:#102b49;--muted:#526b83;--line:#dce6f0;--surface:#fff;--surface-soft:#f5f8fc;--success:#236342;--error:#a33333}
+:root{color-scheme:light;--primary:#4b2fb5;--primary-hover:#38218f;--primary-container:#eee9ff;--ink:#102b49;--muted:#60748a;--line:#e4def7;--surface:#fff;--surface-soft:#f7f4ff;--success:#236342;--error:#a33333}
 *{box-sizing:border-box}
 html{min-height:100%;background:var(--surface-soft)}
-body{margin:0;min-height:100vh;padding:clamp(22px,5vw,64px) 20px;display:grid;place-items:center;position:relative;overflow-x:hidden;background:radial-gradient(ellipse at 10% 12%,#e6f0fc 0,transparent 34%),radial-gradient(ellipse at 94% 88%,#eee9fc 0,transparent 30%),var(--surface-soft);color:var(--ink);font:16px/1.6 Inter,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+body{margin:0;min-height:100vh;padding:clamp(22px,5vw,64px) 20px;display:grid;place-items:center;position:relative;overflow-x:hidden;background:radial-gradient(ellipse at 10% 12%,#eee9ff 0,transparent 36%),radial-gradient(ellipse at 94% 88%,#e4def7 0,transparent 32%),var(--surface-soft);color:var(--ink);font:16px/1.6 Inter,Arial,sans-serif;-webkit-font-smoothing:antialiased}
 body:before,body:after{content:"";position:fixed;z-index:0;pointer-events:none;border-radius:50%}
-body:before{width:340px;height:340px;top:-190px;right:-110px;background:#dcecff;opacity:.72}
-body:after{width:240px;height:240px;bottom:-130px;left:-80px;background:#e8e1fb;opacity:.68}
-.trial-shell{position:relative;z-index:1;width:min(100%,760px);padding:clamp(28px,5.3vw,58px);border:1px solid rgba(210,224,239,.9);border-radius:36px;background:rgba(255,255,255,.96);box-shadow:0 24px 70px rgba(27,65,105,.10),0 4px 12px rgba(27,65,105,.04)}
+body:before{width:340px;height:340px;top:-190px;right:-110px;background:#d9d1f2;opacity:.78}
+body:after{width:240px;height:240px;bottom:-130px;left:-80px;background:#eee9ff;opacity:.82}
+.trial-shell{position:relative;z-index:1;width:min(100%,760px);padding:clamp(28px,5.3vw,58px);border:1px solid rgba(228,222,247,.95);border-radius:36px;background:rgba(255,255,255,.96);box-shadow:0 24px 70px rgba(56,33,143,.10),0 4px 12px rgba(56,33,143,.04)}
 .trial-top{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:38px}
 .brand{display:inline-flex;align-items:center;min-width:0}
 .brand img{display:block;width:178px;height:48px;max-width:100%;object-fit:contain;object-position:left center}
@@ -30,19 +30,19 @@ h1 span{color:var(--primary)}
 .intro{max-width:610px;margin:0;color:var(--muted);font-size:clamp(16px,1.7vw,18px);line-height:1.7}
 .benefits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin:28px 0 32px;padding:0;list-style:none}
 .benefits li{display:flex;align-items:center;gap:11px;min-height:60px;padding:13px 15px;border:1px solid var(--line);border-radius:18px;background:#fbfdff;color:#344f6b;font-size:13px;font-weight:600;line-height:1.4}
-.benefit-mark{display:grid;place-items:center;width:28px;height:28px;flex:none;border-radius:10px;background:#eaf3ff;color:var(--primary);font-size:14px;font-weight:800}
+.benefit-mark{display:grid;place-items:center;width:28px;height:28px;flex:none;border-radius:10px;background:#f0edff;color:var(--primary);font-size:14px;font-weight:800}
 .form-divider{height:1px;margin:0 0 26px;background:linear-gradient(90deg,var(--line),transparent)}
 .field{display:block;color:var(--ink);font-size:14px;font-weight:750}
 .field-hint{display:block;margin-top:3px;color:var(--muted);font-size:12px;font-weight:450}
-.field input{display:block;width:100%;height:60px;margin-top:11px;padding:0 18px;border:1.5px solid #c8d7e7;border-radius:18px;background:#fff;color:var(--ink);font:500 16px Inter,Arial,sans-serif;transition:border-color .18s,box-shadow .18s,background .18s}
+.field input{display:block;width:100%;height:60px;margin-top:11px;padding:0 18px;border:1.5px solid #d9d1f2;border-radius:18px;background:#fff;color:var(--ink);font:500 16px Inter,Arial,sans-serif;transition:border-color .18s,box-shadow .18s,background .18s}
 .field input::placeholder{color:#8a9bad}
-.field input:hover{border-color:#91abc7}
-.field input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 4px rgba(23,74,130,.13);background:#fcfdff}
+.field input:hover{border-color:#b9a9ed}
+.field input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 4px rgba(75,47,181,.14);background:#fcfdff}
 .field input:disabled{background:#f4f7fb;color:#72869b}
-.submit{display:flex;align-items:center;justify-content:center;gap:13px;width:100%;min-height:58px;margin-top:17px;padding:12px 22px;border:0;border-radius:18px;background:var(--primary);box-shadow:0 7px 0 rgba(23,74,130,.11),0 12px 25px rgba(23,74,130,.16);color:#fff;font:750 15px Inter,Arial,sans-serif;cursor:pointer;transition:transform .18s,background .18s,box-shadow .18s}
-.submit:hover{transform:translateY(-2px);background:var(--primary-hover);box-shadow:0 9px 0 rgba(23,74,130,.10),0 16px 30px rgba(23,74,130,.2)}
-.submit:active{transform:translateY(1px);box-shadow:0 3px 0 rgba(23,74,130,.12)}
-.submit:focus-visible,.resend:focus-visible{outline:3px solid #8bb9e7;outline-offset:3px}
+.submit{display:flex;align-items:center;justify-content:center;gap:13px;width:100%;min-height:58px;margin-top:17px;padding:12px 22px;border:0;border-radius:18px;background:var(--primary);box-shadow:0 7px 0 rgba(75,47,181,.11),0 12px 25px rgba(75,47,181,.17);color:#fff;font:750 15px Inter,Arial,sans-serif;cursor:pointer;transition:transform .18s,background .18s,box-shadow .18s}
+.submit:hover{transform:translateY(-2px);background:var(--primary-hover);box-shadow:0 9px 0 rgba(75,47,181,.10),0 16px 30px rgba(75,47,181,.20)}
+.submit:active{transform:translateY(1px);box-shadow:0 3px 0 rgba(75,47,181,.12)}
+.submit:focus-visible,.resend:focus-visible{outline:3px solid #b9a9ed;outline-offset:3px}
 .submit:disabled{opacity:.62;cursor:wait;transform:none}
 .message{margin-top:17px;padding:14px 16px;border:1px solid transparent;border-radius:16px;font-size:13px;line-height:1.55}
 .message:empty{display:none}.message.error{background:#fff1f0;border-color:#f5d4d1;color:var(--error)}.message.success{background:#edf8f1;border-color:#cfe8d8;color:var(--success)}.message.info{background:#edf5ff;border-color:#d5e6fa;color:#31577b}
