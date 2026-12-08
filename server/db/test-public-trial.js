@@ -25,6 +25,7 @@ const server = fs.readFileSync(path.join(root, "../server.js"), "utf8");
 assert.match(server, /u\.pathname==="\/api\/public\/trial"/);
 assert.match(server, /Агентство \(Тестовый период\)/);
 assert.match(server, /trial_registry/);
+assert.match(server, /const settings=\{\.\.\.defaultOrganization,companyName:"Моя организация",address:"",website:"",phone:"",telegram:"",whatsapp:"",max:"",vk:"",email,timeZone:DEFAULT_TIME_ZONE\}/, "Public trial organizations must start with blank contact and social profile fields");
 assert.match(server, /issueAccountSetupToken\(client,null,id\)/);
 assert.match(server, /u\.pathname==="\/api\/public\/trial\/resend-setup-link"/);
 assert.match(server, /u\.pathname==="\/trial-request"/);
