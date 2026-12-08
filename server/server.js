@@ -1408,7 +1408,7 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
    const tariffResult=await pgStore.pool.query("SELECT id,name,user_limit,available_templates,analytics_level FROM tariffs WHERE name='Агентство (Тестовый период)' AND status='active' ORDER BY updated_at DESC LIMIT 1");
    if(!tariffResult.rowCount)return send(res,503,{error:"Оформление тестового периода временно недоступно. Напишите нам на info@tourboard.online."});
    const tariffRow=tariffResult.rows[0],tariff={id:tariffRow.id,name:tariffRow.name,userLimit:Number(tariffRow.user_limit),availableTemplates:tariffRow.available_templates||[],analyticsLevel:tariffRow.analytics_level};
-   const settings={...defaultOrganization,companyName:"Моя организация",email,timeZone:DEFAULT_TIME_ZONE};
+   const settings={...defaultOrganization,companyName:"Моя организация",address:"",website:"",phone:"",telegram:"",whatsapp:"",max:"",vk:"",email,timeZone:DEFAULT_TIME_ZONE};
    const trial=createTrialPeriod(new Date(),settings.timeZone),id="admin_"+crypto.randomBytes(12).toString("hex"),now=new Date().toISOString();
    const registry=await pgStore.pool.query("INSERT INTO trial_registry(id,normalized_email,organization_id,first_trial_at,max_trial_days,payload) VALUES($1,$2,$3,$4,14,$5::jsonb) ON CONFLICT(normalized_email) DO NOTHING RETURNING id",[crypto.randomBytes(12).toString("hex"),email,id,trial.startedAt,JSON.stringify({initialDays:7,maxDays:14,originalExpiresAt:trial.expiresAt,expiresAt:trial.expiresAt,extendedDays:0,source:"public_site"})]);
    if(!registry.rowCount)return send(res,409,{error:"Пробный период для этой почты уже использовался. Повторно оформить его нельзя."});
