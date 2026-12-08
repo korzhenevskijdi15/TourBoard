@@ -85,7 +85,17 @@ function compactEmailHtmlStyles(html){
   return kept.length?" style="+quote+kept.join(";")+quote:"";
  });
 }
-function sendPage(res,file){fs.readFile(path.join(__dirname,"public",file),(err,data)=>{if(err){res.writeHead(404);return res.end("Not found")}res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"});res.end(data)})}
+const publicPageMeta={
+ "/":{title:"TourBoard — подборки туров для туристических агентств",description:"TourBoard — сервис для турагентств: создавайте подборки туров за пару кликов, отправляйте их клиентам, отслеживайте интерес и получайте обратную связь."},
+ "/features":{title:"Возможности TourBoard — сервис для турагентств",description:"Возможности TourBoard для турагентств: создание подборок туров, расширение Chrome, оформление предложений, отправка клиентам и аналитика."},
+ "/tariffs":{title:"Тарифы TourBoard — стоимость и возможности",description:"Сравните тарифы TourBoard для туристических агентств: лимиты пользователей, шаблоны подборок, аналитика и доступные периоды оплаты."},
+ "/start":{title:"Инструкция TourBoard — начало работы с сервисом",description:"Пошаговая инструкция по работе с TourBoard: настройка организации, установка расширения Chrome, создание и отправка подборок туров клиентам."},
+ "/examples":{title:"Примеры подборок туров — TourBoard",description:"Посмотрите примеры подборок туров в TourBoard: как представить предложения, фотографии, цены и детали путешествия клиентам агентства."},
+ "/faq":{title:"FAQ TourBoard — ответы на частые вопросы",description:"Ответы на вопросы о TourBoard: регистрация и вход, создание подборок, расширение Chrome, тарифы, оплата, работа сотрудников и аналитика."},
+ "/offer":{title:"Публичная оферта — TourBoard",description:"Публичная оферта TourBoard: условия предоставления доступа к сервису для туристических агентств и организаций."},
+ "/privacy":{title:"Политика обработки персональных данных — TourBoard",description:"Политика обработки персональных данных пользователей сервиса TourBoard."}
+};
+function sendPage(res,file,routePath="/"){fs.readFile(path.join(__dirname,"public",file),(err,data)=>{if(err){res.writeHead(404);return res.end("Not found")}const meta=publicPageMeta[routePath];if(meta){let html=data.toString("utf8");const safe=value=>String(value).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;").replace(/>/g,"&gt;");html=html.replace(/<title>[^<]*<\/title>/i,"<title>"+safe(meta.title)+"</title>");const canonical='<link rel="canonical" href="https://tourboard.online'+routePath+'">';if(/<link rel="canonical"[^>]*>/i.test(html))html=html.replace(/<link rel="canonical"[^>]*>/i,canonical);else html=html.replace("</head>",canonical+"\n</head>");const description='<meta name="description" content="'+safe(meta.description)+'">';if(/<meta name="description"[^>]*>/i.test(html))html=html.replace(/<meta name="description"[^>]*>/i,description);else html=html.replace("</head>",description+"\n</head>");const og='<meta property="og:description" content="'+safe(meta.description)+'">';if(/<meta property="og:description"[^>]*>/i.test(html))html=html.replace(/<meta property="og:description"[^>]*>/i,og);else html=html.replace("</head>",og+"\n</head>");data=Buffer.from(html,"utf8")}res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"});res.end(data)})}
 function body(req){return new Promise((resolve,reject)=>{let b="";req.on("data",c=>{b+=c;if(b.length>10e6)reject(new Error("payload too large"))});req.on("end",()=>{try{resolve(JSON.parse(b||"{}"))}catch{reject(new Error("invalid JSON"))}})})}
 function cookie(req,name){const raw=req.headers.cookie||"";const m=raw.match(new RegExp("(?:^|;\\s*)"+name+"=([^;]*)"));return m?decodeURIComponent(m[1]):""}
 function currentUser(req){const token=cookie(req,"ts_session"),session=sessions.get(token);if(!session)return null;if(session.expires<Date.now()){sessions.delete(token);return null}const db=read(),user=db.users?.[session.userId];if(!user||user.disabled)return null;session.expires=Date.now()+SESSION_MS;return user}
@@ -1398,7 +1408,7 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
   const hasAdmin=Object.values(db.users||{}).some(x=>x.role==="admin"),user=currentUser(req);
   return sendPage(res,user?"cabinet.html":(hasAdmin?"login.html":"setup.html"))
  }
- if(req.method==="GET"&&u.pathname==="/")return sendPage(res,"site.html");
+ if(req.method==="GET"&&u.pathname==="/")return sendPage(res,"site.html","/");
 
  if(req.method==="POST"&&u.pathname==="/api/public/trial"){
   let client=null;
@@ -1497,8 +1507,8 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
    return send(res,200,result.rows.map(row=>({id:row.id,name:row.name,monthlyPrice:Number(row.monthly_price)||0,periodPrices:row.period_prices||{1:Number(row.monthly_price)||0},userLimit:row.user_limit,availableTemplates:row.available_templates||[],analyticsLevel:row.analytics_level})));
   }catch(error){console.error("Public tariff list error:",error.message);return send(res,503,{error:"Не удалось загрузить тарифы"})}
  }
- if(req.method==="GET"&&u.pathname==="/privacy")return sendPage(res,"privacy.html");
- if(req.method==="GET"&&["/features","/start","/examples","/faq","/tariffs","/offer"].includes(u.pathname))return sendPage(res,"site.html");
+ if(req.method==="GET"&&u.pathname==="/privacy")return sendPage(res,"privacy.html","/privacy");
+ if(req.method==="GET"&&["/features","/start","/examples","/faq","/tariffs","/offer"].includes(u.pathname))return sendPage(res,"site.html",u.pathname);
  if(req.method==="GET"&&u.pathname==="/tariff-request")return sendPage(res,"tariff-request.html");
  if(req.method==="GET"&&u.pathname==="/trial-request")return sendPage(res,"trial-request.html");
  if(req.method==="GET"&&u.pathname==="/login")return sendPage(res,"login.html");
