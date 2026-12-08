@@ -135,3 +135,236 @@
   max-width:1100px;
  }
 }
+
+
+/* Admin and manager daily workspaces: collections, clients and team. */
+.cabinet-expressive #collectionsPanel,
+.cabinet-expressive #clientsPanel,
+.cabinet-expressive #managersPanel{
+  min-width:0;
+}
+.cabinet-expressive #collectionsPanel > .toolbar,
+.cabinet-expressive #clientsPanel > .toolbar,
+.cabinet-expressive #managersPanel > .toolbar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  margin-bottom:18px;
+}
+.cabinet-expressive #collectionsPanel > .toolbar h3,
+.cabinet-expressive #clientsPanel > .toolbar h3,
+.cabinet-expressive #managersPanel > .toolbar h3{
+  margin:0;
+}
+.cabinet-expressive #collectionsPanel .collection-toolbar-actions{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px;
+}
+.cabinet-expressive .collection-list{
+  display:grid;
+  gap:12px;
+  min-width:0;
+}
+.cabinet-expressive .collection-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:20px;
+  min-width:0;
+  margin:0;
+  padding:18px 20px;
+  border:1px solid var(--tb-outline);
+  border-radius:20px;
+  background:#fff;
+  box-shadow:0 2px 8px rgba(43,31,76,.035);
+  transition:border-color .16s ease,background .16s ease,box-shadow .16s ease;
+}
+.cabinet-expressive .collection-row:hover{
+  border-color:#c8bce5;
+  background:#fefeff;
+  box-shadow:0 5px 16px rgba(43,31,76,.055);
+}
+.cabinet-expressive .collection-row-main{flex:1 1 auto;min-width:0}
+.cabinet-expressive .collection-row-heading{margin-bottom:7px}
+.cabinet-expressive .collection-row h4{
+  margin:0;
+  color:var(--tb-text);
+  font-size:17px;
+  font-weight:730;
+  line-height:1.35;
+  letter-spacing:-.015em;
+}
+.cabinet-expressive .collection-row .meta{
+  margin-top:3px;
+  color:var(--tb-muted);
+  font-size:12px;
+  line-height:1.5;
+}
+.cabinet-expressive .collection-row .collection-client-line{overflow-wrap:anywhere}
+.cabinet-expressive .collection-actions-wrap{
+  flex:0 1 430px;
+  min-width:260px;
+  gap:9px;
+}
+.cabinet-expressive .collection-manager{
+  color:var(--tb-muted);
+  font-size:12px;
+}
+.cabinet-expressive .collection-actions{
+  gap:7px;
+}
+.cabinet-expressive .collection-actions button{
+  min-height:40px;
+  height:auto;
+  padding:9px 13px;
+  font-size:12px;
+}
+.cabinet-expressive .collection-filters{
+  gap:13px;
+  margin:16px 0 14px;
+  padding:14px;
+  border:1px solid #e6e0ed;
+  border-radius:17px;
+  background:#faf9fc;
+}
+.cabinet-expressive .collection-filter-row{gap:12px}
+.cabinet-expressive .collection-filters label,
+.cabinet-expressive .client-search-label{
+  color:#514a5e;
+  font-size:12px;
+  font-weight:700;
+}
+.cabinet-expressive .collection-filters input,
+.cabinet-expressive .client-search-label input{
+  min-height:42px;
+  margin-top:5px;
+  padding:9px 12px;
+  border:1px solid var(--tb-outline);
+  border-radius:12px;
+  background:#fff;
+  font:inherit;
+  font-size:13px;
+}
+.cabinet-expressive .collection-filters button{
+  min-height:42px;
+  padding:9px 14px;
+}
+.cabinet-expressive .client-search-label{
+  display:block;
+  margin:16px 0;
+  max-width:100%;
+}
+.cabinet-expressive .client-search-label input{max-width:100%}
+.cabinet-expressive .client-create-form{
+  margin:16px 0;
+  padding:20px;
+  border:1px solid #e6e0ed;
+  border-radius:19px;
+  background:#faf9fc;
+}
+.cabinet-expressive .client-row,
+.cabinet-expressive .manager-account-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:18px;
+  min-width:0;
+  margin:0;
+  padding:17px 19px;
+  border:1px solid var(--tb-outline);
+  border-radius:18px;
+  background:#fff;
+  box-shadow:0 2px 8px rgba(43,31,76,.03);
+}
+.cabinet-expressive .client-row h4{
+  margin:0 0 6px;
+  color:var(--tb-text);
+  font-size:16px;
+  font-weight:720;
+}
+.cabinet-expressive .client-contacts{
+  gap:6px 18px;
+  color:var(--tb-muted);
+  font-size:13px;
+}
+.cabinet-expressive .client-row small,
+.cabinet-expressive .manager-account-row small{
+  color:var(--tb-muted);
+  font-size:12px;
+}
+.cabinet-expressive .client-row-actions,
+.cabinet-expressive .manager-account-actions{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  flex-wrap:wrap;
+  gap:9px;
+}
+.cabinet-expressive .manager-account-row strong{
+  color:var(--tb-text);
+  font-size:15px;
+  font-weight:720;
+}
+.cabinet-expressive .manager-account-row small{line-height:1.5}
+.cabinet-expressive .manager-account-actions .meta{
+  color:var(--tb-muted);
+  font-size:12px;
+}
+.cabinet-expressive .manager-delete-button{
+  border-color:#f1cece!important;
+  background:var(--tb-danger-bg)!important;
+  color:var(--tb-danger)!important;
+  box-shadow:none!important;
+}
+.cabinet-expressive .manager-delete-button:hover{
+  background:#ffe2e2!important;
+}
+.cabinet-expressive .empty-state,
+.cabinet-expressive #clientList > .empty,
+.cabinet-expressive #managerList > .empty{
+  padding:22px;
+  border:1px dashed #d6cde4;
+  border-radius:17px;
+  background:#faf9fc;
+  color:var(--tb-muted);
+  text-align:center;
+}
+@media(max-width:900px){
+  .cabinet-expressive .collection-row{align-items:flex-start;flex-direction:column}
+  .cabinet-expressive .collection-actions-wrap{
+    width:100%;
+    min-width:0;
+    flex:1 1 auto;
+    align-items:flex-start;
+  }
+  .cabinet-expressive .collection-manager{align-self:flex-start;text-align:left}
+  .cabinet-expressive .collection-actions{justify-content:flex-start}
+}
+@media(max-width:700px){
+  .cabinet-expressive #collectionsPanel > .toolbar,
+  .cabinet-expressive #clientsPanel > .toolbar,
+  .cabinet-expressive #managersPanel > .toolbar{
+    align-items:flex-start;
+    flex-direction:column;
+  }
+  .cabinet-expressive #collectionsPanel .collection-toolbar-actions{
+    width:100%;
+    justify-content:flex-start;
+  }
+  .cabinet-expressive .client-row,
+  .cabinet-expressive .manager-account-row{
+    align-items:flex-start;
+    flex-direction:column;
+  }
+  .cabinet-expressive .client-row-actions,
+  .cabinet-expressive .manager-account-actions{
+    width:100%;
+    justify-content:flex-start;
+  }
+  .cabinet-expressive .collection-actions{width:100%}
+  .cabinet-expressive .collection-actions button{flex:1 1 auto}
+}
