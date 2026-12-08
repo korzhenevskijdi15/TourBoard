@@ -1,0 +1,50 @@
+/* TourBoard · Material 3 Expressive system pages */
+.system-page{
+ --sys-primary:#5638b8;--sys-primary-hover:#452a9f;--sys-primary-container:#eee8ff;
+ --sys-on-primary-container:#321b72;--sys-text:#201b2b;--sys-muted:#6f687a;
+ --sys-outline:#ded8e8;--sys-shadow:0 2px 6px rgba(43,31,76,.05),0 18px 48px rgba(43,31,76,.075);
+ min-height:100vh;margin:0;padding:24px 0;display:flex;align-items:center;justify-content:center;
+ background:radial-gradient(ellipse at 12% 8%,rgba(226,215,255,.62),transparent 38%),radial-gradient(ellipse at 90% 92%,rgba(239,229,255,.72),transparent 35%),#f7f5fb;
+ color:var(--sys-text);font-family:Inter,"Segoe UI",Roboto,Arial,sans-serif;font-size:15px;line-height:1.5
+}
+.system-page *{box-sizing:border-box}
+.system-page a{color:var(--sys-primary);font-weight:650;text-decoration:none}
+.system-page a:hover{text-decoration:underline;text-underline-offset:3px}
+.system-page .auth-wrap{width:min(100% - 32px,460px);max-width:460px;margin:0 auto;padding:0}
+.system-page .auth-brand{display:flex;flex-direction:column;align-items:center;gap:7px;margin:0 0 20px;text-align:center}
+.system-page .auth-brand img,.system-page .auth-brand .brand-logo{display:block;width:174px;max-width:65vw;height:auto;object-fit:contain}
+.system-page .auth-small{color:var(--sys-muted);font-size:12px;line-height:1.45}
+.system-page .auth-card{padding:clamp(23px,5vw,34px);border:1px solid var(--sys-outline);border-radius:28px;background:rgba(255,255,255,.96);box-shadow:var(--sys-shadow)}
+.system-page .auth-card h1{margin:0 0 9px;color:var(--sys-text);font-size:clamp(23px,4vw,28px);font-weight:760;line-height:1.2;letter-spacing:-.035em}
+.system-page .auth-card>p,.system-page .auth-card form>p{margin:0 0 20px;color:var(--sys-muted);font-size:13px;line-height:1.65}
+.system-page .auth-card label{display:block;margin:17px 0;color:#494254;font-size:13px;font-weight:680}
+.system-page .auth-card input{display:block;width:100%;min-height:48px;margin-top:7px;padding:12px 14px;border:1px solid #bdb4ca;border-radius:14px;background:#fff;color:var(--sys-text);font-family:inherit;font-size:15px;transition:border-color .16s ease,box-shadow .16s ease}
+.system-page .auth-card input:focus{outline:0;border-color:var(--sys-primary);box-shadow:0 0 0 3px rgba(86,56,184,.14)}
+.system-page .auth-card button,.system-order-page .submit{display:inline-flex;align-items:center;justify-content:center;width:100%;min-height:48px;margin-top:10px;padding:12px 20px;border:0;border-radius:999px;background:var(--sys-primary);color:#fff;font-family:inherit;font-size:14px;font-weight:750;line-height:1.2;cursor:pointer;box-shadow:0 4px 10px rgba(70,48,150,.15);transition:background .18s ease,transform .18s ease,box-shadow .18s ease}
+.system-page .auth-card button:hover,.system-order-page .submit:hover{background:var(--sys-primary-hover);box-shadow:0 6px 15px rgba(70,48,150,.19)}
+.system-page .auth-card button:active,.system-order-page .submit:active{transform:translateY(1px)}
+.system-page .auth-card button:disabled,.system-order-page .submit:disabled{opacity:.55;cursor:wait;box-shadow:none}
+.system-page .auth-error,.system-page .auth-status{min-height:22px;margin-top:14px;color:#a52d2d;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.system-page .auth-back{margin-top:17px;text-align:center;font-size:13px}
+.system-page [hidden]{display:none!important}
+.system-page input:focus-visible,.system-page button:focus-visible,.system-page a:focus-visible,.system-page select:focus-visible{outline:3px solid rgba(86,56,184,.24);outline-offset:3px}
+.system-order-page{padding:30px 16px}
+.system-order-page .card{width:min(660px,100%);padding:clamp(23px,5vw,42px);border:1px solid var(--sys-outline);border-radius:30px;background:rgba(255,255,255,.97);box-shadow:var(--sys-shadow)}
+.system-order-page .brand{display:inline-flex;align-items:center;color:var(--sys-primary);font-size:22px;font-weight:800;letter-spacing:-.04em}
+.system-order-page .mark{width:54px;height:54px;margin:23px 0 15px;border-radius:18px;background:var(--sys-primary-container);color:var(--sys-on-primary-container);display:grid;place-items:center;font-size:25px;font-weight:800}
+.system-order-page .card h1{margin:0 0 9px;color:var(--sys-text);font-size:clamp(25px,4vw,31px);font-weight:780;line-height:1.2;letter-spacing:-.035em}
+.system-order-page .intro{margin:0 0 22px;color:var(--sys-muted);font-size:13px;line-height:1.65}
+.system-order-page .field{display:block;margin:17px 0 0;color:#494254;font-size:13px;font-weight:680}
+.system-order-page .field span{display:block;margin-bottom:7px}
+.system-order-page .field input,.system-order-page .field select{display:block;width:100%;min-height:49px;padding:11px 14px;border:1px solid #bdb4ca;border-radius:14px;background:#fff;color:var(--sys-text);font-family:inherit;font-size:15px}
+.system-order-page .field input:focus,.system-order-page .field select:focus{outline:0;border-color:var(--sys-primary);box-shadow:0 0 0 3px rgba(86,56,184,.14)}
+.system-order-page .summary{margin:20px 0;padding:16px 18px;border:1px solid #e8e1f1;border-radius:18px;background:linear-gradient(112deg,#f0eaff 0%,#faf8ff 100%)}
+.system-order-page .summary strong{display:block;color:var(--sys-text);font-size:17px;font-weight:750}
+.system-order-page .summary small{display:block;margin-top:4px;color:var(--sys-muted);font-size:12px}
+.system-order-page .submit{margin-top:21px}
+.system-order-page .notice,.system-order-page .error,.system-order-page .success{margin-top:16px;padding:14px 16px;border:1px solid transparent;border-radius:16px;font-size:12px;line-height:1.6}
+.system-order-page .notice{border-color:#eadcb8;background:#fff9eb;color:#76551b}
+.system-order-page .error{border-color:#f1cece;background:#fff4f4;color:#a52d2d}
+.system-order-page .success{border-color:#c8e5d0;background:#f0faf3;color:#24643a}
+.system-order-page .back{display:inline-flex;margin-top:20px;color:var(--sys-primary);font-size:13px;font-weight:700}
+@media(max-width:520px){.system-page{padding:18px 0}.system-page .auth-wrap{width:min(100% - 28px,460px)}.system-page .auth-brand{margin-bottom:16px}.system-page .auth-brand img,.system-page .auth-brand .brand-logo{width:154px}.system-page .auth-card{padding:22px 19px;border-radius:23px}.system-order-page{padding:14px 12px}.system-order-page .card{padding:23px 19px;border-radius:24px}}
