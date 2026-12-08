@@ -122,3 +122,16 @@
  .cabinet-expressive .toolbar{align-items:flex-start;flex-wrap:wrap}
 }
 @media(prefers-reduced-motion:reduce){.cabinet-expressive *{scroll-behavior:auto!important;transition:none!important}}
+
+
+/* Keep desktop work areas focused instead of stretching across ultrawide screens. */
+.cabinet-expressive main{
+ width:calc(100% - 48px);
+ max-width:1320px;
+}
+@media(max-width:700px){
+ .cabinet-expressive main{
+  width:calc(100% - 28px);
+  max-width:1320px;
+ }
+}
