@@ -241,3 +241,52 @@ body{color:var(--tb-ink)}
 .faq-item summary.faq-question{align-items:center}
 .faq-item summary.faq-question span{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:8px;background:var(--tb-primary-container);color:var(--tb-primary);font-size:17px}
 .faq-item[open] summary.faq-question span{transform:rotate(45deg)}
+
+
+/* Restore the pre-SSR public-page layouts while keeping all content server-rendered. */
+.faq-layout{display:grid;grid-template-columns:290px minmax(0,1fr);gap:22px;align-items:start;padding:18px 0 76px}
+.faq-categories{position:sticky;top:98px;padding:16px;background:#fff;border:1px solid #e4def7;border-radius:20px}
+.faq-categories nav{display:grid;gap:5px}
+.faq-categories .category-button{display:flex;width:100%;padding:13px 14px;border:0;border-radius:13px;background:transparent;color:#102b49;text-align:left;text-decoration:none;font:650 16px/1.35 Inter,Arial,sans-serif}
+.faq-categories .category-button:hover,.faq-categories .category-button:focus-visible{background:#f6f3ff}
+.faq-categories .category-button.active{background:#eee9ff;color:#4b2fb5}
+.faq-answers{min-width:0}
+.faq-group{margin:0 0 34px;scroll-margin-top:110px}
+.faq-group>h2{font-size:clamp(22px,2.4vw,27px);margin:0 0 16px;color:#102b49;letter-spacing:-.035em}
+.faq-item{margin:10px 0;border:1px solid #e4def7;border-radius:16px;background:#fff;overflow:hidden}
+.faq-question{display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:60px;padding:17px 20px;list-style:none;cursor:pointer;font:700 16px/1.45 Inter,Arial,sans-serif;color:#102b49}
+.faq-question::-webkit-details-marker{display:none}
+.faq-question:after{content:"+";display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:9px;background:#eee9ff;color:#4b2fb5;font-size:20px;font-weight:500}
+.faq-item[open] .faq-question:after{content:"−"}
+.faq-item summary.faq-question span{display:none}
+.faq-answer{padding:0 20px 18px;color:#60748a;font-size:15px;line-height:1.7}
+.faq-answer p{margin:0}
+.features-hero{padding:80px 0 56px;max-width:850px}
+.features-hero h1{max-width:850px;font-size:clamp(48px,6.1vw,76px);line-height:.99;letter-spacing:-.065em;font-weight:780;margin:24px 0 22px}
+.features-story{display:grid;gap:25px;padding-bottom:40px}
+.feature-story-card{display:grid;grid-template-columns:.9fr 1.1fr;align-items:center;gap:36px;padding:38px;border-radius:32px;min-height:360px;overflow:hidden}
+.feature-story-card .story-copy{max-width:470px}
+.feature-story-card .story-copy h2{font-size:clamp(27px,3.3vw,40px);line-height:1.1;letter-spacing:-.045em;margin:0 0 15px}
+.feature-story-card .story-copy p{font-size:16px;line-height:1.65;color:#60748a;margin:0 0 17px}
+.feature-story-card .story-media{display:grid;place-items:center;min-height:260px}
+.feature-story-card .story-media img{display:block;width:100%;max-height:340px;object-fit:contain;border-radius:15px;filter:drop-shadow(0 18px 22px #193b5a16)}
+@media(max-width:900px){.feature-story-card{gap:22px;padding:28px}}
+@media(max-width:760px){
+ .faq-layout{grid-template-columns:minmax(0,1fr);gap:22px;padding:10px 0 56px}
+ .faq-categories{position:static;padding:16px;border-radius:20px}
+ .faq-categories h2{margin:0 0 12px;font-size:21px}
+ .faq-categories nav{display:flex;gap:8px;overflow-x:auto;padding:0 0 4px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+ .faq-categories .category-button{flex:0 0 auto;width:auto;max-width:82vw;white-space:nowrap;padding:11px 14px;font-size:14px;scroll-snap-align:start}
+ .faq-group{margin:0 0 28px}
+ .faq-group>h2{font-size:22px;margin-bottom:12px}
+ .faq-question{min-height:58px;padding:15px 16px;font-size:15px}
+ .faq-answer{padding:0 16px 16px;font-size:14px}
+ .features-hero{padding:52px 0 35px}
+ .features-hero h1{font-size:clamp(43px,12vw,60px)}
+ .feature-story-card{grid-template-columns:minmax(0,1fr);padding:24px;border-radius:25px;gap:12px;min-height:0}
+ .feature-story-card .story-media{min-height:190px}
+ .feature-story-card .story-media img{max-height:260px}
+ .features-mini-grid{grid-template-columns:1fr;gap:12px}
+ .expressive-bottom-cta{display:block;margin:42px 0 55px;padding:28px;border-radius:25px}
+ .expressive-bottom-cta .button{margin-top:22px;width:100%}
+}
