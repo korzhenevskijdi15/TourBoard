@@ -32,6 +32,19 @@
 }
 .cabinet-expressive .header-tabs .cabinet-tab:hover{background:#ebe5f4;color:var(--tb-on-primary-container)}
 .cabinet-expressive .header-tabs .cabinet-tab.active{background:var(--tb-primary-container);color:var(--tb-on-primary-container);box-shadow:none}
+
+/* Desktop navigation distributes every visible section evenly across the tab rail. */
+@media(min-width:901px){
+ .cabinet-expressive .header-tabs{align-items:stretch}
+ .cabinet-expressive .header-tabs .cabinet-tab{
+  flex:1 1 0;min-width:0;max-width:none;padding:9px 9px;
+  white-space:normal;text-align:center;overflow-wrap:anywhere;
+ }
+}
+@media(max-width:900px){
+ .cabinet-expressive .header-tabs .cabinet-tab{flex:0 0 auto;min-width:max-content;white-space:nowrap}
+}
+
 .cabinet-expressive .cabinet-user-area{display:flex;flex:0 0 auto;align-items:center;gap:9px;margin-left:auto}
 .cabinet-expressive #currentUserBadge{max-width:180px;color:var(--tb-text);text-align:right}
 .cabinet-expressive #currentUserBadge.role-user-badge span{color:var(--tb-muted);font-size:11px;font-weight:600}
