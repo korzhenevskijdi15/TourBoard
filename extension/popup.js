@@ -126,11 +126,40 @@ async function render(){
  list.querySelectorAll("details.edit-offer-fields").forEach((details,index)=>{details.open=expandedDetails[index]??false});
  list.scrollTop=listScrollTop;window.scrollTo(0,windowScrollY);
 }
+function animateOfferSwap(fromPositions){
+ if(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)return;
+ requestAnimationFrame(()=>{
+  for(const [index,fromTop] of fromPositions){
+   const card=list.querySelector(`.offer[data-index="${index}"]`);
+   if(!card)continue;
+   const delta=fromTop-card.getBoundingClientRect().top;
+   if(Math.abs(delta)<1)continue;
+   card.animate(
+    [{transform:`translateY(${delta}px) scale(.985)`},{transform:"translateY(0) scale(1)"}],
+    {duration:420,easing:"cubic-bezier(.2,.8,.2,1)"}
+   );
+  }
+ });
+}
 list.addEventListener("click",async e=>{
  const remove=e.target.dataset.remove,move=e.target.dataset.move;
  const {offers=[]}=await chrome.storage.local.get({offers:[]});
  if(remove!==undefined){offers.splice(Number(remove),1);await chrome.storage.local.set({offers});render();return;}
- if(move!==undefined){const i=Number(e.target.dataset.index),j=i+Number(move);if(j<0||j>=offers.length)return;[offers[i],offers[j]]=[offers[j],offers[i]];await chrome.storage.local.set({offers});render();}
+ if(move!==undefined){
+  const i=Number(e.target.dataset.index),j=i+Number(move);
+  if(j<0||j>=offers.length)return;
+  const first=list.querySelector(`.offer[data-index="${i}"]`);
+  const second=list.querySelector(`.offer[data-index="${j}"]`);
+  const firstTop=first?.getBoundingClientRect().top;
+  const secondTop=second?.getBoundingClientRect().top;
+  [offers[i],offers[j]]=[offers[j],offers[i]];
+  await chrome.storage.local.set({offers});
+  await render();
+  const positions=new Map();
+  if(secondTop!==undefined)positions.set(i,secondTop);
+  if(firstTop!==undefined)positions.set(j,firstTop);
+  animateOfferSwap(positions);
+ }
 });
 list.addEventListener("change",async e=>{
  const key=e.target.dataset.field;if(!key)return;const i=Number(e.target.dataset.index),value=e.target.value.trim();
