@@ -51,11 +51,16 @@ header{
   box-shadow:0 2px 6px #2110471c
 }
 #companyLogoWrap{
-  overflow:hidden;position:relative;width:auto;max-width:150px;min-width:44px;height:44px;
-  flex:0 0 auto;display:flex;align-items:center;justify-content:center;padding:0 3px
+  overflow:hidden;position:relative;width:150px;min-width:150px;max-width:150px;height:44px;
+  flex:0 0 150px;display:flex;align-items:center;justify-content:center;padding:0;
+  background:transparent
 }
-#companyLogoWrap img{display:block;width:auto;max-width:150px;height:auto;max-height:44px;object-fit:contain;background:var(--md-sys-color-surface);border-radius:inherit}
-#companyLogoWrap.has-company-logo{background:var(--md-sys-color-surface);width:max-content;font-size:0}
+#companyLogoWrap img{
+  display:block;width:100%;height:100%;max-width:100%;max-height:100%;
+  object-fit:contain;object-position:left center;
+  background:transparent;border-radius:0
+}
+#companyLogoWrap.has-company-logo{background:transparent;width:150px;min-width:150px;max-width:150px;font-size:0}
 #companyLogoWrap.has-company-logo img{position:static;inset:auto}
 .brand{min-width:0;flex:1;overflow:hidden}
 .brand-line{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap;font-size:15px;line-height:1.3;font-weight:700}
@@ -197,8 +202,8 @@ input,select,textarea,button{max-width:100%}
 @media(max-width:560px){
  header{padding:12px 14px;gap:9px}
  .logo{width:38px;height:38px;flex-basis:38px}
- #companyLogoWrap{max-width:100px;min-width:38px;height:38px}
- #companyLogoWrap img{max-width:100px;max-height:38px}
+ #companyLogoWrap{width:100px;max-width:100px;min-width:100px;flex-basis:100px;height:38px}
+ #companyLogoWrap img{max-width:100%;max-height:100%}
  .brand-line{gap:5px;white-space:normal;flex-wrap:wrap;font-size:13px}
  #managerName{font-size:12px}
  header .brand small{font-size:10px}
@@ -215,7 +220,7 @@ input,select,textarea,button{max-width:100%}
 }
 @media(max-width:400px){
  header{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center}
- #companyLogoWrap{grid-column:1;grid-row:1;max-width:72px}
+ #companyLogoWrap{grid-column:1;grid-row:1;width:72px;max-width:72px;min-width:72px;flex-basis:72px}
  header .brand{grid-column:2;grid-row:1}
  header .cabinet-button{grid-column:1/-1;grid-row:2;width:100%;white-space:normal}
  .brand-line{display:block;line-height:1.35}
