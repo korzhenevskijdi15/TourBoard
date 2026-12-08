@@ -6,7 +6,7 @@ const vm = require("node:vm");
 
 const root = __dirname;
 const page = fs.readFileSync(path.join(root, "../public/trial-request.html"), "utf8");
-const pageScripts = [...page.matchAll(/<script>([\\s\\S]*?)<\\/script>/gi)];
+const pageScripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/gi)];
 assert.equal(pageScripts.length, 1, "Trial registration page should contain one inline script");
 assert.doesNotThrow(() => new vm.Script(pageScripts[0][1]), "Trial registration script must be valid JavaScript");
 assert.match(page, /type="email"/);
