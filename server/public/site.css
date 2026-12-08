@@ -88,3 +88,14 @@ body{color:var(--tb-ink)}
 @media(max-width:900px){.expressive-hero{grid-template-columns:1fr;gap:10px;padding-top:55px}.expressive-hero-copy{max-width:720px}.hero-showcase{min-height:410px;max-width:680px;width:100%;margin:auto}.expressive-feature-row,.expressive-feature-row.reverse{gap:30px;padding:38px 1%}.feature-story-card{gap:22px;padding:28px}.expressive-bottom-cta{padding:34px}}
 @media(max-width:650px){.expressive-hero{padding:42px 0 32px}.expressive-hero h1,.features-hero h1{font-size:clamp(43px,12vw,60px)}.hero-showcase{min-height:330px}.orbit-one{width:300px;height:300px;right:4%}.orbit-two{width:220px;height:220px;right:18%}.showcase-main{width:94%;border-width:5px;border-radius:17px}.showcase-float{width:39%;padding:6px;border-radius:13px;font-size:10px}.showcase-float img{height:65px}.showcase-extension{left:-1%;bottom:3%}.showcase-collection{right:-1%;top:1%}.expressive-value-strip{grid-template-columns:1fr;padding:8px;border-radius:20px;gap:0}.expressive-value-strip>div{border-right:0;border-bottom:1px solid var(--tb-line);padding:12px}.expressive-value-strip>div:last-child{border-bottom:0}.expressive-section{padding:70px 0 28px}.section-intro{font-size:16px}.expressive-feature-row,.expressive-feature-row.reverse{grid-template-columns:1fr;gap:22px;padding:30px 0}.expressive-feature-row.reverse .expressive-feature-copy,.expressive-feature-row.reverse .expressive-visual{order:initial}.expressive-visual{min-height:230px;padding:20px;border-radius:25px}.expressive-bottom-cta{display:block;margin:42px 0 55px;padding:28px;border-radius:25px}.expressive-bottom-cta .button{margin-top:22px;width:100%}.features-hero{padding:52px 0 35px}.feature-story-card{grid-template-columns:1fr;padding:24px;border-radius:25px;gap:12px}.story-media{min-height:190px}.story-media img{max-height:260px}.features-mini-grid{grid-template-columns:1fr;gap:12px}.features-mini-grid>div{padding:21px}}
 @media(prefers-reduced-motion:reduce){.button{transition:none!important}}
+
+/* Brand palette refinement: TourBoard logo purple */
+:root{--tb-primary:#4b2fb5;--tb-primary-strong:#38218f;--tb-primary-container:#eee9ff;--tb-line:#e4def7}
+.hero-highlight,.section-highlight,.section-kicker,.feature-index,.text-link{color:#4b2fb5}
+.eyebrow-pill,.button-soft,.value-icon,.mini-icon{background:#eee9ff;color:#4b2fb5}
+.button-expressive{background:#4b2fb5;box-shadow:0 8px 0 #4b2fb51c,0 12px 26px #4b2fb525}
+.orbit-one{background:#f0edff}.orbit-two{border-color:#b7a9ed}
+.visual-blue,.story-blue{background:#f0edff}
+.visual-lilac,.story-lilac{background:#f5f1ff}
+.expressive-bottom-cta{background:#eee9ff}
+.feature-story-card.story-mint{background:#edf5f2}
