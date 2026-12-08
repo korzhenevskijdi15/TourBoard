@@ -1500,6 +1500,7 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
  if(req.method==="GET"&&u.pathname==="/privacy")return sendPage(res,"privacy.html");
  if(req.method==="GET"&&["/features","/start","/examples","/faq","/tariffs","/offer"].includes(u.pathname))return sendPage(res,"site.html");
  if(req.method==="GET"&&u.pathname==="/tariff-request")return sendPage(res,"tariff-request.html");
+ if(req.method==="GET"&&u.pathname==="/trial-request")return sendPage(res,"trial-request.html");
  if(req.method==="GET"&&u.pathname==="/login")return sendPage(res,"login.html");
  if(req.method==="GET"&&u.pathname==="/password-recovery")return sendPage(res,"password-recovery.html");
  if(req.method==="GET"&&u.pathname==="/create-password")return sendPage(res,"create-password.html");
