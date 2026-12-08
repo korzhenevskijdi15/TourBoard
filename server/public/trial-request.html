@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>Тестовый период TourBoard — 7 дней бесплатно</title>
+<meta name="description" content="Получите 7 дней бесплатного доступа к TourBoard на тарифе Агентство. Укажите почту, чтобы создать аккаунт.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#f4f6fc;color:#20314a;font:16px/1.6 Arial,sans-serif}
+.card{width:min(590px,100%);padding:clamp(25px,5vw,44px);border:1px solid #e1e7f2;border-radius:24px;background:#fff;box-shadow:0 16px 48px rgba(32,49,74,.08)}
+.brand{font-size:23px;font-weight:800;letter-spacing:-.5px;color:#1769e0;text-decoration:none}
+.pill{display:inline-flex;margin:25px 0 12px;padding:6px 11px;border-radius:999px;background:#edf3ff;color:#4b2fb5;font-size:13px;font-weight:700}
+h1{margin:0;font-size:clamp(30px,5vw,39px);line-height:1.13;letter-spacing:-1.2px;color:#102b49}
+.intro{margin:14px 0 22px;color:#61748c}
+.benefits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 24px;padding:0;list-style:none}
+.benefits li{padding:11px 12px;border:1px solid #e7ebf4;border-radius:12px;background:#fafbfe;font-size:13px;color:#50627a}
+.field{display:block;font-weight:700;font-size:14px}
+.field input{display:block;width:100%;margin-top:7px;padding:14px;border:1px solid #ccd7e6;border-radius:11px;font:16px Arial,sans-serif;color:#20314a}
+.field input:focus{outline:3px solid #e1ebff;border-color:#1769e0}
+.submit{width:100%;margin-top:17px;padding:15px 18px;border:0;border-radius:11px;background:#1769e0;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+.submit:disabled{opacity:.55;cursor:wait}
+.message{margin-top:16px;padding:13px 15px;border-radius:11px;font-size:14px}
+.message:empty{display:none}.message.error{background:#fff0f0;color:#a52d2d}.message.success{background:#edf8f0;color:#24643a}.message.info{background:#eff5ff;color:#36577d}
+.resend{margin-top:10px;padding:10px 0;border:0;background:transparent;color:#1769e0;font-weight:700;cursor:pointer}
+.foot{margin-top:22px;color:#8290a3;font-size:12px}
+.foot a{color:#1769e0}
+@media(max-width:480px){.benefits{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main class="card">
+<a class="brand" href="/">TourBoard</a>
+<div class="pill">7 дней бесплатно · тариф «Агентство»</div>
+<h1>Попробуйте TourBoard в работе</h1>
+<p class="intro">Укажите электронную почту — мы создадим для вас организацию и отправим одноразовую ссылку для создания пароля. После этого вы сможете войти в личный кабинет и настроить тариф.</p>
+<ul class="benefits"><li>Полный доступ на 7 дней</li><li>Тариф «Агентство»</li><li>Без ввода платёжных данных</li><li>Смена тарифа в личном кабинете</li></ul>
+<form id="trial-form">
+<label class="field" for="email">Рабочая электронная почта
+<input id="email" name="email" type="email" autocomplete="email" maxlength="254" placeholder="name@company.ru" required>
+</label>
+<button class="submit" id="submit" type="submit">Получить тестовый доступ</button>
+<div class="message" id="message" role="status" aria-live="polite"></div>
+<button class="resend" id="resend" type="button" hidden>Отправить ссылку повторно</button>
+</form>
+<p class="foot">Нажимая кнопку, вы запрашиваете создание учётной записи TourBoard и подтверждаете ознакомление с <a href="/privacy" target="_blank" rel="noopener">политикой обработки персональных данных</a> и <a href="/offer" target="_blank" rel="noopener">условиями оферты</a>.</p>
+</main>
+<script>
+(()=>{
+ const form=document.getElementById("trial-form"),email=document.getElementById("email"),submit=document.getElementById("submit"),message=document.getElementById("message"),resend=document.getElementById("resend");
+ let registeredEmail="",created=false;
+ const show=(kind,text)=>{message.className="message "+kind;message.textContent=text};
+ const send=async(url)=>{
+  const response=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({email:registeredEmail})});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||"Не удалось выполнить запрос");return data;
+ };
+ form.addEventListener("submit",async event=>{
+  event.preventDefault();if(!email.reportValidity())return;
+  registeredEmail=email.value.trim().toLowerCase();submit.disabled=true;resend.hidden=true;show("info","Оформляем тестовый период…");
+  try{
+   const data=await send("/api/public/trial");created=true;email.disabled=true;submit.hidden=true;
+   if(data.emailSent){show("success","Готово! Тестовый период на 7 дней активирован. Ссылка для создания пароля отправлена на "+registeredEmail+". Проверьте также папку «Спам».");}
+   else{show("info",data.message||"Тестовый период создан. Письмо не отправлено — запросите повторную отправку ссылки.");resend.hidden=false;}
+  }catch(error){show("error",error.message);submit.disabled=false;if(/уже использовался|уже существует/.test(error.message))show("info",error.message+" Если вы уже оформляли тестовый период, проверьте почту или войдите в личный кабинет.");}
+ });
+ resend.addEventListener("click",async()=>{
+  if(!registeredEmail)return;resend.disabled=true;show("info","Отправляем новую ссылку…");
+  try{const data=await send("/api/public/trial/resend-setup-link");show("success",data.message||"Новая ссылка отправлена. Проверьте почту.");}
+  catch(error){show("error",error.message);}
+  finally{resend.disabled=false;}
+ });
+})();
+</script>
+</body>
+</html>
