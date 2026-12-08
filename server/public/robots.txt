@@ -4,6 +4,9 @@ Disallow: /login
 Disallow: /password-recovery
 Disallow: /cabinet
 Disallow: /edit
+Disallow: /analytics/
+Disallow: /setup
+Disallow: /create-password
 Disallow: /api/
 
 Sitemap: https://tourboard.online/sitemap.xml
