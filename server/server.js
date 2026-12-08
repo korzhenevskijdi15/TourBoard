@@ -10,8 +10,8 @@ const PASSWORD_RESET_CODE_TTL=3*60*1000,PASSWORD_RESET_TOKEN_TTL=5*60*1000;
 async function sendAccountSetupEmail(email,token){
  const url=PUBLIC_URL+"/create-password?token="+encodeURIComponent(token),transport=resetMailTransport("info"),from=mailFrom("info");
  const extensionUrl="https://chromewebstore.google.com/detail/tourboard/pnhhakielfikginbamegicaednabcbmi";
- const html='<div style="font-family:Arial,sans-serif;color:#20344d;max-width:560px;margin:auto"><h2 style="color:#1769b2">Добро пожаловать в TourBoard</h2><p>Создатель подтвердил ваш заказ. Для доступа к личному кабинету создайте пароль по одноразовой ссылке:</p><p style="margin:24px 0"><a href="'+url+'" style="display:inline-block;background:#1769b2;color:#fff;text-decoration:none;padding:13px 20px;border-radius:8px">Создать пароль</a></p><p>Для полноценной работы с сервисом TourBoard необходимо установить расширение из интернет-магазина Chrome: <a href="'+extensionUrl+'">Установить расширение TourBoard</a>.</p><p>Ссылка действует 24 часа и может быть использована только один раз. Если вы не оформляли заказ, проигнорируйте это письмо.</p></div>';
- await transport.sendMail({from,to:email,subject:"Создайте пароль для TourBoard",html,text:"Создатель подтвердил ваш заказ в TourBoard. Создайте пароль по ссылке: "+url+"\n\nДля полноценной работы с сервисом TourBoard необходимо установить расширение из интернет-магазина Chrome: "+extensionUrl+"\nСсылка действует 24 часа и используется один раз."});
+ const html='<div style="font-family:Arial,sans-serif;color:#20344d;max-width:560px;margin:auto"><h2 style="color:#1769b2">Добро пожаловать в TourBoard</h2><p>Для доступа к личному кабинету TourBoard создайте пароль по одноразовой ссылке:</p><p style="margin:24px 0"><a href="'+url+'" style="display:inline-block;background:#1769b2;color:#fff;text-decoration:none;padding:13px 20px;border-radius:8px">Создать пароль</a></p><p>Для полноценной работы с сервисом TourBoard необходимо установить расширение из интернет-магазина Chrome: <a href="'+extensionUrl+'">Установить расширение TourBoard</a>.</p><p>Ссылка действует 24 часа и может быть использована только один раз. Если вы не запрашивали регистрацию, проигнорируйте это письмо.</p></div>';
+ await transport.sendMail({from,to:email,subject:"Создайте пароль для TourBoard",html,text:"Для доступа к личному кабинету TourBoard создайте пароль по ссылке: "+url+"\n\nДля полноценной работы с сервисом TourBoard необходимо установить расширение из интернет-магазина Chrome: "+extensionUrl+"\nСсылка действует 24 часа и используется один раз."});
 }
 async function issueAccountSetupToken(client,orderId,userId){
  await client.query("UPDATE account_setup_tokens SET used_at=NOW() WHERE user_id=$1 AND used_at IS NULL",[userId]);
@@ -29,7 +29,7 @@ const {addCalendarMonths,createAccountSetupToken,hashAccountSetupToken}=require(
 const {createZip}=require("./organization-archive");
 const {createCreatorEventsXlsx}=require("./creator-event-export");
 const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");const {DEFAULT_TIME_ZONE,normalizeTimeZone,localDateTimeToISOString,localDateEndToISOString}=require("./time-zone");const {normalizeTrialEmail,createTrialPeriod,extendTrialPeriod}=require("./trial-period");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
-const sessions=new Map(),SESSION_MS=12*60*60*1000;
+const sessions=new Map(),SESSION_MS=12*60*60*1000,trialSetupResendRequests=new Map();
 const defaultOrganization={timeZone:DEFAULT_TIME_ZONE,emailCollectionBcc:false,companyName:"Рюкзак путешествий",logo:"",address:"Республика Крым, ул. Екатерининская, 48, 2 этаж",website:"https://bagtravels.ru/",phone:"+7 978 550-03-00",email:"",telegram:"",whatsapp:"",max:"https://max.ru/u/f9LHodD0cOK8RdqaCnUtHKiJmyXJ0IAIXk5Vf3rNh9LRhvKIG94lDfi9ZBc",vk:"https://vk.com/bag_travels"};
 const personalKeys=["name","phone","email","telegram","whatsapp","max","vk","managerPhoto","welcomeText"];
 const organizationKeys=["companyName","logo","address","website","phone","email","telegram","whatsapp","max","vk","welcomeText","timeZone"];
@@ -1399,6 +1399,61 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
   return sendPage(res,user?"cabinet.html":(hasAdmin?"login.html":"setup.html"))
  }
  if(req.method==="GET"&&u.pathname==="/")return sendPage(res,"site.html");
+
+ if(req.method==="POST"&&u.pathname==="/api/public/trial"){
+  let client=null;
+  try{
+   const input=await body(req),email=normalizeTrialEmail(input.email);
+   if(Object.values(db.users||{}).some(item=>String(item.username||"").trim().toLowerCase()===email))return send(res,409,{error:"Для этой почты уже существует учётная запись. Войдите в TourBoard или используйте другую почту."});
+   const tariffResult=await pgStore.pool.query("SELECT id,name,user_limit,available_templates,analytics_level FROM tariffs WHERE name='Агентство (Тестовый период)' AND status='active' ORDER BY updated_at DESC LIMIT 1");
+   if(!tariffResult.rowCount)return send(res,503,{error:"Оформление тестового периода временно недоступно. Напишите нам на info@tourboard.online."});
+   const tariffRow=tariffResult.rows[0],tariff={id:tariffRow.id,name:tariffRow.name,userLimit:Number(tariffRow.user_limit),availableTemplates:tariffRow.available_templates||[],analyticsLevel:tariffRow.analytics_level};
+   const settings={...defaultOrganization,companyName:"Моя организация",email,timeZone:DEFAULT_TIME_ZONE};
+   const trial=createTrialPeriod(new Date(),settings.timeZone),id="admin_"+crypto.randomBytes(12).toString("hex"),now=new Date().toISOString();
+   const registry=await pgStore.pool.query("INSERT INTO trial_registry(id,normalized_email,organization_id,first_trial_at,max_trial_days,payload) VALUES($1,$2,$3,$4,14,$5::jsonb) ON CONFLICT(normalized_email) DO NOTHING RETURNING id",[crypto.randomBytes(12).toString("hex"),email,id,trial.startedAt,JSON.stringify({initialDays:7,maxDays:14,originalExpiresAt:trial.expiresAt,expiresAt:trial.expiresAt,extendedDays:0,source:"public_site"})]);
+   if(!registry.rowCount)return send(res,409,{error:"Пробный период для этой почты уже использовался. Повторно оформить его нельзя."});
+   const admin={id,username:email,passwordHash:null,role:"admin",managerId:null,adminId:null,organizationId:id,name:"Администратор",settings:{...Object.fromEntries(personalKeys.map(key=>[key,""])),name:"Администратор",email},createdAt:now};
+   db.users=db.users||{};db.users[id]=admin;db.organizations=db.organizations||{};
+   db.organizations[id]={id,adminId:id,userLimit:null,tariffId:tariff.id,accessExpiresAt:trial.expiresAt,accessType:"trial",trialStartedAt:trial.startedAt,trialOriginalExpiresAt:trial.expiresAt,trialExtendedDays:0,trialRegistryId:registry.rows[0].id,settings:{...settings,allowManagerSocials:false}};
+   try{
+    await recordTariffAssignment(id,null,tariff.id,null,"Самостоятельное оформление тестового периода на сайте",trial.expiresAt);
+    await recordAccessEvent(id,"trial_access_granted",null,"Самостоятельное оформление тестового периода на сайте",{tariffId:tariff.id,expiresAt:trial.expiresAt,accessType:"trial",trialStartedAt:trial.startedAt,trialMaxDays:14,source:"public_site"},null,"trial");
+    await recordSystemEvent(id,"public_trial_registered","Пользователь оформил тестовый период на сайте",{email,tariffId:tariff.id,tariffName:tariff.name,expiresAt:trial.expiresAt,source:"public_site"},"public-trial:"+email);
+    write(db);await pendingDbWrite;
+    client=await pgStore.pool.connect();await client.query("BEGIN");
+    const setupToken=await issueAccountSetupToken(client,null,id);
+    await client.query("COMMIT");
+    try{await sendAccountSetupEmail(email,setupToken);}
+    catch(mailError){console.error("Public trial setup email error:",mailError.code||"",mailError.message);return send(res,201,{ok:true,emailSent:false,expiresAt:trial.expiresAt,message:"Тестовый период создан, но письмо пока не удалось отправить. Нажмите «Отправить ссылку повторно»."});}
+    if(subscriptionNotifications){try{await subscriptionNotifications.enqueue(id,db.organizations[id],settings,"trial_started",trial.expiresAt,new Date());await subscriptionNotifications.deliverPending();}catch(noticeError){console.error("Public trial notification error:",noticeError.message);}}
+    return send(res,201,{ok:true,emailSent:true,expiresAt:trial.expiresAt,days:7,message:"Тестовый период на 7 дней оформлен. Ссылка для создания пароля отправлена на вашу почту."});
+   }catch(error){
+    if(client)await client.query("ROLLBACK").catch(()=>{});
+    await pgStore.pool.query("DELETE FROM trial_registry WHERE id=$1 AND organization_id=$2",[registry.rows[0].id,id]).catch(()=>{});
+    delete db.users[id];delete db.organizations[id];write(db);
+    throw error;
+   }
+  }catch(error){console.error("Public trial registration error:",error.message);return send(res,400,{error:error.message||"Не удалось оформить тестовый период"});}
+  finally{client?.release();}
+ }
+ if(req.method==="POST"&&u.pathname==="/api/public/trial/resend-setup-link"){
+  let client=null;
+  try{
+   const input=await body(req),email=normalizeTrialEmail(input.email),now=Date.now(),last=trialSetupResendRequests.get(email)||0;
+   if(now-last<120000)return send(res,429,{error:"Повторно отправить ссылку можно не чаще одного раза в 2 минуты."});
+   const admin=Object.values(db.users||{}).find(item=>item.role==="admin"&&String(item.username||"").trim().toLowerCase()===email);
+   if(!admin||admin.passwordHash||db.organizations?.[admin.id]?.accessType!=="trial")return send(res,400,{error:"Для этой почты не найдена незавершённая регистрация тестового периода."});
+   const eligible=await pgStore.pool.query("SELECT id FROM trial_registry WHERE normalized_email=$1 AND organization_id=$2",[email,admin.id]);
+   if(!eligible.rowCount)return send(res,400,{error:"Не найдена регистрация тестового периода для этой почты."});
+   trialSetupResendRequests.set(email,now);
+   client=await pgStore.pool.connect();await client.query("BEGIN");
+   const token=await issueAccountSetupToken(client,null,admin.id);
+   await client.query("COMMIT");
+   try{await sendAccountSetupEmail(email,token);return send(res,200,{ok:true,emailSent:true,message:"Новая ссылка для создания пароля отправлена на вашу почту."});}
+   catch(mailError){console.error("Public trial resend email error:",mailError.code||"",mailError.message);return send(res,503,{error:"Не удалось отправить письмо. Попробуйте позже."});}
+  }catch(error){if(client)await client.query("ROLLBACK").catch(()=>{});console.error("Public trial resend error:",error.message);return send(res,400,{error:error.message||"Не удалось отправить ссылку"});}
+  finally{client?.release();}
+ }
  if(req.method==="POST"&&u.pathname==="/api/orders"){
    let client=null,transactionOpen=false;
    try{
@@ -1445,6 +1500,7 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
  if(req.method==="GET"&&u.pathname==="/privacy")return sendPage(res,"privacy.html");
  if(req.method==="GET"&&["/features","/start","/examples","/faq","/tariffs","/offer"].includes(u.pathname))return sendPage(res,"site.html");
  if(req.method==="GET"&&u.pathname==="/tariff-request")return sendPage(res,"tariff-request.html");
+ if(req.method==="GET"&&u.pathname==="/trial-request")return sendPage(res,"trial-request.html");
  if(req.method==="GET"&&u.pathname==="/login")return sendPage(res,"login.html");
  if(req.method==="GET"&&u.pathname==="/password-recovery")return sendPage(res,"password-recovery.html");
  if(req.method==="GET"&&u.pathname==="/create-password")return sendPage(res,"create-password.html");

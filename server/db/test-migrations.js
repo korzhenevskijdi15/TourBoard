@@ -34,7 +34,8 @@ async function main() {
     "013_organization_tariff_changes.sql",
     "014_trial_period_registry.sql",
     "015_account_setup_tokens.sql",
-    "016_booking_consents.sql"
+    "016_booking_consents.sql",
+    "017_optional_order_for_account_setup.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });
@@ -78,6 +79,8 @@ async function main() {
     const orderHistoryTable = await bootstrap.query("SELECT to_regclass('order_status_history') AS table_name");
     assert.equal(orderHistoryTable.rows[0].table_name, "order_status_history", "Order status history must be migrated");
     const setupTokenTable = await bootstrap.query("SELECT to_regclass('account_setup_tokens') AS table_name");
+    const setupOrderNullable = await bootstrap.query("SELECT is_nullable FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='account_setup_tokens' AND column_name='order_id'");
+    assert.equal(setupOrderNullable.rows[0].is_nullable, "YES", "Trial registrations must be able to issue setup links without a paid order");
     assert.equal(setupTokenTable.rows[0].table_name, "account_setup_tokens", "One-time account setup tokens must be migrated");
     const consentTable = await bootstrap.query("SELECT to_regclass('booking_consents') AS table_name");
     assert.equal(consentTable.rows[0].table_name, "booking_consents", "Public booking consent evidence must be migrated");
