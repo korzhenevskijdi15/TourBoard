@@ -426,5 +426,7 @@ body{color:var(--tb-ink)}
 .pricing-tooltip-close{display:grid;place-items:center;position:fixed;top:10px;right:10px}
 .pricing-tooltip strong{font-size:15px}
 .pricing-help[open] .pricing-tooltip{z-index:1000}
+/* On mobile, reset the desktop right-card alignment: all tooltips use viewport centering. */
+.family-card:nth-child(3n) .pricing-tooltip{left:50%;right:auto}
 .pricing-seo-details{padding:20px;margin-bottom:48px}
 }
