@@ -836,6 +836,8 @@ const orgTariffMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff$/)
     if(db.users)delete db.users[id];if(db.organizations)delete db.organizations[id];
     throw error;
    }
+   try{await creatorNotifications?.enqueue("new_organization",{organizationId:id,organizationName:settings.companyName,details:{adminName:name,adminEmail:username,tariffName:tariff.name,accessType:trialRequested?"trial":"paid"},eventKey:"new-organization:"+id});}
+   catch(error){console.error("Creator new organization notification error:",error.message);}
    if(trialRequested&&subscriptionNotifications){
     try{await subscriptionNotifications.enqueue(id,db.organizations[id],settings,"trial_started",accessExpiresAt,new Date());await subscriptionNotifications.deliverPending();}
     catch(error){console.error("Trial start notification error:",error.message);}
@@ -1049,7 +1051,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
  if(req.method==="GET"&&u.pathname==="/api/creator/notification-settings"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   const settings=user.settings||{},categories=settings.creatorNotifications||{};
-  return send(res,200,{email:settings.notificationEmail||"",paidPeriodEnded:categories.paidPeriodEnded!==false,paymentFailed:categories.paymentFailed!==false});
+  return send(res,200,{email:settings.notificationEmail||"",paidPeriodEnded:categories.paidPeriodEnded!==false,paymentFailed:categories.paymentFailed!==false,newOrganization:categories.newOrganization!==false,newOrder:categories.newOrder!==false});
  }
  if(req.method==="POST"&&u.pathname==="/api/creator/notification-settings"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
@@ -1057,8 +1059,8 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const input=await body(req),email=String(input.email||"").trim().toLowerCase();
    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return send(res,400,{error:"Укажите корректный email для уведомлений"});
    const stored=db.users?.[user.id];if(!stored)return send(res,404,{error:"Учётная запись Создателя не найдена"});
-   stored.settings={...(stored.settings||{}),notificationEmail:email,creatorNotifications:{paidPeriodEnded:input.paidPeriodEnded!==false,paymentFailed:input.paymentFailed!==false}};
-   write(db);return send(res,200,{ok:true,email,paidPeriodEnded:stored.settings.creatorNotifications.paidPeriodEnded,paymentFailed:stored.settings.creatorNotifications.paymentFailed});
+   stored.settings={...(stored.settings||{}),notificationEmail:email,creatorNotifications:{paidPeriodEnded:input.paidPeriodEnded!==false,paymentFailed:input.paymentFailed!==false,newOrganization:input.newOrganization!==false,newOrder:input.newOrder!==false}};
+   write(db);return send(res,200,{ok:true,email,...stored.settings.creatorNotifications});
   }catch(error){return send(res,400,{error:error.message||"Не удалось сохранить настройки уведомлений"})}
  }
  if(req.method==="POST"&&u.pathname==="/api/account"){
@@ -1438,6 +1440,8 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
     await recordAccessEvent(id,"trial_access_granted",null,"Самостоятельное оформление тестового периода на сайте",{tariffId:tariff.id,expiresAt:trial.expiresAt,accessType:"trial",trialStartedAt:trial.startedAt,trialMaxDays:14,source:"public_site"},null,"trial");
     await recordSystemEvent(id,"public_trial_registered","Пользователь оформил тестовый период на сайте",{email,tariffId:tariff.id,tariffName:tariff.name,expiresAt:trial.expiresAt,source:"public_site"},"public-trial:"+email);
     write(db);await pendingDbWrite;
+    try{await creatorNotifications?.enqueue("new_organization",{organizationId:id,organizationName:settings.companyName,details:{adminName:"Администратор",adminEmail:email,tariffName:tariff.name,accessType:"trial",source:"public_site"},eventKey:"new-organization:"+id});}
+    catch(noticeError){console.error("Creator public trial notification error:",noticeError.message);}
     client=await pgStore.pool.connect();await client.query("BEGIN");
     const setupToken=await issueAccountSetupToken(client,null,id);
     await client.query("COMMIT");
@@ -1502,6 +1506,8 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
     await client.query("INSERT INTO order_status_history(id,order_id,previous_status,new_status,source,comment) VALUES($1,$2,NULL,$3,$4,$5)",[crypto.randomBytes(12).toString("hex"),order.id,order.status,"checkout","Заказ создан"]);
     await client.query("INSERT INTO system_events(id,organization_id,event_type,description,actor_user_id,payload,event_key) VALUES($1,NULL,'order_created',$2,NULL,$3::jsonb,$4) ON CONFLICT(event_key) DO NOTHING",[crypto.randomBytes(12).toString("hex"),"Клиент оформил заказ на тариф «"+tariff.name+"» на "+periodMonths+" мес.",{orderId:order.id,buyerEmail,tariffId,tariffName:tariff.name,amount:snapshot.amount,periodMonths,paymentType:"one_time"},"order-created:"+order.id]);
     await client.query("COMMIT");transactionOpen=false;
+    try{await creatorNotifications?.enqueue("new_order",{organizationId:null,organizationName:"Заказ "+order.id,details:{orderId:order.id,buyerEmail,tariffName:tariff.name,periodMonths,amount:snapshot.amount},eventKey:"new-order:"+order.id});}
+    catch(noticeError){console.error("Creator new order notification error:",noticeError.message);}
     return send(res,201,serializeOrder(order));
    }catch(error){
     if(client&&transactionOpen)await client.query("ROLLBACK").catch(()=>{});
