@@ -1605,6 +1605,8 @@ body.subscription-readonly #editor .actions{opacity:.55}
 .client-template-premium .premium-terms{background:#0a1815;color:#a9b8b1}
 .client-template-premium .premium-price-row{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:18px;padding-top:16px;border-top:1px solid #365049}
 .client-template-premium .premium-price{font:32px/1.15 Georgia,"Times New Roman",serif;color:#cfae6d}
+.client-template-premium .premium-price .tb-discount-price strong{color:#cfae6d!important}
+.client-template-premium .premium-price .tb-discount-price>span{padding:1px 3px!important;background:#fff!important;color:#cfae6d!important;font-size:.36em!important}
 .client-template-premium .premium-price-caption{margin-top:5px;color:#a9b8b1;font:10px/1.4 Arial,Helvetica,sans-serif;text-transform:uppercase;letter-spacing:.4px}
 .client-template-premium .premium-cta,.client-template-premium .premium-final a{display:inline-block;padding:13px 18px;background:#cfae6d;color:#10231f;text-decoration:none;font:bold 12px Arial,Helvetica,sans-serif;letter-spacing:.5px;text-transform:uppercase;border:0;border-radius:0}
 .client-template-premium .premium-final{padding:42px 28px;text-align:center;background:#0a1815}
