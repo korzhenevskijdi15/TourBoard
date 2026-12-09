@@ -67,10 +67,31 @@ function currencyLabel(code){const labels={RUB:"руб.",USD:"$",EUR:"€",KZT:"
 function formatOfferPrice(o){
  const raw=String(o?.price??"").trim();
  if(!raw)return "—";
- const formatted=formatPrice(raw);
+ const adjusted=discountedPriceText(raw,discountPercent(o));
+ const formatted=formatPrice(adjusted);
  const currency=normalizeCurrency(o?.currency)||normalizeCurrency(raw);
  const suffix=currencyLabel(currency);
  return suffix?formatted+" "+suffix:formatted;
+}
+function discountPercent(o){
+ const value=Number(o?.discountPercent||0);
+ return Number.isFinite(value)?Math.min(100,Math.max(0,value)):0;
+}
+function discountedPriceText(raw,percent){
+ const text=String(raw??"").trim(),rate=Number(percent)||0;
+ if(!text||rate<=0)return text;
+ const match=text.match(/\d[\d\s\u00a0\u202f]*(?:[.,]\d{1,2})?/);
+ if(!match)return text;
+ const amount=Number(match[0].replace(/[\s\u00a0\u202f]/g,"").replace(",","."));
+ if(!Number.isFinite(amount))return text;
+ const discounted=Math.round(amount*(1-rate/100));
+ const formatted=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2}).format(discounted);
+ return text.slice(0,match.index)+formatted+text.slice(match.index+match[0].length);
+}
+function formatOfferPriceMarkup(o){
+ const percent=discountPercent(o),original=formatOfferPrice({...o,discountPercent:0}),current=formatOfferPrice(o);
+ if(!percent||original===current)return esc(current);
+ return '<span style="display:inline-flex;align-items:baseline;gap:7px;flex-wrap:wrap"><s style="color:#85818c;font-size:.82em;font-weight:400">'+esc(original)+'</s><strong style="font-weight:750;color:#b3261e">'+esc(current)+'</strong><span style="display:inline-block;padding:2px 7px;border-radius:999px;background:#fce8e6;color:#b3261e;font-size:.72em;font-weight:700;white-space:nowrap">−'+percent+'%</span></span>';
 }
 function childrenLabel(o){
  const n=Number(o.children||0);if(!n)return "";
@@ -97,7 +118,7 @@ function childrenLabel(o){
  }
  return `${n} ${word}${ageText?" ("+ageText+")":""}`;
 }
-const editable=[["price","Стоимость"],["currency","Валюта (код: RUB, USD, EUR…)"],["tariff","Тариф"],["room","Номер"],["meal","Питание"],["departureCity","Город вылета"],["flightIncluded","Перелёт"],["description","Описание"],["descriptionLink","Ссылка на описание"]];
+const editable=[["price","Стоимость"],["discountPercent","Скидка, %"],["currency","Валюта (код: RUB, USD, EUR…)"],["tariff","Тариф"],["room","Номер"],["meal","Питание"],["departureCity","Город вылета"],["flightIncluded","Перелёт"],["description","Описание"],["descriptionLink","Ссылка на описание"]];
 async function render(){
  const expandedDetails=[...list.querySelectorAll("details.edit-offer-fields")].map(details=>details.open);
  const listScrollTop=list.scrollTop,windowScrollY=window.scrollY;
@@ -110,7 +131,7 @@ async function render(){
  <div class="offer-head"><h3>${esc(o.hotel||"Отель")}</h3><div class="card-tools"><button class="move" data-move="-1" data-index="${i}" ${i===0?"disabled":""} title="Выше">↑</button><button class="move" data-move="1" data-index="${i}" ${i===offers.length-1?"disabled":""} title="Ниже">↓</button><button class="remove" data-remove="${i}" title="Удалить">✕</button></div></div>
  <div class="offer-data">
  <p class="trip-meta"><b>Дата:</b> ${esc(o.date||"—")} · <b>Ночей:</b> ${esc(o.nights||"—")} · <b>Туристы:</b> ${esc(o.adults||"—")} взрослых${childrenLabel(o)?`, ${esc(childrenLabel(o))}`:""}</p>
- <p><b>Стоимость:</b> ${esc(formatOfferPrice(o))}</p>
+ <p><b>Стоимость:</b> ${formatOfferPriceMarkup(o)}</p>
  <p><b>Тариф:</b> ${esc(o.tariff||"—")}</p><p><b>Номер:</b> ${esc(o.room||"—")}</p><p><b>Питание:</b> ${esc(o.meal||"—")}</p>${o.departureCity?`<p><b>Город вылета:</b> ${esc(o.departureCity)}</p>`:""}<p><b>Перелёт:</b> ${o.flightIncluded==="yes"?"С перелётом":o.flightIncluded==="no"?"Без перелёта":"Не указано"}</p>
 
  ${o.comment?`<p><b>Комментарий:</b> ${esc(o.comment)}</p>`:""}
@@ -118,7 +139,7 @@ async function render(){
  </div>
  <label class="edit-label">Комментарий для клиента:<textarea class="edit-field client-comment" data-field="comment" data-index="${i}" rows="3" placeholder="Комментарий для клиента">${esc(o.comment||"")}</textarea></label>
  <details class="edit-offer-fields"><summary>Редактировать данные</summary>
- ${editable.map(([key,label])=>key==="flightIncluded"?`<label class="edit-label">${label}:<select class="edit-field" data-field="${key}" data-index="${i}"><option value="" ${!o[key]?"selected":""}>Не указано</option><option value="yes" ${o[key]==="yes"?"selected":""}>С перелётом</option><option value="no" ${o[key]==="no"?"selected":""}>Без перелёта</option></select></label>`:`<label class="edit-label">${label}:<input class="edit-field" ${key==="descriptionLink"?'type="url"':''} data-field="${key}" data-index="${i}" value="${esc(o[key]||"")}" placeholder="${key==="descriptionLink"?"https://...":label}"></label>`).join("")}
+ ${editable.map(([key,label])=>key==="discountPercent"?`<label class="edit-label">${label}:<input class="edit-field" type="number" min="0" max="100" step="1" data-field="${key}" data-index="${i}" value="${esc(o[key]??"0")}" placeholder="0"></label>`:key==="flightIncluded"?`<label class="edit-label">${label}:<select class="edit-field" data-field="${key}" data-index="${i}"><option value="" ${!o[key]?"selected":""}>Не указано</option><option value="yes" ${o[key]==="yes"?"selected":""}>С перелётом</option><option value="no" ${o[key]==="no"?"selected":""}>Без перелёта</option></select></label>`:`<label class="edit-label">${label}:<input class="edit-field" ${key==="descriptionLink"?'type="url"':''} data-field="${key}" data-index="${i}" value="${esc(o[key]||"")}" placeholder="${key==="descriptionLink"?"https://...":label}"></label>`).join("")}
  <label class="edit-label">Своё фото отеля (URL картинки):<input class="edit-field" type="url" data-field="customImage" data-index="${i}" value="${esc(o.customImage||"")}" placeholder="https://example.com/hotel.jpg"></label>
  </details>
  ${o.cancellation?`<p class="conditions"><b>Условия:</b> ${esc(o.cancellation)}</p>`:""}
@@ -164,8 +185,9 @@ list.addEventListener("click",async e=>{
 list.addEventListener("change",async e=>{
  const key=e.target.dataset.field;if(!key)return;const i=Number(e.target.dataset.index),value=e.target.value.trim();
  if((key==="customImage"||key==="descriptionLink")&&value&&!/^https?:\/\//i.test(value)){e.target.setCustomValidity("Введите ссылку, начинающуюся с http:// или https://");e.target.reportValidity();return;}
+ if(key==="discountPercent"&&value!==""&&(!Number.isFinite(Number(value))||Number(value)<0||Number(value)>100)){e.target.setCustomValidity("Укажите скидку от 0 до 100%.");e.target.reportValidity();return;}
  e.target.setCustomValidity("");const {offers=[]}=await chrome.storage.local.get({offers:[]});if(!offers[i])return;
- offers[i][key]=value;if(key==="customImage")offers[i].image=value||offers[i].sourceImage||"";
+ offers[i][key]=key==="discountPercent"?(value===""?"0":String(Number(value))):value;if(key==="customImage")offers[i].image=value||offers[i].sourceImage||"";
  await chrome.storage.local.set({offers});render();
 });
 titleInput.addEventListener("change",async()=>{await chrome.storage.local.set({collectionTitle:titleInput.value.trim()||"Моя подборка"});});
