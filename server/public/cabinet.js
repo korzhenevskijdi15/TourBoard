@@ -103,7 +103,7 @@ function offerPriceLabel(o){
  return raw+" "+(labels[code]||code);
 }
 let editingId=null,offers=[],collectionTemplate="modern";
-const fields=[["hotel","Название объекта"],["location","Адрес"],["customImage","URL фото отеля"],["descriptionLink","Ссылка на описание"],["price","Стоимость"],["currency","Валюта (код: RUB, USD, EUR…)"],["tariff","Тариф"],["room","Номер"],["meal","Питание"],["flightIncluded","Перелёт"],["description","Описание"],["comment","Комментарий для клиента"]];
+const fields=[["hotel","Название объекта"],["location","Адрес"],["customImage","URL фото отеля"],["descriptionLink","Ссылка на описание"],["price","Стоимость"],["currency","Валюта (код: RUB, USD, EUR…)"],["tariff","Тариф"],["room","Номер"],["meal","Питание"],["flightIncluded","Перелёт"],["departureCity","Город вылета"],["description","Описание"],["comment","Комментарий для клиента"]];
 const templateOptions=[["detailed","Универсальный"],["simple","Строгий"],["cards-scroll","Карточки с прокруткой"],["modern","Современный"],["travel","Морской бриз"],["journal","Журнал"],["premium","Премиум"]];
 const templateNames=Object.fromEntries(templateOptions);
 const allowedCollectionTemplates=Array.isArray(subscriptionAccess?.availableTemplates)?new Set(subscriptionAccess.availableTemplates):null;
@@ -139,7 +139,7 @@ function drawOffers(){
  box.querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>{let i=+b.dataset.up;[offers[i-1],offers[i]]=[offers[i],offers[i-1]];drawOffers()});
  box.querySelectorAll("[data-down]").forEach(b=>b.onclick=()=>{let i=+b.dataset.down;[offers[i+1],offers[i]]=[offers[i],offers[i+1]];drawOffers()});
 }
-function blankOffer(){return {hotel:"",price:"",tariff:"",room:"",meal:"",flightIncluded:"",description:"",descriptionLink:"",comment:"",customImage:"",date:"",nights:"",adults:"2",children:"",childAges:[],cancellation:"",sourceUrl:""}}
+function blankOffer(){return {hotel:"",price:"",tariff:"",room:"",meal:"",flightIncluded:"",departureCity:"",description:"",descriptionLink:"",comment:"",customImage:"",date:"",nights:"",adults:"2",children:"",childAges:[],cancellation:"",sourceUrl:""}}
 function resetForm(){editingId=null;offers=[];configureCollectionTemplateOptions("modern");collectionTemplate=$("collectionTemplate").value||"";$("title").value="Моя подборка";if($("collectionClientSelect"))$("collectionClientSelect").value="";$("formTitle").textContent="Новая подборка";$("create").hidden=false;$("save").hidden=true;setResult("");drawOffers()}
 let collectionsPage=1;const COLLECTIONS_PER_PAGE=10;
 function renderCollections(){
