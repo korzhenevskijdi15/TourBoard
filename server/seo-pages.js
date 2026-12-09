@@ -15,10 +15,24 @@ function features(){return `
   <p class="expressive-lead">TourBoard — онлайн-программа для турагентств и менеджеров по туризму. Все инструменты турагента в одном кабинете: подбор туров, оформление подборок, отправка клиентам, статистика и обратная связь.</p>
   <div class="hero-actions"><a class="button button-primary button-expressive" href="/tariffs">Выбрать тариф</a><a class="button button-soft" href="/examples">Посмотреть примеры</a></div>
  </div>
- <div class="features-hero-workflow" aria-label="Три этапа работы в TourBoard">
-  <article class="workflow-preview-card workflow-step-one"><div class="workflow-step-copy"><span class="workflow-step-number">01</span><div><strong>Подбор тура</strong><small>Добавление предложения</small></div></div><img src="/images/getting-started/new-item-in-podbor.webp" alt="Добавление предложения в подборку через расширение TourBoard" fetchpriority="high"></article>
-  <article class="workflow-preview-card workflow-step-two"><div class="workflow-step-copy"><span class="workflow-step-number">02</span><div><strong>Оформление подборки</strong><small>Готовая страница для клиента</small></div></div><img src="/images/getting-started/premium.webp" alt="Готовая подборка туров TourBoard" loading="lazy"></article>
-  <article class="workflow-preview-card workflow-step-three"><div class="workflow-step-copy"><span class="workflow-step-number">03</span><div><strong>Отправка и аналитика</strong><small>Просмотры и интерес клиентов</small></div></div><img src="/images/getting-started/analitika.webp" alt="Раздел аналитики личного кабинета TourBoard" loading="lazy"></article>
+ <div class="features-hero-showcase" aria-label="Три этапа работы в TourBoard">
+  <div class="features-showcase-orbit"></div>
+  <svg class="features-workflow-connectors" viewBox="0 0 640 440" preserveAspectRatio="none" aria-hidden="true">
+   <path d="M118 316 C155 300 164 255 214 245 S330 224 366 185 S458 125 520 105" fill="none" stroke="#9b88df" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="4 8"/>
+   <circle cx="118" cy="316" r="5" fill="#9b88df"/><circle cx="366" cy="185" r="5" fill="#9b88df"/><circle cx="520" cy="105" r="5" fill="#9b88df"/>
+  </svg>
+  <figure class="features-main-screen">
+   <img src="/images/getting-started/premium.webp" alt="Оформленная подборка туров TourBoard для клиента" fetchpriority="high">
+   <figcaption><span class="features-step-number">02</span><span><strong>Оформление подборки</strong><small>Готовое предложение для клиента</small></span></figcaption>
+  </figure>
+  <figure class="features-float-screen features-float-one">
+   <img src="/images/getting-started/new-item-in-podbor.webp" alt="Добавление предложения через расширение TourBoard">
+   <figcaption><span class="features-step-number">01</span><strong>Подбор тура</strong></figcaption>
+  </figure>
+  <figure class="features-float-screen features-float-three">
+   <img src="/images/getting-started/analitika.webp" alt="Аналитика просмотров подборки в личном кабинете TourBoard">
+   <figcaption><span class="features-step-number">03</span><strong>Аналитика</strong></figcaption>
+  </figure>
  </div>
 </section>
 <section class="features-story">
