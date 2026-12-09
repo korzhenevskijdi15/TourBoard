@@ -175,7 +175,7 @@ function strictOffer(o,i){
   '<div class="client-offer-body strict-offer-body"><div class="strict-offer-number">Вариант '+(i+1)+'</div><div class="client-offer-title-row"><h2>'+objectTitleLink(o,hotel)+'</h2></div>'+
   (o.location?'<div class="client-location">'+esc(o.location)+'</div>':"")+
   descriptionMarkup+detail+terms+(rows?'<table class="strict-details"><tbody>'+rows+'</tbody></table>':"")+
-  '<div class="client-price-panel strict-price-panel"><div class="strict-price-copy"><div class="client-price">'+esc(price)+'</div><div class="client-price-caption">'+(o.nights?'<span class="client-price-caption-nights">за '+esc(o.nights)+' ночей</span>':"")+'</div></div><a class="client-cta" href="'+primaryContact()+'" target="_blank" rel="noopener">Забронировать</a></div></div></article>';
+  '<div class="client-price-panel strict-price-panel"><div class="strict-price-copy"><div class="client-price">'+formatOfferPriceMarkup(o)+'</div><div class="client-price-caption">'+(o.nights?'<span class="client-price-caption-nights">за '+esc(o.nights)+' ночей</span>':"")+'</div></div><a class="client-cta" href="'+primaryContact()+'" target="_blank" rel="noopener">Забронировать</a></div></div></article>';
 }
 function cardsScrollOffer(o,i){
  const image=value(o.customImage||o.image||o.sourceImage);
