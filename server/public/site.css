@@ -364,7 +364,7 @@ body{color:var(--tb-ink)}
 }
 .workflow-step-two{transform:translateX(12px)}
 .workflow-step-three{transform:translateX(4px)}
-@media(max-width:1000px){
+@media(max-width:760px){
   .features-hero{grid-template-columns:minmax(0,1fr);gap:24px;padding:48px 0 38px}
   .features-hero-copy{max-width:760px}
   .features-hero-workflow{width:min(100%,720px);margin:0 auto}
