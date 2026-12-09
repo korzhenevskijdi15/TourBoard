@@ -1241,6 +1241,13 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    return send(res,200,{id:client.id,name:client.name,phone:client.phone,email:client.email,updatedAt:client.updatedAt});
   }catch(e){return send(res,400,{error:e.message})}
  }
+ if(req.method==="DELETE"&&u.pathname.startsWith("/api/clients/")){
+  const user=requireUser(req,res);if(!user)return;if(!["admin","manager"].includes(user.role))return send(res,403,{error:"Раздел доступен Менеджеру и Администратору"});
+  const clientId=decodeURIComponent(u.pathname.split("/").pop()),client=db.clients?.[clientId];if(!client)return send(res,404,{error:"Клиент не найден"});
+  const adminId=user.role==="admin"?user.id:user.adminId;if(client.adminId!==adminId)return send(res,403,{error:"Нет доступа к этому клиенту"});
+  for(const collection of Object.values(db.collections||{})){if(collection.clientId===clientId){collection.clientId=null;collection.updatedAt=new Date().toISOString();}}
+  delete db.clients[clientId];write(db);return send(res,200,{ok:true,id:clientId});
+ }
  if(req.method==="POST"&&/^\/api\/collections\/[^/]+\/shares$/.test(u.pathname)){
   const user=requireUser(req,res);if(!user)return;
   try{const collectionId=decodeURIComponent(u.pathname.split("/")[3]),item=db.collections?.[collectionId];
