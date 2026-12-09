@@ -18,8 +18,8 @@ function features(){return `
  <div class="features-hero-showcase" aria-label="Три этапа работы в TourBoard">
   <div class="features-showcase-orbit"></div>
   <svg class="features-workflow-connectors" viewBox="0 0 640 440" preserveAspectRatio="none" aria-hidden="true">
-   <path d="M118 316 C155 300 164 255 214 245 S330 224 366 185 S458 125 520 105" fill="none" stroke="#9b88df" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="4 8"/>
-   <circle cx="118" cy="316" r="5" fill="#9b88df"/><circle cx="366" cy="185" r="5" fill="#9b88df"/><circle cx="520" cy="105" r="5" fill="#9b88df"/>
+   <path d="M118 105 C155 120 164 170 214 180 S330 205 366 245 S458 295 520 316" fill="none" stroke="#9b88df" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="4 8"/>
+   <circle cx="118" cy="105" r="5" fill="#9b88df"/><circle cx="366" cy="245" r="5" fill="#9b88df"/><circle cx="520" cy="316" r="5" fill="#9b88df"/>
   </svg>
   <figure class="features-main-screen">
    <img src="/images/getting-started/premium.webp" alt="Оформленная подборка туров TourBoard для клиента" fetchpriority="high">
