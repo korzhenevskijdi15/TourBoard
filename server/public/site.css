@@ -351,7 +351,7 @@ body{color:var(--tb-ink)}
  display:flex;align-items:center;gap:10px;
  color:#182f4b;
 }
-.features-main-screen figcaption{width:72%;margin-left:auto;padding:12px 8px 5px;justify-content:flex-end;text-align:right}
+.features-main-screen figcaption{padding:12px 8px 5px;text-align:left}
 .features-main-screen figcaption strong{display:block;font-size:14px;line-height:1.3}
 .features-main-screen figcaption small{display:block;margin-top:3px;color:#718096;font-size:11px}
 .features-step-number{
@@ -372,8 +372,8 @@ body{color:var(--tb-ink)}
 .features-float-screen figcaption{gap:7px;padding:0 2px 2px}
 .features-float-screen figcaption strong{font-size:12px;line-height:1.25}
 .features-float-screen .features-step-number{width:27px;height:27px;border-radius:9px;font-size:10px}
-.features-float-one{left:0;bottom:7%;transform:rotate(-5deg)}
-.features-float-three{right:0;top:5%;transform:rotate(4deg)}
+.features-float-one{left:0;top:5%;transform:rotate(-5deg)}
+.features-float-three{right:0;bottom:5%;transform:rotate(4deg)}
 @media(max-width:900px){
  .features-hero{grid-template-columns:minmax(0,1fr);gap:14px;padding:48px 0 38px}
  .features-hero-copy{max-width:760px}
@@ -385,7 +385,7 @@ body{color:var(--tb-ink)}
  .features-hero-showcase{min-height:340px}
  .features-main-screen{width:78%;margin-left:10%;padding:7px;border-radius:17px}
  .features-main-screen img{height:170px;border-radius:11px}
- .features-main-screen figcaption{width:78%;margin-left:auto;padding:9px 5px 3px;gap:7px;justify-content:flex-end;text-align:right}
+ .features-main-screen figcaption{padding:9px 5px 3px;gap:7px;text-align:left}
  .features-main-screen figcaption strong{font-size:11px}
  .features-main-screen figcaption small{font-size:9px}
  .features-step-number{width:28px;height:28px;border-radius:9px;font-size:10px}
@@ -394,6 +394,6 @@ body{color:var(--tb-ink)}
  .features-float-screen figcaption{gap:6px}
  .features-float-screen figcaption strong{font-size:10px}
  .features-float-screen .features-step-number{width:24px;height:24px;border-radius:8px}
- .features-float-one{left:-1%;bottom:4%}
- .features-float-three{right:-1%;top:3%}
+ .features-float-one{left:-1%;top:3%}
+ .features-float-three{right:-1%;bottom:3%}
 }
