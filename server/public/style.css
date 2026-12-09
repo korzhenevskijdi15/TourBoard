@@ -1936,3 +1936,8 @@ body.subscription-readonly #editor .actions{opacity:.55}
 .client-template-journal .journal-manager-links{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:10px 24px;margin-top:14px;text-align:center}
 .client-template-journal .journal-manager-links a{display:inline-block;color:#f0a58f!important;text-decoration:underline}
 .client-template-journal .journal-manager-links img,.client-template-journal .journal-manager-links svg{display:none!important}
+
+/* Client delete action spacing and responsive row actions. */
+.client-row-actions{gap:12px}
+.client-delete-button{white-space:nowrap}
+@media(max-width:640px){.client-row{align-items:flex-start;flex-direction:column}.client-row-actions{width:100%;flex-wrap:wrap;justify-content:flex-end}}
