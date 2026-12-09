@@ -81,7 +81,12 @@ async function main() {
     ["new_order","new-order-1"]
   ];
   for(const [eventType,eventKey] of criticalEvents){
-    const queued=await service.enqueue(eventType,{organizationId:"org1",organizationName:"Альфа",eventKey});
+    const details = eventType === "new_organization"
+      ? {adminName:"Иван",adminEmail:"admin@example.com",tariffName:"Старт",accessType:"trial"}
+      : eventType === "new_order"
+        ? {orderId:"order-123",buyerEmail:"buyer@example.com",periodMonths:1,amount:1490}
+        : {};
+    const queued=await service.enqueue(eventType,{organizationId:"org1",organizationName:"Альфа",details,eventKey});
     assert.equal(queued,true,eventType+" must bypass category preferences");
   }
   assert.equal(sent.length,6);
