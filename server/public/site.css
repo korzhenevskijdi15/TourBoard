@@ -397,3 +397,24 @@ body{color:var(--tb-ink)}
  .features-float-one{left:-1%;top:3%}
  .features-float-three{right:-1%;bottom:3%}
 }
+
+
+/* Pricing feature explanations */
+.pricing-feature{display:flex;align-items:center;gap:8px;list-style-position:outside}
+.pricing-help{position:relative;display:inline-flex;align-items:center;flex:none;color:var(--blue);vertical-align:middle}
+.pricing-help>summary{list-style:none;display:grid;place-items:center;width:18px;height:18px;box-sizing:border-box;border:1px solid #b9c9df;border-radius:50%;background:#fff;color:var(--blue);font:700 11px/1 Arial,sans-serif;cursor:pointer;user-select:none;transition:background .15s,border-color .15s,box-shadow .15s}
+.pricing-help>summary::-webkit-details-marker{display:none}
+.pricing-help>summary:hover,.pricing-help>summary:focus-visible,.pricing-help[open]>summary{background:#edf4ff;border-color:#789bd0;outline:none;box-shadow:0 0 0 3px #1769b21a}
+.pricing-tooltip{position:absolute;z-index:30;top:calc(100% + 9px);left:0;width:min(320px,calc(100vw - 48px));box-sizing:border-box;padding:13px 15px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);box-shadow:0 12px 30px rgba(20,45,80,.16);font-size:13px;font-weight:400;line-height:1.5;visibility:hidden;opacity:0;pointer-events:none;transition:opacity .14s,visibility .14s}
+.pricing-tooltip strong{display:block;margin-bottom:6px;font-size:13px;font-weight:800;color:var(--ink)}
+.pricing-tooltip p{margin:5px 0;color:var(--muted)}
+.pricing-tooltip ul{margin:6px 0 0;padding-left:18px;color:var(--muted)}
+.pricing-tooltip li{margin:4px 0}
+.pricing-help:hover .pricing-tooltip,.pricing-help:focus-within .pricing-tooltip,.pricing-help[open] .pricing-tooltip{visibility:visible;opacity:1;pointer-events:auto}
+.pricing-seo-details{max-width:900px;margin:12px auto 72px;padding:24px 28px;border:1px solid var(--line);border-radius:18px;background:#fff;color:var(--muted);line-height:1.65}
+.pricing-seo-details h2{margin:0 0 12px;color:var(--ink);font-size:23px}
+.pricing-seo-details h2:not(:first-child){margin-top:24px}
+.pricing-seo-details h3{margin:15px 0 6px;color:var(--ink);font-size:17px}
+.pricing-seo-details ul{margin:6px 0;padding-left:22px}
+.pricing-seo-details li{margin:4px 0}
+@media(max-width:600px){.pricing-tooltip{width:min(300px,calc(100vw - 40px));left:-2px}.pricing-seo-details{padding:20px;margin-bottom:48px}}
