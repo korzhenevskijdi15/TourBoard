@@ -82,11 +82,12 @@ function discountedPriceText(raw,percent){
  if(!text||rate<=0)return text;
  const match=text.match(/\d[\d\s\u00a0\u202f]*(?:[.,]\d{1,2})?/);
  if(!match)return text;
- const amount=Number(match[0].replace(/[\s\u00a0\u202f]/g,"").replace(",","."));
+ const matched=match[0].trimEnd();
+ const amount=Number(matched.replace(/[\s\u00a0\u202f]/g,"").replace(",","."));
  if(!Number.isFinite(amount))return text;
  const discounted=Math.round(amount*(1-rate/100));
  const formatted=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2}).format(discounted);
- return text.slice(0,match.index)+formatted+text.slice(match.index+match[0].length);
+ return text.slice(0,match.index)+formatted+text.slice(match.index+matched.length);
 }
 function formatOfferPriceMarkup(o){
  const percent=discountPercent(o),original=formatOfferPrice({...o,discountPercent:0}),current=formatOfferPrice(o);
