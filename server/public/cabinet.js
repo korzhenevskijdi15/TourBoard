@@ -251,13 +251,15 @@ async function loadCreatorNotificationSettings(){
   $("creatorNotificationEmail").value=d.email||"";
   $("creatorNotifyPaidPeriodEnded").checked=d.paidPeriodEnded!==false;
   $("creatorNotifyPaymentFailed").checked=d.paymentFailed!==false;
+  $("creatorNotifyNewOrganization").checked=d.newOrganization!==false;
+  $("creatorNotifyNewOrder").checked=d.newOrder!==false;
   if(result)result.textContent="";
  }catch(error){if(result)result.textContent="Не удалось загрузить настройки: "+error.message}
 }
 $("creatorNotificationSettingsForm").addEventListener("submit",async event=>{
  event.preventDefault();const result=$("creatorNotificationSettingsResult");result.textContent="Сохраняем…";
  try{
-  const payload={email:$("creatorNotificationEmail").value.trim(),paidPeriodEnded:$("creatorNotifyPaidPeriodEnded").checked,paymentFailed:$("creatorNotifyPaymentFailed").checked};
+  const payload={email:$("creatorNotificationEmail").value.trim(),paidPeriodEnded:$("creatorNotifyPaidPeriodEnded").checked,paymentFailed:$("creatorNotifyPaymentFailed").checked,newOrganization:$("creatorNotifyNewOrganization").checked,newOrder:$("creatorNotifyNewOrder").checked};
   const r=await fetch("/api/creator/notification-settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),d=await r.json();
   if(!r.ok)throw Error(d.error||"Не удалось сохранить настройки");
   result.textContent="Настройки уведомлений сохранены.";
