@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#f7f5fb">
 <title>Запрос на бронирование — TourBoard</title>
 <link rel="stylesheet" href="/booking.css">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
@@ -12,11 +13,11 @@
 <body class="booking-page">
 <header class="booking-header">
  <a class="booking-brand" href="/"><img id="bookingBrandLogo" class="booking-brand-logo" src="/logo/tourboard-logo.png" alt="TourBoard"></a>
- <span class="booking-header-caption">Запрос на бронирование</span>
+ <span class="booking-header-caption"><span class="booking-header-dot" aria-hidden="true"></span> Запрос на бронирование</span>
 </header>
 <main class="booking-layout">
  <section class="booking-form-panel">
-  <div class="booking-eyebrow">ОСТАЛСЯ ОДИН ШАГ</div>
+  <div class="booking-eyebrow"><span class="booking-step-mark">01</span> ОСТАЛСЯ ОДИН ШАГ</div>
   <h1>Оставьте контактные данные</h1>
   <p class="booking-lead">Укажите имя и хотя бы один способ связи, чтобы менеджер мог связаться с вами по выбранному варианту.</p>
   <form id="bookingRequestForm">
@@ -36,7 +37,7 @@
   </form>
  </section>
  <aside class="booking-summary-panel">
-  <div class="booking-summary-heading"><div><span class="booking-eyebrow">ВАШ ВЫБРАННЫЙ ВАРИАНТ</span><h2>Информация об объекте</h2></div><span class="booking-lock" aria-label="Данные только для просмотра">▣</span></div>
+  <div class="booking-summary-heading"><div><span class="booking-eyebrow">ВАШ ВЫБРАННЫЙ ВАРИАНТ</span><h2>Ваш выбранный вариант</h2></div><span class="booking-lock" aria-label="Данные только для просмотра">▣</span></div>
   <div id="bookingSummary" class="booking-summary">
    <div class="booking-loading">Загружаем информацию о выбранном объекте…</div>
   </div>
@@ -44,6 +45,6 @@
  </aside>
 </main>
 <footer class="booking-footer">TourBoard · Подборки для вашего отдыха</footer>
-<script src="/booking.js?v=1.1.3"></script>
+<script src="/booking.js?v=1.2.0"></script>
 </body>
 </html>
