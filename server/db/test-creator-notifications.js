@@ -49,7 +49,7 @@ async function main() {
   assert.deepEqual(creatorNotificationPreferences(creator),{email:"owner@example.com",paidPeriodEnded:false,paymentFailed:false,newOrganization:true,newOrder:true});
   assert.deepEqual([...CRITICAL_EVENTS].sort(),["access_suspended","organization_deleted","paid_access_restored","paid_access_terminated"].sort());
   assert.deepEqual(Object.keys(EVENT_LABELS).sort(),[
-    "access_suspended","organization_deleted","paid_access_restored","paid_access_terminated","paid_period_ended","payment_failed"
+    "access_suspended","new_order","new_organization","organization_deleted","paid_access_restored","paid_access_terminated","paid_period_ended","payment_failed"
   ].sort());
   assert.match(creatorNotificationMessage("organization_deleted","Альфа").html,/Альфа/);
   assert.match(creatorNotificationMessage("organization_deleted",'<script>').html,/&lt;script&gt;/);
