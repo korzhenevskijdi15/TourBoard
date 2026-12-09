@@ -105,11 +105,16 @@ function offerPriceLabel(o){
 }
 function discountPercent(o){const value=Number(o?.discountPercent||0);return Number.isFinite(value)?Math.min(100,Math.max(0,value)):0;}
 function discountedPriceText(raw,percent){
- const text=String(raw??"").trim(),rate=Number(percent)||0;if(!text||rate<=0)return text;
- const match=text.match(/\d[\d\s\u00a0\u202f]*(?:[.,]\d{1,2})?/);if(!match)return text;
- const amount=Number(match[0].replace(/[\s\u00a0\u202f]/g,"").replace(",","."));if(!Number.isFinite(amount))return text;
- const formatted=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2}).format(Math.round(amount*(1-rate/100)));
- return text.slice(0,match.index)+formatted+text.slice(match.index+match[0].length);
+ const text=String(raw??"").trim(),rate=Number(percent)||0;
+ if(!text||rate<=0)return text;
+ const match=text.match(/\d[\d\s\u00a0\u202f]*(?:[.,]\d{1,2})?/);
+ if(!match)return text;
+ const matched=match[0].trimEnd();
+ const amount=Number(matched.replace(/[\s\u00a0\u202f]/g,"").replace(",","."));
+ if(!Number.isFinite(amount))return text;
+ const discounted=Math.round(amount*(1-rate/100));
+ const formatted=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2}).format(discounted);
+ return text.slice(0,match.index)+formatted+text.slice(match.index+matched.length);
 }
 function offerPriceMarkup(o){
  const percent=discountPercent(o),original=offerPriceLabel({...o,discountPercent:0}),current=offerPriceLabel(o);
