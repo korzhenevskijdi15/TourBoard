@@ -410,11 +410,16 @@ body{color:var(--tb-ink)}
 .pricing-tooltip p{margin:5px 0;color:var(--muted)}
 .pricing-tooltip ul{margin:6px 0 0;padding-left:18px;color:var(--muted)}
 .pricing-tooltip li{margin:4px 0}
-.pricing-help:hover .pricing-tooltip,.pricing-help:focus-within .pricing-tooltip,.pricing-help[open] .pricing-tooltip{visibility:visible;opacity:1;pointer-events:auto}
+.pricing-help[open] .pricing-tooltip{visibility:visible;opacity:1;pointer-events:auto}
 .pricing-seo-details{max-width:900px;margin:12px auto 72px;padding:24px 28px;border:1px solid var(--line);border-radius:18px;background:#fff;color:var(--muted);line-height:1.65}
 .pricing-seo-details h2{margin:0 0 12px;color:var(--ink);font-size:23px}
 .pricing-seo-details h2:not(:first-child){margin-top:24px}
 .pricing-seo-details h3{margin:15px 0 6px;color:var(--ink);font-size:17px}
 .pricing-seo-details ul{margin:6px 0;padding-left:22px}
 .pricing-seo-details li{margin:4px 0}
-@media(max-width:600px){.pricing-tooltip{width:min(300px,calc(100vw - 40px));left:-2px}.pricing-seo-details{padding:20px;margin-bottom:48px}}
+@media(max-width:600px){
+.pricing-tooltip{position:fixed;top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);width:calc(100vw - 32px);max-width:420px;max-height:min(72dvh,560px);overflow-y:auto;overscroll-behavior:contain;padding:17px 18px;font-size:14px;box-shadow:0 18px 48px rgba(20,45,80,.24)}
+.pricing-tooltip strong{font-size:15px}
+.pricing-help[open] .pricing-tooltip{z-index:1000}
+.pricing-seo-details{padding:20px;margin-bottom:48px}
+}
