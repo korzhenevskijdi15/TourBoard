@@ -18,7 +18,9 @@ const EVENT_LABELS = {
   payment_failed: "Неудачная оплата",
   paid_access_terminated: "Досрочное прекращение доступа",
   paid_access_restored: "Восстановление доступа",
-  organization_deleted: "Удаление организации"
+  organization_deleted: "Удаление организации",
+  new_organization: "Создана новая организация",
+  new_order: "Создан новый заказ"
 };
 
 function creatorNotificationPreferences(creator) {
@@ -27,7 +29,9 @@ function creatorNotificationPreferences(creator) {
   return {
     email: String(settings.notificationEmail || "").trim().toLowerCase(),
     paidPeriodEnded: categories.paidPeriodEnded !== false,
-    paymentFailed: categories.paymentFailed !== false
+    paymentFailed: categories.paymentFailed !== false,
+    newOrganization: categories.newOrganization !== false,
+    newOrder: categories.newOrder !== false
   };
 }
 
@@ -40,6 +44,15 @@ function creatorNotificationMessage(eventType, organizationName, details = {}) {
   else if (details.mode === "grace") extra.push("Начался трёхдневный льготный период.");
   if (details.expiresAt) extra.push("Дата окончания доступа: " + details.expiresAt);
   if (details.hasRemainingPaidTime === false) extra.push("Оплаченный период завершён; новый период не создан.");
+  if (details.adminName) extra.push("Администратор: " + details.adminName);
+  if (details.adminEmail) extra.push("Email администратора: " + details.adminEmail);
+  if (details.tariffName) extra.push("Тариф: " + details.tariffName);
+  if (details.accessType) extra.push("Тип доступа: " + (details.accessType === "trial" ? "тестовый" : "оплаченный"));
+  if (details.source === "public_site") extra.push("Источник: самостоятельная регистрация на сайте");
+  if (details.orderId) extra.push("Номер заказа: " + details.orderId);
+  if (details.buyerEmail) extra.push("Email покупателя: " + details.buyerEmail);
+  if (details.periodMonths) extra.push("Период: " + details.periodMonths + " мес.");
+  if (details.amount !== undefined && details.amount !== null) extra.push("Сумма: " + Number(details.amount).toLocaleString("ru-RU") + " ₽");
   const text = label + "\nОрганизация: " + name + (extra.length ? "\n" + extra.join("\n") : "");
   return {
     subject: "TourBoard · " + label + ": " + name,
@@ -68,6 +81,8 @@ function createCreatorNotificationService({ pool, read, resetMailTransport, mail
     if (!CRITICAL_EVENTS.has(eventType)) {
       if (eventType === "paid_period_ended" && !preferences.paidPeriodEnded) return false;
       if (eventType === "payment_failed" && !preferences.paymentFailed) return false;
+      if (eventType === "new_organization" && !preferences.newOrganization) return false;
+      if (eventType === "new_order" && !preferences.newOrder) return false;
     }
     const message = creatorNotificationMessage(eventType, organizationName, details);
     const id = crypto.randomBytes(12).toString("hex");
@@ -100,7 +115,9 @@ function createCreatorNotificationService({ pool, read, resetMailTransport, mail
         const eventType = String(item.notification_type).replace(/^creator_event_/, "");
         if (!preferences.email || (!CRITICAL_EVENTS.has(eventType) &&
             ((eventType === "paid_period_ended" && !preferences.paidPeriodEnded) ||
-             (eventType === "payment_failed" && !preferences.paymentFailed)))) {
+             (eventType === "payment_failed" && !preferences.paymentFailed) ||
+             (eventType === "new_organization" && !preferences.newOrganization) ||
+             (eventType === "new_order" && !preferences.newOrder)))) {
           await pool.query("UPDATE notification_deliveries SET status='cancelled',last_error='Отменено: уведомления отключены или email не указан',updated_at=NOW() WHERE id=$1", [item.id]);
           continue;
         }
