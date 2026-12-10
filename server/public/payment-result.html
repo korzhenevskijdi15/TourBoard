@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f7f4ff"><title>Статус оплаты — TourBoard</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:24px;display:grid;place-items:center;background:radial-gradient(ellipse at 12% 10%,#eee9ff,transparent 36%),#f7f4ff;color:#102b49;font:16px/1.6 Inter,Arial,sans-serif}.card{width:min(560px,100%);padding:clamp(28px,5vw,46px);border:1px solid #e4def7;border-radius:30px;background:#fff;box-shadow:0 20px 60px #38218f12}.brand{display:block;width:174px;max-width:65vw;height:auto;margin-bottom:32px}.mark{display:grid;place-items:center;width:58px;height:58px;border-radius:20px;background:#eee9ff;color:#4b2fb5;font-size:28px;font-weight:800}h1{margin:20px 0 8px;font-size:clamp(28px,5vw,38px);line-height:1.15;letter-spacing:-.04em}p{color:#60748a}.status{margin-top:22px;padding:15px 17px;border-radius:16px;background:#f4f1ff;color:#4b2fb5}.status.success{background:#edf8f1;color:#236342}.status.error{background:#fff1f0;color:#a33333}.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}a{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 18px;border-radius:15px;background:#4b2fb5;color:#fff;text-decoration:none;font-weight:700}a.secondary{background:#f0edff;color:#4b2fb5}
+</style></head><body><main class="card"><a class="brand" href="/"><img src="/logo/tourboard-logo.png" alt="TourBoard" style="display:block;width:174px;height:auto"></a><div class="mark" id="mark">…</div><h1 id="title">Проверяем оплату</h1><p id="description">Банк вернул вас на сайт. Получаем подтверждение платежа от Т-Банка. Не закрывайте страницу.</p><div class="status" id="status" role="status" aria-live="polite">Ожидаем уведомление банка…</div><div class="actions"><a href="/cabinet" id="cabinet" hidden>Перейти в личный кабинет</a><a href="/tariffs" class="secondary">Вернуться к тарифам</a></div></main><script>
+(()=>{
+ const params=new URLSearchParams(location.search),orderId=params.get("orderId"),status=document.getElementById("status"),title=document.getElementById("title"),description=document.getElementById("description"),mark=document.getElementById("mark"),cabinet=document.getElementById("cabinet");
+ let attempts=0,stopped=false;
+ const update=async()=>{
+  if(!orderId){stopped=true;title.textContent="Не найден номер заказа";description.textContent="Вернитесь в TourBoard и откройте заказ ещё раз.";status.textContent="Не удалось проверить платёж.";status.className="status error";return}
+  try{
+   const response=await fetch("/api/orders/"+encodeURIComponent(orderId)+"/status",{headers:{Accept:"application/json"},cache:"no-store"}),data=await response.json();
+   if(!response.ok)throw Error(data.error||"Не удалось проверить заказ");
+   if(data.status==="paid"){
+    stopped=true;mark.textContent="✓";title.textContent="Оплата прошла успешно";description.textContent="Платёж подтверждён Т-Банком. Заказ оплачен."+(data.organizationCreated?" Доступ к тарифу активирован.":"");status.className="status success";status.textContent="Заказ №"+data.id+" · "+Number(data.amount).toLocaleString("ru-RU")+" ₽ · "+(data.tariffName||"Тариф TourBoard");cabinet.hidden=false;return;
+   }
+   if(["failed","cancelled"].includes(data.status)){stopped=true;mark.textContent="!";title.textContent="Оплата не завершена";description.textContent="Заказ не оплачен. Вы можете вернуться в TourBoard и повторить оплату.";status.className="status error";status.textContent="Статус заказа: "+data.status;return}
+   attempts++;status.textContent="Заказ ожидает подтверждения банка. Проверка "+attempts+"…";
+   if(attempts>=45){stopped=true;description.textContent="Платёж ещё обрабатывается. Это может занять некоторое время. Статус можно проверить в личном кабинете.";cabinet.hidden=false;}
+  }catch(error){attempts++;status.className="status";status.textContent=error.message;if(attempts>=45)stopped=true}
+ };
+ update();const timer=setInterval(()=>{if(stopped){clearInterval(timer);return}update()},2000);
+})();
+</script></body></html>
