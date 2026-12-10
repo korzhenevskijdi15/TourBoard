@@ -430,3 +430,8 @@ body{color:var(--tb-ink)}
 .family-card:nth-child(3n) .pricing-tooltip{left:50%;right:auto}
 .pricing-seo-details{padding:20px;margin-bottom:48px}
 }
+
+
+/* FAQ inline links: emphasize destinations without changing the existing accordion layout. */
+.faq-answer a.faq-inline-link{color:#4b2fb5;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;font-weight:750}
+.faq-answer a.faq-inline-link:hover{color:#38218f;text-decoration-thickness:2px}
