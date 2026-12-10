@@ -26,13 +26,17 @@ async function main() {
     return {ok:true,json:async()=>response};
   };
   try{
-    const payment=await initPayment({terminalKey:"TEST123",password,amount:149000,orderId:"order_123",email:"client@example.com",notificationUrl:"https://tourboard.online/api/payments/tbank/notification",successUrl:"https://tourboard.online/payment-result?orderId=order_123",failUrl:"https://tourboard.online/payment-result?orderId=order_123&result=failed",apiUrl:"https://rest-api-test.tinkoff.ru/v2/Init"});
+    const payment=await initPayment({terminalKey:"TEST123",password,amount:149000,orderId:"order_123",email:"client@example.com",notificationUrl:"https://tourboard.online/api/payments/tbank/notification",successUrl:"https://tourboard.online/payment-result?orderId=order_123",failUrl:"https://tourboard.online/payment-result?orderId=order_123&result=failed",apiUrl:"https://rest-api-test.tinkoff.ru/v2/Init",receipt:{FfdVersion:"1.2",Taxation:"usn_income",Email:"client@example.com",Items:[{Name:"TourBoard тариф",Price:149000,Quantity:1,Amount:149000,MeasurementUnit:"шт",PaymentMethod:"full_payment",PaymentObject:"service",Tax:"none"}]}});
     assert.equal(payment.paymentId,"123456");
     assert.equal(payment.paymentUrl,"https://securepay.example/payment");
     assert.equal(sent.url,"https://rest-api-test.tinkoff.ru/v2/Init");
     assert.equal(sent.body.Token,createToken(sent.body,password));
     assert.equal(sent.body.PayType,"O");
     assert.equal(sent.body.DATA.Email,"client@example.com");
+    assert.equal(sent.body.Receipt.FfdVersion,"1.2");
+    assert.equal(sent.body.Receipt.Taxation,"usn_income");
+    assert.equal(sent.body.Receipt.Items[0].MeasurementUnit,"шт");
+    assert.equal(sent.body.Receipt.Items[0].Tax,"none");
   }finally{global.fetch=originalFetch}
   const root=path.join(__dirname,"..");
   const server=fs.readFileSync(path.join(root,"server.js"),"utf8");
