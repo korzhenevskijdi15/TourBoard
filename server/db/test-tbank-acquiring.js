@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const {createToken,verifyToken} = require("../tbank-acquiring");
+const {createToken,verifyToken,initPayment} = require("../tbank-acquiring");
 
 async function main() {
   const password = "test-terminal-password";
@@ -12,9 +12,26 @@ async function main() {
   assert.equal(verifyToken({...request,Token:token},"wrong-password"),false);
   assert.equal(verifyToken({...request,Token:"invalid"},password),false);
   assert.equal(createToken({...request,DATA:{Email:"other@example.com"}},password),token,"Nested DATA must be excluded from the T-Bank signature");
-  const reordered = Object.fromEntries(Object.entries(request).reverse());
-  assert.equal(createToken(reordered,password),token,"Parameter order must not affect the signature");
-  await assert.rejects(()=>require("../tbank-acquiring").initPayment({amount:100,orderId:"x"}),/не настроена/);
-  console.log("T-Bank acquiring tests passed: request signature, notification signature, nested DATA exclusion and safe missing credentials.");
+  assert.equal(createToken(Object.fromEntries(Object.entries(request).reverse()),password),token,"Parameter order must not affect the signature");
+  await assert.rejects(()=>initPayment({amount:100,orderId:"x"}),/не настроена/);
+
+  const originalFetch=global.fetch;
+  let sent;
+  global.fetch=async(url,options)=>{
+    sent={url,body:JSON.parse(options.body)};
+    const response={Success:true,PaymentId:"123456",PaymentURL:"https://securepay.example/payment",Status:"NEW",TerminalKey:"TEST123",Amount:149000,OrderId:"order_123"};
+    response.Token=createToken(response,password);
+    return {ok:true,json:async()=>response};
+  };
+  try{
+    const payment=await initPayment({terminalKey:"TEST123",password,amount:149000,orderId:"order_123",email:"client@example.com",notificationUrl:"https://tourboard.online/api/payments/tbank/notification",successUrl:"https://tourboard.online/payment-result?orderId=order_123",failUrl:"https://tourboard.online/payment-result?orderId=order_123&result=failed",apiUrl:"https://rest-api-test.tinkoff.ru/v2/Init"});
+    assert.equal(payment.paymentId,"123456");
+    assert.equal(payment.paymentUrl,"https://securepay.example/payment");
+    assert.equal(sent.url,"https://rest-api-test.tinkoff.ru/v2/Init");
+    assert.equal(sent.body.Token,createToken(sent.body,password));
+    assert.equal(sent.body.PayType,"O");
+    assert.equal(sent.body.DATA.Email,"client@example.com");
+  }finally{global.fetch=originalFetch}
+  console.log("T-Bank acquiring tests passed: request/notification signatures, nested DATA exclusion, safe missing credentials, signed Init and PaymentURL response.");
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
