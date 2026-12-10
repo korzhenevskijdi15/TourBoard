@@ -302,7 +302,7 @@ function renderTariffSwitchOptions(){
  else if(data.scheduledChange){button.disabled=true;button.textContent="Изменение запланировано"}
  else button.textContent="Создать заказ";
  const pending=$("tariffSwitchPending");
- if(data.pendingOrder){pending.hidden=false;pending.innerHTML='<strong>Заказ №'+String(data.pendingOrder.id).replace(/[&<>"']/g,"")+'</strong><p>Тариф: '+String(data.pendingOrder.tariffName||"Выбранный тариф").replace(/[&<>"']/g,"")+' · '+formatTariffPrice(data.pendingOrder.amount)+' · '+data.pendingOrder.periodMonths+' мес.</p><p>Статус: ожидает оплаты. Онлайн-оплата будет подключена позже.</p><button type="button" class="secondary" disabled>Оплатить</button>'}else{pending.hidden=true;pending.innerHTML=""}
+ if(data.pendingOrder){pending.hidden=false;pending.innerHTML='<strong>Заказ №'+String(data.pendingOrder.id).replace(/[&<>"']/g,"")+'</strong><p>Тариф: '+String(data.pendingOrder.tariffName||"Выбранный тариф").replace(/[&<>"']/g,"")+' · '+formatTariffPrice(data.pendingOrder.amount)+' · '+data.pendingOrder.periodMonths+' мес.</p><p>Статус: ожидает оплаты.</p><button type="button" class="secondary" data-pay-order="'+String(data.pendingOrder.id).replace(/[^a-zA-Z0-9_-]/g,"")+'">Оплатить</button>';const payButton=pending.querySelector("[data-pay-order]");payButton?.addEventListener("click",async()=>{payButton.disabled=true;payButton.textContent="Открываем оплату…";try{const response=await fetch("/api/organization/orders/"+encodeURIComponent(data.pendingOrder.id)+"/payment",{method:"POST",headers:{Accept:"application/json"}}),payment=await response.json();if(!response.ok)throw Error(payment.error||"Не удалось начать оплату");location.assign(payment.paymentUrl)}catch(error){payButton.disabled=false;payButton.textContent="Повторить оплату";$("tariffSwitchResult").textContent=error.message}})}else{pending.hidden=true;pending.innerHTML=""}
  if(data.scheduledChange){const scheduled=data.tariffs.find(t=>t.id===data.scheduledChange.tariffId);current.textContent+=" Запланировано изменение на тариф «"+(scheduled?.name||"")+'» с '+new Date(data.scheduledChange.effectiveAt).toLocaleDateString("ru-RU")+'.'}
 }
 async function loadTariffSwitchOptions(){
@@ -315,7 +315,7 @@ $("createTariffChangeOrder").addEventListener("click",async()=>{
  button.disabled=true;result.textContent="Создаём заказ…";
  try{const r=await fetch("/api/organization/tariff-change",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tariffId:selectedTariffId})}),data=await r.json();if(!r.ok)throw Error(data.error);
  if(data.mode==="immediate_free"){result.textContent="Тариф изменён на «"+data.tariffName+"».";await loadTariffSwitchOptions();return}
- result.textContent="Заказ №"+data.orderId+" создан на сумму "+formatTariffPrice(data.amount)+". Онлайн-оплата пока не подключена.";
+ result.textContent="Заказ №"+data.orderId+" создан на сумму "+formatTariffPrice(data.amount)+". Нажмите «Оплатить», чтобы перейти к форме Т-Банка.";
  await loadTariffSwitchOptions();
  }catch(error){result.textContent="Не удалось создать заказ: "+error.message;button.disabled=false}
 });
