@@ -16,7 +16,7 @@ function main() {
   assert.match(page, /fetch\("\/api\/public\/tariffs"/);
   assert.match(page, /fetch\("\/api\/orders"/);
   assert.match(page, /Idempotency-Key/);
-  assert.match(page, /api\\/orders\\/\+encodeURIComponent\(result\.id\)\+"\\/payment"/);
+  assert.ok(page.includes('fetch("/api/orders/"+encodeURIComponent(result.id)+"/payment"'));
   assert.match(page, /payment\.paymentUrl/);
   assert.match(page, /location\.assign\(payment\.paymentUrl\)/);
   assert.match(page, /защищённая платёжная форма Т-Банка/i);
