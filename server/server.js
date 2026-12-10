@@ -51,7 +51,7 @@ async function recordSystemEvent(orgId,type,description,payload={},eventKey=null
 
 function tbankConfig(){
  const terminalKey=String(process.env.TBANK_TERMINAL_KEY||"").trim(),password=String(process.env.TBANK_TERMINAL_PASSWORD||"").trim();
- return {terminalKey,password,apiUrl:String(process.env.TBANK_API_URL||"https://rest-api-test.tinkoff.ru/v2/Init").trim(),notificationUrl:String(process.env.TBANK_NOTIFICATION_URL||PUBLIC_URL+"/api/payments/tbank/notification").trim(),successUrl:String(process.env.TBANK_SUCCESS_URL||PUBLIC_URL+"/payment-result").trim(),failUrl:String(process.env.TBANK_FAIL_URL||PUBLIC_URL+"/payment-result").trim()};
+ return {terminalKey,password,apiUrl:String(process.env.TBANK_API_URL||"https://rest-api-test.tinkoff.ru/v2/Init").trim(),receiptTaxation:String(process.env.TBANK_RECEIPT_TAXATION||"").trim(),receiptTax:String(process.env.TBANK_RECEIPT_TAX||"").trim(),notificationUrl:String(process.env.TBANK_NOTIFICATION_URL||PUBLIC_URL+"/api/payments/tbank/notification").trim(),successUrl:String(process.env.TBANK_SUCCESS_URL||PUBLIC_URL+"/payment-result").trim(),failUrl:String(process.env.TBANK_FAIL_URL||PUBLIC_URL+"/payment-result").trim()};
 }
 async function createTbankPaymentForOrder(orderId){
  const client=await pgStore.pool.connect();
@@ -66,7 +66,12 @@ async function createTbankPaymentForOrder(orderId){
   if(!config.terminalKey||!config.password)throw Object.assign(new Error("Оплата ещё не активирована. Дождитесь настройки терминала Т-Банка."),{statusCode:503});
   const attempt=Number(order.payment_attempt||0)+1,providerOrderId=String(order.id)+"-"+attempt;
   const snapshot=order.snapshot||{},description="TourBoard: "+String(snapshot.tariffName||"тариф").slice(0,100);
-  const payment=await initTbankPayment({terminalKey:config.terminalKey,password:config.password,amount:Math.round(Number(order.amount)*100),orderId:providerOrderId,email:order.buyer_email,description,notificationUrl:config.notificationUrl,successUrl:config.successUrl+"?orderId="+encodeURIComponent(order.id),failUrl:config.failUrl+"?orderId="+encodeURIComponent(order.id)+"&result=failed",apiUrl:config.apiUrl});
+  const payment=await initTbankPayment({terminalKey:config.terminalKey,password:config.password,amount:Math.round(Number(order.amount)*100),orderId:providerOrderId,email:order.buyer_email,description,notificationUrl:config.notificationUrl,successUrl:config.successUrl+"?orderId="+encodeURIComponent(order.id),failUrl:config.failUrl+"?orderId="+encodeURIComponent(order.id)+"&result=failed",apiUrl:config.apiUrl,receipt:config.receiptTaxation?(()=>{
+   if(!config.receiptTax)throw new Error("Для подключённой онлайн-кассы укажите TBANK_RECEIPT_TAX");
+   const amountKopecks=Math.round(Number(order.amount)*100);
+   const itemName=("Доступ к сервису TourBoard — "+String(snapshot.tariffName||"тариф")).slice(0,128);
+   return {Email:order.buyer_email.length<=64?order.buyer_email:undefined,Taxation:config.receiptTaxation,Items:[{Name:itemName,Price:amountKopecks,Quantity:1,Amount:amountKopecks,PaymentMethod:"full_payment",PaymentObject:"service",Tax:config.receiptTax}]};
+  })():undefined});
   await client.query("UPDATE orders SET payment_provider='tbank',provider_payment_id=$2,provider_order_id=$3,payment_url=$4,payment_attempt=$5,updated_at=NOW() WHERE id=$1",[order.id,payment.paymentId,providerOrderId,payment.paymentUrl,attempt]);
   await client.query("COMMIT");
   return {paymentUrl:payment.paymentUrl,paymentId:payment.paymentId,reused:false};
