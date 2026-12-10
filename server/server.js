@@ -1619,7 +1619,7 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
  }
  const adminOrderPaymentMatch=u.pathname.match(/^\/api\/organization\/orders\/([^/]+)\/payment$/);
  if(req.method==="POST"&&adminOrderPaymentMatch){
-  const user=requireAdmin(req,res);if(!user)return;
+  const user=currentUser(req);if(!user)return send(res,401,{error:"Требуется авторизация"});if(user.role!=="admin")return send(res,403,{error:"Доступно только администратору"});
   try{
    const orderId=decodeURIComponent(adminOrderPaymentMatch[1]);
    const order=await pgStore.pool.query("SELECT id,organization_id,snapshot FROM orders WHERE id=$1",[orderId]);
