@@ -51,7 +51,7 @@ async function recordSystemEvent(orgId,type,description,payload={},eventKey=null
 
 function tbankConfig(){
  const terminalKey=String(process.env.TBANK_TERMINAL_KEY||"").trim(),password=String(process.env.TBANK_TERMINAL_PASSWORD||"").trim();
- return {terminalKey,password,apiUrl:String(process.env.TBANK_API_URL||"https://securepay.tinkoff.ru/v2/Init").trim(),notificationUrl:String(process.env.TBANK_NOTIFICATION_URL||PUBLIC_URL+"/api/payments/tbank/notification").trim(),successUrl:String(process.env.TBANK_SUCCESS_URL||PUBLIC_URL+"/payment-result").trim(),failUrl:String(process.env.TBANK_FAIL_URL||PUBLIC_URL+"/payment-result").trim()};
+ return {terminalKey,password,apiUrl:String(process.env.TBANK_API_URL||"https://rest-api-test.tinkoff.ru/v2/Init").trim(),notificationUrl:String(process.env.TBANK_NOTIFICATION_URL||PUBLIC_URL+"/api/payments/tbank/notification").trim(),successUrl:String(process.env.TBANK_SUCCESS_URL||PUBLIC_URL+"/payment-result").trim(),failUrl:String(process.env.TBANK_FAIL_URL||PUBLIC_URL+"/payment-result").trim()};
 }
 async function createTbankPaymentForOrder(orderId){
  const client=await pgStore.pool.connect();
