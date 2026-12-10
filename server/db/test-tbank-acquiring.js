@@ -1,6 +1,8 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const {createToken,verifyToken,initPayment} = require("../tbank-acquiring");
 
 async function main() {
@@ -32,6 +34,19 @@ async function main() {
     assert.equal(sent.body.PayType,"O");
     assert.equal(sent.body.DATA.Email,"client@example.com");
   }finally{global.fetch=originalFetch}
+  const root=path.join(__dirname,"..");
+  const server=fs.readFileSync(path.join(root,"server.js"),"utf8");
+  const cabinet=fs.readFileSync(path.join(root,"public","cabinet.js"),"utf8");
+  const checkout=fs.readFileSync(path.join(root,"public","tariff-request.html"),"utf8");
+  const resultPage=fs.readFileSync(path.join(root,"public","payment-result.html"),"utf8");
+  assert.match(server,/api\\/payments\\/tbank\\/notification/);
+  assert.match(server,/api\\/orders\\/\(\[\^\/\]\+\)\\/payment/);
+  assert.match(server,/applyConfirmedTbankOrder/);
+  assert.match(server,/Status===\"CONFIRMED\"/);
+  assert.match(cabinet,/data-pay-order/);
+  assert.match(cabinet,/api\\/organization\\/orders\\/.*\\/payment/);
+  assert.match(checkout,/api\\/orders\\/.*\\/payment/);
+  assert.match(resultPage,/api\\/orders\\/.*\\/status/);
   console.log("T-Bank acquiring tests passed: request/notification signatures, nested DATA exclusion, safe missing credentials, signed Init and PaymentURL response.");
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
