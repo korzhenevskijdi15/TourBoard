@@ -58,7 +58,7 @@ function tariffs(tariffData=[]){
  const templateNames={detailed:"Универсальный",simple:"Строгий","cards-scroll":"Карточки с прокруткой",modern:"Современный",travel:"Морской бриз",journal:"Журнал",premium:"Премиум"};
  const families=[{key:"Старт",title:"Старт",description:"Для небольших агентств и тех, кто начинает работать с TourBoard.",popular:false},{key:"Команда",title:"Команда",description:"Для растущих агентств и совместной работы сотрудников.",popular:true},{key:"Агентство",title:"Агентство",description:"Для крупных команд с расширенными возможностями аналитики.",popular:false}];
  const money=value=>new Intl.NumberFormat("ru-RU",{maximumFractionDigits:0}).format(Number(value)||0)+" ₽";
- const helpTip=(title,body)=>'<details class="pricing-help"><summary aria-label="Подробнее: '+esc(title)+'">?</summary><div class="pricing-tooltip" role="tooltip"><strong>'+esc(title)+'</strong>'+body+'</div></details>';
+ const helpTip=(title,body)=>'<details class="pricing-help"><summary aria-label="Подробнее: '+esc(title)+'">?</summary><div class="pricing-tooltip" role="tooltip"><button type="button" class="pricing-tooltip-close" aria-label="Закрыть подсказку">×</button><strong>'+esc(title)+'</strong>'+body+'</div></details>';
  const periods=[1,3,6,12].filter(period=>tariffs.some(t=>Number((t.periodPrices||{})[String(period)]||0)>0));
  const selected=periods.includes(1)?1:(periods[0]||1);
  const periodButtons=[1,3,6,12].map((period,index)=>'<button type="button" data-period="'+period+'" class="'+(period===selected?'active':'')+'"'+(periods.includes(period)?'':' hidden')+'>'+period+' мес.</button>').join("");
