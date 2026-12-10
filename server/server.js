@@ -118,7 +118,7 @@ async function applyConfirmedTbankOrder(client,order){
    else if(!purpose)throw new Error("Для действующей организации смена тарифа оформляется через личный кабинет");
   }
   if(purpose!=="tariff_downgrade"){
-   org.accessType="paid";org.accessExpiresAt=accessExpiresAt;org.accessStartsAt=accessStartsAt;
+   org.accessType="paid";org.accessExpiresAt=accessExpiresAt;org.accessStartsAt=accessStartsAt;org.accessSuspensionMode=null;org.accessSuspendedImmediatelyAt=null;
    org.processedOrderResults={...processed,[order.id]:{accessStartsAt,accessExpiresAt,tariffId:org.tariffId}};
   }
  }
