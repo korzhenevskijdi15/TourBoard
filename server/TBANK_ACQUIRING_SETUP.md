@@ -8,7 +8,7 @@ Set these variables in the server's private environment (for this deployment, th
 
 - `TBANK_TERMINAL_KEY` — terminal identifier.
 - `TBANK_TERMINAL_PASSWORD` — terminal password. Keep secret.
-- `TBANK_API_URL` — API endpoint. For a test terminal use `https://rest-api-test.tinkoff.ru/v2/Init` after the VPS IP is allowlisted by T-Bank. For a DEMO test terminal use `https://securepay.tinkoff.ru/v2/Init`. For a live terminal use `https://securepay.tinkoff.ru/v2/Init`.
+- `TBANK_API_URL` — API endpoint. The safe default is `https://rest-api-test.tinkoff.ru/v2/Init` for a regular test-environment terminal; the VPS IP must be allowlisted by T-Bank. For a terminal whose key has the `DEMO` suffix use `https://securepay.tinkoff.ru/v2/Init`. For a live terminal use `https://securepay.tinkoff.ru/v2/Init`.
 - `TBANK_NOTIFICATION_URL` — `https://tourboard.online/api/payments/tbank/notification` (this is also the default).
 - `TBANK_SUCCESS_URL` — optional, defaults to `https://tourboard.online/payment-result`.
 - `TBANK_FAIL_URL` — optional, defaults to `https://tourboard.online/payment-result`.
