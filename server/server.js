@@ -1129,11 +1129,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    await finalize.query("BEGIN");
    const current=await finalize.query("SELECT id,amount,status,organization_id,refund_status FROM orders WHERE id=$1 FOR UPDATE",[orderId]);
    if(!current.rowCount)throw new Error("Заказ не найден при сохранении возврата");
-   if(current.rows[0].refund_status==="refunded"){
-    finalization={alreadyRefunded:true,organizationId:current.rows[0].organization_id||null,hasOtherActiveAccess:false};
-   }else{
-    finalization=await applyConfirmedTbankRefund(finalize,current.rows[0],"tbank_refund",user.id);
-   }
+   finalization=await applyConfirmedTbankRefund(finalize,current.rows[0],"tbank_refund",user.id);
    await finalize.query("COMMIT");
   }catch(error){
    await finalize.query("ROLLBACK").catch(()=>{});
