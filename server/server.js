@@ -1186,7 +1186,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const where=conditions.length?" WHERE "+conditions.join(" AND "):"";
    const page=Math.max(1,Math.min(100000,Number.parseInt(u.searchParams.get("page")||"1",10)||1)),pageSize=50,offset=(page-1)*pageSize;
    const countResult=await pgStore.pool.query("SELECT COUNT(*)::int AS total FROM orders"+where,params);
-   const ordersResult=await pgStore.pool.query("SELECT id,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot,created_at,paid_at,access_starts_at,access_expires_at,organization_id,refund_status,refund_amount,refunded_at FROM orders"+where+" ORDER BY created_at DESC,id DESC LIMIT $"+(params.length+1)+" OFFSET $"+(params.length+2),[...params,pageSize,offset]);
+   const ordersResult=await pgStore.pool.query("SELECT id,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot,created_at,paid_at,access_starts_at,access_expires_at,organization_id,payment_provider,refund_status,refund_amount,refunded_at FROM orders"+where+" ORDER BY created_at DESC,id DESC LIMIT $"+(params.length+1)+" OFFSET $"+(params.length+2),[...params,pageSize,offset]);
    return send(res,200,{orders:ordersResult.rows.map(row=>({...row,amount:Number(row.amount),period_months:Number(row.period_months),snapshot:row.snapshot||{}})),total:countResult.rows[0]?.total||0,page,pageSize,statuses:allowedStatuses});
   }catch(error){console.error("Creator orders list error:",error.message);return send(res,503,{error:"Не удалось загрузить список заказов"})}
  }
