@@ -5,7 +5,7 @@
     "start": "node server.js",
     "db:migrate-json": "node scripts/migrate-json-to-postgres.js",
     "test:db": "node db/test-migrations.js",
-    "test": "npm run test:db && npm run test:mail && npm run test:notifications && npm run test:access && npm run test:timezone && npm run test:organization-archive && npm run test:organization-deletion && npm run test:creator-notifications && npm run test:creator-event-export && npm run test:orders && npm run test:manual-orders && npm run test:public-order-page && npm run test:creator-orders && npm run test:creator-event-access && npm run test:notification-bell && npm run test:auto-renewal && npm run test:tariff-change && npm run test:trial && npm run test:public-trial",
+    "test": "npm run test:db && npm run test:mail && npm run test:notifications && npm run test:access && npm run test:timezone && npm run test:organization-archive && npm run test:organization-deletion && npm run test:creator-notifications && npm run test:creator-event-export && npm run test:orders && npm run test:manual-orders && npm run test:public-order-page && npm run test:creator-orders && npm run test:creator-event-access && npm run test:notification-bell && npm run test:auto-renewal && npm run test:tariff-change && npm run test:trial && npm run test:public-trial && npm run test:tbank",
     "test:notifications": "node db/test-subscription-notifications.js",
     "test:access": "node db/test-subscription-access.js",
     "test:timezone": "node db/test-time-zone.js",
@@ -23,7 +23,8 @@
     "test:tariff-change": "node db/test-tariff-change.js",
     "test:trial": "node db/test-trial-period.js",
     "test:mail": "node db/test-mail.js",
-    "test:public-trial": "node db/test-public-trial.js"
+    "test:public-trial": "node db/test-public-trial.js",
+    "test:tbank": "node db/test-tbank-acquiring.js"
   },
   "dependencies": {
     "nodemailer": "^7.0.10",
