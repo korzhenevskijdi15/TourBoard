@@ -5,6 +5,15 @@
 <meta name="theme-color" content="#f5f8fc">
 <title>Тестовый период TourBoard — 7 дней бесплатно</title>
 <meta name="description" content="Получите 7 дней бесплатного доступа к TourBoard на тарифе Агентство. Укажите почту, чтобы создать аккаунт.">
+<script type="text/javascript">
+ (function(m,e,t,r,i,k,a){
+  m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
+  m[i].l=1*new Date();
+  for(var j=0;j<document.scripts.length;j++){if(document.scripts[j].src===r){return;}}
+  k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
+ })(window,document,'script','https://mc.yandex.ru/metrika/tag.js?id=114930639','ym');
+ ym(114930639,'init',{ssr:true,webvisor:true,clickmap:true,ecommerce:"dataLayer",referrer:document.referrer,url:location.href,accurateTrackBounce:true,trackLinks:true});
+</script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -56,6 +65,7 @@ h1 span{color:var(--primary)}
 </style>
 </head>
 <body>
+<noscript><div><img src="https://mc.yandex.ru/watch/114930639" style="position:absolute;left:-9999px" alt=""></div></noscript>
 <main class="trial-shell">
 <header class="trial-top">
 <a class="brand" href="/" aria-label="TourBoard — на главную"><img src="/logo/tourboard-logo.png" alt="TourBoard"></a>
@@ -95,7 +105,7 @@ h1 span{color:var(--primary)}
   event.preventDefault();if(!email.reportValidity())return;
   registeredEmail=email.value.trim().toLowerCase();submit.disabled=true;resend.hidden=true;show("info","Оформляем тестовый период…");
   try{
-   const data=await send("/api/public/trial");created=true;email.disabled=true;submit.hidden=true;
+   const data=await send("/api/public/trial");if(typeof ym==="function")ym(114930639,"reachGoal","trial_request_success");created=true;email.disabled=true;submit.hidden=true;
    if(data.emailSent){show("success","Готово! Тестовый период на 7 дней активирован. Ссылка для создания пароля отправлена на "+registeredEmail+". Проверьте также папку «Спам».");}
    else{show("info",data.message||"Тестовый период создан. Письмо не отправлено — запросите повторную отправку ссылки.");resend.hidden=false;}
   }catch(error){show("error",error.message);submit.disabled=false;if(/уже использовался|уже существует/.test(error.message))show("info",error.message+" Если вы уже оформляли тестовый период, проверьте почту или войдите в личный кабинет.");}
