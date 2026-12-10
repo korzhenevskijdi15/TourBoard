@@ -87,7 +87,7 @@ async function getPaymentState({terminalKey,password,paymentId,apiUrl}) {
   if (!String(paymentId||"").trim() || String(paymentId).length>20) throw new Error("Некорректный идентификатор платежа Т-Банка");
   const payload={TerminalKey:terminalKey,PaymentId:String(paymentId)};
   payload.Token=createToken(payload,password);
-  const endpoint=String(apiUrl||"https://securepay.tinkoff.ru/v2/Init").replace(/\\/Init\\/?$/i,"/GetState");
+  const endpoint=String(apiUrl||"https://securepay.tinkoff.ru/v2/Init").replace(/Init$/i,"GetState");
   const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});
   const result=await response.json().catch(()=>({}));
   if(result.Token&&!verifyToken(result,password))throw new Error("Не удалось проверить подпись ответа Т-Банка при проверке статуса");
