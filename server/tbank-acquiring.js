@@ -20,7 +20,7 @@ function verifyToken(params, password) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-async function initPayment({terminalKey, password, amount, orderId, email, description, notificationUrl, successUrl, failUrl, apiUrl}) {
+async function initPayment({terminalKey, password, amount, orderId, email, description, notificationUrl, successUrl, failUrl, apiUrl, receipt}) {
   if (!terminalKey || !password) throw new Error("Онлайн-оплата Т-Банка ещё не настроена на сервере");
   if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error("Некорректная сумма платежа");
   const payload = {
@@ -35,6 +35,8 @@ async function initPayment({terminalKey, password, amount, orderId, email, descr
     FailURL: failUrl,
     DATA: {Email: email}
   };
+  if (email.length > 100) throw new Error("Email для передачи в платёжную форму не должен превышать 100 символов");
+  if (receipt) payload.Receipt = receipt;
   payload.Token = createToken(payload, password);
   const response = await fetch(apiUrl || "https://rest-api-test.tinkoff.ru/v2/Init", {
     method: "POST",
