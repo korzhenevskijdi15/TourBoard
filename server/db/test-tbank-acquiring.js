@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const {createToken,verifyToken,initPayment} = require("../tbank-acquiring");
+const {createToken,verifyToken,initPayment,cancelPayment} = require("../tbank-acquiring");
 
 async function main() {
   const password = "test-terminal-password";
@@ -38,6 +38,23 @@ async function main() {
     assert.equal(sent.body.Receipt.Items[0].MeasurementUnit,"шт");
     assert.equal(sent.body.Receipt.Items[0].Tax,"none");
   }finally{global.fetch=originalFetch}
+  let cancelRequest;
+  global.fetch=async(url,options)=>{
+    cancelRequest={url,body:JSON.parse(options.body)};
+    const response={Success:true,PaymentId:"123456",Status:"REFUNDED",Amount:149000,TerminalKey:"TEST123"};
+    response.Token=createToken(response,password);
+    return {ok:true,json:async()=>response};
+  };
+  try{
+    const refund=await cancelPayment({terminalKey:"TEST123",password,paymentId:"123456",amount:149000,apiUrl:"https://securepay.tinkoff.ru/v2/Init"});
+    assert.equal(refund.status,"REFUNDED");
+    assert.equal(refund.paymentId,"123456");
+    assert.equal(cancelRequest.url,"https://securepay.tinkoff.ru/v2/Cancel");
+    assert.equal(cancelRequest.body.PaymentId,"123456");
+    assert.equal(cancelRequest.body.Amount,149000);
+    assert.equal(cancelRequest.body.Token,createToken(cancelRequest.body,password));
+  }finally{global.fetch=originalFetch}
+  await assert.rejects(()=>cancelPayment({terminalKey:"TEST123",password,paymentId:"bad",amount:100,apiUrl:"https://securepay.tinkoff.ru/v2/Init"}),/идентификатор/);
   const root=path.join(__dirname,"..");
   const server=fs.readFileSync(path.join(root,"server.js"),"utf8");
   const cabinet=fs.readFileSync(path.join(root,"public","cabinet.js"),"utf8");
@@ -52,6 +69,6 @@ async function main() {
   assert.ok(cabinet.includes("/api/organization/orders/"));
   assert.ok(checkout.includes("/api/orders/"));
   assert.ok(resultPage.includes("/api/orders/"));
-  console.log("T-Bank acquiring tests passed: request/notification signatures, nested DATA exclusion, safe missing credentials, signed Init and PaymentURL response.");
+  console.log("T-Bank acquiring tests passed: Init, signed Cancel/full refund, request and notification signatures, safe missing credentials.");
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
