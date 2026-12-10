@@ -435,3 +435,11 @@ body{color:var(--tb-ink)}
 /* FAQ inline links: emphasize destinations without changing the existing accordion layout. */
 .faq-answer a.faq-inline-link{color:#4b2fb5;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;font-weight:750}
 .faq-answer a.faq-inline-link:hover{color:#38218f;text-decoration-thickness:2px}
+
+/* FAQ: показываем только выбранную категорию */
+.faq-answers .faq-group{display:none}
+.faq-answers .faq-group:first-child{display:block}
+.faq-layout:has(.faq-group:target) .faq-group{display:none}
+.faq-layout:has(.faq-group:target) .faq-group:target{display:block}
+.faq-layout:has(#faq-category-1:target) #faq-cats a[href="#faq-category-1"],.faq-layout:has(#faq-category-2:target) #faq-cats a[href="#faq-category-2"],.faq-layout:has(#faq-category-3:target) #faq-cats a[href="#faq-category-3"],.faq-layout:has(#faq-category-4:target) #faq-cats a[href="#faq-category-4"],.faq-layout:has(#faq-category-5:target) #faq-cats a[href="#faq-category-5"]{background:#eaf3ff;color:var(--blue)}
+.faq-categories .category-button{ text-decoration:none }
