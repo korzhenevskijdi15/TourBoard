@@ -36,7 +36,7 @@ async function initPayment({terminalKey, password, amount, orderId, email, descr
     DATA: {Email: email}
   };
   payload.Token = createToken(payload, password);
-  const response = await fetch(apiUrl || "https://securepay.tinkoff.ru/v2/Init", {
+  const response = await fetch(apiUrl || "https://rest-api-test.tinkoff.ru/v2/Init", {
     method: "POST",
     headers: {"Content-Type": "application/json", "Accept": "application/json"},
     body: JSON.stringify(payload),
