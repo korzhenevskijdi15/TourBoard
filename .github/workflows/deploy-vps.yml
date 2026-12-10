@@ -45,6 +45,8 @@ jobs:
           node --check server/server.js
           node --check server/creator-notifications.js
           node --check server/order-service.js
+          node --check server/tbank-acquiring.js
+          node --check server/db/test-tbank-acquiring.js
           node --check server/db/test-order-foundation.js
           node --check server/db/test-creator-notifications.js
           node --check server/creator-event-export.js
