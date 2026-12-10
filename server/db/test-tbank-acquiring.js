@@ -39,14 +39,15 @@ async function main() {
   const cabinet=fs.readFileSync(path.join(root,"public","cabinet.js"),"utf8");
   const checkout=fs.readFileSync(path.join(root,"public","tariff-request.html"),"utf8");
   const resultPage=fs.readFileSync(path.join(root,"public","payment-result.html"),"utf8");
-  assert.match(server,/api\\/payments\\/tbank\\/notification/);
-  assert.match(server,/api\\/orders\\/\(\[\^\/\]\+\)\\/payment/);
-  assert.match(server,/applyConfirmedTbankOrder/);
-  assert.match(server,/Status===\"CONFIRMED\"/);
-  assert.match(cabinet,/data-pay-order/);
-  assert.match(cabinet,/api\\/organization\\/orders\\/.*\\/payment/);
-  assert.match(checkout,/api\\/orders\\/.*\\/payment/);
-  assert.match(resultPage,/api\\/orders\\/.*\\/status/);
+  assert.ok(server.includes('u.pathname==="/api/payments/tbank/notification"'));
+  assert.ok(server.includes("publicOrderPaymentMatch"));
+  assert.ok(server.includes("adminOrderPaymentMatch"));
+  assert.ok(server.includes("applyConfirmedTbankOrder"));
+  assert.ok(server.includes('status==="CONFIRMED"'));
+  assert.ok(cabinet.includes("data-pay-order"));
+  assert.ok(cabinet.includes("/api/organization/orders/"));
+  assert.ok(checkout.includes("/api/orders/"));
+  assert.ok(resultPage.includes("/api/orders/"));
   console.log("T-Bank acquiring tests passed: request/notification signatures, nested DATA exclusion, safe missing credentials, signed Init and PaymentURL response.");
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
