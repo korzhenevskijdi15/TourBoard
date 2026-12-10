@@ -58,6 +58,11 @@ async function main() {
     );
 
     const loaded = await store.initialize(schemaSql, migrations);
+    const paymentAttemptColumns = await bootstrap.query("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='orders' AND column_name IN ('provider_order_id','payment_url','payment_attempt')");
+    assert.equal(paymentAttemptColumns.rowCount, 3, "T-Bank payment attempt fields must be migrated");
+    const paymentEventTable = await bootstrap.query("SELECT to_regclass('payment_webhook_events') AS table_name");
+    assert.equal(paymentEventTable.rows[0].table_name, "payment_webhook_events", "The payment webhook inbox must exist");
+
     assert.equal(loaded.tariffs[tariffId]?.monthlyPrice, 1490, "The store should load the legacy tariff seeded before migrations");
     const inAppTable = await bootstrap.query("SELECT to_regclass('organization_notifications') AS table_name");
     assert.equal(inAppTable.rows[0].table_name, "organization_notifications", "The in-app organization notification table must be migrated");
