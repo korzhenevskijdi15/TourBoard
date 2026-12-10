@@ -62,10 +62,13 @@
   try{
    const response=await fetch("/api/orders",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","Idempotency-Key":idempotencyKey},body:JSON.stringify({tariffId:String(tariff.id),periodMonths:Number(periodSelect.value),email:email.value})});
    const result=await response.json();if(!response.ok)throw new Error(result.error||"Не удалось создать заказ");
-   show("success","Заказ создан. Номер: "+result.id+". Статус: "+(result.status==="pending"?"ожидает оплаты":result.status)+". Сумма: "+money(result.amount)+". Онлайн-оплата пока недоступна — повторно отправлять форму не нужно.");
+   show("notice","Заказ создан. Номер: "+result.id+". Сумма: "+money(result.amount)+". Открываем защищённую платёжную форму Т-Банка…");
+   submit.textContent="Открываем оплату…";
+   const paymentResponse=await fetch("/api/orders/"+encodeURIComponent(result.id)+"/payment",{method:"POST",headers:{Accept:"application/json"}});
+   const payment=await paymentResponse.json();if(!paymentResponse.ok)throw new Error(payment.error||"Не удалось открыть оплату");
    form.querySelectorAll("input,select,button").forEach(control=>control.disabled=true);
-   document.getElementById("summary").scrollIntoView({block:"nearest"});
-  }catch(error){show("error",error.message||"Не удалось создать заказ. Попробуйте ещё раз.");submit.disabled=false;submit.textContent="Повторить создание заказа";}
+   location.assign(payment.paymentUrl);
+  }catch(error){show("error",error.message||"Не удалось создать заказ. Попробуйте ещё раз.");submit.disabled=false;submit.textContent="Повторить оплату";}
  });
  load();
 })();
