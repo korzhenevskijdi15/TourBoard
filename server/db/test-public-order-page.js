@@ -16,10 +16,11 @@ function main() {
   assert.match(page, /fetch\("\/api\/public\/tariffs"/);
   assert.match(page, /fetch\("\/api\/orders"/);
   assert.match(page, /Idempotency-Key/);
-  assert.match(page, /result\.status/);
-  assert.match(page, /после проверки и подтверждения оплаты Создателем TourBoard автоматически создаст организацию и администратора/i);
-  assert.match(page, /Ожидает оплаты/);
-  console.log("Public order page tests passed: inline script syntax, tariff/email fields, public tariff loading, idempotent order creation, and manual-confirmation messaging.");
+  assert.match(page, /api\\/orders\\/\+encodeURIComponent\(result\.id\)\+"\\/payment"/);
+  assert.match(page, /payment\.paymentUrl/);
+  assert.match(page, /location\.assign\(payment\.paymentUrl\)/);
+  assert.match(page, /защищённая платёжная форма Т-Банка/i);
+  console.log("Public order page tests passed: inline script syntax, tariff/email fields, idempotent order creation and T-Bank payment redirect.");
 }
 
 main();
