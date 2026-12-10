@@ -1595,6 +1595,49 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
   }catch(error){if(client)await client.query("ROLLBACK").catch(()=>{});console.error("Public trial resend error:",error.message);return send(res,400,{error:error.message||"Не удалось отправить ссылку"});}
   finally{client?.release();}
  }
+
+ if(req.method==="POST"&&u.pathname==="/api/payments/tbank/notification"){
+  try{
+   const notification=await body(req);
+   await processTbankNotification(notification);
+   res.writeHead(200,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"});return res.end("OK");
+  }catch(error){
+   console.error("T-Bank notification error:",error.message);
+   res.writeHead(500,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"});return res.end("ERROR");
+  }
+ }
+ const publicOrderPaymentMatch=u.pathname.match(/^\/api\/orders\/([^/]+)\/payment$/);
+ if(req.method==="POST"&&publicOrderPaymentMatch){
+  try{
+   const orderId=decodeURIComponent(publicOrderPaymentMatch[1]);
+   const order=await pgStore.pool.query("SELECT id,organization_id,snapshot FROM orders WHERE id=$1",[orderId]);
+   if(!order.rowCount)return send(res,404,{error:"Заказ не найден"});
+   if(order.rows[0].organization_id||order.rows[0].snapshot?.orderPurpose)return send(res,403,{error:"Этот заказ оплачивается из личного кабинета организации"});
+   const payment=await createTbankPaymentForOrder(orderId);
+   return send(res,200,{ok:true,paymentUrl:payment.paymentUrl,paymentId:payment.paymentId,reused:payment.reused});
+  }catch(error){console.error("Public T-Bank payment init error:",error.message);return send(res,error.statusCode||503,{error:error.message||"Не удалось начать оплату"})}
+ }
+ const adminOrderPaymentMatch=u.pathname.match(/^\/api\/organization\/orders\/([^/]+)\/payment$/);
+ if(req.method==="POST"&&adminOrderPaymentMatch){
+  const user=requireAdmin(req,res);if(!user)return;
+  try{
+   const orderId=decodeURIComponent(adminOrderPaymentMatch[1]);
+   const order=await pgStore.pool.query("SELECT id,organization_id,snapshot FROM orders WHERE id=$1",[orderId]);
+   if(!order.rowCount||order.rows[0].organization_id!==user.id||!["tariff_upgrade","tariff_downgrade"].includes(String(order.rows[0].snapshot?.orderPurpose||"")))return send(res,404,{error:"Заказ на смену тарифа не найден"});
+   const payment=await createTbankPaymentForOrder(orderId);
+   return send(res,200,{ok:true,paymentUrl:payment.paymentUrl,paymentId:payment.paymentId,reused:payment.reused});
+  }catch(error){console.error("Organization T-Bank payment init error:",error.message);return send(res,error.statusCode||503,{error:error.message||"Не удалось начать оплату"})}
+ }
+ const orderPaymentStatusMatch=u.pathname.match(/^\/api\/orders\/([^/]+)\/status$/);
+ if(req.method==="GET"&&orderPaymentStatusMatch){
+  try{
+   const orderId=decodeURIComponent(orderPaymentStatusMatch[1]);
+   const result=await pgStore.pool.query("SELECT id,status,amount,buyer_email,snapshot,organization_id,paid_at FROM orders WHERE id=$1",[orderId]);
+   if(!result.rowCount)return send(res,404,{error:"Заказ не найден"});
+   const order=result.rows[0];
+   return send(res,200,{id:order.id,status:order.status,amount:Number(order.amount),tariffName:order.snapshot?.tariffName||"",paidAt:order.paid_at||null,organizationCreated:!!order.organization_id});
+  }catch(error){console.error("Order payment status error:",error.message);return send(res,503,{error:"Не удалось проверить статус заказа"})}
+ }
  if(req.method==="POST"&&u.pathname==="/api/orders"){
    let client=null,transactionOpen=false;
    try{
@@ -1654,6 +1697,7 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
  if(req.method==="GET"&&["/features","/start","/examples","/faq","/offer"].includes(u.pathname))return sendPage(res,"site.html",u.pathname);
  if(req.method==="GET"&&u.pathname==="/tariff-request")return sendPage(res,"tariff-request.html");
  if(req.method==="GET"&&u.pathname==="/trial-request")return sendPage(res,"trial-request.html");
+ if(req.method==="GET"&&u.pathname==="/payment-result")return sendPage(res,"payment-result.html");
  if(req.method==="GET"&&u.pathname==="/login")return sendPage(res,"login.html");
  if(req.method==="GET"&&u.pathname==="/password-recovery")return sendPage(res,"password-recovery.html");
  if(req.method==="GET"&&u.pathname==="/create-password")return sendPage(res,"create-password.html");
