@@ -1,0 +1,53 @@
+"use strict";
+
+const crypto = require("node:crypto");
+
+function createToken(params, password) {
+  if (!password) throw new Error("Не задан пароль терминала Т-Банка");
+  const values = Object.entries(params || {})
+    .filter(([key, value]) => key !== "Token" && value !== null && value !== undefined && typeof value !== "object")
+    .map(([key, value]) => [key, String(value)]);
+  values.push(["Password", String(password)]);
+  values.sort(([a], [b]) => a.localeCompare(b));
+  return crypto.createHash("sha256").update(values.map(([, value]) => value).join(""), "utf8").digest("hex");
+}
+
+function verifyToken(params, password) {
+  const received = String(params?.Token || "").toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(received)) return false;
+  const expected = createToken(params, password);
+  const a = Buffer.from(received, "hex"), b = Buffer.from(expected, "hex");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+async function initPayment({terminalKey, password, amount, orderId, email, description, notificationUrl, successUrl, failUrl, apiUrl}) {
+  if (!terminalKey || !password) throw new Error("Онлайн-оплата Т-Банка ещё не настроена на сервере");
+  if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error("Некорректная сумма платежа");
+  const payload = {
+    TerminalKey: terminalKey,
+    Amount: amount,
+    OrderId: orderId,
+    Description: String(description || "Оплата тарифа TourBoard").slice(0, 250),
+    PayType: "O",
+    Language: "ru",
+    NotificationURL: notificationUrl,
+    SuccessURL: successUrl,
+    FailURL: failUrl,
+    DATA: {Email: email}
+  };
+  payload.Token = createToken(payload, password);
+  const response = await fetch(apiUrl || "https://securepay.tinkoff.ru/v2/Init", {
+    method: "POST",
+    headers: {"Content-Type": "application/json", "Accept": "application/json"},
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(20000)
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result.Success !== true || !result.PaymentURL || !result.PaymentId) {
+    throw new Error(String(result.Message || result.Details || "Т-Банк не смог создать платёж"));
+  }
+  if (result.Token && !verifyToken(result, password)) throw new Error("Не удалось проверить подпись ответа Т-Банка");
+  return {paymentId: String(result.PaymentId), paymentUrl: String(result.PaymentURL), status: String(result.Status || "NEW")};
+}
+
+module.exports = {createToken, verifyToken, initPayment};
