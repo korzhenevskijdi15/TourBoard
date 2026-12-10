@@ -54,7 +54,7 @@ async function main() {
     assert.equal(cancelRequest.body.Amount,149000);
     assert.equal(cancelRequest.body.Token,createToken(cancelRequest.body,password));
   }finally{global.fetch=originalFetch}
-  await assert.rejects(()=>cancelPayment({terminalKey:"TEST123",password,paymentId:"bad",amount:100,apiUrl:"https://securepay.tinkoff.ru/v2/Init"}),/идентификатор/);
+  await assert.rejects(()=>cancelPayment({terminalKey:"TEST123",password,paymentId:"",amount:100,apiUrl:"https://securepay.tinkoff.ru/v2/Init"}),/идентификатор/);
   const root=path.join(__dirname,"..");
   const server=fs.readFileSync(path.join(root,"server.js"),"utf8");
   const cabinet=fs.readFileSync(path.join(root,"public","cabinet.js"),"utf8");
