@@ -75,10 +75,25 @@ async function cancelPayment({terminalKey, password, paymentId, amount, apiUrl})
   const result = await response.json().catch(() => ({}));
   if (result.Token && !verifyToken(result,password)) throw Object.assign(new Error("Не удалось проверить подпись ответа Т-Банка на возврат"),{ambiguous:true});
   if (!response.ok || result.Success !== true) throw new Error(String(result.Message || result.Details || "Т-Банк не подтвердил возврат"));
-  if (String(result.Status || "").toUpperCase() !== "REFUNDED") {
-    throw Object.assign(new Error("Т-Банк принял запрос, но не подтвердил полный возврат. Статус: "+String(result.Status||"неизвестен")),{ambiguous:true});
+  const status=String(result.Status||"").toUpperCase();
+  if (!["REFUNDED","REFUNDING"].includes(status)) {
+    throw Object.assign(new Error("Т-Банк не подтвердил завершение возврата. Статус: "+(status||"неизвестен")),{ambiguous:true});
   }
-  return {paymentId:String(result.PaymentId||paymentId),status:String(result.Status),amount:Number(result.Amount??amount)};
+  return {paymentId:String(result.PaymentId||paymentId),status,amount:Number(result.Amount??amount),finalized:status==="REFUNDED"};
 }
 
-module.exports = {createToken, verifyToken, initPayment, cancelPayment};
+async function getPaymentState({terminalKey,password,paymentId,apiUrl}) {
+  if (!terminalKey || !password) throw new Error("Онлайн-оплата Т-Банка ещё не настроена на сервере");
+  if (!String(paymentId||"").trim() || String(paymentId).length>20) throw new Error("Некорректный идентификатор платежа Т-Банка");
+  const payload={TerminalKey:terminalKey,PaymentId:String(paymentId)};
+  payload.Token=createToken(payload,password);
+  const endpoint=String(apiUrl||"https://securepay.tinkoff.ru/v2/Init").replace(/\\/Init\\/?$/i,"/GetState");
+  const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});
+  const result=await response.json().catch(()=>({}));
+  if(result.Token&&!verifyToken(result,password))throw new Error("Не удалось проверить подпись ответа Т-Банка при проверке статуса");
+  if(!response.ok||result.Success!==true)throw new Error(String(result.Message||result.Details||"Т-Банк не вернул статус платежа"));
+  if(String(result.PaymentId||paymentId)!==String(paymentId))throw new Error("Т-Банк вернул статус другого платежа");
+  return {paymentId:String(result.PaymentId||paymentId),status:String(result.Status||"").toUpperCase(),amount:result.Amount==null?null:Number(result.Amount)};
+}
+
+module.exports = {createToken, verifyToken, initPayment, cancelPayment, getPaymentState};
