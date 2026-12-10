@@ -443,3 +443,7 @@ body{color:var(--tb-ink)}
 .faq-layout:has(.faq-group:target) .faq-group:target{display:block}
 .faq-layout:has(#faq-category-1:target) #faq-cats a[href="#faq-category-1"],.faq-layout:has(#faq-category-2:target) #faq-cats a[href="#faq-category-2"],.faq-layout:has(#faq-category-3:target) #faq-cats a[href="#faq-category-3"],.faq-layout:has(#faq-category-4:target) #faq-cats a[href="#faq-category-4"],.faq-layout:has(#faq-category-5:target) #faq-cats a[href="#faq-category-5"]{background:#eaf3ff;color:var(--blue)}
 .faq-categories .category-button{ text-decoration:none }
+
+/* When a category is selected, clear the static default active state on the first item. */
+.faq-layout:has(.faq-group:target) #faq-cats .category-button.active{background:transparent;color:var(--ink)}
+.faq-layout:has(#faq-category-0:target) #faq-cats a[href="#faq-category-0"]{background:#eaf3ff;color:var(--blue)}
