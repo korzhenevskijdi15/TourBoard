@@ -95,6 +95,17 @@ function getPublicStructuredData(path,meta,pageData={}){
   page.about={"@id":softwareId};
   if(path==="/")page.mainEntity={"@id":softwareId};
  }
+ if(path==="/start"){
+  page["@type"]="WebPage";
+  page.mainEntity={"@type":"HowTo","name":"Инструкция по созданию подборок туров в TourBoard","description":"Пошаговая инструкция: настройка организации, установка расширения Chrome, добавление предложений, сохранение подборки, отправка клиенту и просмотр статистики.","inLanguage":"ru-RU","step":[
+   {"@type":"HowToStep","position":1,"name":"Настройте организацию","text":"Заполните сведения об агентстве: название, логотип, контакты и приветственный текст."},
+   {"@type":"HowToStep","position":2,"name":"Установите расширение TourBoard для Chrome","text":"Установите расширение TourBoard из интернет-магазина Chrome. Оно помогает добавлять предложения с поддерживаемых туристических сайтов.","url":"https://chromewebstore.google.com/detail/tourboard/pnhhakielfikginbamegicaednabcbmi"},
+   {"@type":"HowToStep","position":3,"name":"Добавьте предложения в подборку","text":"На поддерживаемом сайте используйте кнопку добавления предложения. Выбранные варианты появятся в расширении, откуда можно перейти к сохранению подборки."},
+   {"@type":"HowToStep","position":4,"name":"Сохраните подборку и выберите клиента","text":"После добавления нужных вариантов сохраните подборку. Можно выбрать существующего клиента или создать нового."},
+   {"@type":"HowToStep","position":5,"name":"Оформите и отправьте подборку","text":"Откройте подборку в личном кабинете, выберите доступный шаблон, при необходимости отредактируйте информацию и отправьте клиенту по ссылке или электронной почте."},
+   {"@type":"HowToStep","position":6,"name":"Изучите статистику","text":"В разделе статистики подборки доступны показатели просмотров и взаимодействий. Состав показателей зависит от тарифа."}
+  ]};
+ }
  if(path==="/faq"){
   page["@type"]="FAQPage";
   page.mainEntity=faq.flatMap(([category,items])=>items.map(([question,answer])=>({"@type":"Question",name:question,acceptedAnswer:{"@type":"Answer",text:answer}})));
