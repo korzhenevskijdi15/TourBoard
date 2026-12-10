@@ -161,7 +161,7 @@ async function applyConfirmedTbankRefund(client,order,source="tbank_notification
 async function suspendOrganizationAfterTbankRefund(organizationId,hasOtherActiveAccess){
  if(!organizationId||hasOtherActiveAccess)return;
  const state=read(),org=state.organizations?.[organizationId];
- if(org){org.accessSuspensionMode="immediate";org.accessSuspendedImmediatelyAt=new Date().toISOString();await write(state);await pendingDbWrite;}
+ if(org&&org.accessSuspensionMode!=="immediate"){org.accessSuspensionMode="immediate";org.accessSuspendedImmediatelyAt=new Date().toISOString();await write(state);await pendingDbWrite;}
 }
 async function refreshTbankRefundStatus(orderId){
  const found=await pgStore.pool.query("SELECT id,amount,status,organization_id,payment_provider,provider_payment_id,refund_status FROM orders WHERE id=$1",[orderId]);
@@ -187,8 +187,7 @@ async function refreshTbankRefundStatus(orderId){
     const locked=await client.query("SELECT id,amount,status,organization_id,refund_status FROM orders WHERE id=$1 FOR UPDATE",[orderId]);
     if(!locked.rowCount)throw new Error("Заказ не найден");
     const current=locked.rows[0];
-    if(current.refund_status!=="refunded")result=await applyConfirmedTbankRefund(client,current,"tbank_get_state",null);
-    else result={alreadyRefunded:true,organizationId:current.organization_id||null,hasOtherActiveAccess:false};
+    result=await applyConfirmedTbankRefund(client,current,"tbank_get_state",null);
     await client.query("COMMIT");
    }catch(error){await client.query("ROLLBACK").catch(()=>{});throw error}
    finally{client.release()}
