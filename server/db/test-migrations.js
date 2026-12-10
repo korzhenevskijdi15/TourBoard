@@ -36,7 +36,8 @@ async function main() {
     "015_account_setup_tokens.sql",
     "016_booking_consents.sql",
     "017_optional_order_for_account_setup.sql",
-    "018_tbank_payment_attempts.sql"
+    "018_tbank_payment_attempts.sql",
+    "019_tbank_full_refunds.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });
@@ -62,6 +63,8 @@ async function main() {
     assert.equal(paymentAttemptColumns.rowCount, 3, "T-Bank payment attempt fields must be migrated");
     const paymentEventTable = await bootstrap.query("SELECT to_regclass('payment_webhook_events') AS table_name");
     assert.equal(paymentEventTable.rows[0].table_name, "payment_webhook_events", "The payment webhook inbox must exist");
+    const refundColumns = await bootstrap.query("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='orders' AND column_name IN ('refund_status','refund_amount','refunded_at','refund_error')");
+    assert.equal(refundColumns.rowCount, 4, "Full T-Bank refund tracking fields must be migrated");
 
     assert.equal(loaded.tariffs[tariffId]?.monthlyPrice, 1490, "The store should load the legacy tariff seeded before migrations");
     const inAppTable = await bootstrap.query("SELECT to_regclass('organization_notifications') AS table_name");

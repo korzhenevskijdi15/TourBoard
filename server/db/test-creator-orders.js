@@ -45,6 +45,13 @@ function main(){
  assert.match(client,/data-order-confirm/);
  assert.match(client,/data-order-resend-setup/);
  assert.match(client,/История статусов/);
- console.log("Creator orders tests passed: creator-only order APIs, manual confirmation, one-time account setup, searchable order list, and cabinet script syntax.");
+ assert.ok(server.includes("refund$"),"The creator refund route must be registered");
+ assert.match(server,/cancelTbankPayment/);
+ assert.match(server,/refund_status='refunded'/);
+ assert.match(server,/tbank_refund/);
+ assert.match(client,/data-order-refund/);
+ assert.match(client,/Полный возврат средств/);
+ assert.match(page,/id="creatorOrdersPanel"/);
+ console.log("Creator orders tests passed: creator-only order APIs, manual confirmation, full T-Bank refund controls, one-time account setup, searchable order list, and cabinet script syntax.");
 }
 main();

@@ -27,7 +27,7 @@ const scrypt=promisify(crypto.scrypt);
 const PORT=Number(process.env.PORT||8787),HOST=String(process.env.HOST||"0.0.0.0"),DATA=path.join(__dirname,"data.json"),PUBLIC_URL=String(process.env.PUBLIC_URL||"https://tourboard.online").replace(/\/$/,"");
 const {PostgresStore}=require("./db/postgres-store");
 const {addCalendarMonths,createAccountSetupToken,hashAccountSetupToken}=require("./order-provisioning");
-const {initPayment: initTbankPayment,verifyToken: verifyTbankToken}=require("./tbank-acquiring");
+const {initPayment: initTbankPayment,verifyToken: verifyTbankToken,cancelPayment: cancelTbankPayment}=require("./tbank-acquiring");
 const {createZip}=require("./organization-archive");
 const {createCreatorEventsXlsx}=require("./creator-event-export");
 const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");const {DEFAULT_TIME_ZONE,normalizeTimeZone,localDateTimeToISOString,localDateEndToISOString}=require("./time-zone");const {normalizeTrialEmail,createTrialPeriod,extendTrialPeriod}=require("./trial-period");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
@@ -118,7 +118,7 @@ async function applyConfirmedTbankOrder(client,order){
    else if(!purpose)throw new Error("Для действующей организации смена тарифа оформляется через личный кабинет");
   }
   if(purpose!=="tariff_downgrade"){
-   org.accessType="paid";org.accessExpiresAt=accessExpiresAt;org.accessStartsAt=accessStartsAt;
+   org.accessType="paid";org.accessExpiresAt=accessExpiresAt;org.accessStartsAt=accessStartsAt;org.accessSuspensionMode=null;org.accessSuspendedImmediatelyAt=null;
    org.processedOrderResults={...processed,[order.id]:{accessStartsAt,accessExpiresAt,tariffId:org.tariffId}};
   }
  }
@@ -1007,13 +1007,67 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   try{
    const orderId=decodeURIComponent(u.pathname.split("/").pop());
-   const result=await pgStore.pool.query("SELECT id,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot,created_at,paid_at,access_starts_at,access_expires_at,organization_id,payment_provider,provider_payment_id,updated_at FROM orders WHERE id=$1",[orderId]);
+   const result=await pgStore.pool.query("SELECT id,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot,created_at,paid_at,access_starts_at,access_expires_at,organization_id,payment_provider,provider_payment_id,refund_status,refund_amount,refunded_at,refund_error,updated_at FROM orders WHERE id=$1",[orderId]);
    if(!result.rowCount)return send(res,404,{error:"Заказ не найден"});
    const history=await pgStore.pool.query("SELECT id,previous_status,new_status,source,comment,actor_user_id,created_at FROM order_status_history WHERE order_id=$1 ORDER BY created_at ASC,id ASC",[orderId]);
    const row=result.rows[0];
    const admin=row.organization_id?db.users?.[row.organization_id]:null;
    return send(res,200,{order:{...row,amount:Number(row.amount),period_months:Number(row.period_months),snapshot:row.snapshot||{},passwordSetupPending:!!(admin&&!admin.passwordHash)},history:history.rows});
   }catch(error){console.error("Creator order detail error:",error.message);return send(res,503,{error:"Не удалось загрузить карточку заказа"})}
+ }
+
+ if(req.method==="POST"&&/^\/api\/creator\/orders\/[^/]+\/refund$/.test(u.pathname)){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  const orderId=decodeURIComponent(u.pathname.split("/").slice(-2,-1)[0]);
+  const client=await pgStore.pool.connect();let order=null;
+  try{
+   await client.query("BEGIN");
+   const locked=await client.query("SELECT id,amount,status,organization_id,payment_provider,provider_payment_id,refund_status FROM orders WHERE id=$1 FOR UPDATE",[orderId]);
+   if(!locked.rowCount){await client.query("ROLLBACK");return send(res,404,{error:"Заказ не найден"});}
+   order=locked.rows[0];
+   if(order.status!=="paid"||order.payment_provider!=="tbank"||!order.provider_payment_id){await client.query("ROLLBACK");return send(res,409,{error:"Возврат доступен только для оплаченного заказа Т-Банка"});}
+   if(order.refund_status==="refunded"){await client.query("COMMIT");return send(res,200,{ok:true,alreadyRefunded:true,message:"Этот заказ уже возвращён."});}
+   if(["processing","unknown"].includes(order.refund_status)){await client.query("ROLLBACK");return send(res,409,{error:"Результат предыдущего запроса на возврат ещё не подтверждён. Проверьте операцию в Т-Бизнес; повторять запрос нельзя."});}
+   await client.query("UPDATE orders SET refund_status='processing',refund_error=NULL,updated_at=NOW() WHERE id=$1",[orderId]);
+   await client.query("COMMIT");
+  }catch(error){await client.query("ROLLBACK").catch(()=>{});console.error("T-Bank refund preparation error:",error.message);return send(res,503,{error:"Не удалось подготовить возврат"});}
+  finally{client.release();}
+  let refund;
+  try{
+   const config=tbankConfig();
+   refund=await cancelTbankPayment({terminalKey:config.terminalKey,password:config.password,paymentId:order.provider_payment_id,amount:Math.round(Number(order.amount)*100),apiUrl:config.apiUrl});
+  }catch(error){
+   const state=error.ambiguous?"unknown":"failed",message=String(error.message||"Ошибка возврата").slice(0,500);
+   await pgStore.pool.query("UPDATE orders SET refund_status=$2,refund_error=$3,updated_at=NOW() WHERE id=$1 AND refund_status='processing'",[orderId,state,message]).catch(dbError=>console.error("T-Bank refund state persistence error:",dbError.message));
+   console.error("T-Bank refund error:",message);
+   return send(res,502,{error:error.ambiguous?"Т-Банк не дал однозначного ответа. Не повторяйте возврат; проверьте статус операции в Т-Бизнес.":"Т-Банк отклонил возврат: "+message,refundStatus:state});
+  }
+  let hasOtherActiveAccess=false;
+  const finalize=await pgStore.pool.connect();
+  try{
+   await finalize.query("BEGIN");
+   const current=await finalize.query("SELECT refund_status,organization_id FROM orders WHERE id=$1 FOR UPDATE",[orderId]);
+   if(!current.rowCount||current.rows[0].refund_status!=="processing")throw new Error("Состояние заказа изменилось во время возврата");
+   await finalize.query("UPDATE orders SET refund_status='refunded',refund_amount=$2,refunded_at=NOW(),refund_error=NULL,updated_at=NOW() WHERE id=$1",[orderId,Number(order.amount)]);
+   await finalize.query("INSERT INTO order_status_history(id,order_id,previous_status,new_status,source,comment,actor_user_id) VALUES($1,$2,'paid','refunded','tbank_refund',$3,$4)",[crypto.randomBytes(12).toString("hex"),orderId,"Т-Банк подтвердил полный возврат средств",user.id]);
+   if(current.rows[0].organization_id){
+    const others=await finalize.query("SELECT COUNT(*)::int AS count FROM orders WHERE organization_id=$1 AND id<>$2 AND status='paid' AND refund_status<>'refunded' AND access_starts_at<=NOW() AND access_expires_at>NOW()",[current.rows[0].organization_id,orderId]);
+    hasOtherActiveAccess=Number(others.rows[0]?.count||0)>0;
+   }
+   await finalize.query("COMMIT");
+  }catch(error){
+   await finalize.query("ROLLBACK").catch(()=>{});
+   await pgStore.pool.query("UPDATE orders SET refund_status='unknown',refund_error=$2,updated_at=NOW() WHERE id=$1 AND refund_status='processing'",[orderId,String(error.message||"Ошибка сохранения результата").slice(0,500)]).catch(()=>{});
+   console.error("T-Bank refund finalization error:",error.message);
+   return send(res,503,{error:"Банк подтвердил возврат, но TourBoard не смог сохранить результат. Не повторяйте операцию; обратитесь к администратору.",refundStatus:"unknown"});
+  }finally{finalize.release();}
+  if(order.organization_id&&!hasOtherActiveAccess){
+   try{
+    const state=read(),org=state.organizations?.[order.organization_id];
+    if(org){org.accessSuspensionMode="immediate";org.accessSuspendedImmediatelyAt=new Date().toISOString();await write(state);await pendingDbWrite;}
+   }catch(error){console.error("Refund access suspension persistence error:",error.message);}
+  }
+  return send(res,200,{ok:true,refundStatus:"refunded",message:hasOtherActiveAccess?"Возврат выполнен. Доступ сохранён: у организации есть другой действующий оплаченный заказ.":"Возврат выполнен. Доступ организации приостановлен."});
  }
  if(req.method==="POST"&&/^\/api\/creator\/orders\/[^/]+\/confirm$/.test(u.pathname)){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
@@ -1132,7 +1186,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const where=conditions.length?" WHERE "+conditions.join(" AND "):"";
    const page=Math.max(1,Math.min(100000,Number.parseInt(u.searchParams.get("page")||"1",10)||1)),pageSize=50,offset=(page-1)*pageSize;
    const countResult=await pgStore.pool.query("SELECT COUNT(*)::int AS total FROM orders"+where,params);
-   const ordersResult=await pgStore.pool.query("SELECT id,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot,created_at,paid_at,access_starts_at,access_expires_at,organization_id FROM orders"+where+" ORDER BY created_at DESC,id DESC LIMIT $"+(params.length+1)+" OFFSET $"+(params.length+2),[...params,pageSize,offset]);
+   const ordersResult=await pgStore.pool.query("SELECT id,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot,created_at,paid_at,access_starts_at,access_expires_at,organization_id,payment_provider,refund_status,refund_amount,refunded_at FROM orders"+where+" ORDER BY created_at DESC,id DESC LIMIT $"+(params.length+1)+" OFFSET $"+(params.length+2),[...params,pageSize,offset]);
    return send(res,200,{orders:ordersResult.rows.map(row=>({...row,amount:Number(row.amount),period_months:Number(row.period_months),snapshot:row.snapshot||{}})),total:countResult.rows[0]?.total||0,page,pageSize,statuses:allowedStatuses});
   }catch(error){console.error("Creator orders list error:",error.message);return send(res,503,{error:"Не удалось загрузить список заказов"})}
  }
