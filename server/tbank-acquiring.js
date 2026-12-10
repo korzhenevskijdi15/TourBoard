@@ -52,4 +52,33 @@ async function initPayment({terminalKey, password, amount, orderId, email, descr
   return {paymentId: String(result.PaymentId), paymentUrl: String(result.PaymentURL), status: String(result.Status || "NEW")};
 }
 
-module.exports = {createToken, verifyToken, initPayment};
+
+async function cancelPayment({terminalKey, password, paymentId, amount, apiUrl}) {
+  if (!terminalKey || !password) throw new Error("Онлайн-оплата Т-Банка ещё не настроена на сервере");
+  if (!/^\d+$/.test(String(paymentId || ""))) throw new Error("Некорректный идентификатор платежа Т-Банка");
+  if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error("Некорректная сумма возврата");
+  const payload = {TerminalKey:terminalKey,PaymentId:String(paymentId),Amount:amount};
+  payload.Token = createToken(payload,password);
+  const endpoint = String(apiUrl || "https://securepay.tinkoff.ru/v2/Init").replace(/\/Init\/?$/i,"/Cancel");
+  let response;
+  try {
+    response = await fetch(endpoint, {
+      method:"POST",
+      headers:{"Content-Type":"application/json","Accept":"application/json"},
+      body:JSON.stringify(payload),
+      signal:AbortSignal.timeout(25000)
+    });
+  } catch (error) {
+    error.ambiguous = true;
+    throw error;
+  }
+  const result = await response.json().catch(() => ({}));
+  if (result.Token && !verifyToken(result,password)) throw Object.assign(new Error("Не удалось проверить подпись ответа Т-Банка на возврат"),{ambiguous:true});
+  if (!response.ok || result.Success !== true) throw new Error(String(result.Message || result.Details || "Т-Банк не подтвердил возврат"));
+  if (String(result.Status || "").toUpperCase() !== "REFUNDED") {
+    throw Object.assign(new Error("Т-Банк принял запрос, но не подтвердил полный возврат. Статус: "+String(result.Status||"неизвестен")),{ambiguous:true});
+  }
+  return {paymentId:String(result.PaymentId||paymentId),status:String(result.Status),amount:Number(result.Amount??amount)};
+}
+
+module.exports = {createToken, verifyToken, initPayment, cancelPayment};
