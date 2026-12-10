@@ -55,7 +55,7 @@ async function initPayment({terminalKey, password, amount, orderId, email, descr
 
 async function cancelPayment({terminalKey, password, paymentId, amount, apiUrl}) {
   if (!terminalKey || !password) throw new Error("Онлайн-оплата Т-Банка ещё не настроена на сервере");
-  if (!/^\d+$/.test(String(paymentId || ""))) throw new Error("Некорректный идентификатор платежа Т-Банка");
+  if (!String(paymentId||"").trim() || String(paymentId).length>64) throw new Error("Некорректный идентификатор платежа Т-Банка");
   if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error("Некорректная сумма возврата");
   const payload = {TerminalKey:terminalKey,PaymentId:String(paymentId),Amount:amount};
   payload.Token = createToken(payload,password);
