@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const {createToken,verifyToken,initPayment,cancelPayment} = require("../tbank-acquiring");
+const {createToken,verifyToken,initPayment,cancelPayment,getPaymentState} = require("../tbank-acquiring");
 
 async function main() {
   const password = "test-terminal-password";
@@ -55,6 +55,26 @@ async function main() {
     assert.equal(cancelRequest.body.Token,createToken(cancelRequest.body,password));
   }finally{global.fetch=originalFetch}
   await assert.rejects(()=>cancelPayment({terminalKey:"TEST123",password,paymentId:"",amount:100,apiUrl:"https://securepay.tinkoff.ru/v2/Init"}),/идентификатор/);
+  let stateRequest;
+  global.fetch=async(url,options)=>{
+    stateRequest={url,body:JSON.parse(options.body)};
+    const response={Success:true,PaymentId:"123456",Status:"REFUNDING",Amount:149000,TerminalKey:"TEST123"};
+    response.Token=createToken(response,password);
+    return {ok:true,json:async()=>response};
+  };
+  try{
+    const state=await getPaymentState({terminalKey:"TEST123",password,paymentId:"123456",apiUrl:"https://securepay.tinkoff.ru/v2/Init"});
+    assert.equal(state.status,"REFUNDING");
+    assert.equal(state.amount,149000);
+    assert.equal(stateRequest.url,"https://securepay.tinkoff.ru/v2/GetState");
+    assert.equal(stateRequest.body.Token,createToken(stateRequest.body,password));
+  }finally{global.fetch=originalFetch}
+  global.fetch=async()=>({ok:true,json:async()=>({Success:true,PaymentId:"123456",Status:"REFUNDING",Amount:149000})});
+  try{
+    const refund=await cancelPayment({terminalKey:"TEST123",password,paymentId:"123456",amount:149000,apiUrl:"https://securepay.tinkoff.ru/v2/Init"});
+    assert.equal(refund.status,"REFUNDING");
+    assert.equal(refund.finalized,false);
+  }finally{global.fetch=originalFetch}
   const root=path.join(__dirname,"..");
   const server=fs.readFileSync(path.join(root,"server.js"),"utf8");
   const cabinet=fs.readFileSync(path.join(root,"public","cabinet.js"),"utf8");
@@ -64,6 +84,11 @@ async function main() {
   assert.ok(server.includes("publicOrderPaymentMatch"));
   assert.ok(server.includes("adminOrderPaymentMatch"));
   assert.ok(server.includes("applyConfirmedTbankOrder"));
+  assert.ok(server.includes("applyConfirmedTbankRefund"));
+  assert.ok(server.includes("refreshTbankRefundStatus"));
+  assert.ok(server.includes('status==="REFUNDED"&&notification.Success===true'));
+  assert.ok(server.includes("/refund-status"));
+  assert.ok(resultPage.includes("a.brand{") || resultPage.includes("a.brand"));
   assert.ok(server.includes('status==="CONFIRMED"'));
   assert.ok(cabinet.includes("data-pay-order"));
   assert.ok(cabinet.includes("/api/organization/orders/"));

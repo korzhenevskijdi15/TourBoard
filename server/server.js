@@ -27,7 +27,7 @@ const scrypt=promisify(crypto.scrypt);
 const PORT=Number(process.env.PORT||8787),HOST=String(process.env.HOST||"0.0.0.0"),DATA=path.join(__dirname,"data.json"),PUBLIC_URL=String(process.env.PUBLIC_URL||"https://tourboard.online").replace(/\/$/,"");
 const {PostgresStore}=require("./db/postgres-store");
 const {addCalendarMonths,createAccountSetupToken,hashAccountSetupToken}=require("./order-provisioning");
-const {initPayment: initTbankPayment,verifyToken: verifyTbankToken,cancelPayment: cancelTbankPayment}=require("./tbank-acquiring");
+const {initPayment: initTbankPayment,verifyToken: verifyTbankToken,cancelPayment: cancelTbankPayment,getPaymentState: getTbankPaymentState}=require("./tbank-acquiring");
 const {createZip}=require("./organization-archive");
 const {createCreatorEventsXlsx}=require("./creator-event-export");
 const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");const {DEFAULT_TIME_ZONE,normalizeTimeZone,localDateTimeToISOString,localDateEndToISOString}=require("./time-zone");const {normalizeTrialEmail,createTrialPeriod,extendTrialPeriod}=require("./trial-period");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
@@ -140,6 +140,69 @@ async function applyConfirmedTbankOrder(client,order){
  if(purpose==="auto_renewal")await client.query("UPDATE organization_auto_renewals SET status='active',pending_order_id=NULL,next_charge_at=$2,updated_at=NOW() WHERE organization_id=$1",[orgId,accessExpiresAt]);
  return {organizationId:orgId,accessStartsAt,accessExpiresAt,setupToken,setupEmail};
 }
+async function applyConfirmedTbankRefund(client,order,source="tbank_notification",actorUserId=null){
+ if(order.refund_status==="refunded"){
+  let hasOtherActiveAccess=false;
+  if(order.organization_id){
+   const others=await client.query("SELECT COUNT(*)::int AS count FROM orders WHERE organization_id=$1 AND id<>$2 AND status='paid' AND refund_status<>'refunded' AND access_starts_at<=NOW() AND access_expires_at>NOW()",[order.organization_id,order.id]);
+   hasOtherActiveAccess=Number(others.rows[0]?.count||0)>0;
+  }
+  return {alreadyRefunded:true,organizationId:order.organization_id||null,hasOtherActiveAccess};
+ }
+ await client.query("UPDATE orders SET refund_status='refunded',refund_amount=$2,refunded_at=COALESCE(refunded_at,NOW()),refund_error=NULL,updated_at=NOW() WHERE id=$1",[order.id,Number(order.amount)]);
+ await client.query("INSERT INTO order_status_history(id,order_id,previous_status,new_status,source,comment,actor_user_id) VALUES($1,$2,'paid','refunded',$3,$4,$5)",[crypto.randomBytes(12).toString("hex"),order.id,source,"Т-Банк подтвердил полный возврат средств",actorUserId]);
+ let hasOtherActiveAccess=false;
+ if(order.organization_id){
+  const others=await client.query("SELECT COUNT(*)::int AS count FROM orders WHERE organization_id=$1 AND id<>$2 AND status='paid' AND refund_status<>'refunded' AND access_starts_at<=NOW() AND access_expires_at>NOW()",[order.organization_id,order.id]);
+  hasOtherActiveAccess=Number(others.rows[0]?.count||0)>0;
+ }
+ return {organizationId:order.organization_id||null,hasOtherActiveAccess};
+}
+async function suspendOrganizationAfterTbankRefund(organizationId,hasOtherActiveAccess){
+ if(!organizationId||hasOtherActiveAccess)return;
+ const state=read(),org=state.organizations?.[organizationId];
+ if(org&&org.accessSuspensionMode!=="immediate"){org.accessSuspensionMode="immediate";org.accessSuspendedImmediatelyAt=new Date().toISOString();await write(state);await pendingDbWrite;}
+}
+async function refreshTbankRefundStatus(orderId){
+ const found=await pgStore.pool.query("SELECT id,amount,status,organization_id,payment_provider,provider_payment_id,refund_status FROM orders WHERE id=$1",[orderId]);
+ if(!found.rowCount)return null;
+ const order=found.rows[0];
+ if(order.payment_provider!=="tbank"||!order.provider_payment_id)return order;
+ if(order.refund_status==="refunded"){
+  if(order.organization_id){
+   const others=await pgStore.pool.query("SELECT COUNT(*)::int AS count FROM orders WHERE organization_id=$1 AND id<>$2 AND status='paid' AND refund_status<>'refunded' AND access_starts_at<=NOW() AND access_expires_at>NOW()",[order.organization_id,order.id]);
+   await suspendOrganizationAfterTbankRefund(order.organization_id,Number(others.rows[0]?.count||0)>0).catch(error=>console.error("Refund access reconciliation error:",error.message));
+  }
+  return order;
+ }
+ if(!["processing","unknown"].includes(order.refund_status))return order;
+ try{
+  const config=tbankConfig();
+  const state=await getTbankPaymentState({terminalKey:config.terminalKey,password:config.password,paymentId:order.provider_payment_id,apiUrl:config.apiUrl});
+  if(state.amount!=null&&Number(state.amount)!==Math.round(Number(order.amount)*100))throw new Error("Сумма в ответе Т-Банка не совпадает с заказом");
+  if(state.status==="REFUNDED"){
+   const client=await pgStore.pool.connect();let result;
+   try{
+    await client.query("BEGIN");
+    const locked=await client.query("SELECT id,amount,status,organization_id,refund_status FROM orders WHERE id=$1 FOR UPDATE",[orderId]);
+    if(!locked.rowCount)throw new Error("Заказ не найден");
+    const current=locked.rows[0];
+    result=await applyConfirmedTbankRefund(client,current,"tbank_get_state",null);
+    await client.query("COMMIT");
+   }catch(error){await client.query("ROLLBACK").catch(()=>{});throw error}
+   finally{client.release()}
+   await suspendOrganizationAfterTbankRefund(result.organizationId,result.hasOtherActiveAccess);
+  }else if(state.status==="REFUNDING"){
+   await pgStore.pool.query("UPDATE orders SET refund_status='processing',refund_error=NULL,updated_at=NOW() WHERE id=$1 AND refund_status IN ('processing','unknown')",[orderId]);
+  }else if(state.status==="CANCEL_CHECKING"||state.status==="REVERSING"){
+   await pgStore.pool.query("UPDATE orders SET refund_status='unknown',refund_error=$2,updated_at=NOW() WHERE id=$1 AND refund_status IN ('processing','unknown')",[orderId,"Т-Банк ещё проверяет результат возврата ("+state.status+")."]);
+  }else if(state.status==="CONFIRMED"){
+   await pgStore.pool.query("UPDATE orders SET refund_status='failed',refund_error=$2,updated_at=NOW() WHERE id=$1 AND refund_status IN ('processing','unknown')",[orderId,"Т-Банк сообщает CONFIRMED: полный возврат пока не подтверждён."]);
+  }
+ }catch(error){console.error("T-Bank refund status refresh error:",error.message)}
+ const latest=await pgStore.pool.query("SELECT id,amount,status,organization_id,payment_provider,provider_payment_id,refund_status,refund_amount,refunded_at,refund_error FROM orders WHERE id=$1",[orderId]);
+ return latest.rows[0]||order;
+}
 async function processTbankNotification(notification){
  const config=tbankConfig();
  if(!config.terminalKey||!config.password)throw new Error("T-Банк не настроен");
@@ -149,7 +212,7 @@ async function processTbankNotification(notification){
  const client=await pgStore.pool.connect();let setup=null;
  try{
   await client.query("BEGIN");
-  const found=await client.query("SELECT id,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot,organization_id,access_starts_at,access_expires_at,payment_provider,provider_payment_id,provider_order_id FROM orders WHERE payment_provider='tbank' AND (provider_order_id=$1 OR provider_payment_id=$2) FOR UPDATE",[providerOrderId,paymentId]);
+  const found=await client.query("SELECT id,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot,organization_id,access_starts_at,access_expires_at,payment_provider,provider_payment_id,provider_order_id,refund_status FROM orders WHERE payment_provider='tbank' AND (provider_order_id=$1 OR provider_payment_id=$2) FOR UPDATE",[providerOrderId,paymentId]);
   if(!found.rowCount)throw new Error("TourBoard order not found for T-Bank notification");
   const order=found.rows[0];
   if(String(order.provider_order_id)!==providerOrderId||String(order.provider_payment_id)!==paymentId)throw new Error("T-Bank payment identifiers do not match the order");
@@ -157,14 +220,24 @@ async function processTbankNotification(notification){
   const eventKey=paymentId+":"+status;
   const inserted=await client.query("INSERT INTO payment_webhook_events(id,provider,external_event_id,event_type,order_id,processing_status,payload) VALUES($1,'tbank',$2,$3,$4,'pending',$5::jsonb) ON CONFLICT(provider,external_event_id) DO NOTHING RETURNING id",[crypto.randomBytes(12).toString("hex"),eventKey,status,order.id,JSON.stringify(notification)]);
   if(!inserted.rowCount){await client.query("COMMIT");return {duplicate:true};}
+  let refundFinalization=null;
   if(status==="CONFIRMED"&&notification.Success===true&&String(notification.ErrorCode)==="0"){
    if(order.status==="pending")setup=await applyConfirmedTbankOrder(client,order);
    else if(order.status!=="paid")throw new Error("Order is not payable in its current state");
+  }else if(status==="REFUNDING"&&notification.Success===true&&String(notification.ErrorCode)==="0"){
+   if(order.status!=="paid")throw new Error("Refund notification received for an order that is not paid");
+   if(order.refund_status!=="refunded")await client.query("UPDATE orders SET refund_status='processing',refund_error=NULL,updated_at=NOW() WHERE id=$1",[order.id]);
+  }else if(status==="REFUNDED"&&notification.Success===true&&String(notification.ErrorCode)==="0"){
+   if(order.status!=="paid")throw new Error("Refund confirmation received for an order that is not paid");
+   refundFinalization=await applyConfirmedTbankRefund(client,order,"tbank_notification",null);
+  }else if(status==="PARTIAL_REFUNDED"){
+   await client.query("UPDATE orders SET refund_status='unknown',refund_error=$2,updated_at=NOW() WHERE id=$1 AND refund_status<>'refunded'",[order.id,"Т-Банк сообщил о частичном возврате. TourBoard поддерживает только полный возврат."]);
   }else if(["REJECTED","CANCELED","CANCELLED","REVERSED","DEADLINE_EXPIRED"].includes(status)){
    await client.query("UPDATE orders SET payment_url=NULL,updated_at=NOW() WHERE id=$1 AND status='pending'",[order.id]);
   }
   await client.query("UPDATE payment_webhook_events SET processing_status='processed',processed_at=NOW() WHERE provider='tbank' AND external_event_id=$1",[eventKey]);
   await client.query("COMMIT");
+  if(refundFinalization)await suspendOrganizationAfterTbankRefund(refundFinalization.organizationId,refundFinalization.hasOtherActiveAccess).catch(error=>console.error("Refund access suspension persistence error:",error.message));
  }catch(error){await client.query("ROLLBACK").catch(()=>{});throw error}
  finally{client.release();}
  if(setup?.setupToken){try{await sendAccountSetupEmail(setup.setupEmail,setup.setupToken)}catch(error){console.error("T-Bank account setup email error:",error.message)}}
@@ -1007,6 +1080,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   try{
    const orderId=decodeURIComponent(u.pathname.split("/").pop());
+   await refreshTbankRefundStatus(orderId);
    const result=await pgStore.pool.query("SELECT id,buyer_email,tariff_id,period_months,payment_type,amount,status,snapshot,created_at,paid_at,access_starts_at,access_expires_at,organization_id,payment_provider,provider_payment_id,refund_status,refund_amount,refunded_at,refund_error,updated_at FROM orders WHERE id=$1",[orderId]);
    if(!result.rowCount)return send(res,404,{error:"Заказ не найден"});
    const history=await pgStore.pool.query("SELECT id,previous_status,new_status,source,comment,actor_user_id,created_at FROM order_status_history WHERE order_id=$1 ORDER BY created_at ASC,id ASC",[orderId]);
@@ -1026,8 +1100,8 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    if(!locked.rowCount){await client.query("ROLLBACK");return send(res,404,{error:"Заказ не найден"});}
    order=locked.rows[0];
    if(order.status!=="paid"||order.payment_provider!=="tbank"||!order.provider_payment_id){await client.query("ROLLBACK");return send(res,409,{error:"Возврат доступен только для оплаченного заказа Т-Банка"});}
-   if(order.refund_status==="refunded"){await client.query("COMMIT");return send(res,200,{ok:true,alreadyRefunded:true,message:"Этот заказ уже возвращён."});}
-   if(["processing","unknown"].includes(order.refund_status)){await client.query("ROLLBACK");return send(res,409,{error:"Результат предыдущего запроса на возврат ещё не подтверждён. Проверьте операцию в Т-Бизнес; повторять запрос нельзя."});}
+   if(order.refund_status==="refunded"){await client.query("COMMIT");return send(res,200,{ok:true,alreadyRefunded:true,refundStatus:"refunded",message:"Этот заказ уже возвращён."});}
+   if(["processing","unknown"].includes(order.refund_status)){await client.query("ROLLBACK");return send(res,409,{error:"Результат предыдущего запроса ещё не подтверждён. Сначала проверьте статус возврата; повторять запрос нельзя."});}
    await client.query("UPDATE orders SET refund_status='processing',refund_error=NULL,updated_at=NOW() WHERE id=$1",[orderId]);
    await client.query("COMMIT");
   }catch(error){await client.query("ROLLBACK").catch(()=>{});console.error("T-Bank refund preparation error:",error.message);return send(res,503,{error:"Не удалось подготовить возврат"});}
@@ -1040,34 +1114,39 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const state=error.ambiguous?"unknown":"failed",message=String(error.message||"Ошибка возврата").slice(0,500);
    await pgStore.pool.query("UPDATE orders SET refund_status=$2,refund_error=$3,updated_at=NOW() WHERE id=$1 AND refund_status='processing'",[orderId,state,message]).catch(dbError=>console.error("T-Bank refund state persistence error:",dbError.message));
    console.error("T-Bank refund error:",message);
-   return send(res,502,{error:error.ambiguous?"Т-Банк не дал однозначного ответа. Не повторяйте возврат; проверьте статус операции в Т-Бизнес.":"Т-Банк отклонил возврат: "+message,refundStatus:state});
+   return send(res,502,{error:error.ambiguous?"Т-Банк не дал однозначного ответа. Статус будет дополнительно проверен; повторять возврат нельзя.":"Т-Банк отклонил возврат: "+message,refundStatus:state});
   }
-  let hasOtherActiveAccess=false;
+  if(!refund.finalized){
+   await pgStore.pool.query("UPDATE orders SET refund_status='processing',refund_error=NULL,updated_at=NOW() WHERE id=$1 AND refund_status<>'refunded'",[orderId]);
+   const latest=await pgStore.pool.query("SELECT refund_status FROM orders WHERE id=$1",[orderId]);
+   if(latest.rows[0]?.refund_status==="refunded")return send(res,200,{ok:true,refundStatus:"refunded",message:"Возврат уже подтверждён Т-Банком."});
+   return send(res,200,{ok:true,refundStatus:"processing",message:"Т-Банк принял запрос на возврат. Ожидаем окончательного подтверждения от банка."});
+  }
+  let finalization;
   const finalize=await pgStore.pool.connect();
   try{
    await finalize.query("BEGIN");
-   const current=await finalize.query("SELECT refund_status,organization_id FROM orders WHERE id=$1 FOR UPDATE",[orderId]);
-   if(!current.rowCount||current.rows[0].refund_status!=="processing")throw new Error("Состояние заказа изменилось во время возврата");
-   await finalize.query("UPDATE orders SET refund_status='refunded',refund_amount=$2,refunded_at=NOW(),refund_error=NULL,updated_at=NOW() WHERE id=$1",[orderId,Number(order.amount)]);
-   await finalize.query("INSERT INTO order_status_history(id,order_id,previous_status,new_status,source,comment,actor_user_id) VALUES($1,$2,'paid','refunded','tbank_refund',$3,$4)",[crypto.randomBytes(12).toString("hex"),orderId,"Т-Банк подтвердил полный возврат средств",user.id]);
-   if(current.rows[0].organization_id){
-    const others=await finalize.query("SELECT COUNT(*)::int AS count FROM orders WHERE organization_id=$1 AND id<>$2 AND status='paid' AND refund_status<>'refunded' AND access_starts_at<=NOW() AND access_expires_at>NOW()",[current.rows[0].organization_id,orderId]);
-    hasOtherActiveAccess=Number(others.rows[0]?.count||0)>0;
-   }
+   const current=await finalize.query("SELECT id,amount,status,organization_id,refund_status FROM orders WHERE id=$1 FOR UPDATE",[orderId]);
+   if(!current.rowCount)throw new Error("Заказ не найден при сохранении возврата");
+   finalization=await applyConfirmedTbankRefund(finalize,current.rows[0],"tbank_refund",user.id);
    await finalize.query("COMMIT");
   }catch(error){
    await finalize.query("ROLLBACK").catch(()=>{});
    await pgStore.pool.query("UPDATE orders SET refund_status='unknown',refund_error=$2,updated_at=NOW() WHERE id=$1 AND refund_status='processing'",[orderId,String(error.message||"Ошибка сохранения результата").slice(0,500)]).catch(()=>{});
    console.error("T-Bank refund finalization error:",error.message);
-   return send(res,503,{error:"Банк подтвердил возврат, но TourBoard не смог сохранить результат. Не повторяйте операцию; обратитесь к администратору.",refundStatus:"unknown"});
+   return send(res,503,{error:"Банк подтвердил возврат, но TourBoard не смог сохранить результат. Статус можно восстановить проверкой в Т-Банке; повторять операцию нельзя.",refundStatus:"unknown"});
   }finally{finalize.release();}
-  if(order.organization_id&&!hasOtherActiveAccess){
-   try{
-    const state=read(),org=state.organizations?.[order.organization_id];
-    if(org){org.accessSuspensionMode="immediate";org.accessSuspendedImmediatelyAt=new Date().toISOString();await write(state);await pendingDbWrite;}
-   }catch(error){console.error("Refund access suspension persistence error:",error.message);}
-  }
-  return send(res,200,{ok:true,refundStatus:"refunded",message:hasOtherActiveAccess?"Возврат выполнен. Доступ сохранён: у организации есть другой действующий оплаченный заказ.":"Возврат выполнен. Доступ организации приостановлен."});
+  await suspendOrganizationAfterTbankRefund(finalization.organizationId,finalization.hasOtherActiveAccess).catch(error=>console.error("Refund access suspension persistence error:",error.message));
+  return send(res,200,{ok:true,refundStatus:"refunded",message:finalization.hasOtherActiveAccess?"Возврат выполнен. Доступ сохранён: у организации есть другой действующий оплаченный заказ.":"Возврат выполнен. Доступ организации приостановлен."});
+ }
+ if(req.method==="POST"&&/^\/api\/creator\/orders\/[^/]+\/refund-status$/.test(u.pathname)){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  const orderId=decodeURIComponent(u.pathname.split("/").slice(-2,-1)[0]);
+  try{
+   const order=await refreshTbankRefundStatus(orderId);
+   if(!order)return send(res,404,{error:"Заказ не найден"});
+   return send(res,200,{ok:true,refundStatus:order.refund_status||"none",refundAmount:order.refund_amount||null,refundedAt:order.refunded_at||null,refundError:order.refund_error||null,message:order.refund_status==="refunded"?"Возврат подтверждён Т-Банком.":order.refund_status==="processing"?"Банк обрабатывает возврат.":order.refund_status==="failed"?"Банк не подтвердил возврат.":"Статус получен из Т-Банка."});
+  }catch(error){console.error("T-Bank refund status check error:",error.message);return send(res,502,{error:"Не удалось проверить статус возврата в Т-Банке"});}
  }
  if(req.method==="POST"&&/^\/api\/creator\/orders\/[^/]+\/confirm$/.test(u.pathname)){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
