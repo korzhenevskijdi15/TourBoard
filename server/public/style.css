@@ -1979,3 +1979,40 @@ body.social-template-page{min-height:100vh;margin:0;padding:clamp(20px,5vw,64px)
  .social-template-card textarea{padding:14px;font-size:14px}
  .social-template-card-foot{align-items:flex-start;flex-direction:column;gap:4px}
 }
+/* Material 3 Expressive — email preview and rich-text editor */
+.email-preview-overlay{z-index:1200;padding:clamp(10px,2.5vw,28px);background:rgba(30,24,43,.48);backdrop-filter:blur(8px)}
+.email-preview-dialog{width:min(96vw,1240px);max-height:min(94vh,1000px);border:1px solid #ded8e8;border-radius:28px;background:#fbf9ff;color:#201b2b;box-shadow:0 12px 32px rgba(43,31,76,.12),0 28px 80px rgba(43,31,76,.18);font-family:Inter,"Segoe UI",Roboto,Arial,sans-serif}
+.email-preview-header{padding:20px 26px;background:linear-gradient(115deg,#f0eaff 0%,#fbf8ff 68%,#f2edff 100%);border-bottom:1px solid #e8e1f1}
+.email-preview-header h2{color:#201b2b;font-size:clamp(20px,2vw,25px);font-weight:780;letter-spacing:-.035em}
+.email-preview-close{width:42px;height:42px;border-radius:50%;background:#eee8ff;color:#452a9f;font-size:27px}
+.email-preview-close:hover{background:#e2d8ff}
+.email-preview-form{gap:16px;padding:20px 26px 24px}
+.email-preview-fields{gap:14px}
+.email-preview-form label{gap:7px;color:#494254;font-size:13px;font-weight:700}
+.email-preview-form input:not([type=color]){min-height:48px;padding:11px 14px;border:1px solid #c9c1d4;border-radius:14px;background:#fff;color:#201b2b;font:15px Inter,"Segoe UI",Arial,sans-serif}
+.email-preview-form input:not([type=color]):focus{border-color:#5638b8;box-shadow:0 0 0 3px rgba(86,56,184,.14)}
+.email-body-editor{min-height:420px;border:1px solid #ded8e8;border-radius:20px;background:#fff;box-shadow:0 2px 6px rgba(43,31,76,.04);overflow:hidden}
+.email-editor-toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px 12px;background:#f4f0fa;border-bottom:1px solid #e5deed}
+.email-toolbar-group{display:inline-flex;align-items:center;gap:3px}
+.email-editor-toolbar button{display:inline-flex;align-items:center;justify-content:center;min-width:34px;min-height:34px;padding:6px 9px;border:1px solid transparent;border-radius:10px;background:transparent;color:#342b46;font:600 14px Inter,"Segoe UI",Arial,sans-serif}
+.email-editor-toolbar button:hover{border-color:#ded5ef;background:#eae3f7}
+.email-editor-toolbar .email-html-mode{margin-left:auto;padding:7px 13px;border-color:#ddd2f3;background:#eae3fb;color:#452a9f;font-weight:750}
+.email-toolbar-divider{height:25px;border-left:1px solid #d8d0e1;margin:0 2px}
+.email-toolbar-select{min-height:36px;max-width:180px;padding:6px 28px 6px 10px;border:1px solid #d8d0e1;border-radius:10px;background:#fff;color:#342b46;font:13px Inter,"Segoe UI",Arial,sans-serif}
+.email-font-select{width:125px}.email-size-select{width:82px}
+.email-color-tool{display:inline-flex!important;align-items:center;justify-content:center;gap:5px!important;min-width:37px;height:36px;padding:4px 7px;border:1px solid #e1d9e9;border-radius:10px;background:#fff;color:#342b46!important;font-size:14px!important;font-weight:800!important;cursor:pointer}
+.email-color-tool input[type=color]{width:19px;height:20px;padding:0;border:0;border-radius:4px;background:transparent;cursor:pointer}
+.email-body-visual{min-height:350px;padding:26px 30px;background:#fff;color:#201b2b;font:15px/1.7 Arial,Helvetica,sans-serif}
+.email-body-visual:focus{box-shadow:inset 0 0 0 2px rgba(86,56,184,.10)}
+.email-body-source{min-height:350px;background:#faf8fd;color:#302641}
+.email-html-actions{padding:10px 12px;background:#f4f0fa;border-top:1px solid #e5deed}
+.email-html-actions button{min-height:40px;padding:9px 16px;border-radius:999px;background:#5638b8;font:700 13px Inter,"Segoe UI",Arial,sans-serif}
+.email-html-actions button.secondary{background:#eee8ff;color:#452a9f}
+.email-preview-status{min-height:20px;color:#6f687a;font-size:13px}
+.email-preview-actions{gap:10px;padding-top:4px}
+.email-preview-actions button{min-height:46px;padding:11px 22px;border-radius:999px;background:#5638b8;font:750 14px Inter,"Segoe UI",Arial,sans-serif}
+.email-preview-actions button:hover{background:#452a9f}
+.email-preview-actions button.secondary{border:1px solid #ded8e8;background:#fff;color:#452a9f}
+.email-preview-actions button.secondary:hover{background:#f3eff9}
+@media(max-width:900px){.email-preview-dialog{width:min(98vw,1240px)}.email-preview-header,.email-preview-form{padding:16px}.email-editor-toolbar{gap:4px;padding:8px}.email-toolbar-divider{display:none}.email-toolbar-select{max-width:145px}}
+@media(max-width:600px){.email-preview-overlay{padding:6px}.email-preview-dialog{width:100%;max-height:98vh;border-radius:22px}.email-preview-header,.email-preview-form{padding:13px}.email-preview-header h2{font-size:19px}.email-preview-fields{grid-template-columns:1fr}.email-body-editor{min-height:300px;border-radius:15px}.email-body-visual{min-height:250px;padding:16px}.email-editor-toolbar .email-html-mode{margin-left:0}.email-preview-actions button{flex:1}}
