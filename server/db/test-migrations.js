@@ -37,7 +37,8 @@ async function main() {
     "016_booking_consents.sql",
     "017_optional_order_for_account_setup.sql",
     "018_tbank_payment_attempts.sql",
-    "019_tbank_full_refunds.sql"
+    "019_tbank_full_refunds.sql",
+    "020_refunded_order_history_status.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });
