@@ -52,6 +52,10 @@ function main(){
  assert.match(client,/refunded:"Возвращён"/);
  assert.match(server,/restoreOrganizationTariffAfterTbankRefund/);
  assert.match(server,/snapshot\.previousTariffId/);
+ assert.match(server,/payment-received:/);
+ assert.match(server,/paymentNotice:\{orderId:order\.id,buyerEmail,tariffName:snapshot\.tariffName/);
+ assert.match(page,/id="creatorNotifyPaymentReceived"/);
+ assert.match(client,/creatorNotifyPaymentReceived/);
  assert.ok(server.includes("refund$"),"The creator refund route must be registered");
  assert.match(server,/cancelTbankPayment/);
  assert.match(server,/refund_status='refunded'/);
