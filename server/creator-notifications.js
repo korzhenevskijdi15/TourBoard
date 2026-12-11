@@ -20,7 +20,8 @@ const EVENT_LABELS = {
   paid_access_restored: "Восстановление доступа",
   organization_deleted: "Удаление организации",
   new_organization: "Создана новая организация",
-  new_order: "Создан новый заказ"
+  new_order: "Создан новый заказ",
+  payment_received: "Успешная оплата заказа"
 };
 
 function creatorNotificationPreferences(creator) {
