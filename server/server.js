@@ -260,7 +260,7 @@ async function processTbankNotification(notification){
   }
   await client.query("UPDATE payment_webhook_events SET processing_status='processed',processed_at=NOW() WHERE provider='tbank' AND external_event_id=$1",[eventKey]);
   await client.query("COMMIT");
-  if(refundFinalization)await suspendOrganizationAfterTbankRefund(refundFinalization.organizationId,refundFinalization.hasOtherActiveAccess).catch(error=>console.error("Refund access suspension persistence error:",error.message));
+  if(refundFinalization){const tariffRestored=await restoreOrganizationTariffAfterTbankRefund(order).catch(error=>{console.error("Refunded tariff restoration error:",error.message);return false;});if(!tariffRestored)await suspendOrganizationAfterTbankRefund(refundFinalization.organizationId,refundFinalization.hasOtherActiveAccess).catch(error=>console.error("Refund access suspension persistence error:",error.message));}
  }catch(error){await client.query("ROLLBACK").catch(()=>{});throw error}
  finally{client.release();}
  if(setup?.setupToken){try{await sendAccountSetupEmail(setup.setupEmail,setup.setupToken)}catch(error){console.error("T-Bank account setup email error:",error.message)}}
