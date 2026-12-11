@@ -20,7 +20,8 @@ const EVENT_LABELS = {
   paid_access_restored: "Восстановление доступа",
   organization_deleted: "Удаление организации",
   new_organization: "Создана новая организация",
-  new_order: "Создан новый заказ"
+  new_order: "Создан новый заказ",
+  payment_received: "Успешная оплата заказа"
 };
 
 function creatorNotificationPreferences(creator) {
@@ -31,7 +32,8 @@ function creatorNotificationPreferences(creator) {
     paidPeriodEnded: categories.paidPeriodEnded !== false,
     paymentFailed: categories.paymentFailed !== false,
     newOrganization: categories.newOrganization !== false,
-    newOrder: categories.newOrder !== false
+    newOrder: categories.newOrder !== false,
+    paymentReceived: categories.paymentReceived !== false
   };
 }
 
@@ -52,7 +54,8 @@ function creatorNotificationMessage(eventType, organizationName, details = {}) {
   if (details.orderId) extra.push("Номер заказа: " + details.orderId);
   if (details.buyerEmail) extra.push("Email покупателя: " + details.buyerEmail);
   if (details.periodMonths) extra.push("Период: " + details.periodMonths + " мес.");
-  if (details.amount !== undefined && details.amount !== null) extra.push("Сумма: " + Number(details.amount).toLocaleString("ru-RU") + " ₽");
+  if (details.amount !== undefined && details.amount !== null) extra.push((eventType === "payment_received" ? "Сумма оплаты: " : "Сумма: ") + Number(details.amount).toLocaleString("ru-RU") + " ₽");
+  if (details.paidAt) extra.push("Дата и время оплаты: " + new Date(details.paidAt).toLocaleString("ru-RU", {timeZone:"Europe/Moscow"}));
   const text = label + "\nОрганизация: " + name + (extra.length ? "\n" + extra.join("\n") : "");
   return {
     subject: "TourBoard · " + label + ": " + name,
@@ -83,6 +86,7 @@ function createCreatorNotificationService({ pool, read, resetMailTransport, mail
       if (eventType === "payment_failed" && !preferences.paymentFailed) return false;
       if (eventType === "new_organization" && !preferences.newOrganization) return false;
       if (eventType === "new_order" && !preferences.newOrder) return false;
+      if (eventType === "payment_received" && !preferences.paymentReceived) return false;
     }
     const message = creatorNotificationMessage(eventType, organizationName, details);
     const id = crypto.randomBytes(12).toString("hex");
@@ -117,7 +121,8 @@ function createCreatorNotificationService({ pool, read, resetMailTransport, mail
             ((eventType === "paid_period_ended" && !preferences.paidPeriodEnded) ||
              (eventType === "payment_failed" && !preferences.paymentFailed) ||
              (eventType === "new_organization" && !preferences.newOrganization) ||
-             (eventType === "new_order" && !preferences.newOrder)))) {
+             (eventType === "new_order" && !preferences.newOrder) ||
+             (eventType === "payment_received" && !preferences.paymentReceived)))) {
           await pool.query("UPDATE notification_deliveries SET status='cancelled',last_error='Отменено: уведомления отключены или email не указан',updated_at=NOW() WHERE id=$1", [item.id]);
           continue;
         }
