@@ -1133,7 +1133,7 @@ function normalizeStrictEmailForMobile(html){
 function setEmailHtmlMode(enabled){
  const visual=document.getElementById("emailBodyVisual"),source=document.getElementById("emailBodySource"),actions=document.getElementById("emailHtmlActions"),toolbar=document.getElementById("emailEditorToolbar");
  if(enabled){source.value=visual.innerHTML;visual.hidden=true;source.hidden=false;actions.hidden=false;toolbar.querySelectorAll("button,select,input[type=\"color\"]").forEach(b=>b.disabled=true);document.getElementById("emailHtmlMode").disabled=true;source.focus();}
- else{visual.innerHTML=sanitizeEmailHtml(source.value);visual.hidden=false;source.hidden=true;actions.hidden=true;toolbar.querySelectorAll("button").forEach(b=>b.disabled=false);document.getElementById("emailHtmlMode").disabled=false;visual.focus();}
+ else{visual.innerHTML=sanitizeEmailHtml(source.value);visual.hidden=false;source.hidden=true;actions.hidden=true;toolbar.querySelectorAll("button,select,input[type=\"color\"]").forEach(b=>b.disabled=false);document.getElementById("emailHtmlMode").disabled=false;visual.focus();}
 }
 function initEmailPreview(){
  const modalRoot=document.getElementById("emailPreviewModal");
