@@ -208,7 +208,8 @@ async function refreshTbankRefundStatus(orderId){
     await client.query("COMMIT");
    }catch(error){await client.query("ROLLBACK").catch(()=>{});throw error}
    finally{client.release()}
-   const tariffRestored=await restoreOrganizationTariffAfterTbankRefund(order);\n   if(!tariffRestored)await suspendOrganizationAfterTbankRefund(result.organizationId,result.hasOtherActiveAccess);
+   const tariffRestored=await restoreOrganizationTariffAfterTbankRefund(order);
+   if(!tariffRestored)await suspendOrganizationAfterTbankRefund(result.organizationId,result.hasOtherActiveAccess);
   }else if(state.status==="REFUNDING"){
    await pgStore.pool.query("UPDATE orders SET refund_status='processing',refund_error=NULL,updated_at=NOW() WHERE id=$1 AND refund_status IN ('processing','unknown')",[orderId]);
   }else if(state.status==="CANCEL_CHECKING"||state.status==="REVERSING"){
@@ -1159,7 +1160,8 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    console.error("T-Bank refund finalization error:",error.message);
    return send(res,503,{error:"Банк подтвердил возврат, но TourBoard не смог сохранить результат. Статус можно восстановить проверкой в Т-Банке; повторять операцию нельзя.",refundStatus:"unknown"});
   }finally{finalize.release();}
-  const tariffRestored=await restoreOrganizationTariffAfterTbankRefund(current.rows[0]).catch(error=>{console.error("Refunded tariff restoration error:",error.message);return false;});\n  if(!tariffRestored)await suspendOrganizationAfterTbankRefund(finalization.organizationId,finalization.hasOtherActiveAccess).catch(error=>console.error("Refund access suspension persistence error:",error.message));
+  const tariffRestored=await restoreOrganizationTariffAfterTbankRefund(current.rows[0]).catch(error=>{console.error("Refunded tariff restoration error:",error.message);return false;});
+  if(!tariffRestored)await suspendOrganizationAfterTbankRefund(finalization.organizationId,finalization.hasOtherActiveAccess).catch(error=>console.error("Refund access suspension persistence error:",error.message));
   return send(res,200,{ok:true,refundStatus:"refunded",message:finalization.hasOtherActiveAccess?"Возврат выполнен. Доступ сохранён: у организации есть другой действующий оплаченный заказ.":"Возврат выполнен. Доступ организации приостановлен."});
  }
  if(req.method==="POST"&&/^\/api\/creator\/orders\/[^/]+\/refund-status$/.test(u.pathname)){
