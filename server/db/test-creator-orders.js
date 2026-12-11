@@ -43,6 +43,8 @@ function main(){
  assert.match(client,/Ожидает оплаты/);
  assert.match(client,/Условия заказа на момент оформления/);
  assert.match(client,/loadCreatorOrderDetail/);
+ assert.match(client,/item\.refund_status==="refunded"\?"refunded":item\.status/);
+ assert.match(client,/target\.hidden=true;target\.replaceChildren\(\)/);
  assert.match(client,/data-order-confirm/);
  assert.match(client,/data-order-resend-setup/);
  assert.match(client,/История статусов/);
