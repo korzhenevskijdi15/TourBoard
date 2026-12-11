@@ -2016,3 +2016,9 @@ body.social-template-page{min-height:100vh;margin:0;padding:clamp(20px,5vw,64px)
 .email-preview-actions button.secondary:hover{background:#f3eff9}
 @media(max-width:900px){.email-preview-dialog{width:min(98vw,1240px)}.email-preview-header,.email-preview-form{padding:16px}.email-editor-toolbar{gap:4px;padding:8px}.email-toolbar-divider{display:none}.email-toolbar-select{max-width:145px}}
 @media(max-width:600px){.email-preview-overlay{padding:6px}.email-preview-dialog{width:100%;max-height:98vh;border-radius:22px}.email-preview-header,.email-preview-form{padding:13px}.email-preview-header h2{font-size:19px}.email-preview-fields{grid-template-columns:1fr}.email-body-editor{min-height:300px;border-radius:15px}.email-body-visual{min-height:250px;padding:16px}.email-editor-toolbar .email-html-mode{margin-left:0}.email-preview-actions button{flex:1}}
+
+.offers-toolbar-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.offers-toolbar-actions>label{font-size:13px;font-weight:600;color:#52657d;white-space:nowrap}
+.offers-sort-select{min-height:40px;min-width:190px;padding:8px 34px 8px 12px;border:1px solid #d2deed;border-radius:10px;background:#fff;color:#18304e;font:inherit;font-size:13px}
+.offers-sort-select:focus{outline:2px solid #b9a7f2;outline-offset:1px}
+@media(max-width:650px){.offers-toolbar-actions{width:100%;justify-content:flex-start}.offers-sort-select{flex:1;min-width:160px}}
