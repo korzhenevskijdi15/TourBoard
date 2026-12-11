@@ -1847,6 +1847,7 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
   }catch(error){console.error("Public tariff list error:",error.message);return send(res,503,{error:"Не удалось загрузить тарифы"})}
  }
  if(req.method==="GET"&&u.pathname==="/privacy")return sendPage(res,"privacy.html","/privacy");
+ if(req.method==="GET"&&u.pathname==="/payment-terms")return sendPage(res,"payment-terms.html");
  if(req.method==="GET"&&u.pathname==="/tariffs"){
   try{
    const result=await pgStore.pool.query("SELECT id,name,monthly_price,period_prices,user_limit,available_templates,analytics_level FROM tariffs WHERE status='active' AND publish_on_site=TRUE ORDER BY user_limit,monthly_price,name");
