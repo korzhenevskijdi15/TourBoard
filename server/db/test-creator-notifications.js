@@ -91,7 +91,9 @@ async function main() {
       ? {adminName:"Иван",adminEmail:"admin@example.com",tariffName:"Старт",accessType:"trial"}
       : eventType === "new_order"
         ? {orderId:"order-123",buyerEmail:"buyer@example.com",periodMonths:1,amount:1490}
-        : {};
+        : eventType === "payment_received"
+          ? {orderId:"order-paid-123",buyerEmail:"buyer@example.com",tariffName:"Старт 0.2",amount:460,paidAt:"2026-12-11T08:49:19.000Z"}
+          : {};
     const queued=await service.enqueue(eventType,{organizationId:"org1",organizationName:"Альфа",details,eventKey});
     assert.equal(queued,true,eventType+" must bypass category preferences");
   }
@@ -99,7 +101,7 @@ async function main() {
   assert.ok(sent.every(message=>message.to==="owner@example.com"));
   assert.ok(sent.every(message=>message.from==="TourBoard <info@tourboard.online>"));
   assert.match(sent.find(message=>message.subject.includes("Удаление организации")).subject,/Альфа/);
-  assert.equal([...pool.rows.values()].filter(row=>row.status==="sent").length,6);
+  assert.equal([...pool.rows.values()].filter(row=>row.status==="sent").length,7);
   assert.equal(events.length,7);
   assert.match(sent.find(message=>message.subject.includes("Создана новая организация")).text,/Администратор/);
   assert.match(sent.find(message=>message.subject.includes("Создан новый заказ")).text,/Номер заказа/);
@@ -114,9 +116,9 @@ async function main() {
   creator.settings.creatorNotifications.paymentFailed=true;
   await service.enqueue("paid_period_ended",{organizationId:"org1",organizationName:"Альфа",eventKey:"expiry-2"});
   await service.enqueue("payment_failed",{organizationId:"org1",organizationName:"Альфа",details:{reason:"Платёж отклонён"},eventKey:"payment-2"});
-  assert.equal(sent.length,8);
+  assert.equal(sent.length,9);
   assert.match(sent.at(-1).text,/Неудачная оплата/);
-  assert.equal([...pool.rows.values()].filter(row=>row.status==="sent").length,8);
+  assert.equal([...pool.rows.values()].filter(row=>row.status==="sent").length,9);
   creator.settings.creatorNotifications.newOrganization=false;
   creator.settings.creatorNotifications.newOrder=false;
   creator.settings.creatorNotifications.paymentReceived=false;
