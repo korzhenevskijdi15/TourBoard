@@ -1,5 +1,5 @@
 const list=document.getElementById("list"),empty=document.getElementById("empty"),count=document.getElementById("count");
-const titleInput=document.getElementById("collectionTitle"),saveStatus=document.getElementById("saveStatus");
+const titleInput=document.getElementById("collectionTitle"),saveStatus=document.getElementById("saveStatus"),sortSelect=document.getElementById("offerSort");
 const API_BASE="https://tourboard.online";
 let isAuthenticated=false;
 async function loadOrganizationBrand(){
@@ -77,6 +77,23 @@ function discountPercent(o){
  const value=Number(o?.discountPercent||0);
  return Number.isFinite(value)?Math.min(100,Math.max(0,value)):0;
 }
+function offerSortPrice(o){
+ const raw=discountedPriceText(String(o?.price??""),discountPercent(o));
+ const match=raw.match(/\d[\d\s\u00a0\u202f]*(?:[.,]\d{1,2})?/);
+ if(!match)return null;
+ const amount=Number(match[0].replace(/[\s\u00a0\u202f]/g,"").replace(",","."));
+ return Number.isFinite(amount)?amount:null;
+}
+function sortOffersInPlace(items,mode){
+ const indexed=items.map((offer,index)=>({offer,index,price:offerSortPrice(offer)}));
+ indexed.sort((a,b)=>{
+  if(mode==="name-asc")return String(a.offer.hotel||"").localeCompare(String(b.offer.hotel||""),"ru",{sensitivity:"base"})||a.index-b.index;
+  const aMissing=a.price===null,bMissing=b.price===null;
+  if(aMissing||bMissing)return aMissing===bMissing?a.index-b.index:aMissing?1:-1;
+  return (mode==="price-desc"?b.price-a.price:a.price-b.price)||a.index-b.index;
+ });
+ items.splice(0,items.length,...indexed.map(item=>item.offer));
+}
 function discountedPriceText(raw,percent){
  const text=String(raw??"").trim(),rate=Number(percent)||0;
  if(!text||rate<=0)return text;
@@ -123,8 +140,8 @@ const editable=[["price","Стоимость"],["discountPercent","Скидка,
 async function render(){
  const expandedDetails=[...list.querySelectorAll("details.edit-offer-fields")].map(details=>details.open);
  const listScrollTop=list.scrollTop,windowScrollY=window.scrollY;
- const {offers=[],collectionTitle="Моя подборка"}=await chrome.storage.local.get({offers:[],collectionTitle:"Моя подборка"});
- if(document.activeElement!==titleInput)titleInput.value=collectionTitle;
+ const {offers=[],collectionTitle="Моя подборка",offerSortMode=""}=await chrome.storage.local.get({offers:[],collectionTitle:"Моя подборка",offerSortMode:""});
+ if(document.activeElement!==titleInput)titleInput.value=collectionTitle;if(sortSelect&&document.activeElement!==sortSelect)sortSelect.value=offerSortMode;
  const n=offers.length,mod10=n%10,mod100=n%100;
  const noun=(mod10===1&&mod100!==11)?"объект":(mod10>=2&&mod10<=4&&!(mod100>=12&&mod100<=14))?"объекта":"объектов";
  count.textContent=n+" "+noun+" в подборке";empty.style.display=offers.length?"none":"block";
@@ -191,6 +208,7 @@ list.addEventListener("change",async e=>{
  offers[i][key]=key==="discountPercent"?(value===""?"0":String(Number(value))):value;if(key==="customImage")offers[i].image=value||offers[i].sourceImage||"";
  await chrome.storage.local.set({offers});render();
 });
+sortSelect?.addEventListener("change",async()=>{const mode=sortSelect.value;const {offers=[]}=await chrome.storage.local.get({offers:[]});sortOffersInPlace(offers,mode);await chrome.storage.local.set({offers,offerSortMode:mode});await render();});
 titleInput.addEventListener("change",async()=>{await chrome.storage.local.set({collectionTitle:titleInput.value.trim()||"Моя подборка"});});
 document.getElementById("clear").addEventListener("click",async()=>{if(!confirm("Начать новую подборку? Текущие предложения будут очищены. Уже сохранённая подборка в кабинете останется."))return;await chrome.storage.local.set({offers:[],serverCollectionId:null,collectionTitle:"Моя подборка"});titleInput.value="Моя подборка";saveStatus.textContent="Новая подборка";render();});
 async function syncCollection(clientId){
