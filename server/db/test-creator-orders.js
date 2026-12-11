@@ -9,6 +9,7 @@ function main(){
  const page=fs.readFileSync(path.join(root,"public/cabinet.html"),"utf8");
  assert.doesNotThrow(()=>new vm.Script(server),"Server script must remain valid JavaScript");
  const client=fs.readFileSync(path.join(root,"public/cabinet.js"),"utf8");
+ const style=fs.readFileSync(path.join(root,"public/expressive-cabinet.css"),"utf8");
  assert.doesNotThrow(()=>new vm.Script(client),"Cabinet script must remain valid JavaScript");
  assert.match(server,/u\.pathname===["\']\/api\/creator\/orders["\']/);
  assert.match(server,/user\.role!==["\']creator["\']/);
@@ -45,6 +46,10 @@ function main(){
  assert.match(client,/data-order-confirm/);
  assert.match(client,/data-order-resend-setup/);
  assert.match(client,/История статусов/);
+ assert.match(style,/creator-order-status-refunded/);
+ assert.match(client,/refunded:"Возвращён"/);
+ assert.match(server,/restoreOrganizationTariffAfterTbankRefund/);
+ assert.match(server,/snapshot\.previousTariffId/);
  assert.ok(server.includes("refund$"),"The creator refund route must be registered");
  assert.match(server,/cancelTbankPayment/);
  assert.match(server,/refund_status='refunded'/);
