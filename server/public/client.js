@@ -1132,8 +1132,8 @@ function normalizeStrictEmailForMobile(html){
 }
 function setEmailHtmlMode(enabled){
  const visual=document.getElementById("emailBodyVisual"),source=document.getElementById("emailBodySource"),actions=document.getElementById("emailHtmlActions"),toolbar=document.getElementById("emailEditorToolbar");
- if(enabled){source.value=visual.innerHTML;visual.hidden=true;source.hidden=false;actions.hidden=false;toolbar.querySelectorAll("button").forEach(b=>b.disabled=true);document.getElementById("emailHtmlMode").disabled=true;source.focus();}
- else{visual.innerHTML=sanitizeEmailHtml(source.value);visual.hidden=false;source.hidden=true;actions.hidden=true;toolbar.querySelectorAll("button").forEach(b=>b.disabled=false);document.getElementById("emailHtmlMode").disabled=false;visual.focus();}
+ if(enabled){source.value=visual.innerHTML;visual.hidden=true;source.hidden=false;actions.hidden=false;toolbar.querySelectorAll("button,select,input[type=\"color\"]").forEach(b=>b.disabled=true);document.getElementById("emailHtmlMode").disabled=true;source.focus();}
+ else{visual.innerHTML=sanitizeEmailHtml(source.value);visual.hidden=false;source.hidden=true;actions.hidden=true;toolbar.querySelectorAll("button,select,input[type=\"color\"]").forEach(b=>b.disabled=false);document.getElementById("emailHtmlMode").disabled=false;visual.focus();}
 }
 function initEmailPreview(){
  const modalRoot=document.getElementById("emailPreviewModal");
@@ -1153,8 +1153,14 @@ function initEmailPreview(){
  modal.addEventListener("click",event=>{if(event.target===modal)closeEmailPreview()});
  document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!modal.hidden)closeEmailPreview()});
  recipient.addEventListener("blur",()=>saveCollectionClientEmail(true));
+ const runEmailCommand=(command,valueArg=null)=>{visual.focus();document.execCommand(command,false,valueArg);};
  toolbar.querySelectorAll("[data-command]").forEach(button=>button.addEventListener("mousedown",event=>event.preventDefault()));
- toolbar.querySelectorAll("[data-command]").forEach(button=>button.addEventListener("click",()=>{visual.focus();document.execCommand(button.dataset.command,false,null)}));
+ toolbar.querySelectorAll("[data-command]").forEach(button=>button.addEventListener("click",()=>runEmailCommand(button.dataset.command)));
+ document.getElementById("emailBlockFormat").addEventListener("change",event=>runEmailCommand("formatBlock",event.target.value));
+ document.getElementById("emailFontName").addEventListener("change",event=>runEmailCommand("fontName",event.target.value));
+ document.getElementById("emailFontSize").addEventListener("change",event=>runEmailCommand("fontSize",event.target.value));
+ document.getElementById("emailTextColor").addEventListener("input",event=>runEmailCommand("foreColor",event.target.value));
+ document.getElementById("emailHighlightColor").addEventListener("input",event=>runEmailCommand("hiliteColor",event.target.value));
  document.getElementById("emailInsertLink").onclick=()=>{const url=prompt("Введите URL ссылки:","https://");if(url&&/^https?:\/\//i.test(url)){visual.focus();document.execCommand("createLink",false,url)}};
  document.getElementById("emailInsertImage").onclick=()=>imageFile.click();
  imageFile.addEventListener("change",()=>{const file=imageFile.files?.[0];if(!file)return;if(!file.type.startsWith("image/")){document.getElementById("emailPreviewStatus").textContent="Выберите файл изображения.";imageFile.value="";return;}if(file.size>5*1024*1024){document.getElementById("emailPreviewStatus").textContent="Изображение должно быть не больше 5 МБ.";imageFile.value="";return;}const reader=new FileReader();reader.onload=()=>{visual.focus();document.execCommand("insertHTML",false,`<img src="${reader.result}" alt="" style="max-width:100%;height:auto">`);};reader.readAsDataURL(file);imageFile.value="";});
