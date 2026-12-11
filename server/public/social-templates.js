@@ -5,7 +5,7 @@
  const header=document.querySelector(".social-template-shell>header");
  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const childrenLabel=o=>{
-  const ages=Array.isArray(o.childrenAges)?o.childrenAges.map(x=>String(x).trim()).filter(Boolean):[];
+  const ages=Array.isArray(o.childAges)?o.childAges.map(x=>String(x).trim()).filter(Boolean):[];
   if(!ages.length)return o.children?String(o.children)+" детей":"";
   return ages.length+" детей ("+ages.join(", ")+")";
  };
