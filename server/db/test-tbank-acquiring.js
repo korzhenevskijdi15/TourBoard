@@ -69,6 +69,12 @@ async function main() {
     assert.equal(stateRequest.url,"https://securepay.tinkoff.ru/v2/GetState");
     assert.equal(stateRequest.body.Token,createToken(stateRequest.body,password));
   }finally{global.fetch=originalFetch}
+  global.fetch=async()=>({ok:true,json:async()=>({Success:true,PaymentId:"123456",Status:"REFUNDED",Amount:0})});
+  try{
+    const state=await getPaymentState({terminalKey:"TEST123",password,paymentId:"123456",apiUrl:"https://securepay.tinkoff.ru/v2/Init"});
+    assert.equal(state.status,"REFUNDED");
+    assert.equal(state.amount,0);
+  }finally{global.fetch=originalFetch}
   global.fetch=async()=>({ok:true,json:async()=>({Success:true,PaymentId:"123456",Status:"REFUNDING",Amount:149000})});
   try{
     const refund=await cancelPayment({terminalKey:"TEST123",password,paymentId:"123456",amount:149000,apiUrl:"https://securepay.tinkoff.ru/v2/Init"});
