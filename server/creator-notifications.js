@@ -54,7 +54,7 @@ function creatorNotificationMessage(eventType, organizationName, details = {}) {
   if (details.orderId) extra.push("Номер заказа: " + details.orderId);
   if (details.buyerEmail) extra.push("Email покупателя: " + details.buyerEmail);
   if (details.periodMonths) extra.push("Период: " + details.periodMonths + " мес.");
-  if (details.amount !== undefined && details.amount !== null) extra.push("Сумма оплаты: " + Number(details.amount).toLocaleString("ru-RU") + " ₽");
+  if (details.amount !== undefined && details.amount !== null) extra.push((eventType === "payment_received" ? "Сумма оплаты: " : "Сумма: ") + Number(details.amount).toLocaleString("ru-RU") + " ₽");
   if (details.paidAt) extra.push("Дата и время оплаты: " + new Date(details.paidAt).toLocaleString("ru-RU", {timeZone:"Europe/Moscow"}));
   const text = label + "\nОрганизация: " + name + (extra.length ? "\n" + extra.join("\n") : "");
   return {
