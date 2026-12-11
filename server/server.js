@@ -158,13 +158,27 @@ async function applyConfirmedTbankRefund(client,order,source="tbank_notification
  }
  return {organizationId:order.organization_id||null,hasOtherActiveAccess};
 }
+async function restoreOrganizationTariffAfterTbankRefund(order){
+ const snapshot=order?.snapshot||{};
+ if(snapshot.orderPurpose!=="tariff_upgrade"||!order.organization_id||!snapshot.previousTariffId)return false;
+ const state=read(),org=state.organizations?.[order.organization_id];
+ if(!org||org.tariffId!==order.tariff_id)return false;
+ const previousTariffId=String(snapshot.previousTariffId),refundedTariffId=org.tariffId;
+ org.tariffId=previousTariffId;
+ org.accessSuspensionMode=null;
+ org.accessSuspendedImmediatelyAt=null;
+ write(state);await pendingDbWrite;
+ await recordTariffAssignment(order.organization_id,refundedTariffId,previousTariffId,null,"Возврат доплаты за повышение тарифа",org.accessExpiresAt||order.access_expires_at||null);
+ await recordSystemEvent(order.organization_id,"tariff_upgrade_refunded","После полного возврата восстановлен прежний тариф организации",{orderId:order.id,previousTariffId:refundedTariffId,restoredTariffId:previousTariffId},"tbank-tariff-upgrade-refunded:"+order.id);
+ return true;
+}
 async function suspendOrganizationAfterTbankRefund(organizationId,hasOtherActiveAccess){
  if(!organizationId||hasOtherActiveAccess)return;
  const state=read(),org=state.organizations?.[organizationId];
  if(org&&org.accessSuspensionMode!=="immediate"){org.accessSuspensionMode="immediate";org.accessSuspendedImmediatelyAt=new Date().toISOString();await write(state);await pendingDbWrite;}
 }
 async function refreshTbankRefundStatus(orderId){
- const found=await pgStore.pool.query("SELECT id,amount,status,organization_id,payment_provider,provider_payment_id,refund_status FROM orders WHERE id=$1",[orderId]);
+ const found=await pgStore.pool.query("SELECT id,amount,status,organization_id,payment_provider,provider_payment_id,refund_status,snapshot,access_expires_at,tariff_id FROM orders WHERE id=$1",[orderId]);
  if(!found.rowCount)return null;
  const order=found.rows[0];
  if(order.payment_provider!=="tbank"||!order.provider_payment_id)return order;
@@ -187,14 +201,14 @@ async function refreshTbankRefundStatus(orderId){
    const client=await pgStore.pool.connect();let result;
    try{
     await client.query("BEGIN");
-    const locked=await client.query("SELECT id,amount,status,organization_id,refund_status FROM orders WHERE id=$1 FOR UPDATE",[orderId]);
+    const locked=await client.query("SELECT id,amount,status,organization_id,refund_status,snapshot,tariff_id,access_expires_at FROM orders WHERE id=$1 FOR UPDATE",[orderId]);
     if(!locked.rowCount)throw new Error("Заказ не найден");
     const current=locked.rows[0];
     result=await applyConfirmedTbankRefund(client,current,"tbank_get_state",null);
     await client.query("COMMIT");
    }catch(error){await client.query("ROLLBACK").catch(()=>{});throw error}
    finally{client.release()}
-   await suspendOrganizationAfterTbankRefund(result.organizationId,result.hasOtherActiveAccess);
+   const tariffRestored=await restoreOrganizationTariffAfterTbankRefund(order);\n   if(!tariffRestored)await suspendOrganizationAfterTbankRefund(result.organizationId,result.hasOtherActiveAccess);
   }else if(state.status==="REFUNDING"){
    await pgStore.pool.query("UPDATE orders SET refund_status='processing',refund_error=NULL,updated_at=NOW() WHERE id=$1 AND refund_status IN ('processing','unknown')",[orderId]);
   }else if(state.status==="CANCEL_CHECKING"||state.status==="REVERSING"){
@@ -1145,7 +1159,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    console.error("T-Bank refund finalization error:",error.message);
    return send(res,503,{error:"Банк подтвердил возврат, но TourBoard не смог сохранить результат. Статус можно восстановить проверкой в Т-Банке; повторять операцию нельзя.",refundStatus:"unknown"});
   }finally{finalize.release();}
-  await suspendOrganizationAfterTbankRefund(finalization.organizationId,finalization.hasOtherActiveAccess).catch(error=>console.error("Refund access suspension persistence error:",error.message));
+  const tariffRestored=await restoreOrganizationTariffAfterTbankRefund(current.rows[0]).catch(error=>{console.error("Refunded tariff restoration error:",error.message);return false;});\n  if(!tariffRestored)await suspendOrganizationAfterTbankRefund(finalization.organizationId,finalization.hasOtherActiveAccess).catch(error=>console.error("Refund access suspension persistence error:",error.message));
   return send(res,200,{ok:true,refundStatus:"refunded",message:finalization.hasOtherActiveAccess?"Возврат выполнен. Доступ сохранён: у организации есть другой действующий оплаченный заказ.":"Возврат выполнен. Доступ организации приостановлен."});
  }
  if(req.method==="POST"&&/^\/api\/creator\/orders\/[^/]+\/refund-status$/.test(u.pathname)){
