@@ -104,6 +104,23 @@ function offerPriceLabel(o){
  return adjusted+" "+(labels[code]||code);
 }
 function discountPercent(o){const value=Number(o?.discountPercent||0);return Number.isFinite(value)?Math.min(100,Math.max(0,value)):0;}
+function offerSortPrice(o){
+ const raw=discountedPriceText(String(o?.price??""),discountPercent(o));
+ const match=raw.match(/\d[\d\s\u00a0\u202f]*(?:[.,]\d{1,2})?/);
+ if(!match)return null;
+ const amount=Number(match[0].replace(/[\s\u00a0\u202f]/g,"").replace(",","."));
+ return Number.isFinite(amount)?amount:null;
+}
+function sortOffersInPlace(items,mode){
+ const indexed=items.map((offer,index)=>({offer,index,price:offerSortPrice(offer)}));
+ indexed.sort((a,b)=>{
+  if(mode==="name-asc")return String(a.offer.hotel||"").localeCompare(String(b.offer.hotel||""),"ru",{sensitivity:"base"})||a.index-b.index;
+  const aMissing=a.price===null,bMissing=b.price===null;
+  if(aMissing||bMissing)return aMissing===bMissing?a.index-b.index:aMissing?1:-1;
+  return (mode==="price-desc"?b.price-a.price:a.price-b.price)||a.index-b.index;
+ });
+ items.splice(0,items.length,...indexed.map(item=>item.offer));
+}
 function discountedPriceText(raw,percent){
  const text=String(raw??"").trim(),rate=Number(percent)||0;
  if(!text||rate<=0)return text;
@@ -121,7 +138,7 @@ function offerPriceMarkup(o){
  if(!percent||original===current)return esc(current);
  return '<span style="display:inline-flex;align-items:baseline;gap:7px;flex-wrap:wrap"><s style="color:#85818c;font-size:.82em;font-weight:400">'+esc(original)+'</s><strong style="font-weight:750;color:#b3261e">'+esc(current)+'</strong><span style="display:inline-block;padding:2px 7px;border-radius:999px;background:#fce8e6;color:#b3261e;font-size:.72em;font-weight:700;white-space:nowrap">−'+percent+'%</span></span>';
 }
-let editingId=null,offers=[],collectionTemplate="modern";
+let editingId=null,offers=[],collectionTemplate="modern",offerSortMode="";
 const fields=[["hotel","Название объекта"],["location","Адрес"],["customImage","URL фото отеля"],["descriptionLink","Ссылка на описание"],["price","Стоимость"],["discountPercent","Скидка, %"],["currency","Валюта (код: RUB, USD, EUR…)"],["tariff","Тариф"],["room","Номер"],["meal","Питание"],["flightIncluded","Перелёт"],["departureCity","Город вылета"],["description","Описание"],["comment","Комментарий для клиента"]];
 const templateOptions=[["detailed","Универсальный"],["simple","Строгий"],["cards-scroll","Карточки с прокруткой"],["modern","Современный"],["travel","Морской бриз"],["journal","Журнал"],["premium","Премиум"]];
 const templateNames=Object.fromEntries(templateOptions);
@@ -159,7 +176,7 @@ function drawOffers(){
  box.querySelectorAll("[data-down]").forEach(b=>b.onclick=()=>{let i=+b.dataset.down;[offers[i+1],offers[i]]=[offers[i],offers[i+1]];drawOffers()});
 }
 function blankOffer(){return {hotel:"",price:"",discountPercent:"0",tariff:"",room:"",meal:"",flightIncluded:"",departureCity:"",description:"",descriptionLink:"",comment:"",customImage:"",date:"",nights:"",adults:"2",children:"",childAges:[],cancellation:"",sourceUrl:""}}
-function resetForm(){editingId=null;offers=[];configureCollectionTemplateOptions("modern");collectionTemplate=$("collectionTemplate").value||"";$("title").value="Моя подборка";if($("collectionClientSelect"))$("collectionClientSelect").value="";$("formTitle").textContent="Новая подборка";$("create").hidden=false;$("save").hidden=true;setResult("");drawOffers()}
+function resetForm(){editingId=null;offers=[];offerSortMode="";if($("offerSort"))$("offerSort").value="";configureCollectionTemplateOptions("modern");collectionTemplate=$("collectionTemplate").value||"";$("title").value="Моя подборка";if($("collectionClientSelect"))$("collectionClientSelect").value="";$("formTitle").textContent="Новая подборка";$("create").hidden=false;$("save").hidden=true;setResult("");drawOffers()}
 let collectionsPage=1;const COLLECTIONS_PER_PAGE=10;
 function renderCollections(){
  const box=$("collections"),from=$("collectionDateFrom").value,to=$("collectionDateTo").value,clientQuery=$("collectionClientSearch").value.trim().toLowerCase(),titleQuery=$("collectionTitleSearch").value.trim().toLowerCase();
@@ -176,7 +193,7 @@ async function loadList(){const box=$("collections");box.textContent="Загру
 function renderArchivedCollections(){const box=$("archivedCollections");if(!archivedCollectionData.length){box.innerHTML='<div class="empty-state">Архив пуст.</div>';return}box.innerHTML=archivedCollectionData.map(c=>{const client=c.client||{},contact=[client.name,client.phone,client.email].filter(Boolean).map(esc).join(", ");const archivedAt=c.archivedAt?new Date(c.archivedAt).toLocaleDateString("ru-RU"):"—";return `<div class="collection-row"><div class="collection-row-main"><div class="collection-row-heading"><h4>${esc(c.title)}</h4></div><div class="meta">${c.offerCount} предложений · Архивирована: ${archivedAt}</div><div class="meta">ID: ${esc(c.id)}</div><div class="meta">Клиент: ${contact||"не выбран"}</div></div><div class="collection-actions-wrap"><div class="collection-actions"><button class="secondary" data-archive-open="${esc(c.id)}">Открыть</button><button data-restore="${esc(c.id)}">Восстановить</button></div></div></div>`}).join("");box.querySelectorAll("[data-archive-open]").forEach(b=>b.onclick=()=>window.open(location.origin+"/c/"+b.dataset.archiveOpen,"_blank"));box.querySelectorAll("[data-restore]").forEach(b=>b.onclick=()=>restoreCollection(b.dataset.restore))}
 async function loadArchivedList(){const box=$("archivedCollections");if(!box)return;try{const r=await fetch("/api/collections?status=archived");if(!r.ok)throw Error("Не удалось получить архив");archivedCollectionData=await r.json();renderArchivedCollections()}catch(e){box.textContent="Ошибка: "+e.message}}
 async function restoreCollection(id){if(!confirm("Восстановить подборку в основной список?"))return;try{const r=await fetch("/api/collections/"+encodeURIComponent(id)+"/restore",{method:"POST"}),d=await r.json();if(!r.ok)throw Error(d.error||"Ошибка восстановления");await loadList()}catch(e){alert("Не удалось восстановить подборку: "+e.message)}}
-async function editCollection(id){try{const r=await fetch("/api/collections/"+id),c=await r.json();if(!r.ok)throw Error(c.error);editingId=id;$("title").value=c.title;await loadClientOptions(c.clientId||"");collectionTemplate=c.template||"modern";configureCollectionTemplateOptions(collectionTemplate,true);offers=JSON.parse(JSON.stringify(c.offers||[]));offers.forEach(o=>{if(!o.customImage)o.customImage=o.image||""});$("formTitle").textContent="Редактирование подборки";$("create").hidden=true;$("save").hidden=false;setResult("");drawOffers();$("editor").scrollIntoView({behavior:"smooth",block:"start"})}catch(e){
+async function editCollection(id){try{const r=await fetch("/api/collections/"+id),c=await r.json();if(!r.ok)throw Error(c.error);editingId=id;$("title").value=c.title;await loadClientOptions(c.clientId||"");collectionTemplate=c.template||"modern";configureCollectionTemplateOptions(collectionTemplate,true);offerSortMode="";if($("offerSort"))$("offerSort").value="";offers=JSON.parse(JSON.stringify(c.offers||[]));offers.forEach(o=>{if(!o.customImage)o.customImage=o.image||""});$("formTitle").textContent="Редактирование подборки";$("create").hidden=true;$("save").hidden=false;setResult("");drawOffers();$("editor").scrollIntoView({behavior:"smooth",block:"start"})}catch(e){
   $("editor").hidden=false;
   $("formTitle").textContent="Не удалось открыть подборку";
   setResult("Ошибка загрузки подборки: "+e.message);
@@ -187,7 +204,8 @@ async function submit(isUpdate){if(!offers.length){setResult("Добавьте �
 configureCollectionTemplateOptions("modern");collectionTemplate=$("collectionTemplate").value||"";
 $("create").onclick=()=>submit(false);$("save").onclick=()=>submit(true);$("new").onclick=()=>{resetForm();loadClientOptions();};$("startNewCollection").onclick=()=>{resetForm();loadClientOptions();activateCabinetTab("editor");$("formTitle").textContent="Новая подборка";};$("refresh").onclick=loadList;
 $("archiveToggleButton").onclick=async()=>{await loadArchivedList();$("activeCollectionsContent").hidden=true;$("archivedPanel").hidden=false;$("archiveToggleButton").hidden=true;};
-$("backToActiveCollections").onclick=()=>{$("archivedPanel").hidden=true;$("activeCollectionsContent").hidden=false;$("archiveToggleButton").hidden=false;};["collectionDateFrom","collectionDateTo","collectionClientSearch","collectionTitleSearch"].forEach(id=>$(id).addEventListener("input",()=>{collectionsPage=1;renderCollections()}));$("clearCollectionFilters").onclick=()=>{["collectionDateFrom","collectionDateTo","collectionClientSearch","collectionTitleSearch"].forEach(id=>$(id).value="");collectionsPage=1;renderCollections()};$("addOffer").onclick=()=>{offers.push(blankOffer());drawOffers();document.querySelector(".offer-edit-card:last-child")?.scrollIntoView({behavior:"smooth",block:"start"})};
+$("backToActiveCollections").onclick=()=>{$("archivedPanel").hidden=true;$("activeCollectionsContent").hidden=false;$("archiveToggleButton").hidden=false;};["collectionDateFrom","collectionDateTo","collectionClientSearch","collectionTitleSearch"].forEach(id=>$(id).addEventListener("input",()=>{collectionsPage=1;renderCollections()}));$("clearCollectionFilters").onclick=()=>{["collectionDateFrom","collectionDateTo","collectionClientSearch","collectionTitleSearch"].forEach(id=>$(id).value="");collectionsPage=1;renderCollections()};$("offerSort").onchange=()=>{offerSortMode=$("offerSort").value;if(offerSortMode)sortOffersInPlace(offers,offerSortMode);drawOffers()};
+$("addOffer").onclick=()=>{offers.push(blankOffer());drawOffers();document.querySelector(".offer-edit-card:last-child")?.scrollIntoView({behavior:"smooth",block:"start"})};
 const editRoute=location.pathname.match(/^\/edit\/([^/]+)\/?$/);
 const cabinetTabSections=["collectionsPanel","tariffPanel","managerSettings","organizationSettings","managersPanel","clientsPanel","organizationsPanel","creatorOrdersPanel","creatorOrderDetailPanel","tariffsPanel","creatorEventsPanel","databaseControlPanel","notificationReviewPanel","userCreationPanel","editor"];
 function activateCabinetTab(id){if(id==="creatorEventsPanel"&&currentUser.role!=="creator")return;cabinetTabSections.forEach(sectionId=>{const el=$(sectionId);if(el)el.hidden=sectionId!==id;});if(currentUser.role==="admin"){ $("managerSettings").hidden=id!=="settingsPanel";$("organizationSettings").hidden=id!=="settingsPanel";}document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.classList.toggle("active",tab.dataset.tab===id));}
