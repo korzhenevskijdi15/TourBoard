@@ -176,9 +176,11 @@ async function refreshTbankRefundStatus(orderId){
   return order;
  }
  if(!["processing","unknown"].includes(order.refund_status))return order;
+ let providerStatus=null;
  try{
   const config=tbankConfig();
   const state=await getTbankPaymentState({terminalKey:config.terminalKey,password:config.password,paymentId:order.provider_payment_id,apiUrl:config.apiUrl});
+  providerStatus=state.status||"UNKNOWN";
   if(state.amount!=null&&Number(state.amount)!==Math.round(Number(order.amount)*100))throw new Error("Сумма в ответе Т-Банка не совпадает с заказом");
   if(state.status==="REFUNDED"){
    const client=await pgStore.pool.connect();let result;
@@ -198,10 +200,16 @@ async function refreshTbankRefundStatus(orderId){
    await pgStore.pool.query("UPDATE orders SET refund_status='unknown',refund_error=$2,updated_at=NOW() WHERE id=$1 AND refund_status IN ('processing','unknown')",[orderId,"Т-Банк ещё проверяет результат возврата ("+state.status+")."]);
   }else if(state.status==="CONFIRMED"){
    await pgStore.pool.query("UPDATE orders SET refund_status='failed',refund_error=$2,updated_at=NOW() WHERE id=$1 AND refund_status IN ('processing','unknown')",[orderId,"Т-Банк сообщает CONFIRMED: полный возврат пока не подтверждён."]);
+  }else{
+   await pgStore.pool.query("UPDATE orders SET refund_status='unknown',refund_error=$2,updated_at=NOW() WHERE id=$1 AND refund_status IN ('processing','unknown')",[orderId,"Неожиданный статус Т-Банка при проверке возврата: "+providerStatus+"."]);
   }
- }catch(error){console.error("T-Bank refund status refresh error:",error.message)}
+ }catch(error){
+  const message=String(error.message||"Не удалось получить статус Т-Банка").slice(0,500);
+  console.error("T-Bank refund status refresh error:",message);
+  await pgStore.pool.query("UPDATE orders SET refund_status='unknown',refund_error=$2,updated_at=NOW() WHERE id=$1 AND refund_status IN ('processing','unknown')",[orderId,"Ошибка проверки Т-Банка: "+message]).catch(dbError=>console.error("Could not persist T-Bank refund check error:",dbError.message));
+ }
  const latest=await pgStore.pool.query("SELECT id,amount,status,organization_id,payment_provider,provider_payment_id,refund_status,refund_amount,refunded_at,refund_error FROM orders WHERE id=$1",[orderId]);
- return latest.rows[0]||order;
+ return {...(latest.rows[0]||order),provider_status:providerStatus};
 }
 async function processTbankNotification(notification){
  const config=tbankConfig();
@@ -1145,7 +1153,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
   try{
    const order=await refreshTbankRefundStatus(orderId);
    if(!order)return send(res,404,{error:"Заказ не найден"});
-   return send(res,200,{ok:true,refundStatus:order.refund_status||"none",refundAmount:order.refund_amount||null,refundedAt:order.refunded_at||null,refundError:order.refund_error||null,message:order.refund_status==="refunded"?"Возврат подтверждён Т-Банком.":order.refund_status==="processing"?"Банк обрабатывает возврат.":order.refund_status==="failed"?"Банк не подтвердил возврат.":"Статус получен из Т-Банка."});
+   return send(res,200,{ok:true,refundStatus:order.refund_status||"none",refundAmount:order.refund_amount||null,refundedAt:order.refunded_at||null,refundError:order.refund_error||null,providerStatus:order.provider_status||null,message:order.refund_status==="refunded"?"Возврат подтверждён Т-Банком.":order.refund_status==="processing"?"Банк обрабатывает возврат.":order.refund_status==="failed"?"Банк не подтвердил возврат.":order.refund_error||"Статус получен из Т-Банка."});
   }catch(error){console.error("T-Bank refund status check error:",error.message);return send(res,502,{error:"Не удалось проверить статус возврата в Т-Банке"});}
  }
  if(req.method==="POST"&&/^\/api\/creator\/orders\/[^/]+\/confirm$/.test(u.pathname)){
