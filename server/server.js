@@ -181,7 +181,7 @@ async function refreshTbankRefundStatus(orderId){
   const config=tbankConfig();
   const state=await getTbankPaymentState({terminalKey:config.terminalKey,password:config.password,paymentId:order.provider_payment_id,apiUrl:config.apiUrl});
   providerStatus=state.status||"UNKNOWN";
-  if(state.amount!=null&&Number(state.amount)!==Math.round(Number(order.amount)*100))throw new Error("Сумма GetState от Т-Банка: "+String(state.amount)+"; сумма заказа в БД: "+String(order.amount)+" ₽; ожидалось: "+Math.round(Number(order.amount)*100)+" коп.");
+  if(state.amount!=null&&Number(state.amount)>0&&Number(state.amount)!==Math.round(Number(order.amount)*100))throw new Error("Сумма GetState от Т-Банка: "+String(state.amount)+"; сумма заказа в БД: "+String(order.amount)+" ₽; ожидалось: "+Math.round(Number(order.amount)*100)+" коп.");
   if(state.status==="REFUNDED"){
    const client=await pgStore.pool.connect();let result;
    try{
