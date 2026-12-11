@@ -8,7 +8,8 @@ function main(){
  const server=fs.readFileSync(path.join(root,"server.js"),"utf8");
  const page=fs.readFileSync(path.join(root,"public/cabinet.html"),"utf8");
  assert.doesNotThrow(()=>new vm.Script(server),"Server script must remain valid JavaScript");
- const client=fs.readFileSync(path.join(root,"public/cabinet.js"),"utf8");\n const style=fs.readFileSync(path.join(root,"public/expressive-cabinet.css"),"utf8");
+ const client=fs.readFileSync(path.join(root,"public/cabinet.js"),"utf8");
+ const style=fs.readFileSync(path.join(root,"public/expressive-cabinet.css"),"utf8");
  assert.doesNotThrow(()=>new vm.Script(client),"Cabinet script must remain valid JavaScript");
  assert.match(server,/u\.pathname===["\']\/api\/creator\/orders["\']/);
  assert.match(server,/user\.role!==["\']creator["\']/);
