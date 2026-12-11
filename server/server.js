@@ -169,7 +169,8 @@ async function refreshTbankRefundStatus(orderId){
  const order=found.rows[0];
  if(order.payment_provider!=="tbank"||!order.provider_payment_id)return order;
  if(order.refund_status==="refunded"){
-  if(order.organization_id){
+  const tariffRestored=await restoreOrganizationTariffAfterTbankRefund(order).catch(error=>{console.error("Refunded tariff restoration error:",error.message);return false;});
+  if(!tariffRestored&&order.organization_id){
    const others=await pgStore.pool.query("SELECT COUNT(*)::int AS count FROM orders WHERE organization_id=$1 AND id<>$2 AND status='paid' AND refund_status<>'refunded' AND access_starts_at<=NOW() AND access_expires_at>NOW()",[order.organization_id,order.id]);
    await suspendOrganizationAfterTbankRefund(order.organization_id,Number(others.rows[0]?.count||0)>0).catch(error=>console.error("Refund access reconciliation error:",error.message));
   }
