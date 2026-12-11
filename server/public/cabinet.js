@@ -527,7 +527,8 @@ $("creatorOrdersList")?.addEventListener("click",event=>{
  if(resendButton){resendCreatorOrderSetup(resendButton.dataset.orderResendSetup,resendButton);return;}
  const button=event.target.closest("[data-order-details]");if(!button)return;
  const card=button.closest("[data-order-id]"),target=card?.querySelector(".creator-order-inline-detail");
- if(target){\n  if(!target.hidden){target.hidden=true;target.replaceChildren();button.setAttribute("aria-expanded","false");button.textContent="Подробнее";return;}\n  button.setAttribute("aria-expanded","true");button.textContent="Скрыть";loadCreatorOrderDetail(button.dataset.orderDetails,target);\n }
+ if(target){\n  if(!target.hidden){target.hidden=true;target.replaceChildren();button.setAttribute("aria-expanded","false");button.textContent="Подробнее";return;}\n  button.setAttribute("aria-expanded","true");button.textContent="Скрыть";loadCreatorOrderDetail(button.dataset.orderDetails,target);
+ }
 });
 $("closeCreatorOrderDetail")?.addEventListener("click",()=>{activateCabinetTab("creatorOrdersPanel");loadCreatorOrders(creatorOrdersPage)});
 async function refreshNotificationBell(){
