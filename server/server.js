@@ -134,11 +134,12 @@ async function applyConfirmedTbankOrder(client,order){
   }
  }
  if(setupEmail)setupToken=await issueAccountSetupToken(client,order.id,admin.id);
- await client.query("UPDATE orders SET status='paid',paid_at=COALESCE(paid_at,NOW()),access_starts_at=$2,access_expires_at=$3,organization_id=$4,updated_at=NOW() WHERE id=$1",[order.id,accessStartsAt,accessExpiresAt,orgId]);
+ const paidUpdate=await client.query("UPDATE orders SET status='paid',paid_at=COALESCE(paid_at,NOW()),access_starts_at=$2,access_expires_at=$3,organization_id=$4,updated_at=NOW() WHERE id=$1 RETURNING paid_at",[order.id,accessStartsAt,accessExpiresAt,orgId]);
+ const paidAt=paidUpdate.rows[0]?.paid_at||new Date().toISOString();
  await client.query("INSERT INTO order_status_history(id,order_id,previous_status,new_status,source,comment,actor_user_id) VALUES($1,$2,'pending','paid','tbank_notification',$3,NULL)",[crypto.randomBytes(12).toString("hex"),order.id,purpose==="tariff_upgrade"?"Т-Банк подтвердил доплату и применён новый тариф":purpose==="tariff_downgrade"?"Т-Банк подтвердил оплату понижения тарифа":"Т-Банк подтвердил оплату заказа"]);
  await client.query("INSERT INTO system_events(id,organization_id,event_type,description,actor_user_id,payload,event_key) VALUES($1,$2,'order_paid',$3,NULL,$4::jsonb,$5) ON CONFLICT(event_key) DO NOTHING",[crypto.randomBytes(12).toString("hex"),orgId,"Т-Банк подтвердил заказ «"+order.id+"»",JSON.stringify({orderId:order.id,buyerEmail,tariffId:order.tariff_id,amount:Number(order.amount),periodMonths,accessStartsAt,accessExpiresAt}),"tbank-order-paid-event:"+order.id]);
  if(purpose==="auto_renewal")await client.query("UPDATE organization_auto_renewals SET status='active',pending_order_id=NULL,next_charge_at=$2,updated_at=NOW() WHERE organization_id=$1",[orgId,accessExpiresAt]);
- return {organizationId:orgId,accessStartsAt,accessExpiresAt,setupToken,setupEmail};
+ return {organizationId:orgId,accessStartsAt,accessExpiresAt,setupToken,setupEmail,paymentNotice:{orderId:order.id,buyerEmail,tariffName:snapshot.tariffName||"Тариф",amount:Number(order.amount),paidAt}};
 }
 async function applyConfirmedTbankRefund(client,order,source="tbank_notification",actorUserId=null){
  if(order.refund_status==="refunded"){
@@ -265,6 +266,7 @@ async function processTbankNotification(notification){
  }catch(error){await client.query("ROLLBACK").catch(()=>{});throw error}
  finally{client.release();}
  if(setup?.setupToken){try{await sendAccountSetupEmail(setup.setupEmail,setup.setupToken)}catch(error){console.error("T-Bank account setup email error:",error.message)}}
+ if(setup?.paymentNotice){try{await creatorNotifications?.enqueue("payment_received",{organizationName:"Заказ "+setup.paymentNotice.orderId,details:setup.paymentNotice,eventKey:"payment-received:"+setup.paymentNotice.orderId});}catch(error){console.error("Creator successful payment notification error:",error.message)}}
  return {ok:true};
 }
 
@@ -1333,7 +1335,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
  if(req.method==="GET"&&u.pathname==="/api/creator/notification-settings"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   const settings=user.settings||{},categories=settings.creatorNotifications||{};
-  return send(res,200,{email:settings.notificationEmail||"",paidPeriodEnded:categories.paidPeriodEnded!==false,paymentFailed:categories.paymentFailed!==false,newOrganization:categories.newOrganization!==false,newOrder:categories.newOrder!==false});
+  return send(res,200,{email:settings.notificationEmail||"",paidPeriodEnded:categories.paidPeriodEnded!==false,paymentFailed:categories.paymentFailed!==false,newOrganization:categories.newOrganization!==false,newOrder:categories.newOrder!==false,paymentReceived:categories.paymentReceived!==false});
  }
  if(req.method==="POST"&&u.pathname==="/api/creator/notification-settings"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
@@ -1341,7 +1343,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const input=await body(req),email=String(input.email||"").trim().toLowerCase();
    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return send(res,400,{error:"Укажите корректный email для уведомлений"});
    const stored=db.users?.[user.id];if(!stored)return send(res,404,{error:"Учётная запись Создателя не найдена"});
-   stored.settings={...(stored.settings||{}),notificationEmail:email,creatorNotifications:{paidPeriodEnded:input.paidPeriodEnded!==false,paymentFailed:input.paymentFailed!==false,newOrganization:input.newOrganization!==false,newOrder:input.newOrder!==false}};
+   stored.settings={...(stored.settings||{}),notificationEmail:email,creatorNotifications:{paidPeriodEnded:input.paidPeriodEnded!==false,paymentFailed:input.paymentFailed!==false,newOrganization:input.newOrganization!==false,newOrder:input.newOrder!==false,paymentReceived:input.paymentReceived!==false}};
    write(db);return send(res,200,{ok:true,email,...stored.settings.creatorNotifications});
   }catch(error){return send(res,400,{error:error.message||"Не удалось сохранить настройки уведомлений"})}
  }
