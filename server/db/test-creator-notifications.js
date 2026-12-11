@@ -130,7 +130,7 @@ async function main() {
   creator.settings.notificationEmail="";
   const noRecipient=await service.enqueue("organization_deleted",{organizationId:"org1",organizationName:"Альфа",eventKey:"delete-no-email"});
   assert.equal(noRecipient,false);
-  assert.equal(sent.length,8);
+  assert.equal(sent.length,9);
 
   console.log("Creator notification tests passed");
 }
