@@ -48,16 +48,23 @@
           <label>Тема письма<input id="emailPreviewSubject" type="text" maxlength="200" required></label>
         </div>
         <section class="email-body-editor" aria-label="Редактор тела письма">
-          <div class="email-editor-toolbar" id="emailEditorToolbar">
-            <button type="button" data-command="bold" title="Жирный"><b>B</b></button>
-            <button type="button" data-command="italic" title="Курсив"><i>I</i></button>
-            <button type="button" data-command="underline" title="Подчёркнутый"><u>U</u></button>
+          <div class="email-editor-toolbar" id="emailEditorToolbar" role="toolbar" aria-label="Инструменты форматирования письма">
+            <div class="email-toolbar-group"><button type="button" data-command="undo" title="Отменить">↶</button><button type="button" data-command="redo" title="Повторить">↷</button></div>
             <span class="email-toolbar-divider"></span>
-            <button type="button" data-command="insertUnorderedList" title="Маркированный список">• Список</button>
-            <button type="button" data-command="insertOrderedList" title="Нумерованный список">1. Список</button>
-            <button type="button" id="emailInsertLink" title="Вставить ссылку">Ссылка</button>
-            <button type="button" id="emailInsertImage" title="Вставить изображение">Изображение</button>
-            <button type="button" id="emailHtmlMode" class="email-html-mode" title="Редактировать HTML">HTML-код</button>
+            <select id="emailBlockFormat" class="email-toolbar-select" aria-label="Стиль абзаца"><option value="P">Обычный текст</option><option value="H1">Заголовок 1</option><option value="H2">Заголовок 2</option><option value="H3">Заголовок 3</option><option value="BLOCKQUOTE">Цитата</option></select>
+            <select id="emailFontName" class="email-toolbar-select email-font-select" aria-label="Шрифт"><option value="Arial">Arial</option><option value="Verdana">Verdana</option><option value="Tahoma">Tahoma</option><option value="Georgia">Georgia</option><option value="Times New Roman">Times New Roman</option><option value="Courier New">Courier New</option></select>
+            <select id="emailFontSize" class="email-toolbar-select email-size-select" aria-label="Размер текста"><option value="2">10 pt</option><option value="3" selected>12 pt</option><option value="4">14 pt</option><option value="5">18 pt</option><option value="6">24 pt</option><option value="7">32 pt</option></select>
+            <span class="email-toolbar-divider"></span>
+            <div class="email-toolbar-group"><button type="button" data-command="bold" title="Жирный"><b>B</b></button><button type="button" data-command="italic" title="Курсив"><i>I</i></button><button type="button" data-command="underline" title="Подчёркнутый"><u>U</u></button><button type="button" data-command="strikeThrough" title="Зачёркнутый"><s>S</s></button></div>
+            <label class="email-color-tool" title="Цвет текста">A <input type="color" id="emailTextColor" value="#201b2b" aria-label="Цвет текста"></label>
+            <label class="email-color-tool" title="Цвет выделения">▰ <input type="color" id="emailHighlightColor" value="#fff2a8" aria-label="Цвет выделения"></label>
+            <span class="email-toolbar-divider"></span>
+            <div class="email-toolbar-group"><button type="button" data-command="justifyLeft" title="По левому краю">≡</button><button type="button" data-command="justifyCenter" title="По центру">☰</button><button type="button" data-command="justifyRight" title="По правому краю">≣</button><button type="button" data-command="justifyFull" title="По ширине">▤</button></div>
+            <span class="email-toolbar-divider"></span>
+            <div class="email-toolbar-group"><button type="button" data-command="insertUnorderedList" title="Маркированный список">•</button><button type="button" data-command="insertOrderedList" title="Нумерованный список">1.</button><button type="button" data-command="outdent" title="Уменьшить отступ">⇤</button><button type="button" data-command="indent" title="Увеличить отступ">⇥</button></div>
+            <span class="email-toolbar-divider"></span>
+            <div class="email-toolbar-group"><button type="button" id="emailInsertLink" title="Вставить ссылку">↗ Ссылка</button><button type="button" id="emailInsertImage" title="Вставить изображение">▧ Фото</button><button type="button" data-command="removeFormat" title="Очистить форматирование">Tx</button></div>
+            <button type="button" id="emailHtmlMode" class="email-html-mode" title="Редактировать HTML">HTML</button>
             <input type="file" id="emailImageFile" accept="image/*" hidden>
           </div>
           <div id="emailBodyVisual" class="email-body-visual" contenteditable="true" role="textbox" aria-label="Тело письма" aria-multiline="true"></div>
