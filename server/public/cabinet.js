@@ -528,7 +528,8 @@ $("creatorOrdersList")?.addEventListener("click",event=>{
  const button=event.target.closest("[data-order-details]");if(!button)return;
  const card=button.closest("[data-order-id]"),target=card?.querySelector(".creator-order-inline-detail");
  if(target){
-  if(!target.hidden){target.hidden=true;target.replaceChildren();button.setAttribute("aria-expanded","false");button.textContent="Подробнее";return;}\n  button.setAttribute("aria-expanded","true");button.textContent="Скрыть";loadCreatorOrderDetail(button.dataset.orderDetails,target);
+  if(!target.hidden){target.hidden=true;target.replaceChildren();button.setAttribute("aria-expanded","false");button.textContent="Подробнее";return;}
+  button.setAttribute("aria-expanded","true");button.textContent="Скрыть";loadCreatorOrderDetail(button.dataset.orderDetails,target);
  }
 });
 $("closeCreatorOrderDetail")?.addEventListener("click",()=>{activateCabinetTab("creatorOrdersPanel");loadCreatorOrders(creatorOrdersPage)});
