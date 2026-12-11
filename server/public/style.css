@@ -1941,3 +1941,41 @@ body.subscription-readonly #editor .actions{opacity:.55}
 .client-row-actions{gap:12px}
 .client-delete-button{white-space:nowrap}
 @media(max-width:640px){.client-row{align-items:flex-start;flex-direction:column}.client-row-actions{width:100%;flex-wrap:wrap;justify-content:flex-end}}
+
+/* Material 3 Expressive refresh: social message templates */
+body.social-template-page{min-height:100vh;margin:0;padding:clamp(20px,5vw,64px) 20px;box-sizing:border-box;background:radial-gradient(ellipse at 12% 0%,#eee9ff 0,transparent 38%),radial-gradient(ellipse at 100% 18%,#e4f2ff 0,transparent 32%),#f8f7ff;color:#191b24;font-family:Inter,"Roboto",Arial,sans-serif}
+.social-template-shell{width:min(100%,920px);margin:0 auto}
+.social-template-shell>header{position:relative;margin:0 0 30px;padding:clamp(26px,5vw,46px);border:1px solid #e6e0f9;border-radius:32px 32px 32px 12px;background:linear-gradient(125deg,#f0ebff 0%,#f6f2ff 55%,#e9f2ff 100%);overflow:hidden}
+.social-template-shell>header:before{content:"";position:absolute;width:190px;height:190px;right:-58px;top:-86px;border-radius:48% 52% 62% 38%;background:#ded5ff;opacity:.5;transform:rotate(24deg)}
+.social-template-shell>header:after{content:"";position:absolute;width:90px;height:90px;right:82px;bottom:-52px;border-radius:28px;background:#d9eaff;transform:rotate(28deg)}
+.social-template-shell>header h1{position:relative;z-index:1;margin:0 0 12px;color:#211b36;font-size:clamp(30px,5vw,44px);line-height:1.08;letter-spacing:-.045em;font-weight:800}
+.social-template-shell>header p{position:relative;z-index:1;max-width:640px;margin:0;color:#5d5a70;font-size:16px;line-height:1.65}
+.social-template-cards{display:grid;gap:18px}
+.social-template-card{padding:clamp(18px,3vw,26px);border:1px solid #e5e1ec;border-radius:26px 26px 26px 10px;background:#fff;box-shadow:0 5px 18px rgba(43,35,75,.045);transition:box-shadow .2s ease,transform .2s ease}
+.social-template-card:hover{box-shadow:0 10px 28px rgba(43,35,75,.09);transform:translateY(-1px)}
+.social-template-card-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
+.social-template-card-title{display:flex;align-items:center;gap:14px;min-width:0}
+.social-template-index{display:grid;place-items:center;flex:0 0 46px;width:46px;height:46px;border-radius:16px 16px 16px 6px;background:#eee8ff;color:#51409a;font-size:15px;font-weight:800}
+.social-template-card h2{margin:0;color:#211b36;font-size:21px;letter-spacing:-.025em;font-weight:750}
+.social-template-card-title p{margin:4px 0 0;color:#777487;font-size:13px}
+.social-template-card button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border:0;border-radius:999px;background:#5136b5;color:#fff;font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 3px 8px rgba(81,54,181,.16);transition:background .18s ease,transform .18s ease}
+.social-template-card button:hover{background:#40269e;transform:translateY(-1px)}
+.social-template-card button.copied{background:#286b53}
+.social-template-card textarea{display:block;width:100%;min-height:150px;box-sizing:border-box;padding:18px 20px;border:1px solid #e4e0ed;border-radius:18px 18px 18px 7px;background:#faf9ff;color:#343144;font:15px/1.7 Inter,"Roboto",Arial,sans-serif;resize:vertical;white-space:pre-wrap;outline:none}
+.social-template-card-1 textarea{min-height:280px}
+.social-template-card textarea:focus{border-color:#8066d8;box-shadow:0 0 0 3px #eee9ff}
+.social-template-card-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:22px;margin-top:10px}
+.social-template-copy-status{color:#286b53;font-size:13px;font-weight:700}
+.social-template-hint{color:#858194;font-size:12px}
+.social-template-card-1 .social-template-index{background:#e2efff;color:#285b91}
+.social-template-card-2 .social-template-index{background:#ffeadf;color:#914f2d}
+@media(max-width:620px){
+ body.social-template-page{padding:14px 12px 30px}
+ .social-template-shell{width:100%;margin:0}
+ .social-template-shell>header{margin-bottom:16px;padding:25px 20px;border-radius:26px 26px 26px 10px}
+ .social-template-card{padding:16px;border-radius:22px 22px 22px 9px}
+ .social-template-card-head{align-items:flex-start;flex-direction:column}
+ .social-template-card button{width:100%}
+ .social-template-card textarea{padding:14px;font-size:14px}
+ .social-template-card-foot{align-items:flex-start;flex-direction:column;gap:4px}
+}
