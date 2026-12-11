@@ -44,7 +44,11 @@ function main(){
  assert.match(client,/loadCreatorOrderDetail/);
  assert.match(client,/data-order-confirm/);
  assert.match(client,/data-order-resend-setup/);
- assert.match(client,/История статусов/);\n assert.match(client,/creator-order-status-refunded/);\n assert.match(client,/refunded:"Возвращён"/);\n assert.match(server,/restoreOrganizationTariffAfterTbankRefund/);\n assert.match(server,/snapshot\.previousTariffId/);
+ assert.match(client,/История статусов/);
+ assert.match(client,/creator-order-status-refunded/);
+ assert.match(client,/refunded:"Возвращён"/);
+ assert.match(server,/restoreOrganizationTariffAfterTbankRefund/);
+ assert.match(server,/snapshot\.previousTariffId/);
  assert.ok(server.includes("refund$"),"The creator refund route must be registered");
  assert.match(server,/cancelTbankPayment/);
  assert.match(server,/refund_status='refunded'/);
