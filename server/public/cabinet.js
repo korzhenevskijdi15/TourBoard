@@ -606,7 +606,8 @@ async function loadVpsMonitor(){
   $("vpsLoadCaption").textContent="Load average: "+(data.loadAverage||[]).map(value=>Number(value).toFixed(2)).join(" / ");
   vpsSetMeter("vpsCpuMeter",cpu);vpsSetMeter("vpsRamMeter",ramPercent);vpsSetMeter("vpsDiskMeter",diskPercent);vpsSetMeter("vpsSwapMeter",swapPercent);
   vpsSetCardState("vpsCpuCard",cpu);vpsSetCardState("vpsRamCard",ramPercent);vpsSetCardState("vpsDiskCard",diskPercent);vpsSetCardState("vpsSwapCard",swapPercent);
-  vpsMonitorHistory.cpu.push(cpu);vpsMonitorHistory.ram.push(ramPercent);vpsMonitorHistory.disk.push(diskPercent);\n  for(const key of Object.keys(vpsMonitorHistory))if(vpsMonitorHistory[key].length>24)vpsMonitorHistory[key].shift();
+  vpsMonitorHistory.cpu.push(cpu);vpsMonitorHistory.ram.push(ramPercent);vpsMonitorHistory.disk.push(diskPercent);
+  for(const key of Object.keys(vpsMonitorHistory))if(vpsMonitorHistory[key].length>24)vpsMonitorHistory[key].shift();
   vpsRenderBars("vpsCpuHistory",vpsMonitorHistory.cpu);vpsRenderBars("vpsRamHistory",vpsMonitorHistory.ram);vpsRenderBars("vpsDiskHistory",vpsMonitorHistory.disk);
   vpsSetService("vpsTourboardStatus","TourBoard",data.services?.tourboard);
   vpsSetService("vpsPostgresStatus","PostgreSQL",data.services?.postgres);
