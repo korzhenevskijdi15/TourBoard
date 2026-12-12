@@ -34,9 +34,9 @@ const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-
 const sessions=new Map(),SESSION_MS=12*60*60*1000,trialSetupResendRequests=new Map();
 function readProcCpuCounters(){
  const result={};
- for(const line of fs.readFileSync("/proc/stat","utf8").split(/\\r?\\n/)){
-  const match=line.match(/^(cpu\\d*)\\s+(.+)$/);if(!match)continue;
-  const values=match[2].trim().split(/\\s+/).map(Number);
+ for(const line of fs.readFileSync("/proc/stat","utf8").split(/\r?\n/)){
+  const match=line.match(/^(cpu\d*)\s+(.+)$/);if(!match)continue;
+  const values=match[2].trim().split(/\s+/).map(Number);
   result[match[1]]={total:values.reduce((sum,value)=>sum+value,0),idle:(values[3]||0)+(values[4]||0)};
  }
  return result;
@@ -55,8 +55,8 @@ function calculateCpuUsage(before,after,key){
 }
 function readProcMemory(){
  const values={};
- for(const line of fs.readFileSync("/proc/meminfo","utf8").split(/\\r?\\n/)){
-  const match=line.match(/^([A-Za-z_]+):\\s+(\\d+)/);if(match)values[match[1]]=Number(match[2])*1024;
+ for(const line of fs.readFileSync("/proc/meminfo","utf8").split(/\r?\n/)){
+  const match=line.match(/^([A-Za-z_]+):\s+(\d+)/);if(match)values[match[1]]=Number(match[2])*1024;
  }
  const total=values.MemTotal||0,available=values.MemAvailable??values.MemFree??0;
  return {totalBytes:total,availableBytes:available,usedBytes:Math.max(0,total-available),swapTotalBytes:values.SwapTotal||0,swapFreeBytes:values.SwapFree||0,swapUsedBytes:Math.max(0,(values.SwapTotal||0)-(values.SwapFree||0))};
@@ -627,7 +627,7 @@ const app=http.createServer(async(req,res)=>{
    await new Promise(resolve=>setTimeout(resolve,300));
    const cpuAfter=readProcCpuCounters();
    const cpuPercent=calculateCpuUsage(cpuBefore,cpuAfter,"cpu");
-   const cpuCores=Object.keys(cpuAfter).filter(key=>/^cpu\\d+$/.test(key)).sort((a,b)=>Number(a.slice(3))-Number(b.slice(3))).map(key=>({core:Number(key.slice(3))+1,percent:calculateCpuUsage(cpuBefore,cpuAfter,key)}));
+   const cpuCores=Object.keys(cpuAfter).filter(key=>/^cpu\d+$/.test(key)).sort((a,b)=>Number(a.slice(3))-Number(b.slice(3))).map(key=>({core:Number(key.slice(3))+1,percent:calculateCpuUsage(cpuBefore,cpuAfter,key)}));
    const memory=readProcMemory(),stat=fs.statfsSync("/");
    const diskTotalBytes=Number(stat.blocks)*Number(stat.bsize),diskFreeBytes=Number(stat.bavail)*Number(stat.bsize),diskUsedBytes=Math.max(0,diskTotalBytes-Number(stat.bfree)*Number(stat.bsize));
    let postgres="online";try{await pgStore.pool.query("SELECT 1")}catch{postgres="offline"}
