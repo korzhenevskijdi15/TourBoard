@@ -463,7 +463,7 @@ body{color:var(--tb-ink)}
   padding-bottom:10px;
  }
  .brand{grid-column:1;grid-row:1;min-width:0}
- .brand-logo{width:150px;height:42px}
+ .brand-logo{width:160px;height:46px}
  .header-actions{
   grid-column:2;grid-row:1;
   display:flex;align-items:center;justify-content:flex-end;
@@ -473,17 +473,18 @@ body{color:var(--tb-ink)}
  .main-nav{
   grid-column:1/-1;grid-row:2;
   display:flex;width:100%;
-  flex-wrap:wrap;justify-content:flex-start;
-  gap:5px 16px;
-  padding:2px 0 3px;
+  flex-wrap:wrap;justify-content:space-between;align-items:center;
+  gap:6px 12px;
+  padding:3px 0 4px;
+  margin-inline:auto;
  }
- .main-nav a{font-size:12px;line-height:1.45;white-space:nowrap}
+ .main-nav a{font-size:13px;line-height:1.5;white-space:nowrap;text-align:center}
  .main-nav a[data-nav="tariffs"]{color:#4b2fb5}
 }
 @media(max-width:420px){
  .header-inner{column-gap:7px;row-gap:7px}
- .brand-logo{width:132px;height:38px}
+ .brand-logo{width:142px;height:42px}
  .header-actions .button{min-height:38px;padding:0 10px;font-size:11px}
- .main-nav{column-gap:12px;row-gap:4px}
- .main-nav a{font-size:11px}
+ .main-nav{justify-content:center;column-gap:clamp(10px,3vw,14px);row-gap:5px}
+ .main-nav a{font-size:12px}
 }
