@@ -26,6 +26,7 @@
 .cabinet-expressive .vps-service-list{display:flex;gap:8px;flex-wrap:wrap}
 .cabinet-expressive .vps-service-list span{padding:5px 9px;border:1px solid #dcebe1;border-radius:999px;background:#f2faf5;color:#286b43;font-size:10px;font-weight:700}
 .cabinet-expressive .vps-service-list span.is-down{border-color:#f0d1d1;background:#fff1f1;color:#a52d2d}
+.cabinet-expressive .vps-service-list span.is-neutral{border-color:#e5dfef;background:#f5f2f9;color:#746b82}
 .cabinet-expressive #vpsMonitorUpdated{margin:0;color:var(--tb-muted);font-size:11px}
 @media(max-width:900px){.cabinet-expressive .vps-monitor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){

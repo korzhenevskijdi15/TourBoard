@@ -586,7 +586,11 @@ function vpsRenderBars(id,values){
  el.innerHTML=safe.map(value=>'<i style="height:'+Math.max(4,Math.min(100,(value/max)*100))+'%"></i>').join("");
 }
 function vpsSetService(id,label,status){
- const el=$(id);if(!el)return;el.textContent=label+" · "+(status==="online"?"работает":"недоступен");el.classList.toggle("is-down",status!=="online");
+ const el=$(id);if(!el)return;
+ const disabled=status==="disabled";
+ el.textContent=label+" · "+(status==="online"?"работает":disabled?"отключена":"недоступен");
+ el.classList.toggle("is-down",status!=="online"&&!disabled);
+ el.classList.toggle("is-neutral",disabled);
 }
 async function loadVpsMonitor(){
  if(vpsMonitorRequestInFlight)return;vpsMonitorRequestInFlight=true;
@@ -612,7 +616,7 @@ async function loadVpsMonitor(){
   vpsSetService("vpsTourboardStatus","TourBoard",data.services?.tourboard);
   vpsSetService("vpsPostgresStatus","PostgreSQL",data.services?.postgres);
   vpsSetService("vpsNetdataStatus","Netdata",data.services?.netdata);
-  const anyDown=Object.values(data.services||{}).some(value=>value!=="online");
+  const anyDown=["tourboard","postgres"].some(key=>data.services?.[key]!=="online");
   status.textContent=anyDown?"Есть проблема":"Сервер работает";status.className="vps-status-pill "+(anyDown?"is-warning":"is-online");
   updated.textContent="Обновлено: "+new Date(data.generatedAt).toLocaleString("ru-RU")+" · uptime "+Math.floor(Number(data.uptimeSeconds||0)/86400)+" дн.";
   result.hidden=true;
