@@ -1,0 +1,42 @@
+/* Creator VPS monitor — responsive infrastructure overview. */
+.cabinet-expressive .vps-monitor{margin:18px 0 26px;padding:20px;border:1px solid #e3dcef;border-radius:22px;background:linear-gradient(145deg,#fbfaff,#f6f2fc)}
+.cabinet-expressive .vps-monitor-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.cabinet-expressive .vps-monitor-heading h4{margin:0;color:var(--tb-text);font-size:17px;font-weight:780}
+.cabinet-expressive .vps-monitor-heading p{margin:3px 0 0;color:var(--tb-muted);font-size:12px}
+.cabinet-expressive .vps-status-pill{display:inline-flex;align-items:center;justify-content:center;min-height:28px;padding:5px 11px;border-radius:999px;background:#eeeaf5;color:#655b75;font-size:11px;font-weight:750;white-space:nowrap}
+.cabinet-expressive .vps-status-pill.is-online{background:#e5f5eb;color:#216b40}
+.cabinet-expressive .vps-status-pill.is-warning{background:#fff2d9;color:#805400}
+.cabinet-expressive .vps-status-pill.is-down{background:#ffeded;color:#a52d2d}
+.cabinet-expressive .vps-monitor-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.cabinet-expressive .vps-metric-card{min-width:0;padding:15px;border:1px solid #e4deed;border-radius:17px;background:#fff;box-shadow:0 2px 8px rgba(43,31,76,.035)}
+.cabinet-expressive .vps-metric-card.is-warning{border-color:#e9cf91;background:#fffdf7}
+.cabinet-expressive .vps-metric-card.is-danger{border-color:#e7aaaa;background:#fffafa}
+.cabinet-expressive .vps-metric-top{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--tb-muted);font-size:12px;font-weight:700}
+.cabinet-expressive .vps-metric-icon{padding:3px 6px;border-radius:6px;background:#f0ebf9;color:#5638b8;font-size:9px;font-weight:800;letter-spacing:.04em}
+.cabinet-expressive .vps-metric-card>strong{display:block;margin:12px 0 3px;color:var(--tb-text);font-size:clamp(19px,2vw,25px);font-weight:800;letter-spacing:-.04em;overflow-wrap:anywhere}
+.cabinet-expressive .vps-metric-card>small{display:block;min-height:32px;color:var(--tb-muted);font-size:11px;line-height:1.45}
+.cabinet-expressive .vps-meter{height:7px;margin:10px 0 9px;border-radius:999px;background:#eeeaf4;overflow:hidden}
+.cabinet-expressive .vps-meter>span{display:block;width:0;height:100%;border-radius:inherit;background:#6c4ac4;transition:width .25s ease}
+.cabinet-expressive .vps-meter>span.is-warning{background:#d39a2e}
+.cabinet-expressive .vps-meter>span.is-danger{background:#c44747}
+.cabinet-expressive .vps-mini-bars{display:flex;align-items:flex-end;gap:2px;height:24px;overflow:hidden}
+.cabinet-expressive .vps-mini-bars i{display:block;flex:1 1 0;min-width:2px;border-radius:2px 2px 0 0;background:#b8a6e5;opacity:.85}
+.cabinet-expressive .vps-metric-foot{margin-top:5px}
+.cabinet-expressive .vps-monitor-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:15px;padding-top:13px;border-top:1px solid #e8e1f1}
+.cabinet-expressive .vps-service-list{display:flex;gap:8px;flex-wrap:wrap}
+.cabinet-expressive .vps-service-list span{padding:5px 9px;border:1px solid #dcebe1;border-radius:999px;background:#f2faf5;color:#286b43;font-size:10px;font-weight:700}
+.cabinet-expressive .vps-service-list span.is-down{border-color:#f0d1d1;background:#fff1f1;color:#a52d2d}
+.cabinet-expressive #vpsMonitorUpdated{margin:0;color:var(--tb-muted);font-size:11px}
+@media(max-width:900px){.cabinet-expressive .vps-monitor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){
+ .cabinet-expressive .vps-monitor{margin:14px -4px 20px;padding:13px;border-radius:17px}
+ .cabinet-expressive .vps-monitor-heading{align-items:flex-start}
+ .cabinet-expressive .vps-monitor-heading h4{font-size:16px}
+ .cabinet-expressive .vps-monitor-grid{gap:8px}
+ .cabinet-expressive .vps-metric-card{padding:11px;border-radius:14px}
+ .cabinet-expressive .vps-metric-top{font-size:10px}
+ .cabinet-expressive .vps-metric-card>strong{margin:9px 0 3px;font-size:18px}
+ .cabinet-expressive .vps-metric-card>small{font-size:10px;min-height:34px}
+ .cabinet-expressive .vps-monitor-footer{align-items:flex-start;flex-direction:column}
+ .cabinet-expressive .vps-service-list{gap:5px}
+}

@@ -1,4 +1,4 @@
-const http=require("http"),fs=require("fs"),path=require("path"),crypto=require("crypto");
+const http=require("http"),fs=require("fs"),path=require("path"),crypto=require("crypto"),os=require("os");
 // Load optional server/.env; SMTP credentials never leave the server.
 try{for(const line of fs.readFileSync(path.join(__dirname,".env"),"utf8").split(/\r?\n/)){const m=line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);if(m&&!process.env[m[1]])process.env[m[1]]=m[2].replace(/^(["'])(.*)\1$/,"$2")}}catch{}
 const {createMailTransportFactory}=require("./mail");
@@ -32,6 +32,35 @@ const {createZip}=require("./organization-archive");
 const {createCreatorEventsXlsx}=require("./creator-event-export");
 const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");const {DEFAULT_TIME_ZONE,normalizeTimeZone,localDateTimeToISOString,localDateEndToISOString}=require("./time-zone");const {normalizeTrialEmail,createTrialPeriod,extendTrialPeriod}=require("./trial-period");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
 const sessions=new Map(),SESSION_MS=12*60*60*1000,trialSetupResendRequests=new Map();
+function readProcCpuCounters(){
+ const result={};
+ for(const line of fs.readFileSync("/proc/stat","utf8").split(/\r?\n/)){
+  const match=line.match(/^(cpu\d*)\s+(.+)$/);if(!match)continue;
+  const values=match[2].trim().split(/\s+/).map(Number);
+  result[match[1]]={total:values.reduce((sum,value)=>sum+value,0),idle:(values[3]||0)+(values[4]||0)};
+ }
+ return result;
+}
+function probeNetdata(){
+ return new Promise(resolve=>{
+  const request=http.get("http://127.0.0.1:19999/api/v1/info",response=>{response.resume();resolve(response.statusCode===200)});
+  request.setTimeout(900,()=>{request.destroy();resolve(false)});
+  request.on("error",()=>resolve(false));
+ });
+}
+function calculateCpuUsage(before,after,key){
+ const a=before[key],b=after[key];if(!a||!b)return null;
+ const total=b.total-a.total,idle=b.idle-a.idle;
+ return total>0?Math.max(0,Math.min(100,(total-idle)/total*100)):null;
+}
+function readProcMemory(){
+ const values={};
+ for(const line of fs.readFileSync("/proc/meminfo","utf8").split(/\r?\n/)){
+  const match=line.match(/^([A-Za-z_]+):\s+(\d+)/);if(match)values[match[1]]=Number(match[2])*1024;
+ }
+ const total=values.MemTotal||0,available=values.MemAvailable??values.MemFree??0;
+ return {totalBytes:total,availableBytes:available,usedBytes:Math.max(0,total-available),swapTotalBytes:values.SwapTotal||0,swapFreeBytes:values.SwapFree||0,swapUsedBytes:Math.max(0,(values.SwapTotal||0)-(values.SwapFree||0))};
+}
 const defaultOrganization={timeZone:DEFAULT_TIME_ZONE,emailCollectionBcc:false,companyName:"Рюкзак путешествий",logo:"",address:"Республика Крым, ул. Екатерининская, 48, 2 этаж",website:"https://bagtravels.ru/",phone:"+7 978 550-03-00",email:"",telegram:"",whatsapp:"",max:"https://max.ru/u/f9LHodD0cOK8RdqaCnUtHKiJmyXJ0IAIXk5Vf3rNh9LRhvKIG94lDfi9ZBc",vk:"https://vk.com/bag_travels"};
 const personalKeys=["name","phone","email","telegram","whatsapp","max","vk","managerPhoto","welcomeText"];
 const organizationKeys=["companyName","logo","address","website","phone","email","telegram","whatsapp","max","vk","welcomeText","timeZone"];
@@ -590,6 +619,28 @@ const app=http.createServer(async(req,res)=>{
   const user=requireUser(req,res);if(!user)return;if(!["admin","manager"].includes(user.role))return send(res,403,{error:"Раздел доступен Администратору и Менеджеру"});  const orgId=user.role==="admin"?user.id:user.adminId,id=decodeURIComponent(orgNotificationReadMatch[1]);
   try{const result=await pgStore.pool.query("UPDATE organization_notifications SET read_at=COALESCE(read_at,NOW()) WHERE id=$1 AND organization_id=$2 RETURNING id",[id,orgId]);if(!result.rowCount)return send(res,404,{error:"Уведомление не найдено"});return send(res,200,{ok:true})}
   catch(error){console.error("Organization notification read error:",error.message);return send(res,503,{error:"Не удалось отметить уведомление прочитанным"})}
+ }
+ if(req.method==="GET"&&u.pathname==="/api/creator/vps-monitor"){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  try{
+   const cpuBefore=readProcCpuCounters();
+   await new Promise(resolve=>setTimeout(resolve,300));
+   const cpuAfter=readProcCpuCounters();
+   const cpuPercent=calculateCpuUsage(cpuBefore,cpuAfter,"cpu");
+   const cpuCores=Object.keys(cpuAfter).filter(key=>/^cpu\d+$/.test(key)).sort((a,b)=>Number(a.slice(3))-Number(b.slice(3))).map(key=>({core:Number(key.slice(3))+1,percent:calculateCpuUsage(cpuBefore,cpuAfter,key)}));
+   const memory=readProcMemory(),stat=fs.statfsSync("/");
+   const diskTotalBytes=Number(stat.blocks)*Number(stat.bsize),diskFreeBytes=Number(stat.bavail)*Number(stat.bsize),diskUsedBytes=Math.max(0,diskTotalBytes-Number(stat.bfree)*Number(stat.bsize));
+   let postgres="online";try{await pgStore.pool.query("SELECT 1")}catch{postgres="offline"}
+   const netdata=await probeNetdata();
+   return send(res,200,{
+    cpu:{percent:cpuPercent,cores:cpuCores},
+    memory,
+    disk:{totalBytes:diskTotalBytes,usedBytes:diskUsedBytes,availableBytes:diskFreeBytes,percent:diskTotalBytes?diskUsedBytes/diskTotalBytes*100:0},
+    loadAverage:os.loadavg(),uptimeSeconds:os.uptime(),nodeProcessRssBytes:process.memoryUsage().rss,
+    services:{tourboard:"online",postgres,netdata:netdata?"online":"offline"},
+    generatedAt:new Date().toISOString()
+   });
+  }catch(error){console.error("Creator VPS monitor error:",error.message);return send(res,503,{error:"Не удалось получить показатели VPS. Проверьте доступность системных метрик."})}
  }
  if(req.method==="GET"&&u.pathname==="/api/database-control"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
