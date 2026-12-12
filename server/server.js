@@ -41,6 +41,13 @@ function readProcCpuCounters(){
  }
  return result;
 }
+function probeNetdata(){
+ return new Promise(resolve=>{
+  const request=http.get("http://127.0.0.1:19999/api/v1/info",response=>{response.resume();resolve(response.statusCode===200)});
+  request.setTimeout(900,()=>{request.destroy();resolve(false)});
+  request.on("error",()=>resolve(false));
+ });
+}
 function calculateCpuUsage(before,after,key){
  const a=before[key],b=after[key];if(!a||!b)return null;
  const total=b.total-a.total,idle=b.idle-a.idle;
@@ -624,12 +631,13 @@ const app=http.createServer(async(req,res)=>{
    const memory=readProcMemory(),stat=fs.statfsSync("/");
    const diskTotalBytes=Number(stat.blocks)*Number(stat.bsize),diskFreeBytes=Number(stat.bavail)*Number(stat.bsize),diskUsedBytes=Math.max(0,diskTotalBytes-Number(stat.bfree)*Number(stat.bsize));
    let postgres="online";try{await pgStore.pool.query("SELECT 1")}catch{postgres="offline"}
+   const netdata=await probeNetdata();
    return send(res,200,{
     cpu:{percent:cpuPercent,cores:cpuCores},
     memory,
     disk:{totalBytes:diskTotalBytes,usedBytes:diskUsedBytes,availableBytes:diskFreeBytes,percent:diskTotalBytes?diskUsedBytes/diskTotalBytes*100:0},
     loadAverage:os.loadavg(),uptimeSeconds:os.uptime(),nodeProcessRssBytes:process.memoryUsage().rss,
-    services:{tourboard:"online",postgres,netdata:"online"},
+    services:{tourboard:"online",postgres,netdata:netdata?"online":"offline"},
     generatedAt:new Date().toISOString()
    });
   }catch(error){console.error("Creator VPS monitor error:",error.message);return send(res,503,{error:"Не удалось получить показатели VPS. Проверьте доступность системных метрик."})}
