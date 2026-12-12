@@ -566,7 +566,63 @@ async function refreshNotificationBell(){
 }
 $("notificationsBell")?.addEventListener("click",()=>{if(currentUser.role==="creator"){activateCabinetTab("notificationReviewPanel");loadNotificationReview();return}const notice=$("organizationNotificationsNotice");if(notice&&!notice.hidden){notice.scrollIntoView({behavior:"smooth",block:"center"});notice.classList.add("notification-focus");setTimeout(()=>notice.classList.remove("notification-focus"),1200)}else alert("Новых уведомлений нет.")});
 
+const vpsMonitorHistory={cpu:[],ram:[],disk:[]};
+let vpsMonitorTimer=null,vpsMonitorRequestInFlight=false;
+function vpsBytes(value){
+ const bytes=Math.max(0,Number(value)||0);if(bytes>=1024**3)return (bytes/1024**3).toLocaleString("ru-RU",{maximumFractionDigits:2})+" ГБ";
+ if(bytes>=1024**2)return (bytes/1024**2).toLocaleString("ru-RU",{maximumFractionDigits:0})+" МБ";
+ return (bytes/1024).toLocaleString("ru-RU",{maximumFractionDigits:0})+" КБ";
+}
+function vpsSetMeter(id,percent){
+ const value=Math.max(0,Math.min(100,Number(percent)||0)),el=$(id);if(!el)return;
+ el.style.width=value+"%";el.classList.toggle("is-warning",value>=75&&value<90);el.classList.toggle("is-danger",value>=90);
+}
+function vpsSetCardState(id,percent){
+ const el=$(id);if(!el)return;el.classList.toggle("is-warning",percent>=75&&percent<90);el.classList.toggle("is-danger",percent>=90);
+}
+function vpsRenderBars(id,values){
+ const el=$(id);if(!el)return;
+ const safe=values.slice(-24),max=Math.max(100,...safe);
+ el.innerHTML=safe.map(value=>'<i style="height:'+Math.max(4,Math.min(100,(value/max)*100))+'%"></i>').join("");
+}
+function vpsSetService(id,label,status){
+ const el=$(id);if(!el)return;el.textContent=label+" · "+(status==="online"?"работает":"недоступен");el.classList.toggle("is-down",status!=="online");
+}
+async function loadVpsMonitor(){
+ if(vpsMonitorRequestInFlight)return;vpsMonitorRequestInFlight=true;
+ const status=$("vpsMonitorStatus"),result=$("vpsMonitorResult"),updated=$("vpsMonitorUpdated");
+ try{
+  const response=await fetch("/api/creator/vps-monitor",{cache:"no-store"}),data=await response.json();if(!response.ok)throw Error(data.error||"Не удалось получить показатели VPS");
+  const cpu=Number(data.cpu?.percent)||0,ram=data.memory||{},disk=data.disk||{},swapTotal=Number(ram.swapTotalBytes)||0,swapUsed=Number(ram.swapUsedBytes)||0;
+  const ramPercent=Number(ram.totalBytes)?Number(ram.usedBytes)/Number(ram.totalBytes)*100:0,diskPercent=Number(disk.percent)||0,swapPercent=swapTotal?swapUsed/swapTotal*100:0;
+  $("vpsCpuValue").textContent=cpu.toLocaleString("ru-RU",{maximumFractionDigits:1})+"%";
+  $("vpsCpuCaption").textContent=(data.cpu?.cores?.length||3)+" виртуальных ядра";
+  $("vpsRamValue").textContent=vpsBytes(ram.usedBytes)+" / "+vpsBytes(ram.totalBytes);
+  $("vpsRamCaption").textContent="Загрузка "+ramPercent.toLocaleString("ru-RU",{maximumFractionDigits:1})+"% · доступно "+vpsBytes(ram.availableBytes);
+  $("vpsDiskValue").textContent=vpsBytes(disk.usedBytes)+" / "+vpsBytes(disk.totalBytes);
+  $("vpsDiskCaption").textContent="Свободно "+vpsBytes(disk.availableBytes)+" · "+diskPercent.toLocaleString("ru-RU",{maximumFractionDigits:1})+" занято";
+  $("vpsSwapValue").textContent=swapTotal?vpsBytes(swapUsed)+" / "+vpsBytes(swapTotal):"Не настроен";
+  $("vpsSwapCaption").textContent=swapTotal?"Использовано "+swapPercent.toLocaleString("ru-RU",{maximumFractionDigits:1})+"%":"Swap отсутствует";
+  $("vpsLoadCaption").textContent="Load average: "+(data.loadAverage||[]).map(value=>Number(value).toFixed(2)).join(" / ");
+  vpsSetMeter("vpsCpuMeter",cpu);vpsSetMeter("vpsRamMeter",ramPercent);vpsSetMeter("vpsDiskMeter",diskPercent);vpsSetMeter("vpsSwapMeter",swapPercent);
+  vpsSetCardState("vpsCpuCard",cpu);vpsSetCardState("vpsRamCard",ramPercent);vpsSetCardState("vpsDiskCard",diskPercent);vpsSetCardState("vpsSwapCard",swapPercent);
+  vpsMonitorHistory.cpu.push(cpu);vpsMonitorHistory.ram.push(ramPercent);vpsMonitorHistory.disk.push(diskPercent);
+  vpsRenderBars("vpsCpuHistory",vpsMonitorHistory.cpu);vpsRenderBars("vpsRamHistory",vpsMonitorHistory.ram);vpsRenderBars("vpsDiskHistory",vpsMonitorHistory.disk);
+  vpsSetService("vpsTourboardStatus","TourBoard",data.services?.tourboard);
+  vpsSetService("vpsPostgresStatus","PostgreSQL",data.services?.postgres);
+  vpsSetService("vpsNetdataStatus","Netdata",data.services?.netdata);
+  const anyDown=Object.values(data.services||{}).some(value=>value!=="online");
+  status.textContent=anyDown?"Есть проблема":"Сервер работает";status.className="vps-status-pill "+(anyDown?"is-warning":"is-online");
+  updated.textContent="Обновлено: "+new Date(data.generatedAt).toLocaleString("ru-RU")+" · uptime "+Math.floor(Number(data.uptimeSeconds||0)/86400)+" дн.";
+  result.hidden=true;
+ }catch(error){
+  status.textContent="Нет данных";status.className="vps-status-pill is-down";
+  result.hidden=false;result.textContent=error.message;
+ }finally{vpsMonitorRequestInFlight=false}
+}
 async function loadDatabaseControl(){
+ loadVpsMonitor();
+ if(!vpsMonitorTimer)vpsMonitorTimer=setInterval(()=>{if(!$("databaseControlPanel").hidden)loadVpsMonitor()},15000);
  const result=$("databaseControlResult"),updated=$("databaseControlUpdated");
  result.hidden=true;updated.textContent="Обновляем статистику…";
  try{
