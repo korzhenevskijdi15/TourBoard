@@ -450,3 +450,40 @@ body{color:var(--tb-ink)}
 
 /* Keep the selected FAQ category in the same purple active state as the default category. */
 .faq-layout:has(#faq-category-1:target) #faq-cats a[href="#faq-category-1"],.faq-layout:has(#faq-category-2:target) #faq-cats a[href="#faq-category-2"],.faq-layout:has(#faq-category-3:target) #faq-cats a[href="#faq-category-3"],.faq-layout:has(#faq-category-4:target) #faq-cats a[href="#faq-category-4"],.faq-layout:has(#faq-category-5:target) #faq-cats a[href="#faq-category-5"],.faq-layout:has(#faq-category-0:target) #faq-cats a[href="#faq-category-0"]{background:#eee9ff;color:#4b2fb5}
+
+
+/* Mobile public header: keep login and primary navigation visible without a menu. */
+@media(max-width:760px){
+ .header-inner{
+  min-height:0;
+  grid-template-columns:minmax(0,1fr) auto;
+  column-gap:12px;
+  row-gap:8px;
+  padding-top:10px;
+  padding-bottom:10px;
+ }
+ .brand{grid-column:1;grid-row:1;min-width:0}
+ .brand-logo{width:150px;height:42px}
+ .header-actions{
+  grid-column:2;grid-row:1;
+  display:flex;align-items:center;justify-content:flex-end;
+  width:auto;margin:0;
+ }
+ .header-actions .button{min-height:40px;padding:0 13px;font-size:12px;white-space:nowrap}
+ .main-nav{
+  grid-column:1/-1;grid-row:2;
+  display:flex;width:100%;
+  flex-wrap:wrap;justify-content:flex-start;
+  gap:5px 16px;
+  padding:2px 0 3px;
+ }
+ .main-nav a{font-size:12px;line-height:1.45;white-space:nowrap}
+ .main-nav a[data-nav="tariffs"]{color:#4b2fb5}
+}
+@media(max-width:420px){
+ .header-inner{column-gap:7px;row-gap:7px}
+ .brand-logo{width:132px;height:38px}
+ .header-actions .button{min-height:38px;padding:0 10px;font-size:11px}
+ .main-nav{column-gap:12px;row-gap:4px}
+ .main-nav a{font-size:11px}
+}
