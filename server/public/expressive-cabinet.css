@@ -670,3 +670,24 @@
   padding:11px;
  }
 }
+
+
+/* Mobile clients: keep Edit and Delete actions side by side. */
+@media(max-width:700px){
+  .cabinet-expressive .client-row-actions{
+    display:flex;
+    flex-direction:row;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:flex-start;
+    gap:9px;
+  }
+  .cabinet-expressive .client-row-actions small{
+    flex:0 0 100%;
+  }
+  .cabinet-expressive .client-row-actions button{
+    flex:1 1 0;
+    width:auto;
+    min-width:0;
+  }
+}
