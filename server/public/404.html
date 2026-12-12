@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<meta name="robots" content="noindex,follow">
+<title>Страница не найдена — TourBoard</title>
+<meta name="description" content="Такой страницы в TourBoard нет. Вернитесь на главную страницу сервиса.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/site.css">
+<style>
+.error-page{min-height:65vh;display:grid;place-items:center;padding:76px 0 90px;text-align:center}
+.error-card{width:min(100%,760px);position:relative;overflow:hidden;padding:clamp(30px,6vw,64px);border:1px solid var(--line);border-radius:28px;background:linear-gradient(145deg,#f5f9ff 0%,#eaf3ff 100%);box-shadow:var(--shadow)}
+.error-card:before,.error-card:after{content:"";position:absolute;border-radius:50%;pointer-events:none}
+.error-card:before{width:280px;height:280px;right:-120px;top:-150px;background:#d5e8ff}
+.error-card:after{width:210px;height:210px;left:-110px;bottom:-130px;background:#dcecff}
+.error-content{position:relative;z-index:1}
+.error-code{margin:0;color:var(--blue);font-size:clamp(88px,19vw,154px);font-weight:850;line-height:.95;letter-spacing:-.09em}
+.error-kicker{margin:25px 0 8px;color:var(--blue);font-size:12px;font-weight:800;letter-spacing:1.8px;text-transform:uppercase}
+.error-card h1{margin:0 0 12px;color:var(--ink);font-size:clamp(27px,4vw,38px);line-height:1.15;letter-spacing:-1px}
+.error-description{max-width:480px;margin:0 auto 28px;color:var(--muted);font-size:17px}
+.error-actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+@media(max-width:600px){.error-page{padding:42px 0 55px}.error-card{border-radius:20px}.error-description{font-size:16px}}
+</style>
+</head>
+<body>
+<header class="site-header">
+ <div class="container header-inner">
+  <a class="brand" href="/" aria-label="TourBoard — главная"><img class="brand-logo" src="/logo/tourboard-logo.png" alt="TourBoard"></a>
+  <button class="menu-toggle" type="button" aria-label="Открыть меню" aria-expanded="false">☰</button>
+  <nav class="main-nav" aria-label="Основная навигация">
+   <a href="/features">Возможности</a><a href="/tariffs">Тарифы</a><a href="/start">Инструкция</a><a href="/examples">Примеры</a><a href="/faq">FAQ</a>
+  </nav>
+  <div class="header-actions"><a class="button button-outline" href="/login">Войти в TourBoard</a><a class="button button-primary" href="/tariffs">Создать заказ</a></div>
+ </div>
+</header>
+<main class="container error-page">
+ <section class="error-card" aria-labelledby="error-title">
+  <div class="error-content">
+   <p class="error-code" aria-label="Ошибка 404">404</p>
+   <p class="error-kicker">Похоже, мы сбились с маршрута</p>
+   <h1 id="error-title">Такой страницы нет</h1>
+   <p class="error-description">Возможно, ссылка устарела или адрес был введён с ошибкой. Давайте вернёмся туда, где всё начинается.</p>
+   <div class="error-actions"><a class="button button-primary" href="/">На главную</a><a class="button button-outline" href="/features">Возможности TourBoard</a></div>
+  </div>
+ </section>
+</main>
+<footer class="site-footer">
+ <div class="container footer-inner">
+  <a class="brand" href="/"><img class="brand-logo" src="/logo/tourboard-logo.png" alt="TourBoard"></a>
+  <nav aria-label="Навигация в подвале"><a href="/features">Возможности</a><a href="/tariffs">Тарифы</a><a href="/start">Инструкция</a><a href="/examples">Примеры</a><a href="/faq">FAQ</a></nav>
+  <div class="footer-legal"><a href="mailto:info@tourboard.online">Почта для связи</a><a href="/offer">Публичная оферта</a><a href="/payment-terms">Условия оплаты и возврата</a><a href="/privacy">Политика обработки персональных данных</a></div>
+  <small>© <span id="year"></span> TourBoard</small>
+ </div>
+</footer>
+<script>document.getElementById("year").textContent=new Date().getFullYear();</script>
+</body>
+</html>
