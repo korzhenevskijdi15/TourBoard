@@ -412,6 +412,11 @@ async function runSubscriptionLifecycle(){
  await creatorNotifications?.deliverPending();
 }
 const app=http.createServer(async(req,res)=>{
+ const requestHost=String(req.headers.host||"").toLowerCase().replace(/:\\d+$/,"");
+ if((requestHost==="www.tourboard.online")&&(req.method==="GET"||req.method==="HEAD")){
+  res.writeHead(301,{"Location":"https://tourboard.online"+(req.url||"/"),"Cache-Control":"public, max-age=86400"});
+  return res.end();
+ }
  applyCors(req,res);
  if(req.method==="OPTIONS"){res.writeHead(204);return res.end()}
  const u=new URL(req.url,"http://localhost"),db=read();
