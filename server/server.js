@@ -1885,7 +1885,7 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
  if(req.method==="GET"&&u.pathname.startsWith("/c/"))return sendPage(res,"client.html");
  let file=u.pathname.replace(/^\/+/,"");const full=path.resolve(__dirname,"public",file);
  if(!full.startsWith(path.resolve(__dirname,"public")+path.sep)){res.writeHead(403);return res.end("Forbidden")}
- fs.readFile(full,(err,data)=>{if(err){res.writeHead(404);return res.end("Not found")}res.writeHead(200,{"Content-Type":({".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"text/javascript; charset=utf-8",".json":"application/json; charset=utf-8"})[path.extname(full)]||"application/octet-stream"});res.end(data)});
+ fs.readFile(full,(err,data)=>{if(err){return fs.readFile(path.join(__dirname,"public","404.html"),(pageError,page)=>{res.writeHead(404,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"});if(pageError)return res.end("404 — Страница не найдена");return res.end(page)})}res.writeHead(200,{"Content-Type":({".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"text/javascript; charset=utf-8",".json":"application/json; charset=utf-8"})[path.extname(full)]||"application/octet-stream"});res.end(data)});
 });
 async function provisionCreator(){
  const db=read();db.users=db.users||{};
