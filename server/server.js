@@ -700,6 +700,36 @@ const app=http.createServer(async(req,res)=>{
    return send(res,400,{error:"Неизвестное действие"});
   }catch(error){console.error("Resolve notification error:",error.message);return send(res,500,{error:"Не удалось обработать уведомление"})}
  }
+
+ const crmPilotMatch=u.pathname.match(/^\/api\/creator\/organizations\/([^/]+)\/crm-pilot-access$/);
+ if((req.method==="POST"||req.method==="DELETE")&&crmPilotMatch){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  try{
+   const orgId=decodeURIComponent(crmPilotMatch[1]),admin=db.users?.[orgId],organization=db.organizations?.[orgId];
+   if(!admin||admin.role!=="admin"||!organization)return send(res,404,{error:"Организация не найдена"});
+   const now=new Date().toISOString();
+   if(req.method==="POST"){
+    const input=await body(req),reason=String(input.reason||"").trim(),expiresAt=String(input.expiresAt||"").trim(),expiry=new Date(expiresAt);
+    if(!reason||reason.length>500)return send(res,400,{error:"Укажите основание пилотного доступа (до 500 символов)"});
+    if(!expiresAt||!Number.isFinite(expiry.getTime())||expiry.getTime()<=Date.now())return send(res,400,{error:"Укажите корректный срок окончания пилотного доступа в будущем"});
+    const grant={enabled:true,reason,expiresAt:expiry.toISOString(),grantedAt:now,grantedBy:user.id};
+    organization.crmPilotAccess=grant;
+    await recordSystemEvent(orgId,"crm_pilot_access_granted","Создатель выдал организации пилотный доступ к CRM",{reason,expiresAt:grant.expiresAt,grantedAt:now},null,user.id);
+    write(db);await pendingDbWrite;
+    return send(res,200,{ok:true,crmPilotAccess:grant});
+   }
+   const current=organization.crmPilotAccess;
+   if(!current||current.enabled!==true)return send(res,409,{error:"Активный пилотный доступ не найден"});
+   const input=await body(req).catch(()=>({}));
+   const reason=String(input.reason||"").trim();
+   if(reason.length>500)return send(res,400,{error:"Основание отзыва не должно превышать 500 символов"});
+   const revoked={...current,enabled:false,revokedAt:now,revokedBy:user.id,revocationReason:reason||"Отозвано Создателем"};
+   organization.crmPilotAccess=revoked;
+   await recordSystemEvent(orgId,"crm_pilot_access_revoked","Создатель отозвал пилотный доступ к CRM",{previousExpiresAt:current.expiresAt,reason:revoked.revocationReason,revokedAt:now},null,user.id);
+   write(db);await pendingDbWrite;
+   return send(res,200,{ok:true,crmPilotAccess:revoked});
+  }catch(error){console.error("CRM pilot access management error:",error.message);return send(res,500,{error:"Не удалось изменить пилотный доступ CRM"})}
+ }
  if(req.method==="GET"&&u.pathname==="/api/users"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   const users=Object.values(db.users||{}).filter(x=>x.role==="admin"||x.role==="manager").map(x=>({...safeUser(x),adminName:x.role==="manager"?(db.users?.[x.adminId]?.name||db.users?.[x.adminId]?.username||""): ""}));
