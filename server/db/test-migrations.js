@@ -558,9 +558,17 @@ async function main() {
     );
     assert.equal(shareClientColumn.rowCount, 1, "Analytics shares must support a nullable client_id");
     const snapshotBeforePersist = await store.load();
+    // Simulate a CRM worker creating a client after the app-state snapshot was loaded.
+    const workerClient = "ci-crm-worker-client-" + process.pid;
+    await bootstrap.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,$3::jsonb)",
+      [workerClient, crmOrg, JSON.stringify({ name: "Inbox client", source: "website_request" })]);
+    await bootstrap.query("INSERT INTO crm_client_profiles(id,organization_id,client_id) VALUES($1,$2,$3)",
+      ["ci-crm-worker-profile-" + process.pid, crmOrg, workerClient]);
     await store.persist(snapshotBeforePersist);
     const crmSurvivesPersist = await bootstrap.query("SELECT COUNT(*)::int AS count FROM crm_deals WHERE id=$1", [crmDeal]);
     assert.equal(crmSurvivesPersist.rows[0].count, 1, "PostgresStore.persist() must not delete independent CRM records");
+    const workerClientSurvivesPersist = await bootstrap.query("SELECT COUNT(*)::int AS count FROM clients WHERE id=$1", [workerClient]);
+    assert.equal(workerClientSurvivesPersist.rows[0].count, 1, "PostgresStore.persist() must preserve clients created by CRM after the app-state snapshot");
 
     // Re-running initialization must be safe and must not reapply migrations.
     await store.initialize(schemaSql, migrations);
