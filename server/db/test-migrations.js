@@ -293,7 +293,7 @@ async function main() {
     const { createCrmHandler } = require("../crm/routes");
     const crmHandler = createCrmHandler({
       pool: bootstrap,
-      read: () => ({}),
+      read: () => ({ organizations: { [crmOrg]: { id: crmOrg, tariffId: "ci-crm-team", accessType: "paid" } }, tariffs: { "ci-crm-team": { id: "ci-crm-team", name: "Команда", analyticsLevel: "basic" } } }),
       requireCrmUser: (_req, _res, options = {}) => ({
         user: activeCrmUser,
         organizationId: crmOrg,
@@ -622,6 +622,59 @@ async function main() {
     const claimedDeal = await bootstrap.query("SELECT manager_id FROM crm_deals WHERE id=$1", [unassignedDeal.payload.id]);
     assert.equal(claimedDeal.rows[0].manager_id, crmManagerId, "Taking an unassigned deal task must assign the deal to the manager");
     activeCrmUser = { id: crmUser, role: "admin" };
+
+    const tasksList = await invokeCrm("GET", "/api/crm/tasks");
+    assert.equal(tasksList.statusCode, 200);
+    const todayResponse = await invokeCrm("GET", "/api/crm/today");
+    assert.equal(todayResponse.statusCode, 200);
+    const settingsResponse = await invokeCrm("GET", "/api/crm/settings");
+    assert.equal(settingsResponse.statusCode, 200);
+    const settingsUpdate = await invokeCrm("PUT", "/api/crm/settings", {
+      version: settingsResponse.payload.version, managersCanViewAllDeals: false,
+      managerPermissions: { operator_payments: false, refunds: false, close_operator_settlement: false, manage_inbox: true },
+      signalThresholds: { debt_before_departure_days: 10 }, lossReasons: ["Цена", "Не подошли даты"],
+      notifications: { email: true }
+    });
+    assert.equal(settingsUpdate.statusCode, 200);
+    assert.equal(settingsUpdate.payload.signalThresholds.debt_before_departure_days, 10);
+    const draftKey = "550e8400-e29b-41d4-a716-446655440000";
+    const savedDraft = await invokeCrm("PUT", "/api/crm/drafts", {
+      entityType: "deal", entityId: createdDealId, draftKey, version: 0,
+      payload: { destination: "Черновик", passportNumber: "1234567890", paymentDetails: { cardNumber: "4111111111111111" } }
+    });
+    assert.equal(savedDraft.statusCode, 200);
+    assert.equal(savedDraft.payload.version, 1);
+    assert.equal(savedDraft.payload.payload.passportNumber, undefined);
+    assert.equal(savedDraft.payload.payload.paymentDetails, undefined);
+    const loadedDraft = await invokeCrm("GET", "/api/crm/drafts?draft_key=" + draftKey);
+    assert.equal(loadedDraft.statusCode, 200);
+    assert.equal(loadedDraft.payload.draft_payload.destination, "Черновик");
+    const deletedDraft = await invokeCrm("DELETE", "/api/crm/drafts/" + savedDraft.payload.id);
+    assert.equal(deletedDraft.statusCode, 200);
+    const reportsResponse = await invokeCrm("GET", "/api/crm/reports/summary?from=2026-01-01&to=2027-12-31");
+    assert.equal(reportsResponse.statusCode, 200);
+    assert.ok(reportsResponse.payload.activity.applications >= 1);
+    assert.ok(reportsResponse.payload.sales.deals >= 1);
+    const reportsCsv = await invokeCrm("GET", "/api/crm/reports/summary?format=csv");
+    assert.equal(reportsCsv.statusCode, 200);
+    assert.match(reportsCsv.payload.csv, /Сумма продаж/);
+
+    const inboxIdForReview = "ci-crm-review-" + process.pid;
+    await bootstrap.query(
+      "INSERT INTO crm_inbox(id,organization_id,request_id,dedupe_key,payload,status,next_attempt_at) VALUES($1,$2,$3,$4,$5::jsonb,'manual_review',NULL)",
+      [inboxIdForReview, crmOrg, "ci-review-request-" + process.pid, "ci-review-dedupe-" + process.pid, JSON.stringify({ client: { name: "Заявка на разбор", phone: "+7 900 000 00 09" } })]
+    );
+    const inboxList = await invokeCrm("GET", "/api/crm/inbox?status=manual_review");
+    assert.ok(inboxList.payload.items.some(item => item.id === inboxIdForReview));
+    const inboxDetailResponse = await invokeCrm("GET", "/api/crm/inbox/" + inboxIdForReview);
+    assert.equal(inboxDetailResponse.statusCode, 200);
+    const retryInboxResponse = await invokeCrm("POST", "/api/crm/inbox/" + inboxIdForReview + "/retry", { version: 1 });
+    assert.equal(retryInboxResponse.statusCode, 200);
+    const resolveInboxResponse = await invokeCrm("POST", "/api/crm/inbox/" + inboxIdForReview + "/resolve", {
+      version: 2, action: "spam", reason: "Интеграционный тест ручного разбора"
+    });
+    assert.equal(resolveInboxResponse.statusCode, 200);
+    assert.equal(resolveInboxResponse.payload.status, "processed");
 
     const linkedCollection = "ci-crm-collection-" + process.pid;
     const linkedShare = "ci-crm-share-" + process.pid;
