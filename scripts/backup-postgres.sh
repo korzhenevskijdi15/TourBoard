@@ -11,6 +11,10 @@ trap fail ERR
 : "${AGE_RECIPIENT:?AGE_RECIPIENT must be an age public recipient}"
 : "${RCLONE_CONFIG:?RCLONE_CONFIG must point to the restricted rclone config}"
 BACKUP_KEEP_DAYS="${BACKUP_KEEP_DAYS:-30}"
+remote_name="${BACKUP_REMOTE%%:*}"
+remote_path="${BACKUP_REMOTE#*:}"
+[[ "$BACKUP_REMOTE" == *:* && -n "$remote_path" && "$remote_name" != "local" ]] || { log "BACKUP_REMOTE must be a non-local rclone remote and a dedicated folder"; exit 2; }
+[[ "$BACKUP_KEEP_DAYS" =~ ^[0-9]+$ && "$BACKUP_KEEP_DAYS" -ge 30 ]] || { log "BACKUP_KEEP_DAYS must be an integer of at least 30"; exit 2; }
 
 for command in pg_dump pg_restore age rclone; do
   command -v "$command" >/dev/null 2>&1 || { log "Missing required command: $command"; exit 127; }
