@@ -69,7 +69,7 @@ async function processInboxItem(pool, item) {
 
     let managerId = payload.managerId ? String(payload.managerId) : null;
     if (managerId) {
-      const manager = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager'", [managerId, row.organization_id]);
+      const manager = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE", [managerId, row.organization_id]);
       if (!manager.rowCount) managerId = null;
     }
     let deal = null;
