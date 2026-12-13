@@ -385,12 +385,23 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
         await dbClient.query("ROLLBACK");
         return send(res, 409, { error: "Сделка изменилась. Обновите данные перед сохранением.", code: "VERSION_CONFLICT" });
       }
+      let resultingVersion = nextVersion;
+      let resultingStage = row.stage;
+      if (Object.prototype.hasOwnProperty.call(input, "saleAmount")) {
+        const refreshed = await dbClient.query("SELECT * FROM crm_deals WHERE id=$1 AND organization_id=$2 FOR UPDATE", [dealId, auth.organizationId]);
+        const totals = await paymentTotals(dbClient, auth.organizationId, dealId);
+        const changedStage = await recalculateCustomerStage(dbClient, refreshed.rows[0], auth, totals, "Пересчёт после изменения суммы продажи");
+        if (changedStage) {
+          resultingStage = changedStage;
+          resultingVersion += 1;
+        }
+      }
       await dbClient.query(
         "INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'deal_updated',$5,'user',$6::jsonb)",
-        [makeId("crm_event"), auth.organizationId, dealId, row.client_id, auth.user.id, JSON.stringify({ changedFields: fields.filter(([key]) => Object.prototype.hasOwnProperty.call(input, key)).map(([key]) => key).concat(Object.prototype.hasOwnProperty.call(input, "childrenAges") ? ["childrenAges"] : []), version: nextVersion })]
+        [makeId("crm_event"), auth.organizationId, dealId, row.client_id, auth.user.id, JSON.stringify({ changedFields: fields.filter(([key]) => Object.prototype.hasOwnProperty.call(input, key)).map(([key]) => key).concat(Object.prototype.hasOwnProperty.call(input, "childrenAges") ? ["childrenAges"] : []), version: resultingVersion, stageAfterRecalculation: resultingStage })]
       );
       await dbClient.query("COMMIT");
-      return send(res, 200, { id: dealId, version: nextVersion, updatedAt: update.rows[0].updated_at });
+      return send(res, 200, { id: dealId, version: resultingVersion, stage: resultingStage, updatedAt: update.rows[0].updated_at });
     } catch (error) {
       await dbClient.query("ROLLBACK").catch(() => {});
       throw error;
