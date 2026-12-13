@@ -522,6 +522,300 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
     } finally { dbClient.release(); }
   }
 
+  async function financeAccess(req, res, write = false) {
+    const preliminary = requireCrmUser(req, res, { hasCrmData: true });
+    if (!preliminary) return null;
+    const present = await hasCrmData(preliminary.organizationId);
+    const auth = requireCrmUser(req, res, { hasCrmData: present, write });
+    return auth || null;
+  }
+
+  async function dealForFinance(db, dealId, organizationId, auth) {
+    const result = await db.query(
+      "SELECT * FROM crm_deals WHERE id=$1 AND organization_id=$2 FOR UPDATE",
+      [dealId, organizationId]
+    );
+    if (!result.rowCount) return null;
+    const deal = result.rows[0];
+    if (auth.user.role === "manager" && deal.manager_id && deal.manager_id !== auth.user.id) return null;
+    return deal;
+  }
+
+  async function managerFinancePermission(db, auth, key) {
+    if (auth.user.role !== "manager") return true;
+    const result = await db.query("SELECT manager_permissions FROM crm_settings WHERE organization_id=$1", [auth.organizationId]);
+    return jsonObject(result.rows[0]?.manager_permissions)[key] === true;
+  }
+
+  async function paymentTotals(db, organizationId, dealId) {
+    const result = await db.query(
+      `SELECT
+        COALESCE(SUM(amount) FILTER (WHERE direction='customer_to_agency'),0)::bigint AS customer_received,
+        COALESCE(SUM(amount) FILTER (WHERE direction='agency_to_customer'),0)::bigint AS customer_refunded,
+        COALESCE(SUM(amount) FILTER (WHERE direction='agency_to_operator'),0)::bigint AS operator_paid,
+        COALESCE(SUM(amount) FILTER (WHERE direction='operator_to_agency'),0)::bigint AS operator_refunded
+       FROM crm_payments WHERE organization_id=$1 AND deal_id=$2 AND voided_at IS NULL`,
+      [organizationId, dealId]
+    );
+    const row = result.rows[0];
+    return {
+      customerReceived: Number(row.customer_received), customerRefunded: Number(row.customer_refunded),
+      operatorPaid: Number(row.operator_paid), operatorRefunded: Number(row.operator_refunded)
+    };
+  }
+
+  async function recalculatePaymentPlans(db, organizationId, dealId) {
+    await db.query(
+      `UPDATE crm_payment_plans p SET status=CASE
+         WHEN p.status='cancelled' THEN 'cancelled'
+         WHEN COALESCE(x.paid,0)=0 THEN 'expected'
+         WHEN x.paid < p.amount THEN 'partial'
+         ELSE 'paid' END, updated_at=NOW()
+       FROM (
+         SELECT p2.id, COALESCE(SUM(pay.amount),0)::bigint AS paid
+         FROM crm_payment_plans p2 LEFT JOIN crm_payments pay
+           ON pay.plan_id=p2.id AND pay.voided_at IS NULL
+         WHERE p2.organization_id=$1 AND p2.deal_id=$2
+         GROUP BY p2.id
+       ) x
+       WHERE p.id=x.id AND p.organization_id=$1 AND p.deal_id=$2 AND p.status<>'cancelled'`,
+      [organizationId, dealId]
+    );
+  }
+
+  async function recalculateCustomerStage(db, deal, auth, totals, reason) {
+    if (["completed","refused"].includes(deal.stage) || deal.sale_amount == null) return null;
+    const targetDue = deal.stage === "refused" && deal.retention_amount != null ? Number(deal.retention_amount) : Number(deal.sale_amount);
+    const net = totals.customerReceived - totals.customerRefunded;
+    const balance = targetDue - net;
+    let next = deal.stage;
+    if (balance > 0 && deal.stage === "awaiting_departure") next = net <= 0 ? "booking" : "payment";
+    else if (balance <= 0 && deal.stage === "payment" && deal.date_from && deal.date_to) next = "awaiting_departure";
+    if (next === deal.stage) return null;
+    const updated = await db.query(
+      "UPDATE crm_deals SET stage=$1,version=version+1,updated_at=NOW() WHERE id=$2 AND organization_id=$3 RETURNING version",
+      [next, deal.id, auth.organizationId]
+    );
+    await db.query(
+      "INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'deal_stage_changed',$5,'system',$6::jsonb)",
+      [makeId("crm_event"), auth.organizationId, deal.id, deal.client_id, auth.user.id,
+        JSON.stringify({ previousStage: deal.stage, newStage: next, reason: reason || "Пересчёт после изменения платежей", source: "payment_recalculation", customerNetPaid: net, customerBalance: balance, version: updated.rows[0].version })]
+    );
+    return next;
+  }
+
+  async function financeSummary(db, deal, auth) {
+    const totals = await paymentTotals(db, auth.organizationId, deal.id);
+    const plans = await db.query(
+      `SELECT p.*, COALESCE(x.paid,0)::bigint AS paid_amount
+       FROM crm_payment_plans p LEFT JOIN (
+         SELECT plan_id,SUM(amount)::bigint AS paid FROM crm_payments
+         WHERE organization_id=$1 AND deal_id=$2 AND voided_at IS NULL AND plan_id IS NOT NULL GROUP BY plan_id
+       ) x ON x.plan_id=p.id
+       WHERE p.organization_id=$1 AND p.deal_id=$2 ORDER BY p.due_at,p.created_at`,
+      [auth.organizationId, deal.id]
+    );
+    const receivedDue = deal.stage === "refused"
+      ? (deal.retention_amount == null ? null : Number(deal.retention_amount))
+      : (deal.sale_amount == null ? null : Number(deal.sale_amount));
+    const customerNet = totals.customerReceived - totals.customerRefunded;
+    const customerBalance = receivedDue == null ? null : receivedDue - customerNet;
+    const operatorPlans = plans.rows.filter(p => p.direction === "agency_to_operator" && p.status !== "cancelled");
+    const operatorDue = deal.operator_settlement_closed
+      ? Number(deal.operator_final_amount)
+      : operatorPlans.reduce((sum,p)=>sum+Number(p.amount),0);
+    const operatorNet = totals.operatorPaid - totals.operatorRefunded;
+    const operatorBalance = operatorDue - operatorNet;
+    const expectedCommission = operatorPlans.length
+      ? (receivedDue == null ? null : receivedDue - operatorPlans.reduce((sum,p)=>sum+Number(p.amount),0))
+      : null;
+    const actualCommission = deal.operator_settlement_closed && receivedDue != null
+      ? receivedDue - Number(deal.operator_final_amount) : null;
+    return {
+      currency: "RUB", totals, customer: {
+        amountDue: receivedDue, paid: totals.customerReceived, refunded: totals.customerRefunded,
+        netPaid: customerNet, balance: customerBalance, hasDebt: customerBalance != null && customerBalance > 0,
+        refundDue: customerBalance != null && customerBalance < 0 ? -customerBalance : 0
+      },
+      operator: {
+        amountDue: operatorPlans.length || deal.operator_settlement_closed ? operatorDue : null,
+        paid: totals.operatorPaid, refunded: totals.operatorRefunded, netPaid: operatorNet,
+        balance: operatorPlans.length || deal.operator_settlement_closed ? operatorBalance : null,
+        overdue: plans.rows.some(p=>p.direction==="agency_to_operator" && p.status!=="cancelled" && new Date(p.due_at)<new Date() && Number(p.amount)>Number(p.paid_amount))
+      },
+      commission: {
+        expected: expectedCommission, actual: actualCommission,
+        actualConfirmed: deal.operator_settlement_closed
+      },
+      plans: plans.rows.map(p=>({
+        id:p.id,direction:p.direction,amount:Number(p.amount),dueAt:p.due_at,
+        status:p.status,paid:Number(p.paid_amount),balance:Math.max(0,Number(p.amount)-Number(p.paid_amount)),
+        overpayment:Math.max(0,Number(p.paid_amount)-Number(p.amount)),
+        comment:p.comment,version:p.version,cancelReason:p.cancel_reason
+      }))
+    };
+  }
+
+  async function getFinance(req,res,dealId) {
+    const auth=await financeAccess(req,res,false); if(!auth) return true;
+    const db=await pool.connect();
+    try {
+      await db.query("BEGIN");
+      const deal=await dealForFinance(db,dealId,auth.organizationId,auth);
+      if(!deal){await db.query("ROLLBACK");return send(res,404,{error:"Сделка не найдена"});}
+      const summary=await financeSummary(db,deal,auth);
+      const payments=await db.query(
+        "SELECT id,plan_id,direction,amount,paid_at,method,comment,reason,voided_at,void_reason,created_by,created_at FROM crm_payments WHERE organization_id=$1 AND deal_id=$2 ORDER BY paid_at DESC,created_at DESC",
+        [auth.organizationId,dealId]
+      );
+      await db.query("COMMIT");
+      return send(res,200,{...summary,payments:payments.rows.map(p=>({...p,amount:Number(p.amount)}))});
+    } catch(e){await db.query("ROLLBACK").catch(()=>{});throw e;} finally{db.release();}
+  }
+
+  async function createPaymentPlan(req,res,dealId) {
+    const auth=await financeAccess(req,res,true); if(!auth)return true;
+    const input=await body(req);
+    const direction=String(input.direction||"");
+    const amount=Number(input.amount), dueAt=new Date(input.dueAt);
+    if(!["customer_to_agency","agency_to_operator"].includes(direction)||!Number.isSafeInteger(amount)||amount<=0||!Number.isFinite(dueAt.getTime())) return send(res,400,{error:"Укажите направление, положительную сумму в копейках и корректный срок."});
+    const db=await pool.connect();
+    try {
+      await db.query("BEGIN");
+      const deal=await dealForFinance(db,dealId,auth.organizationId,auth);
+      if(!deal){await db.query("ROLLBACK");return send(res,404,{error:"Сделка не найдена"});}
+      if(direction==="agency_to_operator" && !(await managerFinancePermission(db,auth,"operator_payments"))){await db.query("ROLLBACK");return send(res,403,{error:"Нет разрешения на операции с оплатами оператора."});}
+      const id=makeId("crm_plan");
+      await db.query(
+        "INSERT INTO crm_payment_plans(id,organization_id,deal_id,direction,amount,due_at,comment) VALUES($1,$2,$3,$4,$5,$6,$7)",
+        [id,auth.organizationId,dealId,direction,amount,dueAt.toISOString(),String(input.comment||"").trim().slice(0,1000)||null]
+      );
+      await db.query("UPDATE crm_deals SET version=version+1,updated_at=NOW() WHERE id=$1 AND organization_id=$2",[dealId,auth.organizationId]);
+      await db.query(
+        "INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'payment_plan_created',$5,'user',$6::jsonb)",
+        [makeId("crm_event"),auth.organizationId,dealId,deal.client_id,auth.user.id,JSON.stringify({planId:id,direction,amount,dueAt:dueAt.toISOString()})]
+      );
+      await db.query("COMMIT");
+      return send(res,201,{id,direction,amount,dueAt:dueAt.toISOString(),status:"expected"});
+    }catch(e){await db.query("ROLLBACK").catch(()=>{});throw e;}finally{db.release();}
+  }
+
+  async function updatePaymentPlan(req,res,planId) {
+    const auth=await financeAccess(req,res,true); if(!auth)return true;
+    const input=await body(req), db=await pool.connect();
+    try{
+      await db.query("BEGIN");
+      const found=await db.query(
+        "SELECT p.*,d.client_id,d.manager_id FROM crm_payment_plans p JOIN crm_deals d ON d.id=p.deal_id AND d.organization_id=p.organization_id WHERE p.id=$1 AND p.organization_id=$2 FOR UPDATE OF p,d",
+        [planId,auth.organizationId]);
+      if(!found.rowCount){await db.query("ROLLBACK");return send(res,404,{error:"План не найден"});}
+      const p=found.rows[0];
+      if(auth.user.role==="manager"&&p.manager_id&&p.manager_id!==auth.user.id){await db.query("ROLLBACK");return send(res,404,{error:"План не найден"});}
+      if(Number(input.version)!==p.version){await db.query("ROLLBACK");return send(res,409,{error:"План изменился. Обновите данные.",code:"VERSION_CONFLICT"});}
+      if(p.status==="cancelled"){await db.query("ROLLBACK");return send(res,409,{error:"Отменённый план нельзя изменить."});}
+      const before={amount:Number(p.amount),dueAt:p.due_at,comment:p.comment};
+      if(input.cancel===true){
+        const reason=String(input.reason||"").trim().slice(0,1000);
+        const paid=await db.query("SELECT COALESCE(SUM(amount),0)::bigint AS amount FROM crm_payments WHERE plan_id=$1 AND voided_at IS NULL",[planId]);
+        if(!reason){await db.query("ROLLBACK");return send(res,422,{error:"Укажите причину отмены плана."});}
+        if(Number(paid.rows[0].amount)>0){await db.query("ROLLBACK");return send(res,422,{error:"Нельзя отменить план с действующими платежами."});}
+        await db.query("UPDATE crm_payment_plans SET status='cancelled',cancelled_at=NOW(),cancel_reason=$1,version=version+1,updated_at=NOW() WHERE id=$2",[reason,planId]);
+        await db.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'payment_plan_cancelled',$5,'user',$6::jsonb)",
+          [makeId("crm_event"),auth.organizationId,p.deal_id,p.client_id,auth.user.id,JSON.stringify({planId,reason,previous:before})]);
+      }else{
+        const amount=input.amount==null?Number(p.amount):Number(input.amount);
+        const dueAt=input.dueAt==null?p.due_at:new Date(input.dueAt);
+        if(!Number.isSafeInteger(amount)||amount<=0||!Number.isFinite(new Date(dueAt).getTime())){await db.query("ROLLBACK");return send(res,400,{error:"Проверьте сумму и срок плана."});}
+        await db.query("UPDATE crm_payment_plans SET amount=$1,due_at=$2,comment=$3,version=version+1,updated_at=NOW() WHERE id=$4",
+          [amount,new Date(dueAt).toISOString(),input.comment==null?p.comment:String(input.comment).trim().slice(0,1000)||null,planId]);
+        await db.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'payment_plan_updated',$5,'user',$6::jsonb)",
+          [makeId("crm_event"),auth.organizationId,p.deal_id,p.client_id,auth.user.id,JSON.stringify({planId,previous:before,next:{amount,dueAt:new Date(dueAt).toISOString()}})]);
+      }
+      await db.query("UPDATE crm_deals SET version=version+1,updated_at=NOW() WHERE id=$1 AND organization_id=$2",[p.deal_id,auth.organizationId]);
+      await db.query("COMMIT");
+      return send(res,200,{id:planId,cancelled:input.cancel===true,version:p.version+1});
+    }catch(e){await db.query("ROLLBACK").catch(()=>{});throw e;}finally{db.release();}
+  }
+
+  async function createPayment(req,res,dealId) {
+    const auth=await financeAccess(req,res,true); if(!auth)return true;
+    const input=await body(req), direction=String(input.direction||"");
+    const amount=Number(input.amount), paidAt=new Date(input.paidAt||Date.now());
+    const refunds=["agency_to_customer","operator_to_agency"].includes(direction);
+    if(!["customer_to_agency","agency_to_customer","agency_to_operator","operator_to_agency"].includes(direction)||!Number.isSafeInteger(amount)||amount<=0||!Number.isFinite(paidAt.getTime())) return send(res,400,{error:"Проверьте направление, сумму в копейках и дату платежа."});
+    if(refunds&&!String(input.reason||"").trim())return send(res,400,{error:"Для возврата обязательна причина."});
+    const db=await pool.connect();
+    try{
+      await db.query("BEGIN");
+      const deal=await dealForFinance(db,dealId,auth.organizationId,auth);
+      if(!deal){await db.query("ROLLBACK");return send(res,404,{error:"Сделка не найдена"});}
+      if((direction==="agency_to_operator"||direction==="operator_to_agency")&&!(await managerFinancePermission(db,auth,"operator_payments"))){await db.query("ROLLBACK");return send(res,403,{error:"Нет разрешения на операции с оплатами оператора."});}
+      if(refunds&&!(await managerFinancePermission(db,auth,"refunds"))){await db.query("ROLLBACK");return send(res,403,{error:"Нет разрешения на возвраты."});}
+      const planId=input.planId?String(input.planId):null;
+      if(refunds&&planId){await db.query("ROLLBACK");return send(res,400,{error:"Возврат нельзя привязать к плану."});}
+      if(planId){
+        const plan=await db.query("SELECT id FROM crm_payment_plans WHERE id=$1 AND organization_id=$2 AND deal_id=$3 AND direction=$4 AND status<>'cancelled' FOR UPDATE",
+          [planId,auth.organizationId,dealId,direction]);
+        if(!plan.rowCount){await db.query("ROLLBACK");return send(res,400,{error:"План не найден, отменён или имеет другое направление."});}
+      }
+      if(refunds){
+        const prior=await db.query(
+          "SELECT COALESCE(SUM(amount),0)::bigint AS amount FROM crm_payments WHERE organization_id=$1 AND deal_id=$2 AND voided_at IS NULL AND direction=$3",
+          [auth.organizationId,dealId,direction==="agency_to_customer"?"customer_to_agency":"agency_to_operator"]);
+        if(amount>Number(prior.rows[0].amount)){await db.query("ROLLBACK");return send(res,422,{error:"Возврат превышает фактически полученную сумму по этому потоку."});}
+        const already=await db.query(
+          "SELECT COALESCE(SUM(amount),0)::bigint AS amount FROM crm_payments WHERE organization_id=$1 AND deal_id=$2 AND voided_at IS NULL AND direction=$3",
+          [auth.organizationId,dealId,direction]);
+        if(amount+Number(already.rows[0].amount)>Number(prior.rows[0].amount)){await db.query("ROLLBACK");return send(res,422,{error:"Сумма возвратов превышает фактически полученную сумму."});}
+      }
+      const id=makeId("crm_payment");
+      await db.query(
+        "INSERT INTO crm_payments(id,organization_id,deal_id,plan_id,direction,amount,paid_at,method,comment,reason,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+        [id,auth.organizationId,dealId,planId,direction,amount,paidAt.toISOString(),String(input.method||"").trim().slice(0,80)||null,String(input.comment||"").trim().slice(0,1000)||null,refunds?String(input.reason).trim().slice(0,1000):null,auth.user.id]
+      );
+      await recalculatePaymentPlans(db,auth.organizationId,dealId);
+      const totals=await paymentTotals(db,auth.organizationId,dealId);
+      const changedStage=await recalculateCustomerStage(db,deal,auth,totals,"Пересчёт после добавления платежа/возврата");
+      await db.query("UPDATE crm_deals SET version=version+1,updated_at=NOW() WHERE id=$1 AND organization_id=$2",[dealId,auth.organizationId]);
+      await db.query(
+        "INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'payment_recorded',$5,'user',$6::jsonb)",
+        [makeId("crm_event"),auth.organizationId,dealId,deal.client_id,auth.user.id,JSON.stringify({paymentId:id,direction,amount,paidAt:paidAt.toISOString(),planId,stageAfterRecalculation:changedStage})]
+      );
+      await db.query("COMMIT");
+      return send(res,201,{id,direction,amount,paidAt:paidAt.toISOString(),planId,stage:changedStage||deal.stage,totals});
+    }catch(e){await db.query("ROLLBACK").catch(()=>{});throw e;}finally{db.release();}
+  }
+
+  async function voidPayment(req,res,paymentId) {
+    const auth=await financeAccess(req,res,true); if(!auth)return true;
+    const input=await body(req), reason=String(input.reason||"").trim().slice(0,1000);
+    if(!reason)return send(res,400,{error:"Укажите причину отмены платежа."});
+    const db=await pool.connect();
+    try{
+      await db.query("BEGIN");
+      const found=await db.query(
+        "SELECT p.*,d.client_id,d.manager_id,d.stage,d.sale_amount,d.retention_amount,d.date_from,d.date_to FROM crm_payments p JOIN crm_deals d ON d.id=p.deal_id AND d.organization_id=p.organization_id WHERE p.id=$1 AND p.organization_id=$2 FOR UPDATE OF p,d",
+        [paymentId,auth.organizationId]);
+      if(!found.rowCount){await db.query("ROLLBACK");return send(res,404,{error:"Платёж не найден"});}
+      const p=found.rows[0];
+      if(auth.user.role==="manager"&&p.manager_id&&p.manager_id!==auth.user.id){await db.query("ROLLBACK");return send(res,404,{error:"Платёж не найден"});}
+      if(p.voided_at){await db.query("ROLLBACK");return send(res,409,{error:"Платёж уже отменён."});}
+      if((p.direction==="agency_to_operator"||p.direction==="operator_to_agency")&&!(await managerFinancePermission(db,auth,"operator_payments"))){await db.query("ROLLBACK");return send(res,403,{error:"Нет разрешения на операции с оплатами оператора."});}
+      if(p.direction==="agency_to_customer"||p.direction==="operator_to_agency"){
+        if(!(await managerFinancePermission(db,auth,"refunds"))){await db.query("ROLLBACK");return send(res,403,{error:"Нет разрешения на возвраты."});}
+      }
+      await db.query("UPDATE crm_payments SET voided_at=NOW(),void_reason=$1,updated_at=NOW() WHERE id=$2",[reason,paymentId]);
+      await recalculatePaymentPlans(db,auth.organizationId,p.deal_id);
+      const totals=await paymentTotals(db,auth.organizationId,p.deal_id);
+      const changedStage=await recalculateCustomerStage(db,p,auth,totals,"Пересчёт после отмены платежа: "+reason);
+      await db.query("UPDATE crm_deals SET version=version+1,updated_at=NOW() WHERE id=$1 AND organization_id=$2",[p.deal_id,auth.organizationId]);
+      await db.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'payment_voided',$5,'user',$6::jsonb)",
+        [makeId("crm_event"),auth.organizationId,p.deal_id,p.client_id,auth.user.id,JSON.stringify({paymentId,reason,direction:p.direction,amount:Number(p.amount),stageAfterRecalculation:changedStage})]);
+      await db.query("COMMIT");
+      return send(res,200,{id:paymentId,voided:true,stage:changedStage||p.stage,totals});
+    }catch(e){await db.query("ROLLBACK").catch(()=>{});throw e;}finally{db.release();}
+  }
+
   return async function handleCrmRequest(req, res, u) {
     try {
       if (req.method === "GET" && u.pathname === "/api/crm/clients") return await listClients(req, res, u);
@@ -531,6 +825,16 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       }
       if (req.method === "GET" && u.pathname === "/api/crm/deals") return await listDeals(req, res, u);
       if (req.method === "POST" && u.pathname === "/api/crm/deals") return await createDeal(req, res);
+      const financeMatch = u.pathname.match(/^\/api\/crm\/deals\/([^/]+)\/finance$/);
+      if (req.method === "GET" && financeMatch) return await getFinance(req,res,decodeURIComponent(financeMatch[1]));
+      const plansMatch = u.pathname.match(/^\/api\/crm\/deals\/([^/]+)\/payment-plans$/);
+      if (req.method === "POST" && plansMatch) return await createPaymentPlan(req,res,decodeURIComponent(plansMatch[1]));
+      const planMatch = u.pathname.match(/^\/api\/crm\/payment-plans\/([^/]+)$/);
+      if (req.method === "PATCH" && planMatch) return await updatePaymentPlan(req,res,decodeURIComponent(planMatch[1]));
+      const paymentsMatch = u.pathname.match(/^\/api\/crm\/deals\/([^/]+)\/payments$/);
+      if (req.method === "POST" && paymentsMatch) return await createPayment(req,res,decodeURIComponent(paymentsMatch[1]));
+      const voidMatch = u.pathname.match(/^\/api\/crm\/payments\/([^/]+)\/void$/);
+      if (req.method === "POST" && voidMatch) return await voidPayment(req,res,decodeURIComponent(voidMatch[1]));
       const stageMatch = u.pathname.match(/^\/api\/crm\/deals\/([^/]+)\/stage$/);
       if (req.method === "POST" && stageMatch) {
         return await changeDealStage(req, res, decodeURIComponent(stageMatch[1]));
