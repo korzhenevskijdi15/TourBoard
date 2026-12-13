@@ -681,7 +681,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
 
 
   async function dealCollections(req, res, dealId, authUser) {
-    const input = req.method === "POST" ? await body(req) : {};
+    const input = req.method === "POST" || req.method === "DELETE" ? await body(req) : {};
     const db = await pool.connect();
     try {
       await db.query("BEGIN");
