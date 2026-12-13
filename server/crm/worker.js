@@ -325,7 +325,9 @@ async function runCrmWorker({ pool, read, crmAccessState }) {
         }
       }
     }
-    const automationResult = await runAutomations(pool, writableOrgIds);
+    let automationResult = { error: null };
+    try { automationResult = await runAutomations(pool, writableOrgIds); }
+    catch (error) { automationResult.error = String(error.message || "CRM automation failed").slice(0, 1000); console.error("CRM automation error:", automationResult.error); }
     await pool.query(
       "UPDATE crm_inbox SET status='failed',next_attempt_at=NOW(),locked_at=NULL,last_error=COALESCE(last_error,'Обработка прервана перезапуском сервера'),updated_at=NOW() WHERE status='processing' AND locked_at<NOW()-INTERVAL '5 minutes'"
     );
