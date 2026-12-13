@@ -1,6 +1,9 @@
 -- CRM v1.5 operational indexes and durable inbox resolution metadata.
 BEGIN;
 
+ALTER TABLE booking_consents ADD COLUMN request_id TEXT;
+CREATE UNIQUE INDEX booking_consents_org_request_uq ON booking_consents(organization_id,request_id) WHERE request_id IS NOT NULL;
+
 ALTER TABLE crm_inbox
   ADD COLUMN locked_at TIMESTAMPTZ,
   ADD COLUMN resolved_at TIMESTAMPTZ,
