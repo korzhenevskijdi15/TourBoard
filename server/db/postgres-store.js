@@ -75,19 +75,19 @@ class PostgresStore {
       db.clients = Object.fromEntries(clients.rows.map(row => [row.id, { ...(row.payload || {}), id: row.id, organizationId: row.organization_id || row.payload?.organizationId || null }]));
       db.collections = Object.fromEntries(collections.rows.map(row => [row.id, {
         ...(row.payload || {}), id: row.id, organizationId: row.organization_id || row.payload?.organizationId || null,
-        ownerId: row.owner_id || row.payload?.ownerId || null, clientId: row.client_id || row.payload?.clientId || null,
-        createdAt: row.created_at || row.payload?.createdAt || null
+        ownerId: row.owner_id, clientId: row.client_id,
+        createdAt: row.created_at
       }]));
       db.analyticsShares = Object.fromEntries(shares.rows.map(row => [row.id, {
-        ...(row.payload || {}), id: row.id, collectionId: row.collection_id || row.payload?.collectionId || null,
-        organizationId: row.organization_id || row.payload?.organizationId || null,
-        clientId: row.client_id || row.payload?.clientId || null, createdAt: row.created_at || row.payload?.createdAt || null
+        ...(row.payload || {}), id: row.id, collectionId: row.collection_id,
+        organizationId: row.organization_id,
+        clientId: row.client_id, createdAt: row.created_at
       }]));
       db.analyticsEvents = events.rows.map(row => ({
-        ...(row.payload || {}), id: row.id, shareId: row.share_id || row.payload?.shareId || null,
-        collectionId: row.collection_id || row.payload?.collectionId || null,
-        organizationId: row.organization_id || row.payload?.organizationId || null,
-        type: row.event_type || row.payload?.type || null, createdAt: row.created_at || row.payload?.createdAt || null
+        ...(row.payload || {}), id: row.id, shareId: row.share_id,
+        collectionId: row.collection_id,
+        organizationId: row.organization_id,
+        type: row.event_type, createdAt: row.created_at
       }));
       await client.query("COMMIT");
       return db;
