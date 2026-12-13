@@ -58,7 +58,7 @@ async function main() {
     await store.pool.query("INSERT INTO crm_inbox(id,organization_id,request_id,dedupe_key,share_id,payload,status) VALUES($1,$2,$3,$4,$5,'{}'::jsonb,'processed')", [inboxId, organizationId, "delete-test-request-" + suffix, "delete-test-dedupe-" + suffix, shareId]);
     await store.pool.query("INSERT INTO crm_drafts(id,organization_id,user_id,entity_type,entity_id,draft_key,draft_payload,expires_at) VALUES($1,$2,$3,'deal',$4,$5,'{}'::jsonb,NOW()+INTERVAL '1 day')", [draftId, organizationId, adminId, dealId, "550e8400-e29b-41d4-a716-" + suffix.slice(-12).padStart(12, "0")]);
     await store.pool.query("INSERT INTO crm_settings(id,organization_id) VALUES($1,$2)", ["delete-test-settings-" + suffix, organizationId]);
-    await store.pool.query("INSERT INTO booking_consents(id,organization_id,request_id,collection_id,offer_index,client_name,privacy_consent,policy_version,policy_url,consented_at) VALUES($1,$2,$3,$4,0,'Тест',TRUE,'2.0','https://example.test/privacy',NOW())",
+    await store.pool.query("INSERT INTO booking_consents(id,organization_id,request_id,collection_id,offer_index,client_name,phone,privacy_consent,policy_version,policy_url,consented_at) VALUES($1,$2,$3,$4,0,'Тест','+7 900 000 00 01',TRUE,'2.0','https://example.test/privacy',NOW())",
       ["delete-test-consent-" + suffix, organizationId, "delete-test-consent-request-" + suffix, collectionId]);
     await store.pool.query(
       "INSERT INTO organization_notifications(id,organization_id,notification_type,title,body) VALUES($1,$2,'test','Тест','Тест')",
