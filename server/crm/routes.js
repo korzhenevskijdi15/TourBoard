@@ -399,6 +399,118 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
     }
   }
 
+
+  async function changeDealStage(req, res, dealId) {
+    const preliminary = requireCrmUser(req, res, { hasCrmData: true });
+    if (!preliminary) return true;
+    const present = await hasCrmData(preliminary.organizationId);
+    const auth = requireCrmUser(req, res, { hasCrmData: present, write: true });
+    if (!auth) return true;
+    const input = await body(req);
+    const targetStage = String(input.stage || "").trim();
+    if (!STAGES.has(targetStage)) return send(res, 400, { error: "Неизвестный этап сделки" });
+    const version = Number(input.version);
+    if (!Number.isInteger(version) || version < 1) return send(res, 400, { error: "Не указана версия сделки" });
+    const reason = String(input.reason || "").trim().slice(0, 1000);
+    const confirmed = input.confirm === true;
+    const dbClient = await pool.connect();
+    try {
+      await dbClient.query("BEGIN");
+      const selected = await dbClient.query(
+        "SELECT d.*, c.payload AS client_payload FROM crm_deals d JOIN clients c ON c.id=d.client_id AND c.organization_id=d.organization_id WHERE d.id=$1 AND d.organization_id=$2 FOR UPDATE OF d",
+        [dealId, auth.organizationId]
+      );
+      if (!selected.rowCount) { await dbClient.query("ROLLBACK"); return send(res, 404, { error: "Сделка не найдена" }); }
+      const deal = selected.rows[0];
+      if (auth.user.role === "manager" && deal.manager_id && deal.manager_id !== auth.user.id) {
+        await dbClient.query("ROLLBACK"); return send(res, 404, { error: "Сделка не найдена" });
+      }
+      if (deal.version !== version) {
+        await dbClient.query("ROLLBACK");
+        return send(res, 409, { error: "Сделка изменилась. Обновите данные перед сменой этапа.", code: "VERSION_CONFLICT" });
+      }
+      if (deal.stage === targetStage) { await dbClient.query("ROLLBACK"); return send(res, 409, { error: "Сделка уже находится на этом этапе" }); }
+      if (deal.stage === "refused") { await dbClient.query("ROLLBACK"); return send(res, 422, { error: "Отказ является конечным этапом. Изменить его нельзя." }); }
+      const stages = ["new_lead","collection_sent","discussion","booking","payment","awaiting_departure","completed"];
+      const from = stages.indexOf(deal.stage), to = stages.indexOf(targetStage);
+      const refusal = targetStage === "refused";
+      const backward = !refusal && to >= 0 && to < from;
+      if (backward && (!confirmed || !reason)) {
+        await dbClient.query("ROLLBACK");
+        return send(res, 422, { error: "Для возврата на предыдущий этап подтвердите действие и укажите причину.", code: "STAGE_ROLLBACK_CONFIRMATION_REQUIRED" });
+      }
+      if (refusal && !reason) { await dbClient.query("ROLLBACK"); return send(res, 422, { error: "Для отказа укажите причину." }); }
+      if (!refusal && !backward && to !== from + 1) {
+        await dbClient.query("ROLLBACK");
+        return send(res, 422, { error: "Переходите по этапам последовательно. Пропуск этапов не допускается." });
+      }
+      const payments = await dbClient.query(
+        `SELECT COALESCE(SUM(amount) FILTER (WHERE direction='customer_to_agency'),0)::bigint AS received,
+                COALESCE(SUM(amount) FILTER (WHERE direction='agency_to_customer'),0)::bigint AS refunded
+         FROM crm_payments WHERE organization_id=$1 AND deal_id=$2 AND voided_at IS NULL`,
+        [auth.organizationId, dealId]
+      );
+      const received = Number(payments.rows[0].received), refunded = Number(payments.rows[0].refunded);
+      const netPaid = received - refunded;
+      const sale = deal.sale_amount == null ? null : Number(deal.sale_amount);
+      const today = new Date().toISOString().slice(0,10);
+      const returned = !!deal.date_to && String(deal.date_to).slice(0,10) <= today;
+      if (targetStage === "collection_sent" && !String(input.channel || "").trim()) {
+        await dbClient.query("ROLLBACK"); return send(res, 422, { error: "Укажите подборку или канал отправки." });
+      }
+      if (targetStage === "booking") {
+        const tour = await dbClient.query("SELECT 1 FROM crm_deal_tour WHERE deal_id=$1 AND organization_id=$2", [dealId, auth.organizationId]);
+        if (!tour.rowCount || sale == null) {
+          await dbClient.query("ROLLBACK"); return send(res, 422, { error: "Для этапа «Бронь» нужны выбранный тур и сумма продажи." });
+        }
+      }
+      if (targetStage === "payment" && (sale == null || netPaid <= 0)) {
+        await dbClient.query("ROLLBACK"); return send(res, 422, { error: "Этап «Оплата» устанавливается после первой фактической оплаты туриста; укажите сумму продажи." });
+      }
+      if (targetStage === "awaiting_departure") {
+        if (!deal.date_from || !deal.date_to || sale == null) {
+          await dbClient.query("ROLLBACK"); return send(res, 422, { error: "Для этапа «Ожидает вылета» укажите даты тура и сумму продажи." });
+        }
+        if (netPaid < sale) {
+          await dbClient.query("ROLLBACK"); return send(res, 422, { error: "Нельзя перевести сделку в «Ожидает вылета»: турист оплатил не всю сумму.", code: "CUSTOMER_DEBT_REMAINS" });
+        }
+      }
+      if (targetStage === "completed" && !returned) {
+        await dbClient.query("ROLLBACK"); return send(res, 422, { error: "Завершить сделку вручную можно только после даты возвращения." });
+      }
+      if (targetStage === "completed" && !confirmed) {
+        await dbClient.query("ROLLBACK"); return send(res, 422, { error: "Подтвердите завершение сделки." });
+      }
+      const nextVersion = deal.version + 1;
+      const updated = await dbClient.query(
+        "UPDATE crm_deals SET stage=$1,loss_reason=$2,version=version+1,updated_at=NOW() WHERE id=$3 AND organization_id=$4 AND version=$5 RETURNING version,updated_at",
+        [targetStage, refusal ? reason : deal.loss_reason, dealId, auth.organizationId, version]
+      );
+      if (!updated.rowCount) {
+        await dbClient.query("ROLLBACK"); return send(res, 409, { error: "Сделка изменилась. Обновите данные перед сменой этапа.", code: "VERSION_CONFLICT" });
+      }
+      const payload = {
+        previousStage: deal.stage, newStage: targetStage, reason: reason || null, version: nextVersion,
+        customerReceived: received, customerRefunded: refunded, customerNetPaid: netPaid,
+        customerBalance: sale == null ? null : sale - netPaid,
+        channel: targetStage === "collection_sent" ? String(input.channel || "").trim().slice(0,80) : null
+      };
+      await dbClient.query(
+        "INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'deal_stage_changed',$5,'user',$6::jsonb)",
+        [makeId("crm_event"), auth.organizationId, dealId, deal.client_id, auth.user.id, JSON.stringify(payload)]
+      );
+      await dbClient.query("COMMIT");
+      return send(res, 200, {
+        id: dealId, previousStage: deal.stage, stage: targetStage, version: nextVersion,
+        customerReceived: received, customerRefunded: refunded, customerNetPaid: netPaid,
+        customerBalance: sale == null ? null : sale - netPaid,
+        hasCustomerDebt: sale != null && sale - netPaid > 0, updatedAt: updated.rows[0].updated_at
+      });
+    } catch (error) {
+      await dbClient.query("ROLLBACK").catch(() => {}); throw error;
+    } finally { dbClient.release(); }
+  }
+
   return async function handleCrmRequest(req, res, u) {
     try {
       if (req.method === "GET" && u.pathname === "/api/crm/clients") return await listClients(req, res, u);
@@ -408,6 +520,10 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       }
       if (req.method === "GET" && u.pathname === "/api/crm/deals") return await listDeals(req, res, u);
       if (req.method === "POST" && u.pathname === "/api/crm/deals") return await createDeal(req, res);
+      const stageMatch = u.pathname.match(/^\/api\/crm\/deals\/([^/]+)\/stage$/);
+      if (req.method === "POST" && stageMatch) {
+        return await changeDealStage(req, res, decodeURIComponent(stageMatch[1]));
+      }
       const dealMatch = u.pathname.match(/^\/api\/crm\/deals\/([^/]+)$/);
       if (dealMatch && ["GET", "PATCH"].includes(req.method)) {
         return await dealById(req, res, decodeURIComponent(dealMatch[1]), req.method);
