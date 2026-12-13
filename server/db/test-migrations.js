@@ -494,7 +494,7 @@ async function main() {
     assert.equal(settlementEvents.rows[0].payload.calculationVersion, closedSettlement.payload.version);
     assert.equal(settlementEvents.rows[1].payload.previousClose.amount, 2500);
     assert.equal(settlementEvents.rows[1].payload.previousCloseEventId, settlementEvents.rows[0].id);
-    assert.equal(settlementEvents.rows[1].payload.reopenedBy, adminUser.id);
+    assert.equal(settlementEvents.rows[1].payload.reopenedBy, crmUser);
     assert.ok(settlementEvents.rows[1].created_at instanceof Date || settlementEvents.rows[1].created_at);
     const closeAgain = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/operator-settlement/close", {
       finalAmount: 2600, confirm: true
