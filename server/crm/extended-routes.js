@@ -482,6 +482,7 @@ function createCrmExtendedHandler({ pool, read, requireCrmUser, send, body }) {
       const contact = obj(payload.client || payload.contact || payload.customer || payload);
       let clientId = input.clientId ? String(input.clientId) : null;
       let dealId = null;
+      if (action === "link_client" && !clientId) throw err(400, "Для привязки выберите существующего клиента");
       if (action === "link_client" || action === "create_deal") {
         if (clientId) {
           const clientCheck = await db.query("SELECT id FROM clients WHERE id=$1 AND organization_id=$2", [clientId, authUser.organizationId]);
