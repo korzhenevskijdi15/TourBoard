@@ -395,8 +395,8 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     if (from) { eventParams.push(from); }
     if (to) { eventParams.push(to); }
     const eventFilters = [];
-    if (from) eventFilters.push(`e.created_at >= ${eventParams.length - (to ? 1 : 0)}::date`);
-    if (to) eventFilters.push(`e.created_at < (${eventParams.length}::date + INTERVAL '1 day')`);
+    if (from) eventFilters.push(`e.created_at >= $${eventParams.length - (to ? 1 : 0)}::date`);
+    if (to) eventFilters.push(`e.created_at < ($${eventParams.length}::date + INTERVAL '1 day')`);
     const eventDateWhere = eventFilters.length ? " AND " + eventFilters.join(" AND ") : "";
     const activity = await pool.query(
       `SELECT
