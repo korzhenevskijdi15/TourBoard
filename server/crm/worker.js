@@ -49,6 +49,7 @@ async function processInboxItem(pool, item) {
       );
       if (matches.rowCount > 1) {
         await db.query("UPDATE crm_inbox SET status='manual_review',last_error='Найдено несколько клиентов с совпадающими контактами',locked_at=NULL,updated_at=NOW() WHERE id=$1", [row.id]);
+        await db.query("INSERT INTO crm_events(id,organization_id,type,source,payload) VALUES($1,$2,'inbox_manual_review_required','signal',$3::jsonb)", [makeId("crm_event"), row.organization_id, JSON.stringify({ inboxId: row.id, requestId: row.request_id, reason: "ambiguous_client_match" })]);
         await db.query("COMMIT");
         return;
       }
@@ -133,6 +134,10 @@ async function processInboxItem(pool, item) {
       "UPDATE crm_inbox SET status=$1,last_error=$2,next_attempt_at=CASE WHEN $1='failed' THEN NOW()+($3::text||' seconds')::interval ELSE NULL END,locked_at=NULL,updated_at=NOW() WHERE id=$4 AND organization_id=$5 AND status='processing'",
       [terminal ? "manual_review" : "failed", String(error.message || "Inbox processing failed").slice(0, 2000), delaySeconds, item.id, item.organization_id]
     ).catch(updateError => console.error("CRM inbox retry update failed:", updateError.message));
+    if (terminal) {
+      await pool.query("INSERT INTO crm_events(id,organization_id,type,source,payload) VALUES($1,$2,'inbox_manual_review_required','signal',$3::jsonb)",
+        [makeId("crm_event"), item.organization_id, JSON.stringify({ inboxId: item.id, reason: "retry_limit_exceeded", lastError: String(error.message || "").slice(0, 1000) })]).catch(() => {});
+    }
   } finally { db.release(); }
 }
 
@@ -291,12 +296,24 @@ async function runAutomations(pool) {
   return { organizations: orgs.rowCount, checked: created };
 }
 
-async function runCrmWorker({ pool }) {
+async function runCrmWorker({ pool, read, crmAccessState }) {
   const lock = await pool.query("SELECT pg_try_advisory_lock(72419031) AS locked");
   if (!lock.rows[0]?.locked) return { skipped: true, processed: 0 };
   let processed = 0;
   try {
     await pool.query("DELETE FROM crm_drafts WHERE expires_at<=NOW()");
+    if (typeof read === "function" && typeof crmAccessState === "function") {
+      const state = read() || {};
+      const queuedOrgs = await pool.query("SELECT DISTINCT organization_id FROM crm_inbox WHERE status IN ('pending','failed')");
+      for (const queued of queuedOrgs.rows) {
+        const admin = state.users?.[queued.organization_id];
+        const access = admin ? crmAccessState(state, admin, { hasCrmData: true }) : { allowed: false, canWrite: false };
+        if (!access.allowed || !access.canWrite) {
+          await pool.query("UPDATE crm_inbox SET status='deferred',next_attempt_at=NULL,locked_at=NULL,last_error='CRM временно недоступна: ожидается восстановление доступа',updated_at=NOW() WHERE organization_id=$1 AND status IN ('pending','failed')",
+            [queued.organization_id]);
+        }
+      }
+    }
     const automationResult = await runAutomations(pool);
     await pool.query(
       "UPDATE crm_inbox SET status='failed',next_attempt_at=NOW(),locked_at=NULL,last_error=COALESCE(last_error,'Обработка прервана перезапуском сервера'),updated_at=NOW() WHERE status='processing' AND locked_at<NOW()-INTERVAL '5 minutes'"
