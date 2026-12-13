@@ -371,131 +371,244 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     const advanced = trial || /extended|advanced|расшир/i.test(analyticsLevel) || /агентств/i.test(String(tariff.name || ""));
     const basic = advanced || /basic|баз/i.test(analyticsLevel) || /команд/i.test(String(tariff.name || ""));
     if (!basic) return send(res, 403, { error: "Отчёты доступны на тарифах «Команда» и «Агентство»" });
+
     const from = u.searchParams.get("from");
     const to = u.searchParams.get("to");
-    const validDate = value => { if (!value) return true; if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false; const date = new Date(value + "T00:00:00.000Z"); return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value; };
+    const validDate = value => {
+      if (!value) return true;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+      const date = new Date(value + "T00:00:00.000Z");
+      return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+    };
     if (!validDate(from) || !validDate(to) || (from && to && from > to)) return send(res, 400, { error: "Проверьте период отчёта" });
+
+    const { localDateTimeToISOString, normalizeTimeZone } = require("../time-zone");
+    const timeZone = normalizeTimeZone(organization.timeZone || organization.timezone || organization.time_zone || "Europe/Moscow");
+    const addOneDay = value => {
+      const date = new Date(value + "T00:00:00.000Z");
+      date.setUTCDate(date.getUTCDate() + 1);
+      return date.toISOString().slice(0, 10);
+    };
+    const fromAt = from ? localDateTimeToISOString(from, 0, 0, 0, 0, timeZone) : null;
+    const toExclusive = to ? localDateTimeToISOString(addOneDay(to), 0, 0, 0, 0, timeZone) : null;
+
     const manager = authUser.user.role === "manager";
-    const params = [authUser.organizationId];
-    let scope = "";
-    if (manager) { params.push(authUser.user.id); scope = " AND d.manager_id=$2"; }
-    const dateParams = [...params];
-    let dateSql = "";
-    if (from) { dateParams.push(from); dateSql += ` AND d.created_at >= $${dateParams.length}::date`; }
-    if (to) { dateParams.push(to); dateSql += ` AND d.created_at < ($${dateParams.length}::date + INTERVAL '1 day')`; }
-    const summary = await pool.query(
-      `SELECT d.stage,COUNT(*)::int AS deals,
-        COALESCE(SUM(d.sale_amount),0)::bigint AS sales,
-        AVG(d.sale_amount)::numeric(18,2) AS average_sale
-       FROM crm_deals d WHERE d.organization_id=$1 ${scope} ${dateSql}
-       GROUP BY d.stage ORDER BY d.stage`, dateParams
-    );
     const eventParams = [authUser.organizationId];
-    const eventScope = manager ? (eventParams.push(authUser.user.id), " AND d.manager_id=$2") : "";
-    if (from) { eventParams.push(from); }
-    if (to) { eventParams.push(to); }
     const eventFilters = [];
-    if (from) eventFilters.push(`e.created_at >= $${eventParams.length - (to ? 1 : 0)}::date`);
-    if (to) eventFilters.push(`e.created_at < ($${eventParams.length}::date + INTERVAL '1 day')`);
-    const eventDateWhere = eventFilters.length ? " AND " + eventFilters.join(" AND ") : "";
-    const activity = await pool.query(
-      `SELECT
-        COUNT(DISTINCT e.deal_id) FILTER (WHERE e.type='deal_created')::int AS applications,
-        COUNT(DISTINCT e.deal_id) FILTER (WHERE e.type='deal_stage_changed' AND e.payload->>'newStage'='booking')::int AS sales_count,
-        COUNT(DISTINCT e.deal_id) FILTER (WHERE e.type='deal_stage_changed' AND e.payload->>'newStage'='completed')::int AS completed,
-        COUNT(DISTINCT e.deal_id) FILTER (WHERE e.type='deal_stage_changed' AND e.payload->>'newStage'='refused')::int AS refused
-       FROM crm_events e JOIN crm_deals d ON d.id=e.deal_id AND d.organization_id=e.organization_id
-       WHERE e.organization_id=$1 ${eventScope} ${eventDateWhere}`,
+    if (manager) {
+      eventParams.push(authUser.user.id);
+      eventFilters.push("COALESCE(NULLIF(e.payload->>'managerId',''),d.manager_id)=$" + eventParams.length);
+    }
+    if (fromAt) {
+      eventParams.push(fromAt);
+      eventFilters.push("e.created_at >= $" + eventParams.length + "::timestamptz");
+    }
+    if (toExclusive) {
+      eventParams.push(toExclusive);
+      eventFilters.push("e.created_at < $" + eventParams.length + "::timestamptz");
+    }
+    const eventWhere = eventFilters.length ? " AND " + eventFilters.join(" AND ") : "";
+    const stageEvents = [
+      "WITH stage_events AS (",
+      " SELECT e.id,e.deal_id,",
+      "   CASE WHEN e.type='deal_created' THEN 'new_lead' ELSE e.payload->>'newStage' END AS stage,",
+      "   e.created_at,",
+      "   COALESCE(NULLIF(e.payload->>'saleAmount','')::bigint,d.sale_amount) AS sale_amount,",
+      "   COALESCE(NULLIF(e.payload->>'managerId',''),d.manager_id) AS manager_id,",
+      "   COALESCE(NULLIF(e.payload->>'source',''),d.source) AS source,",
+      "   COALESCE(NULLIF(e.payload->>'destination',''),d.destination) AS destination,",
+      "   NULLIF(BTRIM(e.payload->>'reason'),'') AS event_reason,",
+      "   NULLIF(BTRIM(d.loss_reason),'') AS current_reason",
+      " FROM crm_events e JOIN crm_deals d ON d.id=e.deal_id AND d.organization_id=e.organization_id",
+      " WHERE e.organization_id=$1",
+      "   AND (e.type='deal_created' OR (e.type='deal_stage_changed' AND e.payload->>'newStage' IS NOT NULL))",
+      eventWhere,
+      "), period_stage_events AS (",
+      " SELECT DISTINCT ON (deal_id,stage) * FROM stage_events",
+      " ORDER BY deal_id,stage,created_at,id",
+      ")"
+    ].join("\n");
+
+    const summary = await pool.query(
+      stageEvents + [
+        " SELECT stage,COUNT(*)::int AS deals,",
+        "   COALESCE(SUM(sale_amount),0)::bigint AS sales,",
+        "   AVG(sale_amount)::numeric(18,2) AS average_sale",
+        " FROM period_stage_events GROUP BY stage"
+      ].join("\n"),
       eventParams
     );
+    const stageOrder = ["new_lead","collection_sent","discussion","booking","payment","awaiting_departure","completed","refused"];
+    const stageCounts = new Map(summary.rows.map(row => [row.stage, Number(row.deals) || 0]));
+    const stages = stageOrder.map((stage, index) => {
+      const row = summary.rows.find(item => item.stage === stage) || {};
+      const count = stageCounts.get(stage) || 0;
+      const denominator = stage === "refused" ? (stageCounts.get("new_lead") || 0) : index > 0 ? (stageCounts.get(stageOrder[index - 1]) || 0) : 0;
+      return {
+        stage,
+        deals: count,
+        sales: Number(row.sales) || 0,
+        average_sale: row.average_sale == null ? null : Number(row.average_sale),
+        conversion_from_previous: denominator > 0 ? Math.round(count / denominator * 10000) / 100 : null
+      };
+    });
+
+    const activity = {
+      applications: stageCounts.get("new_lead") || 0,
+      sales_count: stageCounts.get("booking") || 0,
+      completed: stageCounts.get("completed") || 0,
+      refused: stageCounts.get("refused") || 0
+    };
+
     const sales = await pool.query(
-      `WITH first_sales AS (
-         SELECT DISTINCT ON (e.deal_id) e.deal_id,e.created_at,
-           COALESCE(NULLIF(e.payload->>'saleAmount','')::bigint,d.sale_amount) AS sale_amount
-         FROM crm_events e JOIN crm_deals d ON d.id=e.deal_id AND d.organization_id=e.organization_id
-         WHERE e.organization_id=$1 AND e.type='deal_stage_changed' AND e.payload->>'newStage'='booking' ${eventScope}
-         ORDER BY e.deal_id,e.created_at,e.id
-       )
-       SELECT COUNT(*)::int AS deals,COALESCE(SUM(sale_amount),0)::bigint AS amount,
-         AVG(sale_amount)::numeric(18,2) AS average_amount
-       FROM first_sales e WHERE TRUE
-       ${from ? "AND e.created_at >= $" + (eventParams.length - (to ? 1 : 0)) + "::date" : ""}
-       ${to ? "AND e.created_at < ($" + eventParams.length + "::date + INTERVAL '1 day')" : ""}`,
+      stageEvents + [
+        ", first_sales AS (",
+        " SELECT DISTINCT ON (deal_id) deal_id,created_at,sale_amount",
+        " FROM stage_events WHERE stage='booking'",
+        " ORDER BY deal_id,created_at,id",
+        ")",
+        " SELECT COUNT(*)::int AS deals,COALESCE(SUM(sale_amount),0)::bigint AS amount,",
+        "   AVG(sale_amount)::numeric(18,2) AS average_amount",
+        " FROM first_sales"
+      ].join("\n"),
       eventParams
     );
+
+    const financialParams = [authUser.organizationId];
+    const dealScope = manager ? (financialParams.push(authUser.user.id), " AND d.manager_id=$2") : "";
     const financial = await pool.query(
-      `WITH payments AS (
-         SELECT deal_id,
-           COALESCE(SUM(amount) FILTER (WHERE direction='customer_to_agency' AND voided_at IS NULL),0)::bigint AS customer_received,
-           COALESCE(SUM(amount) FILTER (WHERE direction='agency_to_customer' AND voided_at IS NULL),0)::bigint AS customer_refunded,
-           COALESCE(SUM(amount) FILTER (WHERE direction='agency_to_operator' AND voided_at IS NULL),0)::bigint AS operator_paid,
-           COALESCE(SUM(amount) FILTER (WHERE direction='operator_to_agency' AND voided_at IS NULL),0)::bigint AS operator_refunded
-         FROM crm_payments WHERE organization_id=$1 GROUP BY deal_id
-       ), operator_plans AS (
-         SELECT deal_id,COALESCE(SUM(amount),0)::bigint AS planned
-         FROM crm_payment_plans WHERE organization_id=$1 AND direction='agency_to_operator' AND status<>'cancelled'
-         GROUP BY deal_id
-       ), customer_plans AS (
-         SELECT deal_id,COALESCE(SUM(amount),0)::bigint AS planned
-         FROM crm_payment_plans WHERE organization_id=$1 AND direction='customer_to_agency' AND status<>'cancelled'
-         GROUP BY deal_id
-       )
-       SELECT
-         COALESCE(SUM(GREATEST(0,COALESCE(CASE WHEN d.stage='refused' THEN d.retention_amount ELSE COALESCE(d.sale_amount,cp.planned) END,0)
-           -(COALESCE(p.customer_received,0)-COALESCE(p.customer_refunded,0)))),0)::bigint AS customer_debt,
-         COALESCE(SUM(GREATEST(0,COALESCE(CASE WHEN d.operator_settlement_closed THEN d.operator_final_amount ELSE op.planned END,0)
-           -(COALESCE(p.operator_paid,0)-COALESCE(p.operator_refunded,0)))),0)::bigint AS operator_balance,
-         COALESCE(SUM(CASE WHEN d.operator_settlement_closed AND d.sale_amount IS NOT NULL THEN d.sale_amount-d.operator_final_amount ELSE 0 END),0)::bigint AS actual_commission,
-         COALESCE(SUM(CASE WHEN NOT d.operator_settlement_closed AND op.planned IS NOT NULL AND d.sale_amount IS NOT NULL THEN d.sale_amount-op.planned ELSE 0 END),0)::bigint AS expected_commission,
-         COALESCE(SUM(GREATEST(0,(COALESCE(p.customer_received,0)-COALESCE(p.customer_refunded,0))-COALESCE(CASE WHEN d.stage='refused' THEN d.retention_amount ELSE COALESCE(d.sale_amount,cp.planned) END,0))),0)::bigint AS customer_overpayment
-       FROM crm_deals d LEFT JOIN payments p ON p.deal_id=d.id
-       LEFT JOIN operator_plans op ON op.deal_id=d.id
-       LEFT JOIN customer_plans cp ON cp.deal_id=d.id
-       WHERE d.organization_id=$1 ${scope}`, params
+      [
+        "WITH payments AS (",
+        " SELECT deal_id,",
+        "   COALESCE(SUM(amount) FILTER (WHERE direction='customer_to_agency' AND voided_at IS NULL),0)::bigint AS customer_received,",
+        "   COALESCE(SUM(amount) FILTER (WHERE direction='agency_to_customer' AND voided_at IS NULL),0)::bigint AS customer_refunded,",
+        "   COALESCE(SUM(amount) FILTER (WHERE direction='agency_to_operator' AND voided_at IS NULL),0)::bigint AS operator_paid,",
+        "   COALESCE(SUM(amount) FILTER (WHERE direction='operator_to_agency' AND voided_at IS NULL),0)::bigint AS operator_refunded",
+        " FROM crm_payments WHERE organization_id=$1 GROUP BY deal_id",
+        "), operator_plans AS (",
+        " SELECT deal_id,COALESCE(SUM(amount),0)::bigint AS planned FROM crm_payment_plans",
+        " WHERE organization_id=$1 AND direction='agency_to_operator' AND status<>'cancelled' GROUP BY deal_id",
+        "), customer_plans AS (",
+        " SELECT deal_id,COALESCE(SUM(amount),0)::bigint AS planned FROM crm_payment_plans",
+        " WHERE organization_id=$1 AND direction='customer_to_agency' AND status<>'cancelled' GROUP BY deal_id",
+        ")",
+        " SELECT",
+        "   COALESCE(SUM(GREATEST(0,COALESCE(CASE WHEN d.stage='refused' THEN d.retention_amount ELSE COALESCE(d.sale_amount,cp.planned) END,0)",
+        "     -(COALESCE(p.customer_received,0)-COALESCE(p.customer_refunded,0)))),0)::bigint AS customer_debt,",
+        "   COALESCE(SUM(GREATEST(0,COALESCE(CASE WHEN d.operator_settlement_closed THEN d.operator_final_amount ELSE op.planned END,0)",
+        "     -(COALESCE(p.operator_paid,0)-COALESCE(p.operator_refunded,0)))),0)::bigint AS operator_balance,",
+        "   COALESCE(SUM(CASE WHEN d.operator_settlement_closed AND d.sale_amount IS NOT NULL THEN d.sale_amount-d.operator_final_amount ELSE 0 END),0)::bigint AS actual_commission,",
+        "   COALESCE(SUM(CASE WHEN NOT d.operator_settlement_closed AND op.planned IS NOT NULL AND d.sale_amount IS NOT NULL THEN d.sale_amount-op.planned ELSE 0 END),0)::bigint AS expected_commission,",
+        "   COALESCE(SUM(GREATEST(0,(COALESCE(p.customer_received,0)-COALESCE(p.customer_refunded,0))-COALESCE(CASE WHEN d.stage='refused' THEN d.retention_amount ELSE COALESCE(d.sale_amount,cp.planned) END,0))),0)::bigint AS customer_refund_due",
+        " FROM crm_deals d LEFT JOIN payments p ON p.deal_id=d.id",
+        " LEFT JOIN operator_plans op ON op.deal_id=d.id LEFT JOIN customer_plans cp ON cp.deal_id=d.id",
+        " WHERE d.organization_id=$1 " + dealScope
+      ].join("\n"),
+      financialParams
     );
+
+    const lossReasons = await pool.query(
+      stageEvents + [
+        " SELECT COALESCE(event_reason,current_reason,'Не указана') AS reason,",
+        "   COUNT(DISTINCT deal_id)::int AS deals",
+        " FROM period_stage_events WHERE stage='refused'",
+        " GROUP BY COALESCE(event_reason,current_reason,'Не указана')",
+        " ORDER BY deals DESC,reason"
+      ].join("\n"),
+      eventParams
+    );
+
+    let overdue = [];
+    if (advanced) {
+      const overdueParams = [authUser.organizationId];
+      const overdueScope = manager ? (overdueParams.push(authUser.user.id), " AND d.manager_id=$2") : "";
+      const result = await pool.query(
+        [
+          "WITH paid AS (",
+          " SELECT plan_id,COALESCE(SUM(amount),0)::bigint AS paid",
+          " FROM crm_payments WHERE organization_id=$1 AND voided_at IS NULL AND plan_id IS NOT NULL GROUP BY plan_id",
+          ")",
+          " SELECT p.direction,",
+          "   CASE WHEN NOW()-p.due_at <= INTERVAL '7 days' THEN '1–7 дней'",
+          "        WHEN NOW()-p.due_at <= INTERVAL '30 days' THEN '8–30 дней' ELSE 'Более 30 дней' END AS age_bucket,",
+          "   COUNT(*)::int AS plans,",
+          "   COALESCE(SUM(GREATEST(0,p.amount-COALESCE(paid.paid,0))),0)::bigint AS amount",
+          " FROM crm_payment_plans p JOIN crm_deals d ON d.id=p.deal_id AND d.organization_id=p.organization_id",
+          " LEFT JOIN paid ON paid.plan_id=p.id",
+          " WHERE p.organization_id=$1 AND p.status<>'cancelled' AND p.due_at<NOW()",
+          "   AND p.amount>COALESCE(paid.paid,0)" + overdueScope,
+          " GROUP BY p.direction,age_bucket",
+          " ORDER BY p.direction,MIN(p.due_at)"
+        ].join("\n"),
+        overdueParams
+      );
+      overdue = result.rows;
+    }
+
     let breakdown = [];
     if (advanced && !manager) {
-      const breakdownParams = [authUser.organizationId];
-      const breakdownDates = [];
-      if (from) { breakdownParams.push(from); breakdownDates.push(`e.created_at >= $${breakdownParams.length}::date`); }
-      if (to) { breakdownParams.push(to); breakdownDates.push(`e.created_at < ($${breakdownParams.length}::date + INTERVAL '1 day')`); }
-      const details = await pool.query(
-        `WITH first_sales AS (
-           SELECT DISTINCT ON (e.deal_id) e.deal_id,e.created_at,e.payload,d.manager_id,d.source,d.destination,d.sale_amount
-           FROM crm_events e JOIN crm_deals d ON d.id=e.deal_id AND d.organization_id=e.organization_id
-           WHERE e.organization_id=$1 AND e.type='deal_stage_changed' AND e.payload->>'newStage'='booking'
-           ORDER BY e.deal_id,e.created_at,e.id
-         )
-         SELECT COALESCE(u.payload->>'name',u.payload->>'username','Без ответственного') AS manager,
-           COALESCE(first_sales.source,'Не указан') AS source,
-           COALESCE(first_sales.destination,'Не указано') AS destination,
-           COUNT(*)::int AS deals,
-           COALESCE(SUM(COALESCE(NULLIF(first_sales.payload->>'saleAmount','')::bigint,first_sales.sale_amount)),0)::bigint AS sales_amount
-         FROM first_sales LEFT JOIN users u ON u.id=first_sales.manager_id AND u.organization_id=$1
-         WHERE TRUE ${breakdownDates.length ? "AND " + breakdownDates.join(" AND ") : ""}
-         GROUP BY manager,source,destination ORDER BY deals DESC,manager,source,destination LIMIT 200`,
-        breakdownParams
+      const result = await pool.query(
+        stageEvents + [
+          ", first_sales AS (",
+          " SELECT DISTINCT ON (deal_id) deal_id,created_at,sale_amount,manager_id,source,destination",
+          " FROM stage_events WHERE stage='booking'",
+          " ORDER BY deal_id,created_at,id",
+          ")",
+          " SELECT COALESCE(u.payload->>'name',u.payload->>'username','Без ответственного') AS manager,",
+          "   COALESCE(first_sales.source,'Не указан') AS source,",
+          "   COALESCE(first_sales.destination,'Не указано') AS destination,",
+          "   COUNT(*)::int AS deals,COALESCE(SUM(first_sales.sale_amount),0)::bigint AS sales_amount",
+          " FROM first_sales LEFT JOIN users u ON u.id=first_sales.manager_id AND u.organization_id=$1",
+          " GROUP BY manager,source,destination",
+          " ORDER BY deals DESC,manager,source,destination LIMIT 200"
+        ].join("\n"),
+        eventParams
       );
-      breakdown = details.rows;
+      breakdown = result.rows;
     }
-    const result = { period: { from: from || null, to: to || null }, stages: summary.rows, activity: activity.rows[0], sales: sales.rows[0], finance: financial.rows[0], breakdown, scope: manager ? "own" : "organization", level: advanced ? "extended" : "basic" };
+
+    const result = {
+      period: { from: from || null, to: to || null, timeZone },
+      stages, activity, sales: sales.rows[0],
+      finance: { ...financial.rows[0], customer_overpayment: financial.rows[0]?.customer_refund_due },
+      lossReasons: lossReasons.rows.map(row => ({ reason: row.reason, deals: Number(row.deals) || 0,
+        share: activity.refused > 0 ? Math.round(Number(row.deals) / activity.refused * 10000) / 100 : 0 })),
+      overdue, breakdown,
+      scope: manager ? "own" : "organization",
+      level: advanced ? "extended" : "basic"
+    };
+
     if (u.searchParams.get("format") === "csv") {
       if (manager) return send(res, 403, { error: "CSV-экспорт доступен только администратору" });
-      const rows = [["Раздел", "Показатель", "Значение"], ...summary.rows.map(r => ["Воронка", r.stage, r.deals]), ["Активность", "Заявки", activity.rows[0].applications], ["Активность", "Продажи", sales.rows[0].deals], ["Продажи", "Сумма продаж, коп.", sales.rows[0].amount], ["Продажи", "Средний чек, коп.", sales.rows[0].average_amount], ["Активность", "Завершено", activity.rows[0].completed], ["Активность", "Отказы", activity.rows[0].refused], ["Долги", "Долг туристов, коп.", financial.rows[0].customer_debt], ["Долги", "Остаток оператору, коп.", financial.rows[0].operator_balance], ["Комиссия", "Ожидаемая, коп.", financial.rows[0].expected_commission], ["Комиссия", "Фактическая, коп.", financial.rows[0].actual_commission], ...breakdown.map(item => ["Разбивка", [item.manager, item.source, item.destination].join(" / "), String(item.deals) + " сделок; " + String(item.sales_amount) + " коп."])];
+      const rows = [
+        ["Раздел","Показатель","Значение"],
+        ...stages.map(row => ["Воронка",row.stage,row.deals]),
+        ...stages.map(row => ["Конверсия",row.stage,row.conversion_from_previous == null ? "—" : row.conversion_from_previous + "%"]),
+        ["Активность","Заявки",activity.applications],["Активность","Продажи",sales.rows[0].deals],
+        ["Продажи","Сумма продаж, коп.",sales.rows[0].amount],["Продажи","Средний чек, коп.",sales.rows[0].average_amount],
+        ["Активность","Завершено",activity.completed],["Активность","Отказы",activity.refused],
+        ["Долги","Долг туристов, коп.",financial.rows[0].customer_debt],
+        ["Долги","Остаток оператору, коп.",financial.rows[0].operator_balance],
+        ["Возвраты","К возврату туристам, коп.",financial.rows[0].customer_refund_due],
+        ["Комиссия","Ожидаемая, коп.",financial.rows[0].expected_commission],
+        ["Комиссия","Фактическая, коп.",financial.rows[0].actual_commission],
+        ...lossReasons.rows.map(row => ["Отказы",row.reason,row.deals]),
+        ...overdue.map(row => ["Просрочки",row.direction + " / " + row.age_bucket,row.amount]),
+        ...breakdown.map(item => ["Эффективность",[item.manager,item.source,item.destination].join(" / "),String(item.deals) + " сделок; " + String(item.sales_amount) + " коп."])
+      ];
       const csv = rows.map(row => row.map(value => {
         let v = String(value ?? "");
         if (/^[=+@\-]/.test(v)) v = "'" + v;
         return '"' + v.replace(/"/g, '""') + '"';
       }).join(";")).join("\r\n");
       await pool.query("INSERT INTO crm_events(id,organization_id,type,actor_id,source,payload) VALUES($1,$2,'report_exported',$3,'user',$4::jsonb)",
-        [id("crm_event"), authUser.organizationId, authUser.user.id, JSON.stringify({ from, to, rows: summary.rowCount })]);
+        [id("crm_event"), authUser.organizationId, authUser.user.id, JSON.stringify({ from, to, timeZone, rows: rows.length })]);
       res.setHeader?.("Content-Type", "text/csv; charset=utf-8");
       res.setHeader?.("Content-Disposition", 'attachment; filename="tourboard-crm-report.csv"');
       return res.end ? res.end("\uFEFF" + csv) : send(res, 200, { csv });
     }
     return send(res, 200, result);
   }
-
 
   async function inboxAllowed(authUser) {
     if (authUser.user.role !== "manager") return true;
