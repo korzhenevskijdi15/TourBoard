@@ -76,13 +76,15 @@ async function processInboxItem(pool, item) {
       const existing = await db.query(
         `SELECT d.id,d.stage,d.manager_id FROM crm_deals d
          JOIN crm_deal_collections dc ON dc.deal_id=d.id AND dc.organization_id=d.organization_id
-         WHERE d.organization_id=$1 AND d.client_id=$2 AND dc.share_id=$3
+         WHERE d.organization_id=$1 AND d.client_id=$2
+           AND (($3::text IS NOT NULL AND dc.share_id=$3) OR ($4::text IS NOT NULL AND dc.collection_id=$4))
            AND d.stage NOT IN ('completed','refused')
          ORDER BY d.updated_at DESC LIMIT 1 FOR UPDATE OF d`,
-        [row.organization_id, clientId, shareId]
+        [row.organization_id, clientId, shareId, shareCollectionId]
       );
       deal = existing.rows[0] || null;
     }
+    const existingDeal = !!deal;
     if (!deal) {
       const dealId = makeId("crm_deal");
       const offer = object(payload.offer);
@@ -118,7 +120,7 @@ async function processInboxItem(pool, item) {
     }
 
     await db.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,share_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,$5,'request_received',NULL,'inbox',$6::jsonb)",
-      [makeId("crm_event"), row.organization_id, deal.id, clientId, shareId, JSON.stringify({ requestId: row.request_id, dedupeKey: row.dedupe_key, linkForwarded, shareRecipientClientId: shareClientId, existingDeal: !!(deal && deal.id) })]);
+      [makeId("crm_event"), row.organization_id, deal.id, clientId, shareId, JSON.stringify({ requestId: row.request_id, dedupeKey: row.dedupe_key, linkForwarded, shareRecipientClientId: shareClientId, existingDeal })]);
     await db.query("UPDATE crm_inbox SET status='processed',processed_at=NOW(),last_error=NULL,locked_at=NULL,version=version+1,updated_at=NOW() WHERE id=$1 AND organization_id=$2",
       [row.id, row.organization_id]);
     await db.query("COMMIT");
