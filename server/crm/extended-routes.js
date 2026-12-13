@@ -473,11 +473,12 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       eventParams
     );
 
-    const financialParams = [authUser.organizationId];
-    const dealScope = manager ? (financialParams.push(authUser.user.id), " AND d.manager_id=$2") : "";
+    const financialParams = eventParams;
+    const dealScope = manager ? " AND d.manager_id=$2" : "";
     const financial = await pool.query(
-      [
-        "WITH payments AS (",
+      stageEvents + [
+        ", period_sales AS (SELECT deal_id FROM period_stage_events WHERE stage='booking')",
+        ", payments AS (",
         " SELECT deal_id,",
         "   COALESCE(SUM(amount) FILTER (WHERE direction='customer_to_agency' AND voided_at IS NULL),0)::bigint AS customer_received,",
         "   COALESCE(SUM(amount) FILTER (WHERE direction='agency_to_customer' AND voided_at IS NULL),0)::bigint AS customer_refunded,",
@@ -496,13 +497,13 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
         "     -(COALESCE(p.customer_received,0)-COALESCE(p.customer_refunded,0)))) FILTER (WHERE d.stage<>'refused' OR d.retention_amount IS NOT NULL),0)::bigint AS customer_debt,",
         "   COALESCE(SUM(GREATEST(0,COALESCE(CASE WHEN d.operator_settlement_closed THEN d.operator_final_amount ELSE op.planned END,0)",
         "     -(COALESCE(p.operator_paid,0)-COALESCE(p.operator_refunded,0)))),0)::bigint AS operator_balance,",
-        "   COALESCE(SUM(CASE WHEN d.operator_settlement_closed AND ((d.stage='refused' AND d.retention_amount IS NOT NULL) OR (d.stage<>'refused' AND d.sale_amount IS NOT NULL))",
+        "   COALESCE(SUM(CASE WHEN d.operator_settlement_closed AND ps.deal_id IS NOT NULL AND ((d.stage='refused' AND d.retention_amount IS NOT NULL) OR (d.stage<>'refused' AND d.sale_amount IS NOT NULL))",
         "     THEN (CASE WHEN d.stage='refused' THEN d.retention_amount ELSE d.sale_amount END)-d.operator_final_amount ELSE 0 END),0)::bigint AS actual_commission,",
-        "   COALESCE(SUM(CASE WHEN NOT d.operator_settlement_closed AND d.stage<>'refused' AND op.planned IS NOT NULL AND d.sale_amount IS NOT NULL",
+        "   COALESCE(SUM(CASE WHEN ps.deal_id IS NOT NULL AND NOT d.operator_settlement_closed AND d.stage<>'refused' AND op.planned IS NOT NULL AND d.sale_amount IS NOT NULL",
         "     THEN d.sale_amount-op.planned ELSE 0 END),0)::bigint AS expected_commission,",
         "   COALESCE(SUM(GREATEST(0,(COALESCE(p.customer_received,0)-COALESCE(p.customer_refunded,0))-COALESCE(CASE WHEN d.stage='refused' THEN d.retention_amount ELSE COALESCE(d.sale_amount,cp.planned) END,0))) FILTER (WHERE d.stage<>'refused' OR d.retention_amount IS NOT NULL),0)::bigint AS customer_refund_due,",
         "   COUNT(*) FILTER (WHERE d.stage='refused' AND (d.retention_amount IS NULL OR NOT d.operator_settlement_closed))::int AS unresolved_refusals",
-        " FROM crm_deals d LEFT JOIN payments p ON p.deal_id=d.id",
+        " FROM crm_deals d LEFT JOIN period_sales ps ON ps.deal_id=d.id LEFT JOIN payments p ON p.deal_id=d.id",
         " LEFT JOIN operator_plans op ON op.deal_id=d.id LEFT JOIN customer_plans cp ON cp.deal_id=d.id",
         " WHERE d.organization_id=$1 " + dealScope
       ].join("\n"),
