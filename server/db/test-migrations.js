@@ -623,6 +623,46 @@ async function main() {
     assert.equal(claimedDeal.rows[0].manager_id, crmManagerId, "Taking an unassigned deal task must assign the deal to the manager");
     activeCrmUser = { id: crmUser, role: "admin" };
 
+    const linkedCollection = "ci-crm-collection-" + process.pid;
+    const linkedShare = "ci-crm-share-" + process.pid;
+    await bootstrap.query(
+      "INSERT INTO collections(id,organization_id,owner_id,client_id,created_at,payload) VALUES($1,$2,$3,$4,NOW(),$5::jsonb)",
+      [linkedCollection, crmOrg, crmUser, crmClient, JSON.stringify({ title: "Тестовая подборка" })]
+    );
+    await bootstrap.query(
+      "INSERT INTO analytics_shares(id,collection_id,organization_id,client_id,created_at,payload) VALUES($1,$2,$3,$4,NOW(),$5::jsonb)",
+      [linkedShare, linkedCollection, crmOrg, crmClient, JSON.stringify({ clientId: crmClient, collectionId: linkedCollection })]
+    );
+    const linkCollection = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/collections", {
+      shareId: linkedShare, channel: "email", sentAt: new Date().toISOString()
+    });
+    assert.equal(linkCollection.statusCode, 201);
+    const saveTour = await invokeCrm("PUT", "/api/crm/deals/" + financeDealId + "/tour", {
+      snapshot: { hotel: "Тестовый отель", date: "2027-01-10", currency: "RUB" }
+    });
+    assert.equal(saveTour.statusCode, 200);
+    const dealWithTour = await invokeCrm("GET", "/api/crm/deals/" + financeDealId);
+    assert.equal(dealWithTour.payload.tour.snapshot.hotel, "Тестовый отель");
+    assert.equal(dealWithTour.payload.collections.length, 1);
+    const unlinkCollection = await invokeCrm("DELETE", "/api/crm/deals/" + financeDealId + "/collections", { shareId: linkedShare });
+    assert.equal(unlinkCollection.statusCode, 200);
+
+    const mergeSource = "ci-crm-merge-source-" + process.pid;
+    await bootstrap.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,$3::jsonb)",
+      [mergeSource, crmOrg, JSON.stringify({ name: "Дубликат", phone: "+7 999 111 22 33" })]);
+    await bootstrap.query("INSERT INTO crm_client_profiles(id,organization_id,client_id,tags,comment) VALUES($1,$2,$3,$4::jsonb,$5)",
+      ["ci-crm-merge-profile-" + process.pid, crmOrg, mergeSource, JSON.stringify(["merge-test"]), "Комментарий дубликата"]);
+    const mergeDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: mergeSource, destination: "Сделка дубликата" });
+    assert.equal(mergeDeal.statusCode, 201);
+    const merged = await invokeCrm("POST", "/api/crm/clients/merge", {
+      sourceClientId: mergeSource, targetClientId: crmClient, reason: "Интеграционный тест объединения"
+    });
+    assert.equal(merged.statusCode, 200);
+    const movedDeal = await bootstrap.query("SELECT client_id FROM crm_deals WHERE id=$1", [mergeDeal.payload.id]);
+    assert.equal(movedDeal.rows[0].client_id, crmClient);
+    const archivedSource = await bootstrap.query("SELECT payload->>'mergedInto' AS merged_into FROM clients WHERE id=$1", [mergeSource]);
+    assert.equal(archivedSource.rows[0].merged_into, crmClient);
+
     const snapshotBeforePersist = await store.load();
     // Simulate a CRM worker creating a client after the app-state snapshot was loaded.
     const workerClient = "ci-crm-worker-client-" + process.pid;
