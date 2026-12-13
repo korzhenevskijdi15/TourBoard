@@ -527,7 +527,11 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
         previousStage: deal.stage, newStage: targetStage, reason: reason || null, version: nextVersion,
         customerReceived: received, customerRefunded: refunded, customerNetPaid: netPaid,
         customerBalance: sale == null ? null : sale - netPaid,
-        channel: targetStage === "collection_sent" ? String(input.channel || "").trim().slice(0,80) : null
+        channel: targetStage === "collection_sent" ? String(input.channel || "").trim().slice(0,80) : null,
+        saleAmount: deal.sale_amount == null ? null : Number(deal.sale_amount),
+        managerId: deal.manager_id || null,
+        source: deal.source || null,
+        destination: deal.destination || null
       };
       await dbClient.query(
         "INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'deal_stage_changed',$5,'user',$6::jsonb)",
