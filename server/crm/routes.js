@@ -786,7 +786,10 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       );
       await recalculatePaymentPlans(db,auth.organizationId,dealId);
       const totals=await paymentTotals(db,auth.organizationId,dealId);
-      const changedStage=await recalculateCustomerStage(db,deal,auth,totals,"Пересчёт после добавления платежа/возврата");
+      const customerFlow=direction==="customer_to_agency"||direction==="agency_to_customer";
+      const changedStage=customerFlow
+        ? await recalculateCustomerStage(db,deal,auth,totals,"Пересчёт после добавления платежа/возврата")
+        : null;
       await db.query("UPDATE crm_deals SET version=version+1,updated_at=NOW() WHERE id=$1 AND organization_id=$2",[dealId,auth.organizationId]);
       await db.query(
         "INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'payment_recorded',$5,'user',$6::jsonb)",
@@ -831,7 +834,10 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       await db.query("UPDATE crm_payments SET voided_at=NOW(),void_reason=$1,updated_at=NOW() WHERE id=$2",[reason,paymentId]);
       await recalculatePaymentPlans(db,auth.organizationId,p.deal_id);
       const totals=await paymentTotals(db,auth.organizationId,p.deal_id);
-      const changedStage=await recalculateCustomerStage(db,p,auth,totals,"Пересчёт после отмены платежа: "+reason);
+      const customerFlow=p.direction==="customer_to_agency"||p.direction==="agency_to_customer";
+      const changedStage=customerFlow
+        ? await recalculateCustomerStage(db,p,auth,totals,"Пересчёт после отмены платежа: "+reason)
+        : null;
       await db.query("UPDATE crm_deals SET version=version+1,updated_at=NOW() WHERE id=$1 AND organization_id=$2",[p.deal_id,auth.organizationId]);
       await db.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'payment_voided',$5,'user',$6::jsonb)",
         [makeId("crm_event"),auth.organizationId,p.deal_id,p.client_id,auth.user.id,JSON.stringify({paymentId,reason,direction:p.direction,amount:Number(p.amount),stageAfterRecalculation:changedStage})]);
