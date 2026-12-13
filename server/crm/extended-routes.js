@@ -392,7 +392,6 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     );
     const eventParams = [authUser.organizationId];
     const eventScope = manager ? (eventParams.push(authUser.user.id), " AND d.manager_id=$2") : "";
-    const eventDateSql = "";
     if (from) { eventParams.push(from); }
     if (to) { eventParams.push(to); }
     const eventFilters = [];
