@@ -1743,7 +1743,11 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
     if(pendingShare.clientId&&pendingShare.organizationId){
      try{
       await pendingDbWrite;
-      const crmAccess=crmAccessState(read(),admin,{hasCrmData:true});
+      const crmData=await pgStore.pool.query(
+       "SELECT EXISTS(SELECT 1 FROM crm_deals WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_tasks WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_client_profiles WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_payment_plans WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_payments WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_deal_collections WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_events WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_inbox WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_drafts WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_settings WHERE organization_id=$1) AS present",
+       [pendingShare.organizationId]
+      );
+      const crmAccess=crmAccessState(read(),admin,{hasCrmData:crmData.rows[0]?.present===true});
       if(crmAccess.allowed){
        const crmDeal=await pgStore.pool.query("SELECT id FROM crm_deals WHERE organization_id=$1 AND client_id=$2 AND stage NOT IN ('completed','refused') ORDER BY updated_at DESC LIMIT 1",[pendingShare.organizationId,pendingShare.clientId]);
        if(crmDeal.rowCount){
