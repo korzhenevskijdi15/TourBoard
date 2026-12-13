@@ -602,7 +602,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
         ["Комиссия","Фактическая, коп.",financial.rows[0].actual_commission],
         ...lossReasons.rows.map(row => ["Отказы",row.reason,row.deals]),
         ...overdue.map(row => ["Просрочки",row.direction + " / " + row.age_bucket,row.amount]),
-        ...breakdown.map(item => ["Эффективность",[item.manager,item.source,item.destination].join(" / "),String(item.deals) + " сделок; " + String(item.sales_amount) + " коп."])
+        ...effectiveness.map(item => ["Эффективность",item.dimension + " / " + item.label,String(item.deals) + " сделок; " + String(item.sales_amount) + " коп."])
       ];
       const csv = rows.map(row => row.map(value => {
         let v = String(value ?? "");
