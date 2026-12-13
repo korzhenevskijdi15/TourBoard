@@ -15,7 +15,6 @@ async function main() {
   const managerId = "ci-crm-snapshot-manager-" + suffix;
   const clientId = "ci-crm-snapshot-client-" + suffix;
   const extensionClientId = "client_extension_" + suffix;
-  const crmCreatedClientIdPrefix = "client";
   const bookingDealId = "ci-crm-snapshot-booking-" + suffix;
   const refusedDealId = "ci-crm-snapshot-refused-" + suffix;
   const customerPlanId = "ci-crm-snapshot-customer-plan-" + suffix;
