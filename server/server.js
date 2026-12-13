@@ -30,7 +30,7 @@ const {addCalendarMonths,createAccountSetupToken,hashAccountSetupToken}=require(
 const {initPayment: initTbankPayment,verifyToken: verifyTbankToken,cancelPayment: cancelTbankPayment,getPaymentState: getTbankPaymentState}=require("./tbank-acquiring");
 const {createZip}=require("./organization-archive");
 const {createCreatorEventsXlsx}=require("./creator-event-export");
-const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");const {crmAccessState}=require("./crm/access");const {DEFAULT_TIME_ZONE,normalizeTimeZone,localDateTimeToISOString,localDateEndToISOString}=require("./time-zone");const {normalizeTrialEmail,createTrialPeriod,extendTrialPeriod}=require("./trial-period");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
+const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");const {allowedOrigin,validateRequestOrigin}=require("./csrf");const {crmAccessState}=require("./crm/access");const {DEFAULT_TIME_ZONE,normalizeTimeZone,localDateTimeToISOString,localDateEndToISOString}=require("./time-zone");const {normalizeTrialEmail,createTrialPeriod,extendTrialPeriod}=require("./trial-period");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
 const sessions=new Map(),SESSION_MS=12*60*60*1000,trialSetupResendRequests=new Map();
 function readProcCpuCounters(){
  const result={};
@@ -301,10 +301,10 @@ async function waitForDatabaseWrite(res){try{await pendingDbWrite;return true}ca
 function send(res,status,obj,headers={}){pendingDbWrite.then(()=>{if(res.writableEnded)return;res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers});res.end(JSON.stringify(obj))}).catch(error=>{console.error("PostgreSQL persistence error:",error.message);if(!res.writableEnded){res.writeHead(503,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});res.end(JSON.stringify({error:"Не удалось сохранить данные в PostgreSQL"}))}})}
 function applyCors(req,res){
  const origin=req.headers.origin||"";
- if(/^chrome-extension:\/\/[a-p]{32}$/.test(origin)||/^http:\/\/(?:localhost|127\.0\.0\.1):8787$/.test(origin)){
+ if(allowedOrigin(origin,{publicUrl:PUBLIC_URL,allowLocalhost:process.env.NODE_ENV!=="production"})){
   res.setHeader("Access-Control-Allow-Origin",origin);
   res.setHeader("Access-Control-Allow-Credentials","true");
-  res.setHeader("Access-Control-Allow-Methods","GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods","GET, POST, PATCH, PUT, DELETE, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers","Content-Type, X-Tour-Selection");
   res.setHeader("Vary","Origin");
  }
@@ -450,6 +450,11 @@ const app=http.createServer(async(req,res)=>{
  }
  applyCors(req,res);
  if(req.method==="OPTIONS"){res.writeHead(204);return res.end()}
+ if(["POST","PUT","PATCH","DELETE"].includes(req.method)){
+  const originCheck=validateRequestOrigin(req,{publicUrl:PUBLIC_URL,allowLocalhost:process.env.NODE_ENV!=="production"});
+  if(!originCheck.allowed&&cookie(req,"ts_session"))return send(res,403,{error:"Запрос отклонён: источник не подтверждён",code:"CSRF_ORIGIN_REJECTED"});
+  if(originCheck.origin&&!originCheck.allowed)return send(res,403,{error:"Запрос отклонён: источник не разрешён",code:"CSRF_ORIGIN_REJECTED"});
+ }
  const u=new URL(req.url,"http://localhost"),db=read();
  if(req.method==="GET"&&u.pathname.startsWith("/t/p/")){
   const token=decodeURIComponent(u.pathname.slice(5).replace(".gif","")),share=findAnalyticsShare(db,token);
