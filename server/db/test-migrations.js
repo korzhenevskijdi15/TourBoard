@@ -253,6 +253,15 @@ async function main() {
       "Refunds must not be linked to payment plans"
     );
 
+    const shareClientColumn = await bootstrap.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='analytics_shares' AND column_name='client_id'"
+    );
+    assert.equal(shareClientColumn.rowCount, 1, "Analytics shares must support a nullable client_id");
+    const snapshotBeforePersist = await store.load();
+    await store.persist(snapshotBeforePersist);
+    const crmSurvivesPersist = await bootstrap.query("SELECT COUNT(*)::int AS count FROM crm_deals WHERE id=$1", [crmDeal]);
+    assert.equal(crmSurvivesPersist.rows[0].count, 1, "PostgresStore.persist() must not delete independent CRM records");
+
     // Re-running initialization must be safe and must not reapply migrations.
     await store.initialize(schemaSql, migrations);
     const applied = await bootstrap.query("SELECT version FROM schema_migrations ORDER BY version");
