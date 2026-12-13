@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("crypto");
+const { captureFinancialSnapshots } = require("./financial-snapshots");
 
 function makeId(prefix) { return prefix + "_" + crypto.randomBytes(12).toString("hex"); }
 function object(value) { return value && typeof value === "object" && !Array.isArray(value) ? value : {}; }
@@ -316,7 +317,10 @@ async function runCrmWorker({ pool, read, crmAccessState }) {
     return { skipped: true, processed: 0 };
   }
   let processed = 0;
+  let financialSnapshots = { inserted: 0 };
   try {
+    try { financialSnapshots = await captureFinancialSnapshots(pool); }
+    catch (error) { console.error("CRM financial snapshot capture failed:", error.message); }
     await pool.query("DELETE FROM crm_drafts WHERE expires_at<=NOW()");
     let writableOrgIds = null;
     if (typeof read === "function" && typeof crmAccessState === "function") {
@@ -365,7 +369,7 @@ async function runCrmWorker({ pool, read, crmAccessState }) {
       try { await processInboxItem(pool, item); processed++; }
       catch (error) { console.error("CRM inbox item processing failed:", item.id, error.message); }
     }
-    return { skipped: false, processed, automations: automationResult };
+    return { skipped: false, processed, automations: automationResult, financialSnapshots };
   } finally {
     await lockClient.query("SELECT pg_advisory_unlock(72419031)").catch(() => {});
     lockClient.release();
