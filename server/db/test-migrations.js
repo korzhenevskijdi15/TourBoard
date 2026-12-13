@@ -266,6 +266,14 @@ async function main() {
     );
     await assert.rejects(
       bootstrap.query(
+        "INSERT INTO crm_deals(id,organization_id,client_id,stage) VALUES($1,$2,$3,'not_a_stage')",
+        ["ci-crm-invalid-stage-" + process.pid, crmOrg, crmClient]
+      ),
+      error => error.code === "23514",
+      "CRM deal stage must be one of the fixed pipeline values"
+    );
+    await assert.rejects(
+      bootstrap.query(
         "INSERT INTO crm_payments(id,organization_id,deal_id,plan_id,direction,amount,paid_at) VALUES($1,$2,$3,$4,'agency_to_customer',1000,NOW())",
         ["ci-crm-refund-plan-" + process.pid, crmOrg, crmDeal, crmPlan]
       ),
@@ -305,6 +313,8 @@ async function main() {
     assert.equal(savedProfile.payload.version, 1, "CRM profile updates should increment version");
     const staleProfile = await invokeCrm("PUT", "/api/crm/clients/" + crmClient + "/profile", { version: 0, tags: [] });
     assert.equal(staleProfile.statusCode, 409, "Stale CRM profile updates must conflict");
+    const invalidDealDate = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, dateFrom: "2026-02-31" });
+    assert.equal(invalidDealDate.statusCode, 400, "Invalid calendar dates must be rejected before insert");
     const createdDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, destination: "Тестовое направление" });
     assert.equal(createdDeal.statusCode, 201);
     assert.equal(createdDeal.payload.stage, "new_lead");
