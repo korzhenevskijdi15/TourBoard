@@ -687,6 +687,12 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
         expected: expectedCommission, actual: actualCommission,
         actualConfirmed: deal.operator_settlement_closed
       },
+      operatorSettlement: {
+        closed: deal.operator_settlement_closed,
+        closedAt: deal.operator_settlement_closed_at,
+        closedBy: deal.operator_settlement_closed_by,
+        finalAmount: deal.operator_final_amount == null ? null : Number(deal.operator_final_amount)
+      },
       plans: plans.rows.map(p=>({
         id:p.id,direction:p.direction,amount:Number(p.amount),dueAt:p.due_at,
         status:p.status,paid:Number(p.paid_amount),balance:Math.max(0,Number(p.amount)-Number(p.paid_amount)),
