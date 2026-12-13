@@ -269,7 +269,7 @@ async function runAutomations(pool, writableOrgIds = null) {
          FROM crm_payments WHERE organization_id=$1 GROUP BY deal_id
        ) pay ON pay.deal_id=d.id
        WHERE d.organization_id=$1 AND d.stage NOT IN ('completed','refused')
-         AND d.date_from IS NOT NULL AND d.date_from<=CURRENT_DATE+$2::int
+         AND d.date_from IS NOT NULL AND d.date_from>=CURRENT_DATE AND d.date_from<=CURRENT_DATE+$2::int
          AND d.sale_amount IS NOT NULL
          AND d.sale_amount>COALESCE(pay.received,0)-COALESCE(pay.refunded,0)
        LIMIT 100`, [orgId, Math.max(0, Math.min(60, Number(org.debt_days) || 7))]
