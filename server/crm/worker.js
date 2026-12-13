@@ -229,13 +229,13 @@ async function runAutomations(pool, writableOrgIds = null) {
       "Напомнить: клиент не открывал подборку", null, "share-no-open:" + row.share_id);
 
     const paymentDue = await pool.query(
-      `SELECT p.id,p.deal_id,d.client_id,d.manager_id,p.due_at
+      `SELECT p.id,p.deal_id,p.direction,d.client_id,d.manager_id,p.due_at
        FROM crm_payment_plans p JOIN crm_deals d ON d.id=p.deal_id AND d.organization_id=p.organization_id
-       WHERE p.organization_id=$1 AND p.direction='customer_to_agency' AND p.status IN ('expected','partial')
+       WHERE p.organization_id=$1 AND p.direction IN ('customer_to_agency','agency_to_operator') AND p.status IN ('expected','partial')
          AND p.due_at BETWEEN NOW() AND NOW()+INTERVAL '2 days' LIMIT 100`, [orgId]
     );
     for (const row of paymentDue.rows) await createTask(pool, orgId, row.deal_id, row.client_id, row.manager_id, "payment",
-      "Напомнить об оплате туристу", row.due_at, "payment-reminder:" + row.id);
+      row.direction === "customer_to_agency" ? "Напомнить об оплате туристу" : "Проверить оплату оператору", row.due_at, "payment-reminder:" + row.id);
 
     const feedback = await pool.query(
       `SELECT id,client_id,manager_id,date_to FROM crm_deals
