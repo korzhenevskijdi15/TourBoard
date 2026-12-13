@@ -525,6 +525,20 @@ async function main() {
     );
     assert.equal(refundReopenEvent.rows[0].payload.action, "operator_refund_recorded");
     assert.equal(refundReopenEvent.rows[0].payload.reason, "Возврат части оплаты оператором");
+    const closeBeforeRetentionChange = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/operator-settlement/close", {
+      finalAmount: 2500, confirm: true
+    });
+    assert.equal(closeBeforeRetentionChange.statusCode, 200);
+    const dealBeforeRetentionChange = await invokeCrm("GET", "/api/crm/deals/" + financeDealId);
+    const retentionChange = await invokeCrm("PATCH", "/api/crm/deals/" + financeDealId, {
+      version: dealBeforeRetentionChange.payload.version,
+      retentionAmount: 6000,
+      settlementReopenReason: "Уточнена сумма удержания при отказе"
+    });
+    assert.equal(retentionChange.statusCode, 200);
+    const financeAfterRetentionChange = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
+    assert.equal(financeAfterRetentionChange.payload.operatorSettlement.closed, false);
+    assert.equal(financeAfterRetentionChange.payload.commission.actual, null);
 
     const shareClientColumn = await bootstrap.query(
       "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='analytics_shares' AND column_name='client_id'"
