@@ -18,7 +18,7 @@ CRM must not be enabled for real organizations until a daily encrypted PostgreSQ
 
 Install and verify `postgresql-client`, `age` and `rclone`. Create a dedicated service account and ensure it can read the application database but cannot administer the VPS. Configure an rclone remote that can write only to the dedicated backup folder.
 
-Create `/etc/tourboard/backup.env` with mode `0600` and ownership `root:tourboard`:
+Create `/etc/tourboard/backup.env` with mode `0640` and ownership `root:tourboard`:
 
 ```bash
 DATABASE_URL='postgresql://...'
@@ -52,7 +52,7 @@ Confirm that a new `.dump.age` object exists in the offsite destination and that
 1. Download one encrypted backup to a separate trusted workstation or restore host.
 2. Create an empty, isolated PostgreSQL test database. Never point the restore command at production.
 3. Set `BACKUP_FILE`, `AGE_IDENTITY_FILE` and `RESTORE_DATABASE_URL` in the restore environment.
-4. Run `RESTORE_CONFIRM=RESTORE_TO_TEST_DATABASE scripts/restore-postgres.sh`.
+4. Run `RESTORE_CONFIRM=RESTORE_TO_TEST_DATABASE bash scripts/restore-postgres.sh`.
 5. Verify the restored schema, organization/client/deal counts, CRM tables, migration versions, and a representative application read.
 6. Record the backup timestamp, destination, restore duration, database tested, result, operator and any corrective action.
 
