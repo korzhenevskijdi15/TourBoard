@@ -41,7 +41,8 @@ async function main() {
     "019_tbank_full_refunds.sql",
     "020_refunded_order_history_status.sql",
     "021_crm_foundation.sql",
-    "022_crm_operations.sql"
+    "022_crm_operations.sql",
+    "023_crm_financial_snapshots.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });
