@@ -8,7 +8,7 @@ ALTER TABLE crm_inbox
   ADD COLUMN resolution JSONB NOT NULL DEFAULT '{}'::jsonb,
   ADD COLUMN version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
   ADD CONSTRAINT crm_inbox_resolved_by_org_fk
-    FOREIGN KEY (resolved_by, organization_id) REFERENCES users(id, organization_id);
+    FOREIGN KEY (resolved_by, organization_id) REFERENCES users(id, organization_id) ON DELETE SET NULL (resolved_by);
 
 ALTER TABLE crm_events ADD COLUMN share_id TEXT;
 ALTER TABLE crm_events
