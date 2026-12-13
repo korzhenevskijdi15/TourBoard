@@ -219,6 +219,51 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
     })), page, limit });
   }
 
+  async function createClient(req, res) {
+    const preliminary = requireCrmUser(req, res, { hasCrmData: true });
+    if (!preliminary) return true;
+    const present = await hasCrmData(preliminary.organizationId);
+    const auth = requireCrmUser(req, res, { hasCrmData: present, write: true });
+    if (!auth) return true;
+    const input = await body(req);
+    const name = String(input.name || '').trim().slice(0, 150);
+    const phone = String(input.phone || '').trim().slice(0, 80);
+    const email = String(input.email || '').trim().toLowerCase().slice(0, 150);
+    if (!name && !phone && !email) return send(res, 400, { error: 'Укажите имя, телефон или email клиента' });
+    if (!validEmail(email)) return send(res, 400, { error: 'Проверьте адрес электронной почты' });
+    const source = String(input.source || '').trim().slice(0, 100);
+    const clientId = makeId('client');
+    const eventId = makeId('crm_event');
+    const createdAt = new Date().toISOString();
+    const payload = { name, phone, email, source: source || null, createdAt };
+    const db = await pool.connect();
+    try {
+      await db.query('BEGIN');
+      if (phone || email) {
+        const duplicate = await db.query(
+          `SELECT id FROM clients WHERE organization_id=$1 AND (
+            ($2<>'' AND regexp_replace(coalesce(payload->>'phone',''),'[^0-9]','','g')=$2)
+            OR ($3<>'' AND lower(coalesce(payload->>'email',''))=$3)
+          ) ORDER BY id LIMIT 1 FOR UPDATE`,
+          [auth.organizationId, phone.replace(/\D/g, ''), email]
+        );
+        if (duplicate.rowCount) throw httpError(409, 'Клиент с таким телефоном или email уже существует', 'CLIENT_DUPLICATE');
+      }
+      await db.query('INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,$3::jsonb)',
+        [clientId, auth.organizationId, JSON.stringify(payload)]);
+      await db.query(
+        `INSERT INTO crm_events(id,organization_id,client_id,type,actor_id,source,payload)
+         VALUES($1,$2,$3,'client_created',$4,'user',$5::jsonb)`,
+        [eventId, auth.organizationId, clientId, auth.user.id, JSON.stringify({ name, phone, email, source: source || null })]
+      );
+      await db.query('COMMIT');
+      return send(res, 201, { id: clientId, name, phone, email, source: source || null, createdAt });
+    } catch (error) {
+      await db.query('ROLLBACK').catch(() => {});
+      if (error.statusCode) return send(res, error.statusCode, { error: error.message, code: error.code });
+      throw error;
+    } finally { db.release(); }
+  }
   async function createDeal(req, res) {
     const preliminary = requireCrmUser(req, res, { hasCrmData: true });
     if (!preliminary) return true;
@@ -966,6 +1011,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       const extendedHandled = await handleExtended(req, res, u);
       if (extendedHandled !== false) return extendedHandled;
       if (req.method === "GET" && u.pathname === "/api/crm/clients") return await listClients(req, res, u);
+      if (req.method === "POST" && u.pathname === "/api/crm/clients") return await createClient(req, res);
       const profileMatch = u.pathname.match(/^\/api\/crm\/clients\/([^/]+)\/profile$/);
       if (profileMatch && ["GET", "PUT"].includes(req.method)) {
         return await clientProfile(req, res, decodeURIComponent(profileMatch[1]), req.method);
