@@ -33,7 +33,7 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
     throw new TypeError("CRM handler dependencies are required");
   }
 
-  const handleExtended = createCrmExtendedHandler({ pool, requireCrmUser, send, body });
+  const handleExtended = createCrmExtendedHandler({ pool, read, requireCrmUser, send, body });
 
   async function hasCrmData(organizationId) {
     const result = await pool.query(
