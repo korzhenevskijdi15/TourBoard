@@ -610,6 +610,16 @@ async function main() {
     assert.equal(refundDenied.statusCode, 403, "Refunds require explicit manager permission");
     const inboxDenied = await invokeCrm("GET", "/api/crm/inbox");
     assert.equal(inboxDenied.statusCode, 403, "Inbox review requires explicit manager permission");
+    const managerSettingsDenied = await invokeCrm("GET", "/api/crm/settings");
+    assert.equal(managerSettingsDenied.statusCode, 403, "Organization CRM settings are admin-only");
+    const settlementDenied = await invokeCrm("POST", "/api/crm/deals/" + managerDeal.payload.id + "/operator-settlement/close", {
+      finalAmount: 0, confirm: true
+    });
+    assert.equal(settlementDenied.statusCode, 403, "Operator settlement closure requires explicit manager permission");
+    const taskAssignOtherManager = await invokeCrm("POST", "/api/crm/tasks", {
+      dealId: managerDeal.payload.id, assigneeId: otherManagerId, type: "call", text: "Запрет назначения другому менеджеру"
+    });
+    assert.equal(taskAssignOtherManager.statusCode, 403, "Managers may not assign tasks to other managers");
     const unassignedTask = await invokeCrm("POST", "/api/crm/tasks", {
       dealId: unassignedDeal.payload.id, type: "call", text: "Взять задачу неназначенной сделки"
     });
