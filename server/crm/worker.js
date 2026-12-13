@@ -242,7 +242,8 @@ async function runAutomations(pool, writableOrgIds = null) {
       "Узнать впечатления после поездки", null, "trip-feedback:" + row.id);
 
     const birthdays = await pool.query(
-      `SELECT p.client_id,d.id AS deal_id,d.manager_id
+      `SELECT p.client_id,d.id AS deal_id,d.manager_id,
+         EXTRACT(YEAR FROM (NOW() AT TIME ZONE COALESCE(o.payload #>> '{settings,timeZone}','Europe/Moscow')))::int AS local_year
        FROM crm_client_profiles p
        LEFT JOIN LATERAL (SELECT id,manager_id FROM crm_deals x WHERE x.organization_id=p.organization_id AND x.client_id=p.client_id
          ORDER BY x.updated_at DESC LIMIT 1) d ON TRUE
@@ -253,7 +254,7 @@ async function runAutomations(pool, writableOrgIds = null) {
        LIMIT 100`, [orgId]
     );
     for (const row of birthdays.rows) await createTask(pool, orgId, row.deal_id, row.client_id, row.manager_id, "birthday",
-      "Поздравить клиента с днём рождения", null, "client-birthday:" + row.client_id + ":" + new Date().getUTCFullYear());
+      "Поздравить клиента с днём рождения", null, "client-birthday:" + row.client_id + ":" + row.local_year);
 
     const debtDeals = await pool.query(
       `SELECT d.id,d.client_id,d.manager_id,d.date_from,d.sale_amount,
