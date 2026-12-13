@@ -49,7 +49,7 @@ async function main() {
     const crmEventId = "delete-test-crm-event-" + suffix;
     await store.pool.query("INSERT INTO crm_deals(id,organization_id,client_id,stage) VALUES($1,$2,$3,'new_lead')", [dealId, organizationId, clientId]);
     await store.pool.query("INSERT INTO crm_client_profiles(id,organization_id,client_id) VALUES($1,$2,$3)", ["delete-test-profile-" + suffix, organizationId, clientId]);
-    await store.pool.query("INSERT INTO crm_payment_plans(id,organization_id,deal_id,direction,amount) VALUES($1,$2,$3,'customer_to_agency',10000)", [planId, organizationId, dealId]);
+    await store.pool.query("INSERT INTO crm_payment_plans(id,organization_id,deal_id,direction,amount,due_at) VALUES($1,$2,$3,'customer_to_agency',10000,NOW()+INTERVAL '1 day')", [planId, organizationId, dealId]);
     await store.pool.query("INSERT INTO crm_payments(id,organization_id,deal_id,plan_id,direction,amount,paid_at,created_by) VALUES($1,$2,$3,$4,'customer_to_agency',1000,NOW(),$5)", ["delete-test-payment-" + suffix, organizationId, dealId, planId, adminId]);
     await store.pool.query("INSERT INTO crm_tasks(id,organization_id,deal_id,client_id,assignee_id,type,text) VALUES($1,$2,$3,$4,$5,'call','Удаление организации')", [taskId, organizationId, dealId, clientId, adminId]);
     await store.pool.query("INSERT INTO crm_deal_tour(id,organization_id,deal_id,snapshot) VALUES($1,$2,$3,'{}'::jsonb)", ["delete-test-tour-" + suffix, organizationId, dealId]);
