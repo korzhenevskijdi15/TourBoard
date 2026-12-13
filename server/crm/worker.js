@@ -170,6 +170,7 @@ async function runAutomations(pool, writableOrgIds = null) {
   for (const org of orgs.rows) {
     const orgId = org.organization_id;
     if (writableOrgIds && !writableOrgIds.has(orgId)) continue;
+    try {
     const opens = await pool.query(
       `SELECT e.share_id,MIN(e.created_at) AS first_open,
          COUNT(*) FILTER (WHERE e.created_at>=NOW()-INTERVAL '24 hours')::int AS views_24h
@@ -300,6 +301,7 @@ async function runAutomations(pool, writableOrgIds = null) {
       }
     }
     created += opens.rows.length + paymentDue.rowCount + feedback.rowCount + birthdays.rowCount + debtDeals.rowCount + returned.rowCount;
+    } catch (error) { console.error("CRM automation organization failed:", orgId, error.message); }
   }
   return { organizations: orgs.rowCount, checked: created };
 }
