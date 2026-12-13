@@ -424,6 +424,15 @@ async function main() {
       version: 1, amount: 12000, dueAt: "2027-01-20T12:00:00.000Z", comment: "Изменённый план"
     });
     assert.equal(updatedPlan.statusCode, 200);
+    await bootstrap.query(
+      "UPDATE crm_deals SET stage='awaiting_departure',sale_amount=10000,version=1 WHERE id=$1 AND organization_id=$2",
+      [financeDealId, crmOrg]
+    );
+    const saleIncrease = await invokeCrm("PATCH", "/api/crm/deals/" + financeDealId, {
+      version: 1, saleAmount: 12000
+    });
+    assert.equal(saleIncrease.statusCode, 200);
+    assert.equal(saleIncrease.payload.stage, "payment", "Increasing sale amount above received customer payments must return awaiting-departure deal to payment");
     const financeEvents = await bootstrap.query(
       "SELECT COUNT(*)::int AS count FROM crm_events WHERE deal_id=$1 AND type IN ('payment_plan_created','payment_recorded','payment_voided','payment_plan_updated')",
       [financeDealId]
