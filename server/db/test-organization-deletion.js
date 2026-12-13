@@ -86,9 +86,12 @@ async function main() {
       adminUsername: "admin-" + suffix, actorUserId: "creator-test", deletedAt: new Date().toISOString(),
       counts: { users: 1, clients: 1, collections: 1, analyticsShares: 1 }
     };
-    await store.persist({
+    const emptySnapshot = {
       organizations: {}, users: {}, clients: {}, collections: {}, analyticsShares: {}, analyticsEvents: [], tariffs: {}
-    }, { organizationDeletion: audit });
+    };
+    await store.persist(emptySnapshot, { organizationDeletion: audit });
+    // Retrying the same deletion must remain safe and must not duplicate audit history.
+    await store.persist(emptySnapshot, { organizationDeletion: audit });
 
     for (const table of ["organizations", "users", "clients", "collections", "analytics_shares", "analytics_events", "organization_notifications", "notification_deliveries"]) {
       const result = await store.pool.query("SELECT COUNT(*)::int AS count FROM " + table + " WHERE " +
@@ -105,6 +108,8 @@ async function main() {
     const auditRow = await store.pool.query("SELECT event_type,payload FROM system_events WHERE id=$1", [deletionEventId]);
     assert.equal(auditRow.rows[0].event_type, "organization_deleted");
     assert.equal(auditRow.rows[0].payload.organizationName, audit.organizationName);
+    const auditCount = await store.pool.query("SELECT COUNT(*)::int AS count FROM system_events WHERE event_key=$1", ["organization-deleted:" + organizationId + ":" + audit.deletedAt]);
+    assert.equal(auditCount.rows[0].count, 1, "Repeated deletion must not duplicate the audit event");
     const tariffHistory = await store.pool.query("SELECT COUNT(*)::int AS count FROM organization_tariff_history WHERE id=$1", [tariffHistoryId]);
     const accessHistory = await store.pool.query("SELECT COUNT(*)::int AS count FROM organization_access_history WHERE id=$1", [accessHistoryId]);
     assert.equal(tariffHistory.rows[0].count, 1, "Tariff history must remain as an audit record");
