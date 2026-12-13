@@ -50,7 +50,7 @@ CREATE TABLE crm_deals (
   organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   client_id TEXT NOT NULL,
   manager_id TEXT,
-  stage TEXT NOT NULL,
+  stage TEXT NOT NULL CHECK (stage IN ('new_lead','collection_sent','discussion','booking','payment','awaiting_departure','completed','refused')),
   destination TEXT,
   date_from DATE,
   date_to DATE,
