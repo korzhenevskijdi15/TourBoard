@@ -285,7 +285,7 @@ async function main() {
         "INSERT INTO crm_payments(id,organization_id,deal_id,plan_id,direction,amount,paid_at) VALUES($1,$2,$3,$4,'agency_to_customer',1000,NOW())",
         ["ci-crm-refund-plan-" + process.pid, crmOrg, crmDeal, crmPlan]
       ),
-      error => error.code === "23503",
+      error => error.code === "23514",
       "Refunds must not be linked to payment plans"
     );
 
