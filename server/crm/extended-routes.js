@@ -24,6 +24,23 @@ function buildReportStages(rows) {
     return { stage, deals: count, sales: Number(row.sales) || 0, average_sale: row.average_sale == null ? null : Number(row.average_sale), conversion_from_previous: denominator > 0 ? Math.round(count / denominator * 10000) / 100 : null };
   });
 }
+function resolveReportAnalyticsLevel(tariff, organization = {}) {
+  const pilot = organization.crmPilotAccess;
+  const pilotExpiresAt = new Date(pilot?.expiresAt || "").getTime();
+  const activePilot = pilot?.enabled === true && !!String(pilot.reason || "").trim() &&
+    Number.isFinite(pilotExpiresAt) && pilotExpiresAt > Date.now();
+  if (organization.accessType === "trial" || activePilot) return "extended";
+  const configured = String(tariff.analyticsLevel || "").trim().toLowerCase();
+  if (configured) {
+    if (/extended|advanced|расшир/i.test(configured)) return "extended";
+    if (/basic|баз/i.test(configured)) return "basic";
+    return "none";
+  }
+  const name = String(tariff.name || "").toLowerCase();
+  if (/агентств/i.test(name)) return "extended";
+  if (/команд/i.test(name)) return "basic";
+  return "none";
+}
 function obj(value) { return value && typeof value === "object" && !Array.isArray(value) ? value : {}; }
 function id(prefix) { return prefix + "_" + crypto.randomBytes(12).toString("hex"); }
 function err(statusCode, message, code) { const e = new Error(message); e.statusCode = statusCode; if (code) e.code = code; return e; }
@@ -378,11 +395,17 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     const state = typeof read === "function" ? read() : {};
     const organization = state.organizations?.[authUser.organizationId] || {};
     const tariff = state.tariffs?.[organization.tariffId] || {};
-    const trial = organization.accessType === "trial" || organization.crmPilotAccess?.enabled === true;
-    const analyticsLevel = String(tariff.analyticsLevel || "").toLowerCase();
-    const advanced = trial || /extended|advanced|расшир/i.test(analyticsLevel) || /агентств/i.test(String(tariff.name || ""));
-    const basic = advanced || /basic|баз/i.test(analyticsLevel) || /команд/i.test(String(tariff.name || ""));
+    const analyticsEntitlement = resolveReportAnalyticsLevel(tariff, organization);
+    const advanced = analyticsEntitlement === "extended";
+    const basic = analyticsEntitlement !== "none";
     if (!basic) return send(res, 403, { error: "Отчёты доступны на тарифах «Команда» и «Агентство»" });
+
+    const manager = authUser.user.role === "manager";
+    const managerSettings = manager
+      ? await pool.query("SELECT managers_can_view_all_deals FROM crm_settings WHERE organization_id=$1", [authUser.organizationId])
+      : { rows: [] };
+    const managerCanViewAllDeals = managerSettings.rows[0]?.managers_can_view_all_deals === true;
+    const ownScope = manager && !managerCanViewAllDeals;
 
     const from = u.searchParams.get("from");
     const to = u.searchParams.get("to");
@@ -404,10 +427,9 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     const fromAt = from ? localDateTimeToISOString(from, 0, 0, 0, 0, timeZone) : null;
     const toExclusive = to ? localDateTimeToISOString(addOneDay(to), 0, 0, 0, 0, timeZone) : null;
 
-    const manager = authUser.user.role === "manager";
     const eventParams = [authUser.organizationId];
     const eventFilters = [];
-    if (manager) {
+    if (ownScope) {
       eventParams.push(authUser.user.id);
       eventFilters.push("COALESCE(NULLIF(e.payload->>'managerId',''),d.manager_id)=$" + eventParams.length);
     }
@@ -475,7 +497,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     );
 
     const financialParams = eventParams;
-    const dealScope = manager ? " AND d.manager_id=$2" : "";
+    const dealScope = ownScope ? " AND d.manager_id=$2" : "";
     const financial = await pool.query(
       stageEvents + [
         ", period_sales AS (SELECT deal_id FROM period_stage_events WHERE stage='booking')",
@@ -525,7 +547,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     let overdue = [];
     if (advanced) {
       const overdueParams = [authUser.organizationId];
-      const overdueScope = manager ? (overdueParams.push(authUser.user.id), " AND d.manager_id=$2") : "";
+      const overdueScope = ownScope ? (overdueParams.push(authUser.user.id), " AND d.manager_id=$2") : "";
       const result = await pool.query(
         [
           "WITH paid AS (",
@@ -581,8 +603,8 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     const historyDefaultFrom = new Date(Date.parse(localToday + "T00:00:00.000Z") - 29 * 86400000).toISOString().slice(0, 10);
     const financialHistory = await listFinancialSnapshots(pool, {
       organizationId: authUser.organizationId,
-      scopeType: manager ? "manager" : "organization",
-      managerId: manager ? authUser.user.id : null,
+      scopeType: ownScope ? "manager" : "organization",
+      managerId: ownScope ? authUser.user.id : null,
       from: from || historyDefaultFrom,
       to: to || localToday
     });
@@ -595,7 +617,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       lossReasons: lossReasons.rows.map(row => ({ reason: row.reason, deals: Number(row.deals) || 0,
         share: activity.refused > 0 ? Math.round(Number(row.deals) / activity.refused * 10000) / 100 : 0 })),
       overdue, effectiveness,
-      scope: manager ? "own" : "organization",
+      scope: ownScope ? "own" : "organization",
       level: advanced ? "extended" : "basic"
     };
 
@@ -1083,4 +1105,4 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
   };
 }
 
-module.exports = { createCrmExtendedHandler, cleanDraft, buildReportStages, REPORT_STAGE_ORDER };
+module.exports = { createCrmExtendedHandler, cleanDraft, buildReportStages, resolveReportAnalyticsLevel, REPORT_STAGE_ORDER };
