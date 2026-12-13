@@ -493,7 +493,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
         ")",
         " SELECT",
         "   COALESCE(SUM(GREATEST(0,COALESCE(CASE WHEN d.stage='refused' THEN d.retention_amount ELSE COALESCE(d.sale_amount,cp.planned) END,0)",
-        "     -(COALESCE(p.customer_received,0)-COALESCE(p.customer_refunded,0))) FILTER (WHERE d.stage<>'refused' OR d.retention_amount IS NOT NULL),0)::bigint AS customer_debt,",
+        "     -(COALESCE(p.customer_received,0)-COALESCE(p.customer_refunded,0)))) FILTER (WHERE d.stage<>'refused' OR d.retention_amount IS NOT NULL),0)::bigint AS customer_debt,",
         "   COALESCE(SUM(GREATEST(0,COALESCE(CASE WHEN d.operator_settlement_closed THEN d.operator_final_amount ELSE op.planned END,0)",
         "     -(COALESCE(p.operator_paid,0)-COALESCE(p.operator_refunded,0)))),0)::bigint AS operator_balance,",
         "   COALESCE(SUM(CASE WHEN d.operator_settlement_closed AND ((d.stage='refused' AND d.retention_amount IS NOT NULL) OR (d.stage<>'refused' AND d.sale_amount IS NOT NULL))",
