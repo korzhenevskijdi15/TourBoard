@@ -562,6 +562,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     const input = await body(req);
     const action = String(input.action || "");
     const reason = String(input.reason || "").trim().slice(0, 1000);
+    if (!reason) throw err(400, "Укажите причину объединения клиентов");
     if (!["link_client", "create_deal", "duplicate", "spam"].includes(action)) return send(res, 400, { error: "Неизвестное решение по заявке" });
     if (["duplicate", "spam"].includes(action) && !reason) return send(res, 400, { error: "Для закрытия заявки укажите причину" });
     const db = await pool.connect();
