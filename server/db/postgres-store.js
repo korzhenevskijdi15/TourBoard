@@ -126,9 +126,14 @@ class PostgresStore {
       await client.query(`
         INSERT INTO analytics_shares(id,collection_id,organization_id,client_id,created_at,payload)
         SELECT id,collection_id,organization_id,client_id,created_at,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,collection_id text,organization_id text,client_id text,created_at timestamptz,payload jsonb)
-        ON CONFLICT(id) DO UPDATE SET collection_id=EXCLUDED.collection_id,organization_id=EXCLUDED.organization_id,client_id=EXCLUDED.client_id,created_at=EXCLUDED.created_at,payload=EXCLUDED.payload
-        WHERE (analytics_shares.collection_id,analytics_shares.organization_id,analytics_shares.client_id,analytics_shares.created_at,analytics_shares.payload)
-          IS DISTINCT FROM (EXCLUDED.collection_id,EXCLUDED.organization_id,EXCLUDED.client_id,EXCLUDED.created_at,EXCLUDED.payload)
+        ON CONFLICT(id) DO UPDATE SET collection_id=EXCLUDED.collection_id,organization_id=EXCLUDED.organization_id,
+          client_id=CASE WHEN EXISTS (SELECT 1 FROM crm_deal_collections dc WHERE dc.share_id=analytics_shares.id AND dc.organization_id=analytics_shares.organization_id)
+            THEN analytics_shares.client_id ELSE EXCLUDED.client_id END,
+          created_at=EXCLUDED.created_at,payload=EXCLUDED.payload
+        WHERE (analytics_shares.collection_id,analytics_shares.organization_id,analytics_shares.created_at,analytics_shares.payload)
+          IS DISTINCT FROM (EXCLUDED.collection_id,EXCLUDED.organization_id,EXCLUDED.created_at,EXCLUDED.payload)
+          OR (NOT EXISTS (SELECT 1 FROM crm_deal_collections dc WHERE dc.share_id=analytics_shares.id AND dc.organization_id=analytics_shares.organization_id)
+            AND analytics_shares.client_id IS DISTINCT FROM EXCLUDED.client_id)
       `, [JSON.stringify(shareRows)]);
       await client.query(`
         INSERT INTO analytics_events(id,share_id,collection_id,organization_id,event_type,created_at,payload)
