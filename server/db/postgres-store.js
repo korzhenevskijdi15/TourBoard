@@ -102,6 +102,22 @@ class PostgresStore {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
+      if (options.organizationDeletion) {
+        const organizationId = options.organizationDeletion.organizationId;
+        // Remove CRM dependants before the organization, users, clients and shares.
+        await client.query("DELETE FROM crm_events WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM crm_deal_collections WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM crm_deal_tour WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM crm_payments WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM crm_payment_plans WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM crm_tasks WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM crm_drafts WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM crm_inbox WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM crm_client_profiles WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM crm_settings WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM crm_deals WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM booking_consents WHERE organization_id=$1", [organizationId]);
+      }
       const state = { ...db };
       for (const key of ["organizations", "users", "clients", "collections", "analyticsShares", "analyticsEvents", "tariffs"]) delete state[key];
 
