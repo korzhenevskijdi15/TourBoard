@@ -30,7 +30,7 @@ const {addCalendarMonths,createAccountSetupToken,hashAccountSetupToken}=require(
 const {initPayment: initTbankPayment,verifyToken: verifyTbankToken,cancelPayment: cancelTbankPayment,getPaymentState: getTbankPaymentState}=require("./tbank-acquiring");
 const {createZip}=require("./organization-archive");
 const {createCreatorEventsXlsx}=require("./creator-event-export");
-const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");const {DEFAULT_TIME_ZONE,normalizeTimeZone,localDateTimeToISOString,localDateEndToISOString}=require("./time-zone");const {normalizeTrialEmail,createTrialPeriod,extendTrialPeriod}=require("./trial-period");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
+const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");const {crmAccessState}=require("./crm/access");const {DEFAULT_TIME_ZONE,normalizeTimeZone,localDateTimeToISOString,localDateEndToISOString}=require("./time-zone");const {normalizeTrialEmail,createTrialPeriod,extendTrialPeriod}=require("./trial-period");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
 const sessions=new Map(),SESSION_MS=12*60*60*1000,trialSetupResendRequests=new Map();
 function readProcCpuCounters(){
  const result={};
@@ -349,6 +349,15 @@ function setSession(res,user){const token=crypto.randomBytes(32).toString("hex")
 function clearSession(req,res){const token=cookie(req,"ts_session");if(token)sessions.delete(token);res.setHeader("Set-Cookie","ts_session=; HttpOnly; SameSite=None; Secure; Path=/; Max-Age=0")}
 function requireUser(req,res){const user=currentUser(req);if(!user){send(res,401,{error:"Требуется авторизация"});return null}const access=organizationAccessState(read(),user);if(blocksSubscriptionWrite(access,req.method)){send(res,403,{error:"Срок доступа истёк. Доступен режим просмотра. Для восстановления полного доступа обратитесь к Создателю TourBoard.",code:"SUBSCRIPTION_EXPIRED",access});return null}return user}
 function requireAdmin(req,res){const user=requireUser(req,res);if(!user)return null;if(user.role!=="admin"){send(res,403,{error:"Доступно только администратору"});return null}return user}
+function requireCrmUser(req,res,options={}){
+ const user=currentUser(req);
+ if(!user){send(res,401,{error:"Требуется авторизация"});return null}
+ if(!["admin","manager"].includes(user.role)){send(res,403,{error:"CRM доступна Администратору и Менеджеру"});return null}
+ const access=crmAccessState(read(),user,{hasCrmData:options.hasCrmData===true});
+ if(!access.allowed){send(res,403,{error:"CRM недоступна на текущем тарифе",code:"CRM_NOT_AVAILABLE"});return null}
+ if(options.write===true&&!access.canWrite){send(res,403,{error:"CRM доступна только для чтения",code:"CRM_READ_ONLY",access});return null}
+ return {user,access,organizationId:access.organizationId};
+}
 function safeUser(user){return {id:user.id,username:user.username,role:user.role,managerId:user.managerId||null,adminId:user.adminId||null,name:user.name||"",createdAt:user.createdAt}}
 function passwordValid(p){return typeof p==="string"&&p.length>=10&&p.length<=200}
 async function passwordHash(password){const salt=crypto.randomBytes(16).toString("hex"),key=await scrypt(password,salt,64);return `scrypt$${salt}$${key.toString("hex")}`}
