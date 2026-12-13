@@ -217,13 +217,15 @@ function createCrmExtendedHandler({ pool, read, requireCrmUser, send, body }) {
       "SELECT COUNT(*)::int AS count FROM crm_inbox WHERE organization_id=$1 AND status IN ('pending','manual_review','failed','deferred')",
       [authUser.organizationId]
     );
+    const crmSettings = await pool.query("SELECT managers_can_view_all_deals FROM crm_settings WHERE organization_id=$1", [authUser.organizationId]);
+    const managerCanViewAll = authUser.user.role === "manager" && crmSettings.rows[0]?.managers_can_view_all_deals === true;
     const signals = await pool.query(
       `SELECT e.id,e.type,e.deal_id,e.client_id,e.share_id,e.payload,e.created_at
        FROM crm_events e LEFT JOIN crm_deals d ON d.id=e.deal_id AND d.organization_id=e.organization_id
-       WHERE e.organization_id=$1 AND e.type IN ('share_first_opened','contact_clicked','request_received','inbox_retry_requested')
-         AND ($2::text IS NULL OR d.manager_id=$2 OR d.manager_id IS NULL)
+       WHERE e.organization_id=$1 AND e.type IN ('share_first_opened','contact_clicked','request_received')
+         AND ($2::boolean OR $3::text IS NULL OR d.manager_id=$3 OR d.manager_id IS NULL)
        ORDER BY e.created_at DESC LIMIT 50`,
-      [authUser.organizationId, authUser.user.role === "manager" ? authUser.user.id : null]
+      [authUser.organizationId, managerCanViewAll, authUser.user.role === "manager" ? authUser.user.id : null]
     );
     return send(res, 200, { tasks: tasksResult.rows, upcomingPayments: payments.rows, upcomingDepartures: departures.rows, inboxCount: inbox.rows[0].count, signals: signals.rows });
   }
