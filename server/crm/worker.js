@@ -242,9 +242,8 @@ async function runAutomations(pool) {
          AND EXTRACT(DAY FROM p.birthday)=EXTRACT(DAY FROM (NOW() AT TIME ZONE COALESCE(o.payload #>> '{settings,timeZone}','Europe/Moscow')))
        LIMIT 100`, [orgId]
     );
-    const localYear = new Date().getUTCFullYear();
     for (const row of birthdays.rows) await createTask(pool, orgId, row.deal_id, row.client_id, row.manager_id, "birthday",
-      "Поздравить клиента с днём рождения", null, "client-birthday:" + row.client_id + ":" + localYear);
+      "Поздравить клиента с днём рождения", null, "client-birthday:" + row.client_id + ":" + new Date().getUTCFullYear());
 
     const debtDeals = await pool.query(
       `SELECT d.id,d.client_id,d.manager_id,d.date_from,d.sale_amount,
