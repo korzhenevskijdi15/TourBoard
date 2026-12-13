@@ -702,7 +702,13 @@ const app=http.createServer(async(req,res)=>{
  }
 
  const crmPilotMatch=u.pathname.match(/^\/api\/creator\/organizations\/([^/]+)\/crm-pilot-access$/);
- if((req.method==="POST"||req.method==="DELETE")&&crmPilotMatch){
+ if(req.method==="GET"&&crmPilotMatch){
+   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+   const orgId=decodeURIComponent(crmPilotMatch[1]),admin=db.users?.[orgId],organization=db.organizations?.[orgId];
+   if(!admin||admin.role!=="admin"||!organization)return send(res,404,{error:"Организация не найдена"});
+   return send(res,200,{organizationId:orgId,crmPilotAccess:organization.crmPilotAccess||null});
+  }
+  if((req.method==="POST"||req.method==="DELETE")&&crmPilotMatch){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
   try{
    const orgId=decodeURIComponent(crmPilotMatch[1]),admin=db.users?.[orgId],organization=db.organizations?.[orgId];
