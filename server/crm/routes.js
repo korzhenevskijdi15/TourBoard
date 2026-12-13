@@ -250,7 +250,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
     const stage = "new_lead";
     const managerId = auth.user.role === "manager" ? auth.user.id : (input.managerId ? String(input.managerId) : null);
     if (managerId) {
-      const manager = await pool.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager'", [managerId, auth.organizationId]);
+      const manager = await pool.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE", [managerId, auth.organizationId]);
       if (!manager.rowCount) return send(res, 400, { error: "Ответственный менеджер не найден в организации" });
       if (auth.user.role === "manager" && managerId !== auth.user.id) return send(res, 403, { error: "Менеджер может назначить только себя" });
     }
