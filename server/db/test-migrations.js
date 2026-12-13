@@ -38,7 +38,8 @@ async function main() {
     "017_optional_order_for_account_setup.sql",
     "018_tbank_payment_attempts.sql",
     "019_tbank_full_refunds.sql",
-    "020_refunded_order_history_status.sql"
+    "020_refunded_order_history_status.sql",
+    "021_crm_foundation.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });
@@ -173,6 +174,78 @@ async function main() {
     await bootstrap.query("DELETE FROM organization_notifications WHERE id='ci-auto-renew-notice'");
     const journalIndex = await bootstrap.query("SELECT to_regclass('system_events_actor_time_idx') AS index_name");
     assert.equal(journalIndex.rows[0].index_name, "system_events_actor_time_idx", "Creator journal actor/time index must be migrated");
+
+    const crmTables = await bootstrap.query(
+      "SELECT name, to_regclass(name) AS table_name FROM unnest(ARRAY['crm_client_profiles','crm_deals','crm_deal_tour','crm_deal_collections','crm_tasks','crm_payment_plans','crm_payments','crm_events','crm_settings','crm_inbox','crm_drafts']) AS name"
+    );
+    assert.equal(crmTables.rowCount, 11, "All CRM v1.5 relational tables must be created");
+    assert.ok(crmTables.rows.every(row => row.table_name === row.name), "Every CRM foundation table must exist");
+    const crmDealColumns = await bootstrap.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='crm_deals'"
+    );
+    for (const column of ["organization_id","client_id","manager_id","stage","date_from","date_to","sale_amount","retention_amount","operator_settlement_closed","operator_final_amount","version","created_at","updated_at"]) {
+      assert.ok(crmDealColumns.rows.some(row => row.column_name === column), "Missing crm_deals column " + column);
+    }
+    const crmPaymentColumns = await bootstrap.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='crm_payments'"
+    );
+    for (const column of ["plan_id","direction","amount","paid_at","voided_at","void_reason","created_by"]) {
+      assert.ok(crmPaymentColumns.rows.some(row => row.column_name === column), "Missing crm_payments column " + column);
+    }
+
+    const crmOrg = "ci-crm-org-" + process.pid;
+    const crmUser = "ci-crm-user-" + process.pid;
+    const crmClient = "ci-crm-client-" + process.pid;
+    const crmDeal = "ci-crm-deal-" + process.pid;
+    const crmPlan = "ci-crm-plan-" + process.pid;
+    await bootstrap.query("INSERT INTO organizations(id,admin_id,payload) VALUES($1,$1,'{}'::jsonb)", [crmOrg]);
+    await bootstrap.query("INSERT INTO users(id,organization_id,role,payload) VALUES($1,$2,'admin','{}'::jsonb)", [crmUser, crmOrg]);
+    await bootstrap.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,'{}'::jsonb)", [crmClient, crmOrg]);
+    await bootstrap.query(
+      "INSERT INTO crm_client_profiles(id,organization_id,client_id) VALUES($1,$2,$3)",
+      ["ci-crm-profile-" + process.pid, crmOrg, crmClient]
+    );
+    await bootstrap.query(
+      "INSERT INTO crm_deals(id,organization_id,client_id,manager_id,stage) VALUES($1,$2,$3,$4,'new_lead')",
+      [crmDeal, crmOrg, crmClient, crmUser]
+    );
+    await bootstrap.query(
+      "INSERT INTO crm_payment_plans(id,organization_id,deal_id,direction,amount,due_at) VALUES($1,$2,$3,'customer_to_agency',10000,NOW())",
+      [crmPlan, crmOrg, crmDeal]
+    );
+    await bootstrap.query(
+      "INSERT INTO crm_payments(id,organization_id,deal_id,plan_id,direction,amount,paid_at,created_by) VALUES($1,$2,$3,$4,'customer_to_agency',5000,NOW(),$5)",
+      ["ci-crm-payment-" + process.pid, crmOrg, crmDeal, crmPlan, crmUser]
+    );
+    // Unplanned actual payments are valid; refunds must never be attached to a plan.
+    await bootstrap.query(
+      "INSERT INTO crm_payments(id,organization_id,deal_id,direction,amount,paid_at) VALUES($1,$2,$3,'agency_to_customer',1000,NOW())",
+      ["ci-crm-refund-" + process.pid, crmOrg, crmDeal]
+    );
+    await assert.rejects(
+      bootstrap.query(
+        "INSERT INTO crm_deals(id,organization_id,client_id,stage) VALUES($1,$2,$3,'new_lead')",
+        ["ci-crm-cross-org-deal-" + process.pid, "ci-other-org-" + process.pid, crmClient]
+      ),
+      error => error.code === "23503",
+      "CRM deal must not reference a client from another organization"
+    );
+    await assert.rejects(
+      bootstrap.query(
+        "INSERT INTO crm_payments(id,organization_id,deal_id,plan_id,direction,amount,paid_at) VALUES($1,$2,$3,$4,'agency_to_operator',1000,NOW())",
+        ["ci-crm-wrong-direction-" + process.pid, crmOrg, crmDeal, crmPlan]
+      ),
+      error => error.code === "23503",
+      "A payment linked to a plan must use the same direction"
+    );
+    await assert.rejects(
+      bootstrap.query(
+        "INSERT INTO crm_payments(id,organization_id,deal_id,plan_id,direction,amount,paid_at) VALUES($1,$2,$3,$4,'agency_to_customer',1000,NOW())",
+        ["ci-crm-refund-plan-" + process.pid, crmOrg, crmDeal, crmPlan]
+      ),
+      error => error.code === "23503",
+      "Refunds must not be linked to payment plans"
+    );
 
     // Re-running initialization must be safe and must not reapply migrations.
     await store.initialize(schemaSql, migrations);
