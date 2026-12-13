@@ -1185,7 +1185,15 @@ if(req.method==="DELETE"&&managerDeleteMatch){
   if(!replacement||replacement.role!=="manager"||replacement.adminId!==admin.id||replacement.disabled||replacement.id===manager.id)
    return send(res,400,{error:"Выберите действующего менеджера этой организации для передачи сделок и задач"});
  }
- const organizationId=orgIdFor(admin),client=await pgStore.pool.connect();
+ const organizationId=orgIdFor(admin);
+ const activeWork=await pgStore.pool.query(
+  "SELECT (SELECT COUNT(*)::int FROM crm_deals WHERE organization_id=$1 AND manager_id=$2 AND stage NOT IN ('completed','refused')) AS deals,(SELECT COUNT(*)::int FROM crm_tasks WHERE organization_id=$1 AND assignee_id=$2 AND completed_at IS NULL) AS tasks",
+  [organizationId,manager.id]
+ );
+ const activeDeals=activeWork.rows[0]?.deals||0,openTasks=activeWork.rows[0]?.tasks||0;
+ if((activeDeals>0||openTasks>0)&&!replacementManagerId)
+  return send(res,409,{error:"Перед отключением менеджера переназначьте его активные сделки и задачи другому менеджеру",activeDeals,openTasks,requiresReplacement:true});
+ const client=await pgStore.pool.connect();
  try{
   await client.query("BEGIN");
   await client.query("UPDATE crm_deals SET manager_id=$1,version=version+1,updated_at=NOW() WHERE organization_id=$2 AND manager_id=$3 AND stage NOT IN ('completed','refused')",
