@@ -771,11 +771,6 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       const deal=await dealForFinance(db,dealId,auth.organizationId,auth);
       if(!deal){await db.query("ROLLBACK");return send(res,404,{error:"Сделка не найдена"});}
       if(direction==="agency_to_operator" && !(await managerFinancePermission(db,auth,"operator_payments"))){await db.query("ROLLBACK");return send(res,403,{error:"Нет разрешения на операции с оплатами оператора."});}
-      if(direction==="agency_to_operator"&&deal.operator_settlement_closed){
-        const reason=String(input.settlementReopenReason||"").trim();
-        if(!reason){await db.query("ROLLBACK");return send(res,422,{error:"Расчёт закрыт. Укажите причину его переоткрытия."});}
-        await reopenOperatorSettlement(db,deal,auth,reason,"operator_plan_created");
-      }
       const id=makeId("crm_plan");
       await db.query(
         "INSERT INTO crm_payment_plans(id,organization_id,deal_id,direction,amount,due_at,comment) VALUES($1,$2,$3,$4,$5,$6,$7)",
@@ -806,19 +801,6 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       if(Number(input.version)!==p.version){await db.query("ROLLBACK");return send(res,409,{error:"План изменился. Обновите данные.",code:"VERSION_CONFLICT"});}
       if(p.status==="cancelled"){await db.query("ROLLBACK");return send(res,409,{error:"Отменённый план нельзя изменить."});}
       const before={amount:Number(p.amount),dueAt:p.due_at,comment:p.comment};
-      const planChanged=p.direction==="agency_to_operator"&&(input.cancel===true||
-        (input.amount!=null&&Number(input.amount)!==Number(p.amount))||
-        (input.dueAt!=null&&new Date(input.dueAt).getTime()!==new Date(p.due_at).getTime())||
-        (input.comment!=null&&String(input.comment).trim()!==(p.comment||"")));
-      if(planChanged){
-        const dr=await db.query("SELECT * FROM crm_deals WHERE id=$1 AND organization_id=$2 FOR UPDATE",[p.deal_id,auth.organizationId]);
-        const deal=dr.rows[0];
-        if(deal.operator_settlement_closed){
-          const reopenReason=String(input.settlementReopenReason||"").trim();
-          if(!reopenReason){await db.query("ROLLBACK");return send(res,422,{error:"Расчёт закрыт. Укажите причину его переоткрытия."});}
-          await reopenOperatorSettlement(db,deal,auth,reopenReason,input.cancel===true?"operator_plan_cancelled":"operator_plan_updated");
-        }
-      }
       if(input.cancel===true){
         const reason=String(input.reason||"").trim().slice(0,1000);
         const paid=await db.query("SELECT COALESCE(SUM(amount),0)::bigint AS amount FROM crm_payments WHERE plan_id=$1 AND voided_at IS NULL",[planId]);
@@ -856,7 +838,7 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       if(!deal){await db.query("ROLLBACK");return send(res,404,{error:"Сделка не найдена"});}
       if((direction==="agency_to_operator"||direction==="operator_to_agency")&&!(await managerFinancePermission(db,auth,"operator_payments"))){await db.query("ROLLBACK");return send(res,403,{error:"Нет разрешения на операции с оплатами оператора."});}
       if((direction==="agency_to_operator"||direction==="operator_to_agency")&&deal.operator_settlement_closed){
-        const reopenReason=String(input.settlementReopenReason||"").trim();
+        const reopenReason=String(input.settlementReopenReason||input.reason||"").trim();
         if(!reopenReason){await db.query("ROLLBACK");return send(res,422,{error:"Расчёт закрыт. Укажите причину его переоткрытия."});}
         await reopenOperatorSettlement(db,deal,auth,reopenReason,refunds?"operator_refund_recorded":"operator_payment_recorded");
       }
@@ -918,7 +900,7 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
         if(!(await managerFinancePermission(db,auth,"refunds"))){await db.query("ROLLBACK");return send(res,403,{error:"Нет разрешения на возвраты."});}
       }
       if((p.direction==="agency_to_operator"||p.direction==="operator_to_agency")&&p.operator_settlement_closed){
-        const reopenReason=String(input.settlementReopenReason||"").trim();
+        const reopenReason=String(input.settlementReopenReason||reason||"").trim();
         if(!reopenReason){await db.query("ROLLBACK");return send(res,422,{error:"Расчёт закрыт. Укажите причину его переоткрытия."});}
         await reopenOperatorSettlement(db,p,auth,reopenReason,"operator_payment_voided");
       }
