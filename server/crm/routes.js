@@ -227,7 +227,7 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
     if (!clientId) return send(res, 400, { error: "Выберите клиента" });
     const dateFrom = input.dateFrom == null || input.dateFrom === "" ? null : String(input.dateFrom);
     const dateTo = input.dateTo == null || input.dateTo === "" ? null : String(input.dateTo);
-    const validDate = value => !value || (/^\\d{4}-\\d{2}-\\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T00:00:00Z")) && new Date(value + "T00:00:00Z").toISOString().slice(0, 10) === value);
+    const validDate = value => !value || (/^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T00:00:00Z")) && new Date(value + "T00:00:00Z").toISOString().slice(0, 10) === value);
     if (!validDate(dateFrom) || !validDate(dateTo) || (dateFrom && dateTo && dateTo < dateFrom)) {
       return send(res, 400, { error: "Проверьте даты тура" });
     }
