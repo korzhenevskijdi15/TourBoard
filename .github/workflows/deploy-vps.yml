@@ -59,6 +59,10 @@ jobs:
           node --check server/db/test-creator-orders.js
           node --check server/subscription-access.js
           node --check server/time-zone.js
+          node --check server/crm/worker.js
+          node --check server/crm/extended-routes.js
+          node --check server/crm/financial-snapshots.js
+          node --check server/db/test-crm-reports.js
           node --check server/db/test-subscription-access.js
           node --check server/db/test-time-zone.js
       - name: Install server dependencies
