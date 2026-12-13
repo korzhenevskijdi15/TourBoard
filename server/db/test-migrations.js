@@ -365,11 +365,15 @@ async function main() {
     });
     assert.equal(rollback.statusCode, 200);
     assert.equal(rollback.payload.stage, "payment");
+    const flightlessCompleted = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", {
+      stage: "completed", version: 9, confirm: true
+    });
+    assert.equal(flightlessCompleted.statusCode, 200, "A fully paid tour without a flight can complete directly from payment");
     const stageEvents = await bootstrap.query(
       "SELECT COUNT(*)::int AS count FROM crm_events WHERE deal_id=$1 AND type='deal_stage_changed'",
       [createdDealId]
     );
-    assert.equal(stageEvents.rows[0].count, 5, "Every successful stage transition must be audited");
+    assert.equal(stageEvents.rows[0].count, 7, "Every successful stage transition must be audited");
 
     const shareClientColumn = await bootstrap.query(
       "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='analytics_shares' AND column_name='client_id'"
