@@ -1839,7 +1839,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const existingInbox=await pgStore.pool.query("SELECT id,status FROM crm_inbox WHERE organization_id=$1 AND request_id=$2",[adminId,requestId]);
    if(existingInbox.rowCount)return send(res,200,{ok:true,duplicate:true,requestId,status:existingInbox.rows[0].status,message:"Запрос уже зарегистрирован"});
    await pgStore.pool.query("INSERT INTO booking_consents(id,organization_id,request_id,collection_id,offer_index,client_name,phone,email,privacy_consent,policy_version,policy_url,consented_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,TRUE,$9,$10,$11) ON CONFLICT(organization_id,request_id) WHERE request_id IS NOT NULL DO NOTHING",[consentId,adminId,requestId,collectionId,offerIndex,name,phone||null,email||null,"2.0","https://tourboard.online/privacy",consentedAt]);
-   const requestPayload={requestId,collectionId,offerIndex,client:{name,phone,email},existingClientId:item.clientId||null,managerId:manager?.role==="manager"?manager.id:null,shareToken:suppliedShareToken.slice(0,300),offer:{...offer,selectedOfferIndex:offerIndex,copiedAt:consentedAt},consent:{id:consentId,consentedAt,policyVersion:"2.0",policyUrl:"https://tourboard.online/privacy"},collectionTitle:item.title||""};
+   const requestPayload={requestId,collectionId,offerIndex,client:{name,phone,email},existingClientId:item.clientId||null,managerId:manager?.role==="manager"?manager.id:null,offer:{...offer,selectedOfferIndex:offerIndex,copiedAt:consentedAt},consent:{id:consentId,consentedAt,policyVersion:"2.0",policyUrl:"https://tourboard.online/privacy"},collectionTitle:item.title||""};
    try{
     const access=crmAccessState(read(),admin,{hasCrmData:true});
     const inboxStatus=access.allowed&&access.canWrite?"pending":"deferred";
