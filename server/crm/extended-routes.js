@@ -436,17 +436,22 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
          SELECT deal_id,COALESCE(SUM(amount),0)::bigint AS planned
          FROM crm_payment_plans WHERE organization_id=$1 AND direction='agency_to_operator' AND status<>'cancelled'
          GROUP BY deal_id
+       ), customer_plans AS (
+         SELECT deal_id,COALESCE(SUM(amount),0)::bigint AS planned
+         FROM crm_payment_plans WHERE organization_id=$1 AND direction='customer_to_agency' AND status<>'cancelled'
+         GROUP BY deal_id
        )
        SELECT
-         COALESCE(SUM(GREATEST(0,COALESCE(CASE WHEN d.stage='refused' THEN d.retention_amount ELSE d.sale_amount END,0)
+         COALESCE(SUM(GREATEST(0,COALESCE(CASE WHEN d.stage='refused' THEN d.retention_amount ELSE COALESCE(d.sale_amount,cp.planned) END,0)
            -(COALESCE(p.customer_received,0)-COALESCE(p.customer_refunded,0)))),0)::bigint AS customer_debt,
          COALESCE(SUM(GREATEST(0,COALESCE(CASE WHEN d.operator_settlement_closed THEN d.operator_final_amount ELSE op.planned END,0)
            -(COALESCE(p.operator_paid,0)-COALESCE(p.operator_refunded,0)))),0)::bigint AS operator_balance,
          COALESCE(SUM(CASE WHEN d.operator_settlement_closed AND d.sale_amount IS NOT NULL THEN d.sale_amount-d.operator_final_amount ELSE 0 END),0)::bigint AS actual_commission,
          COALESCE(SUM(CASE WHEN NOT d.operator_settlement_closed AND op.planned IS NOT NULL AND d.sale_amount IS NOT NULL THEN d.sale_amount-op.planned ELSE 0 END),0)::bigint AS expected_commission,
-         COALESCE(SUM(GREATEST(0,(COALESCE(p.customer_received,0)-COALESCE(p.customer_refunded,0))-COALESCE(CASE WHEN d.stage='refused' THEN d.retention_amount ELSE d.sale_amount END,0))),0)::bigint AS customer_overpayment
+         COALESCE(SUM(GREATEST(0,(COALESCE(p.customer_received,0)-COALESCE(p.customer_refunded,0))-COALESCE(CASE WHEN d.stage='refused' THEN d.retention_amount ELSE COALESCE(d.sale_amount,cp.planned) END,0))),0)::bigint AS customer_overpayment
        FROM crm_deals d LEFT JOIN payments p ON p.deal_id=d.id
        LEFT JOIN operator_plans op ON op.deal_id=d.id
+       LEFT JOIN customer_plans cp ON cp.deal_id=d.id
        WHERE d.organization_id=$1 ${scope}`, params
     );
     let breakdown = [];
