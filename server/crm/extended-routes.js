@@ -31,7 +31,7 @@ function cleanDraft(value, depth = 0) {
   return null;
 }
 
-function createCrmExtendedHandler({ pool, requireCrmUser, send, body }) {
+function createCrmExtendedHandler({ pool, read, requireCrmUser, send, body }) {
   async function auth(req, res, write = false) {
     const first = requireCrmUser(req, res, { hasCrmData: true });
     if (!first) return null;
@@ -344,6 +344,15 @@ function createCrmExtendedHandler({ pool, requireCrmUser, send, body }) {
   }
 
   async function reports(req, res, u, authUser) {
+    if (authUser.access?.mode === "read_only") return send(res, 403, { error: "Отчёты CRM недоступны в режиме только чтения" });
+    const state = typeof read === "function" ? read() : {};
+    const organization = state.organizations?.[authUser.organizationId] || {};
+    const tariff = state.tariffs?.[organization.tariffId] || {};
+    const trial = organization.accessType === "trial" || organization.accessType === "free";
+    const analyticsLevel = String(tariff.analyticsLevel || "").toLowerCase();
+    const advanced = trial || /extended|advanced|расшир/i.test(analyticsLevel) || /агентств/i.test(String(tariff.name || ""));
+    const basic = advanced || /basic|баз/i.test(analyticsLevel) || /команд/i.test(String(tariff.name || ""));
+    if (!basic) return send(res, 403, { error: "Отчёты доступны на тарифах «Команда» и «Агентство»" });
     const from = u.searchParams.get("from");
     const to = u.searchParams.get("to");
     const validDate = value => !value || /^\d{4}-\d{2}-\d{2}$/.test(value);
@@ -375,7 +384,7 @@ function createCrmExtendedHandler({ pool, requireCrmUser, send, body }) {
        ) op ON op.deal_id=d.id
        WHERE d.organization_id=$1 ${scope} ${dateSql}`, dateParams
     );
-    const result = { period: { from: from || null, to: to || null }, stages: summary.rows, finance: financial.rows[0], scope: manager ? "own" : "organization" };
+    const result = { period: { from: from || null, to: to || null }, stages: summary.rows, finance: financial.rows[0], scope: manager ? "own" : "organization", level: advanced ? "extended" : "basic" };
     if (u.searchParams.get("format") === "csv") {
       if (manager) return send(res, 403, { error: "CSV-экспорт доступен только администратору" });
       const rows = [["Этап", "Сделок", "Сумма продаж, коп."], ...summary.rows.map(r => [r.stage, r.deals, r.sales])];
@@ -676,7 +685,7 @@ function createCrmExtendedHandler({ pool, requireCrmUser, send, body }) {
       const a = await auth(req, res, req.method === "PUT"); return a ? settings(req, res, a) : true;
     }
     if (u.pathname === "/api/crm/drafts" && ["GET", "PUT"].includes(req.method)) {
-      const a = await auth(req, res, req.method === "PUT"); return a ? drafts(req, res, u, a) : true;
+      const a = await auth(req, res, true); return a ? drafts(req, res, u, a) : true;
     }
     const draftMatch = u.pathname.match(/^\/api\/crm\/drafts\/([^/]+)$/);
     if (draftMatch && req.method === "DELETE") {
