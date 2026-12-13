@@ -34,17 +34,21 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
 
   async function hasCrmData(organizationId) {
     const result = await pool.query(
-      "SELECT EXISTS (SELECT 1 FROM crm_deals WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_tasks WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_client_profiles WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_payment_plans WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_payments WHERE organization_id=$1) AS present",
+      "SELECT EXISTS (
+        SELECT 1 FROM crm_deals WHERE organization_id=$1
+        UNION ALL SELECT 1 FROM crm_tasks WHERE organization_id=$1
+        UNION ALL SELECT 1 FROM crm_client_profiles WHERE organization_id=$1
+        UNION ALL SELECT 1 FROM crm_payment_plans WHERE organization_id=$1
+        UNION ALL SELECT 1 FROM crm_payments WHERE organization_id=$1
+        UNION ALL SELECT 1 FROM crm_deal_collections WHERE organization_id=$1
+        UNION ALL SELECT 1 FROM crm_events WHERE organization_id=$1
+        UNION ALL SELECT 1 FROM crm_inbox WHERE organization_id=$1
+        UNION ALL SELECT 1 FROM crm_drafts WHERE organization_id=$1
+        UNION ALL SELECT 1 FROM crm_settings WHERE organization_id=$1
+      ) AS present",
       [organizationId]
     );
     return result.rows[0]?.present === true;
-  }
-
-  async function authorize(req, res, organizationIdHint) {
-    const preliminary = requireCrmUser(req, res, { hasCrmData: true });
-    if (!preliminary) return null;
-    const present = await hasCrmData(preliminary.organizationId);
-    return requireCrmUser(req, res, { hasCrmData: present, write: ["POST", "PUT", "PATCH", "DELETE"].includes(req.method) });
   }
 
   async function listClients(req, res, u) {
