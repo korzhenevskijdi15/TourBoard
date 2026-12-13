@@ -1740,6 +1740,25 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const info=await transport.sendMail({from,to,subject,html,text,replyTo});
    if(pendingShare){
     db.analyticsShares=db.analyticsShares||{};db.analyticsShares[shareId]=pendingShare;recordAnalyticsEvent(db,pendingShare,"share_created");recordAnalyticsEvent(db,pendingShare,"email_sent");write(db);
+    if(pendingShare.clientId&&pendingShare.organizationId){
+     try{
+      await pendingDbWrite;
+      const crmAccess=crmAccessState(read(),admin,{hasCrmData:true});
+      if(crmAccess.allowed&&crmAccess.canWrite){
+       const crmDeal=await pgStore.pool.query("SELECT id FROM crm_deals WHERE organization_id=$1 AND client_id=$2 AND stage NOT IN ('completed','refused') ORDER BY updated_at DESC LIMIT 1",[pendingShare.organizationId,pendingShare.clientId]);
+       if(crmDeal.rowCount){
+        const collectionTitle=String(item.title||"Подборка").slice(0,300),sentAt=new Date().toISOString();
+        await pgStore.pool.query("INSERT INTO crm_deal_collections(id,organization_id,deal_id,client_id,share_id,collection_id,title_snapshot,sent_at,channel) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'email') ON CONFLICT(deal_id,share_id) DO NOTHING",
+         ["crm_collection_"+crypto.randomBytes(12).toString("hex"),pendingShare.organizationId,crmDeal.rows[0].id,pendingShare.clientId,shareId,id,collectionTitle,sentAt]);
+        await pgStore.pool.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,share_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,$5,'collection_sent',$6,'email',$7::jsonb)",
+         ["crm_event_"+crypto.randomBytes(12).toString("hex"),pendingShare.organizationId,crmDeal.rows[0].id,pendingShare.clientId,shareId,user.id,JSON.stringify({collectionId:id,title:collectionTitle,sentAt,channel:"email",recipient:to})]);
+       }else{
+        await pgStore.pool.query("INSERT INTO crm_events(id,organization_id,client_id,share_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'collection_sent',$5,'email',$6::jsonb)",
+         ["crm_event_"+crypto.randomBytes(12).toString("hex"),pendingShare.organizationId,pendingShare.clientId,shareId,user.id,JSON.stringify({collectionId:id,title:String(item.title||"Подборка").slice(0,300),sentAt:new Date().toISOString(),channel:"email",recipient:to})]);
+       }
+      }
+     }catch(crmError){console.error("CRM collection sent event error:",crmError.message);}
+    }
    }
    let organizationCopySent=true;
    if(sendOrganizationCopy){
