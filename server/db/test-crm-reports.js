@@ -133,7 +133,25 @@ async function main() {
     assert.equal(response.payload.financialHistory.length, 2);
     assert.equal(response.payload.financialHistory[0].customer_debt, 600000);
     assert.equal(response.payload.financialHistory[1].customer_debt, 100000);
-    console.log("CRM financial snapshot integration tests passed: PostgreSQL balances, organization time zone, organization/manager scopes, daily idempotency, history and reports API.");
+
+    await pool.query(
+      "INSERT INTO crm_settings(id,organization_id,managers_can_view_all_deals) VALUES($1,$2,TRUE)",
+      ["ci-crm-report-settings-" + suffix, organizationId]
+    );
+    const organizationResponse = {};
+    const organizationHandled = await handler(
+      { method: "GET" },
+      organizationResponse,
+      new URL("http://localhost/api/crm/reports/summary?from=2026-03-02&to=2026-03-03")
+    );
+    assert.equal(organizationHandled, true);
+    assert.equal(organizationResponse.statusCode, 200);
+    assert.equal(organizationResponse.payload.scope, "organization",
+      "Managers granted access to all deals must receive organization-wide report scope");
+    assert.equal(organizationResponse.payload.financialHistory.length, 2,
+      "Organization-wide manager reports must use organization snapshots, not manager-only snapshots");
+
+    console.log("CRM financial snapshot integration tests passed: PostgreSQL balances, organization time zone, organization/manager scopes, daily idempotency, history, tariff entitlements and reports API.");
   } finally {
     await pool.query("DELETE FROM organizations WHERE id=$1", [organizationId]).catch(() => {});
     await pool.query("DELETE FROM clients WHERE id=$1", [clientId]).catch(() => {});
