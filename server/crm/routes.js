@@ -337,7 +337,7 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
           await dbClient.query("ROLLBACK");
           return send(res, 400, { error: "Количество и денежные суммы должны быть целыми неотрицательными числами; суммы передаются в копейках." });
         }
-        if (["dateFrom", "dateTo"].includes(inputKey) && value !== null && !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) {
+        if (["dateFrom", "dateTo"].includes(inputKey) && value !== null && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
           await dbClient.query("ROLLBACK");
           return send(res, 400, { error: "Даты тура должны быть в формате ГГГГ-ММ-ДД" });
         }
