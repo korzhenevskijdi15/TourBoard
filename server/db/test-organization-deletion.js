@@ -41,6 +41,25 @@ async function main() {
       tariffs: {}
     };
     await store.persist(db);
+    const dealId = "delete-test-deal-" + suffix;
+    const planId = "delete-test-plan-" + suffix;
+    const taskId = "delete-test-task-" + suffix;
+    const draftId = "delete-test-draft-" + suffix;
+    const inboxId = "delete-test-inbox-" + suffix;
+    const crmEventId = "delete-test-crm-event-" + suffix;
+    await store.pool.query("INSERT INTO crm_deals(id,organization_id,client_id,stage) VALUES($1,$2,$3,'new_lead')", [dealId, organizationId, clientId]);
+    await store.pool.query("INSERT INTO crm_client_profiles(id,organization_id,client_id) VALUES($1,$2,$3)", ["delete-test-profile-" + suffix, organizationId, clientId]);
+    await store.pool.query("INSERT INTO crm_payment_plans(id,organization_id,deal_id,direction,amount) VALUES($1,$2,$3,'customer_to_agency',10000)", [planId, organizationId, dealId]);
+    await store.pool.query("INSERT INTO crm_payments(id,organization_id,deal_id,plan_id,direction,amount,paid_at,created_by) VALUES($1,$2,$3,$4,'customer_to_agency',1000,NOW(),$5)", ["delete-test-payment-" + suffix, organizationId, dealId, planId, adminId]);
+    await store.pool.query("INSERT INTO crm_tasks(id,organization_id,deal_id,client_id,assignee_id,type,text) VALUES($1,$2,$3,$4,$5,'call','Удаление организации')", [taskId, organizationId, dealId, clientId, adminId]);
+    await store.pool.query("INSERT INTO crm_deal_tour(id,organization_id,deal_id,snapshot) VALUES($1,$2,$3,'{}'::jsonb)", ["delete-test-tour-" + suffix, organizationId, dealId]);
+    await store.pool.query("INSERT INTO crm_deal_collections(id,organization_id,deal_id,client_id,share_id,collection_id,title_snapshot) VALUES($1,$2,$3,$4,$5,$6,'Удаляемая подборка')", ["delete-test-deal-share-" + suffix, organizationId, dealId, clientId, shareId, collectionId]);
+    await store.pool.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,share_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,$5,'deal_created',$6,'test','{}'::jsonb)", [crmEventId, organizationId, dealId, clientId, shareId, adminId]);
+    await store.pool.query("INSERT INTO crm_inbox(id,organization_id,request_id,dedupe_key,share_id,payload,status) VALUES($1,$2,$3,$4,$5,'{}'::jsonb,'processed')", [inboxId, organizationId, "delete-test-request-" + suffix, "delete-test-dedupe-" + suffix, shareId]);
+    await store.pool.query("INSERT INTO crm_drafts(id,organization_id,user_id,entity_type,entity_id,draft_key,payload) VALUES($1,$2,$3,'deal',$4,$5,'{}'::jsonb)", [draftId, organizationId, adminId, dealId, "550e8400-e29b-41d4-a716-" + suffix.slice(-12).padStart(12, "0")]);
+    await store.pool.query("INSERT INTO crm_settings(organization_id) VALUES($1)", [organizationId]);
+    await store.pool.query("INSERT INTO booking_consents(id,organization_id,request_id,collection_id,offer_index,client_name,privacy_consent,policy_version,policy_url,consented_at) VALUES($1,$2,$3,$4,0,'Тест',TRUE,'2.0','https://example.test/privacy',NOW())",
+      ["delete-test-consent-" + suffix, organizationId, "delete-test-consent-request-" + suffix, collectionId]);
     await store.pool.query(
       "INSERT INTO organization_notifications(id,organization_id,notification_type,title,body) VALUES($1,$2,'test','Тест','Тест')",
       ["delete-test-notification-" + suffix, organizationId]
@@ -76,6 +95,10 @@ async function main() {
         (table === "users" ? "id" : table === "collections" ? "id" : table === "analytics_shares" ? "id" : table === "analytics_events" ? "id" : table === "clients" ? "id" : table === "organizations" ? "id" : "organization_id") +
         "=$1", [table === "users" ? adminId : table === "collections" ? collectionId : table === "analytics_shares" ? shareId : table === "analytics_events" ? eventId : table === "clients" ? clientId : table === "organizations" ? organizationId : organizationId]);
       assert.equal(result.rows[0].count, 0, table + " organization data should be deleted");
+    }
+    for (const table of ["crm_events","crm_deal_collections","crm_deal_tour","crm_payments","crm_payment_plans","crm_tasks","crm_drafts","crm_inbox","crm_client_profiles","crm_settings","crm_deals","booking_consents"]) {
+      const result = await store.pool.query("SELECT COUNT(*)::int AS count FROM " + table + " WHERE organization_id=$1", [organizationId]);
+      assert.equal(result.rows[0].count, 0, table + " CRM organization data should be deleted");
     }
     const trial = await store.pool.query("SELECT organization_id FROM trial_registry WHERE id=$1", [trialId]);
     assert.equal(trial.rows[0].organization_id, null, "Trial eligibility must survive organization deletion");
