@@ -646,7 +646,8 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       currency: "RUB", totals, customer: {
         amountDue: receivedDue, paid: totals.customerReceived, refunded: totals.customerRefunded,
         netPaid: customerNet, balance: customerBalance, hasDebt: customerBalance != null && customerBalance > 0,
-        refundDue: customerBalance != null && customerBalance < 0 ? -customerBalance : 0
+        refundDue: customerBalance != null && customerBalance < 0 ? -customerBalance : 0,
+        overdue: customerBalance != null && customerBalance > 0 && plans.rows.some(p=>p.direction==="customer_to_agency" && p.status!=="cancelled" && new Date(p.due_at)<new Date() && Number(p.amount)>Number(p.paid_amount))
       },
       operator: {
         amountDue: operatorPlans.length || deal.operator_settlement_closed ? operatorDue : null,
