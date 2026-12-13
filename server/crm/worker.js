@@ -22,13 +22,24 @@ async function processInboxItem(pool, item) {
     const email = String(contact.email || "").trim().slice(0, 150);
     const phoneDigits = normalizePhone(phone);
     const emailNormalized = normalizeEmail(email);
-    let clientId = payload.existingClientId || null;
-
-    if (clientId) {
-      const known = await db.query("SELECT id FROM clients WHERE id=$1 AND organization_id=$2", [clientId, row.organization_id]);
-      if (!known.rowCount) clientId = null;
+    let shareId = row.share_id || null;
+    let shareClientId = null;
+    let shareCollectionId = payload.collectionId || null;
+    if (shareId) {
+      const share = await db.query("SELECT client_id,collection_id FROM analytics_shares WHERE id=$1 AND organization_id=$2", [shareId, row.organization_id]);
+      if (share.rowCount) { shareClientId = share.rows[0].client_id || null; shareCollectionId = share.rows[0].collection_id || shareCollectionId; }
+      else shareId = null;
     }
-    if (!clientId && (phoneDigits || emailNormalized)) {
+    if (!shareId && shareCollectionId) {
+      const generalShare = await db.query(
+        "SELECT id,client_id FROM analytics_shares WHERE collection_id=$1 AND organization_id=$2 AND (client_id IS NULL OR client_id=$3) ORDER BY created_at DESC LIMIT 1",
+        [shareCollectionId, row.organization_id, payload.existingClientId || null]
+      );
+      if (generalShare.rowCount) { shareId = generalShare.rows[0].id; shareClientId = generalShare.rows[0].client_id || null; }
+    }
+
+    let clientId = null;
+    if (phoneDigits || emailNormalized) {
       const matches = await db.query(
         `SELECT id FROM clients WHERE organization_id=$1 AND (
           ($2<>'' AND regexp_replace(coalesce(payload->>'phone',''),'[^0-9]','','g')=$2)
@@ -43,6 +54,11 @@ async function processInboxItem(pool, item) {
       }
       clientId = matches.rows[0]?.id || null;
     }
+    if (!clientId && !phoneDigits && !emailNormalized && shareClientId) {
+      const recipient = await db.query("SELECT id FROM clients WHERE id=$1 AND organization_id=$2", [shareClientId, row.organization_id]);
+      clientId = recipient.rows[0]?.id || null;
+    }
+    const linkForwarded = !!(shareClientId && clientId && shareClientId !== clientId);
     if (!clientId) {
       if (!name && !phoneDigits && !emailNormalized) throw new Error("В заявке отсутствуют контакты клиента");
       clientId = makeId("client");
@@ -55,7 +71,6 @@ async function processInboxItem(pool, item) {
       const manager = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager'", [managerId, row.organization_id]);
       if (!manager.rowCount) managerId = null;
     }
-    const shareId = row.share_id || null;
     let deal = null;
     if (shareId) {
       const existing = await db.query(
@@ -103,7 +118,7 @@ async function processInboxItem(pool, item) {
     }
 
     await db.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,share_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,$5,'request_received',NULL,'inbox',$6::jsonb)",
-      [makeId("crm_event"), row.organization_id, deal.id, clientId, shareId, JSON.stringify({ requestId: row.request_id, dedupeKey: row.dedupe_key, existingDeal: !!(deal && deal.id) })]);
+      [makeId("crm_event"), row.organization_id, deal.id, clientId, shareId, JSON.stringify({ requestId: row.request_id, dedupeKey: row.dedupe_key, linkForwarded, shareRecipientClientId: shareClientId, existingDeal: !!(deal && deal.id) })]);
     await db.query("UPDATE crm_inbox SET status='processed',processed_at=NOW(),last_error=NULL,locked_at=NULL,version=version+1,updated_at=NOW() WHERE id=$1 AND organization_id=$2",
       [row.id, row.organization_id]);
     await db.query("COMMIT");
