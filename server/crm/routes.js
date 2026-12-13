@@ -804,6 +804,19 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       if(p.direction==="agency_to_customer"||p.direction==="operator_to_agency"){
         if(!(await managerFinancePermission(db,auth,"refunds"))){await db.query("ROLLBACK");return send(res,403,{error:"Нет разрешения на возвраты."});}
       }
+      if(p.direction==="customer_to_agency"||p.direction==="agency_to_operator"){
+        const refundDirection=p.direction==="customer_to_agency"?"agency_to_customer":"operator_to_agency";
+        const [remainingSource,activeRefunds]=await Promise.all([
+          db.query("SELECT COALESCE(SUM(amount),0)::bigint AS amount FROM crm_payments WHERE organization_id=$1 AND deal_id=$2 AND direction=$3 AND voided_at IS NULL AND id<>$4",
+            [auth.organizationId,p.deal_id,p.direction,paymentId]),
+          db.query("SELECT COALESCE(SUM(amount),0)::bigint AS amount FROM crm_payments WHERE organization_id=$1 AND deal_id=$2 AND direction=$3 AND voided_at IS NULL",
+            [auth.organizationId,p.deal_id,refundDirection])
+        ]);
+        if(Number(activeRefunds.rows[0].amount)>Number(remainingSource.rows[0].amount)){
+          await db.query("ROLLBACK");
+          return send(res,422,{error:"Нельзя отменить платёж: действующие возвраты превысят оставшуюся фактически полученную сумму."});
+        }
+      }
       await db.query("UPDATE crm_payments SET voided_at=NOW(),void_reason=$1,updated_at=NOW() WHERE id=$2",[reason,paymentId]);
       await recalculatePaymentPlans(db,auth.organizationId,p.deal_id);
       const totals=await paymentTotals(db,auth.organizationId,p.deal_id);
