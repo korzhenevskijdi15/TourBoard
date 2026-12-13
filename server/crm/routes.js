@@ -239,6 +239,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
     const db = await pool.connect();
     try {
       await db.query('BEGIN');
+      await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['crm-client-create:' + auth.organizationId]);
       if (phone || email) {
         const duplicate = await db.query(
           `SELECT id FROM clients WHERE organization_id=$1 AND (
@@ -251,6 +252,12 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       }
       await db.query('INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,$3::jsonb)',
         [clientId, auth.organizationId, JSON.stringify(payload)]);
+      await db.query(
+        `INSERT INTO crm_client_profiles
+          (id,organization_id,client_id,source,preferences,tags,companions,version,created_at,updated_at)
+         VALUES($1,$2,$3,$4,'{}'::jsonb,'[]'::jsonb,'[]'::jsonb,1,NOW(),NOW())`,
+        [makeId("crm_profile"), auth.organizationId, clientId, source || null]
+      );
       await db.query(
         `INSERT INTO crm_events(id,organization_id,client_id,type,actor_id,source,payload)
          VALUES($1,$2,$3,'client_created',$4,'user',$5::jsonb)`,
