@@ -392,6 +392,11 @@ async function main() {
     assert.equal(financeAfterPartial.payload.plans[0].status, "partial");
     assert.equal(financeAfterPartial.payload.plans[0].balance, 6000);
     assert.equal(financeAfterPartial.payload.customer.balance, 6000);
+    const excessiveRefund = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payments", {
+      direction: "agency_to_customer", amount: 5000, paidAt: "2026-12-13T10:30:00.000Z",
+      method: "bank", reason: "Возврат сверх полученного"
+    });
+    assert.equal(excessiveRefund.statusCode, 422, "Refunds must not exceed the actual received amount");
     const cancelPaidPlan = await invokeCrm("PATCH", "/api/crm/payment-plans/" + planId, {
       version: 1, cancel: true, reason: "Попытка отмены оплаченного плана"
     });
