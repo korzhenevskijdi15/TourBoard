@@ -59,7 +59,7 @@ async function main() {
 
     const firstCaptureAt = new Date("2026-03-01T22:30:00.000Z");
     const firstCapture = await captureFinancialSnapshots(pool, firstCaptureAt);
-    assert.equal(firstCapture.inserted, 2, "One organization and one manager snapshot should be inserted");
+    assert.equal(firstCapture.rows.filter(row => row.organization_id === organizationId).length, 2, "One organization and one manager snapshot should be inserted for the test organization");
     const organizationHistory = await listFinancialSnapshots(pool, {
       organizationId, scopeType: "organization", managerId: null,
       from: "2026-03-02", to: "2026-03-02"
@@ -90,7 +90,7 @@ async function main() {
     assert.equal(afterRepeat[0].customer_debt, 600000, "The first daily snapshot is immutable");
 
     const secondCapture = await captureFinancialSnapshots(pool, new Date("2026-03-02T22:30:00.000Z"));
-    assert.equal(secondCapture.inserted, 2, "The next local date should produce a fresh organization and manager snapshot");
+    assert.equal(secondCapture.rows.filter(row => row.organization_id === organizationId).length, 2, "The next local date should produce a fresh organization and manager snapshot");
     const history = await listFinancialSnapshots(pool, {
       organizationId, scopeType: "organization", managerId: null,
       from: "2026-03-02", to: "2026-03-03"
