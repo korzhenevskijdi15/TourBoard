@@ -23,7 +23,16 @@ function main() {
   assert.equal(cleaned.note, "обычный комментарий");
   assert.equal(cleanDraft("x".repeat(12000)).length, 10000);
   assert.equal(cleanDraft({ deep: { deeper: { value: true } } }).deep.deeper.value, true);
-  const { buildReportStages, REPORT_STAGE_ORDER } = require("../crm/extended-routes");
+  const { buildReportStages, resolveReportAnalyticsLevel, REPORT_STAGE_ORDER } = require("../crm/extended-routes");
+  assert.equal(resolveReportAnalyticsLevel({ name: "Агентство", analyticsLevel: "basic" }), "basic",
+    "An explicit basic analytics setting must override the tariff name");
+  assert.equal(resolveReportAnalyticsLevel({ name: "Команда", analyticsLevel: "extended" }), "extended",
+    "An explicit extended analytics setting must override the tariff name");
+  assert.equal(resolveReportAnalyticsLevel({ name: "Агентство", analyticsLevel: "unknown" }), "none",
+    "An unknown explicit analytics level must not silently grant extended access");
+  assert.equal(resolveReportAnalyticsLevel({ name: "Агентство" }), "extended",
+    "Legacy tariffs without analyticsLevel retain name-based compatibility");
+  assert.equal(resolveReportAnalyticsLevel({ name: "Старт" }), "none");
   const stages = buildReportStages([
     { stage: "new_lead", deals: 10, sales: 0 },
     { stage: "collection_sent", deals: 8, sales: 100000 },
