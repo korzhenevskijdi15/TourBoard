@@ -23,6 +23,21 @@ function main() {
   assert.equal(cleaned.note, "обычный комментарий");
   assert.equal(cleanDraft("x".repeat(12000)).length, 10000);
   assert.equal(cleanDraft({ deep: { deeper: { value: true } } }).deep.deeper.value, true);
+  const { buildReportStages, REPORT_STAGE_ORDER } = require("../crm/extended-routes");
+  const stages = buildReportStages([
+    { stage: "new_lead", deals: 10, sales: 0 },
+    { stage: "collection_sent", deals: 8, sales: 100000 },
+    { stage: "discussion", deals: 6, sales: 200000 },
+    { stage: "booking", deals: 4, sales: 800000 },
+    { stage: "refused", deals: 2, sales: 50000 }
+  ]);
+  assert.deepEqual(stages.map(row => row.stage), REPORT_STAGE_ORDER);
+  assert.equal(stages.find(row => row.stage === "collection_sent").conversion_from_previous, 80);
+  assert.equal(stages.find(row => row.stage === "discussion").conversion_from_previous, 75);
+  assert.equal(stages.find(row => row.stage === "booking").conversion_from_previous, 66.67);
+  assert.equal(stages.find(row => row.stage === "refused").conversion_from_previous, 20);
+  assert.equal(stages.find(row => row.stage === "payment").conversion_from_previous, null);
+  assert.equal(stages.find(row => row.stage === "booking").sales, 800000);
   console.log("CRM extended route helper tests passed.");
 }
 
