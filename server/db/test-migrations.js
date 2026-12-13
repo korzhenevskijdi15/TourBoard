@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { Pool } = require("pg");
 const { PostgresStore } = require("./postgres-store");
+const { processInboxItem } = require("../crm/worker");
 
 async function main() {
   const connectionString = process.env.DATABASE_URL;
@@ -39,7 +40,8 @@ async function main() {
     "018_tbank_payment_attempts.sql",
     "019_tbank_full_refunds.sql",
     "020_refunded_order_history_status.sql",
-    "021_crm_foundation.sql"
+    "021_crm_foundation.sql",
+    "022_crm_operations.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });
@@ -217,6 +219,12 @@ async function main() {
     const crmUser = "ci-crm-user-" + process.pid;
     const crmClient = "ci-crm-client-" + process.pid;
     const crmDeal = "ci-crm-deal-" + process.pid;
+    const crmInboxId = "ci-crm-inbox-" + process.pid;
+    await bootstrap.query(
+      "INSERT INTO crm_inbox(id,organization_id,request_id,dedupe_key,payload,status,next_attempt_at) VALUES($1,$2,$3,$4,$5::jsonb,'processing',NOW())",
+      [crmInboxId, crmOrg, "ci-request-" + process.pid, "ci-dedupe-inbox-" + process.pid,
+        JSON.stringify({ client: { name: "Inbox client", phone: "+7 900 000 00 01", email: "inbox-ci@example.test" }, offer: { hotel: "Test hotel", date: "2027-01-10" } })]
+    );
     const crmPlan = "ci-crm-plan-" + process.pid;
     const otherCrmOrg = "ci-crm-other-org-" + process.pid;
     await bootstrap.query("INSERT INTO organizations(id,admin_id,payload) VALUES($1,$1,'{}'::jsonb)", [crmOrg]);
@@ -552,6 +560,18 @@ async function main() {
     const financeAfterRetentionChange = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
     assert.equal(financeAfterRetentionChange.payload.operatorSettlement.closed, false);
     assert.equal(financeAfterRetentionChange.payload.commission.actual, null);
+
+    await processInboxItem(store.pool, { id: crmInboxId, organization_id: crmOrg, attempts: 1 });
+    const processedInbox = await bootstrap.query("SELECT status,processed_at FROM crm_inbox WHERE id=$1", [crmInboxId]);
+    assert.equal(processedInbox.rows[0].status, "processed", "Inbox worker must mark a successfully processed request");
+    assert.ok(processedInbox.rows[0].processed_at, "Inbox worker must record processing time");
+    const inboxDeals = await bootstrap.query("SELECT COUNT(*)::int AS count FROM crm_deals WHERE organization_id=$1 AND source='website_request'", [crmOrg]);
+    assert.equal(inboxDeals.rows[0].count, 1, "A public request must create one CRM deal");
+    const inboxTasks = await bootstrap.query("SELECT COUNT(*)::int AS count FROM crm_tasks WHERE organization_id=$1 AND source='inbox'", [crmOrg]);
+    assert.equal(inboxTasks.rows[0].count, 1, "A public request must create one contact task");
+    await processInboxItem(store.pool, { id: crmInboxId, organization_id: crmOrg, attempts: 2 });
+    const inboxDealsAfterRepeat = await bootstrap.query("SELECT COUNT(*)::int AS count FROM crm_deals WHERE organization_id=$1 AND source='website_request'", [crmOrg]);
+    assert.equal(inboxDealsAfterRepeat.rows[0].count, 1, "Reprocessing a completed inbox item must not create duplicate deals");
 
     const shareClientColumn = await bootstrap.query(
       "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='analytics_shares' AND column_name='client_id'"
