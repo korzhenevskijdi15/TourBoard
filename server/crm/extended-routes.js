@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("crypto");
+const { listFinancialSnapshots } = require("./financial-snapshots");
 
 const DEFAULT_SETTINGS = {
   managers_can_view_all_deals: false,
@@ -574,8 +575,21 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       effectiveness = result.rows;
     }
 
+    const todayParts = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+    const todayValues = Object.fromEntries(todayParts.filter(part => part.type !== "literal").map(part => [part.type, part.value]));
+    const localToday = todayValues.year + "-" + todayValues.month + "-" + todayValues.day;
+    const historyDefaultFrom = new Date(Date.parse(localToday + "T00:00:00.000Z") - 29 * 86400000).toISOString().slice(0, 10);
+    const financialHistory = await listFinancialSnapshots(pool, {
+      organizationId: authUser.organizationId,
+      scopeType: manager ? "manager" : "organization",
+      managerId: manager ? authUser.user.id : null,
+      from: from || historyDefaultFrom,
+      to: to || localToday
+    });
+
     const result = {
       period: { from: from || null, to: to || null, timeZone },
+      financialHistory,
       stages, activity, sales: sales.rows[0],
       finance: { ...financial.rows[0], customer_overpayment: financial.rows[0]?.customer_refund_due },
       lossReasons: lossReasons.rows.map(row => ({ reason: row.reason, deals: Number(row.deals) || 0,
@@ -602,7 +616,8 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
         ["Комиссия","Фактическая, коп.",financial.rows[0].actual_commission],
         ...lossReasons.rows.map(row => ["Отказы",row.reason,row.deals]),
         ...overdue.map(row => ["Просрочки",row.direction + " / " + row.age_bucket,row.amount]),
-        ...effectiveness.map(item => ["Эффективность",item.dimension + " / " + item.label,String(item.deals) + " сделок; " + String(item.sales_amount) + " коп."])
+        ...effectiveness.map(item => ["Эффективность",item.dimension + " / " + item.label,String(item.deals) + " сделок; " + String(item.sales_amount) + " коп."]),
+        ...financialHistory.map(item => ["Динамика задолженности",item.date,"Туристы: " + item.customer_debt + "; оператор: " + item.operator_balance + "; возврат: " + item.customer_refund_due])
       ];
       const csv = rows.map(row => row.map(value => {
         let v = String(value ?? "");
