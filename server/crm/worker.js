@@ -89,8 +89,8 @@ async function processInboxItem(pool, item) {
       const dealId = makeId("crm_deal");
       const offer = object(payload.offer);
       await db.query(
-        "INSERT INTO crm_deals(id,organization_id,client_id,manager_id,stage,destination,source) VALUES($1,$2,$3,$4,'new_lead',$5,'website_request')",
-        [dealId, row.organization_id, clientId, managerId, String(offer.destination || offer.hotel || payload.collectionTitle || "").trim().slice(0, 200) || null]
+        "INSERT INTO crm_deals(id,organization_id,client_id,manager_id,stage,destination,source) VALUES($1,$2,$3,$4,'new_lead',$5,$6)",
+        [dealId, row.organization_id, clientId, managerId, String(offer.destination || offer.hotel || payload.collectionTitle || "").trim().slice(0, 200) || null, linkForwarded ? "forwarded_share_request" : "website_request"]
       );
       deal = { id: dealId, stage: "new_lead", manager_id: managerId };
       if (Object.keys(offer).length) {
