@@ -63,6 +63,7 @@ jobs:
           node --check server/crm/extended-routes.js
           node --check server/crm/financial-snapshots.js
           node --check server/db/test-crm-reports.js
+          node --check server/db/test-crm-extended.js
           node --check server/db/test-subscription-access.js
           node --check server/db/test-time-zone.js
       - name: Install server dependencies
