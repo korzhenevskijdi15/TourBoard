@@ -168,6 +168,21 @@ async function runAutomations(pool) {
       }
     }
 
+    const contacts = await pool.query(
+      `SELECT e.id,e.share_id,e.created_at,dc.deal_id,dc.client_id
+       FROM analytics_events e JOIN crm_deal_collections dc
+         ON dc.share_id=e.share_id AND dc.organization_id=e.organization_id
+       WHERE e.organization_id=$1 AND e.event_type='contact_click'
+         AND COALESCE(e.payload->>'viewerUserId','')='' AND e.created_at>=NOW()-INTERVAL '30 days'
+         AND NOT EXISTS (SELECT 1 FROM crm_events ce WHERE ce.organization_id=e.organization_id
+           AND ce.type='contact_clicked' AND ce.payload->>'analyticsEventId'=e.id)
+       ORDER BY e.created_at DESC LIMIT 100`, [orgId]
+    );
+    for (const event of contacts.rows) {
+      await pool.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,share_id,type,source,payload) VALUES($1,$2,$3,$4,$5,'contact_clicked','signal',$6::jsonb)",
+        [makeId("crm_event"), orgId, event.deal_id, event.client_id, event.share_id, JSON.stringify({ analyticsEventId: event.id, clickedAt: event.created_at })]);
+    }
+
     const noOpen = await pool.query(
       `SELECT dc.deal_id,dc.client_id,dc.share_id,d.manager_id
        FROM crm_deal_collections dc JOIN crm_deals d ON d.id=dc.deal_id AND d.organization_id=dc.organization_id
