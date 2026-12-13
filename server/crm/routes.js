@@ -27,13 +27,13 @@ function httpError(statusCode, message, code) {
   return error;
 }
 
-function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
+function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
   if (!pool || typeof read !== "function" || typeof requireCrmUser !== "function" ||
       typeof send !== "function" || typeof body !== "function") {
     throw new TypeError("CRM handler dependencies are required");
   }
 
-  const handleExtended = createCrmExtendedHandler({ pool, read, requireCrmUser, send, body });
+  const handleExtended = createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, body });
 
   async function hasCrmData(organizationId) {
     const result = await pool.query(
