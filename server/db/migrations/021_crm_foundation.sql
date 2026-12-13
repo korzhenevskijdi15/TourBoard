@@ -182,11 +182,7 @@ CREATE TABLE crm_payments (
   FOREIGN KEY (plan_id, deal_id, organization_id, direction)
     REFERENCES crm_payment_plans(id, deal_id, organization_id, direction),
   FOREIGN KEY (created_by, organization_id) REFERENCES users(id, organization_id),
-  CHECK (
-    (direction IN ('customer_to_agency', 'agency_to_operator') AND plan_id IS NOT NULL)
-    OR direction IN ('agency_to_customer', 'operator_to_agency')
-    OR plan_id IS NULL
-  ),
+  CHECK (direction IN ('customer_to_agency', 'agency_to_operator') OR plan_id IS NULL),
   CHECK ((voided_at IS NULL AND void_reason IS NULL)
       OR (voided_at IS NOT NULL AND NULLIF(BTRIM(void_reason), '') IS NOT NULL))
 );
