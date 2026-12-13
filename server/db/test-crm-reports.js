@@ -1,0 +1,113 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { Pool } = require("pg");
+const { captureFinancialSnapshots, listFinancialSnapshots } = require("../crm/financial-snapshots");
+
+async function main() {
+  const connectionString = process.env.DATABASE_URL;
+  assert.ok(connectionString, "DATABASE_URL must point to a disposable migrated test database");
+  const pool = new Pool({ connectionString, max: 2 });
+  const suffix = String(process.pid) + "-" + Date.now();
+  const organizationId = "ci-crm-snapshot-org-" + suffix;
+  const managerId = "ci-crm-snapshot-manager-" + suffix;
+  const clientId = "ci-crm-snapshot-client-" + suffix;
+  const bookingDealId = "ci-crm-snapshot-booking-" + suffix;
+  const refusedDealId = "ci-crm-snapshot-refused-" + suffix;
+  const customerPlanId = "ci-crm-snapshot-customer-plan-" + suffix;
+  const operatorPlanId = "ci-crm-snapshot-operator-plan-" + suffix;
+  const retentionPlanId = "ci-crm-snapshot-retention-plan-" + suffix;
+  const customerPaymentId = "ci-crm-snapshot-customer-payment-" + suffix;
+  const operatorPaymentId = "ci-crm-snapshot-operator-payment-" + suffix;
+  const refundPaymentId = "ci-crm-snapshot-refund-payment-" + suffix;
+  try {
+    await pool.query(
+      "INSERT INTO organizations(id,admin_id,payload) VALUES($1,$2,$3::jsonb)",
+      [organizationId, managerId, JSON.stringify({ timeZone: "Europe/Moscow" })]
+    );
+    await pool.query(
+      "INSERT INTO users(id,organization_id,role,payload) VALUES($1,$2,'manager',$3::jsonb)",
+      [managerId, organizationId, JSON.stringify({ name: "Snapshot manager" })]
+    );
+    await pool.query(
+      "INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,$3::jsonb)",
+      [clientId, organizationId, JSON.stringify({ name: "Snapshot client" })]
+    );
+    await pool.query(
+      "INSERT INTO crm_deals(id,organization_id,client_id,manager_id,stage,sale_amount,retention_amount) VALUES($1,$2,$3,$4,'booking',1000000,NULL)",
+      [bookingDealId, organizationId, clientId, managerId]
+    );
+    await pool.query(
+      "INSERT INTO crm_deals(id,organization_id,client_id,manager_id,stage,sale_amount,retention_amount) VALUES($1,$2,$3,$4,'refused',500000,100000)",
+      [refusedDealId, organizationId, clientId, managerId]
+    );
+    await pool.query(
+      "INSERT INTO crm_payment_plans(id,organization_id,deal_id,direction,amount,due_at) VALUES" +
+      "($1,$2,$3,'customer_to_agency',1000000,NOW())," +
+      "($4,$2,$3,'agency_to_operator',700000,NOW())," +
+      "($5,$2,$6,'customer_to_agency',100000,NOW())",
+      [customerPlanId, organizationId, bookingDealId, operatorPlanId, retentionPlanId, refusedDealId]
+    );
+    await pool.query(
+      "INSERT INTO crm_payments(id,organization_id,deal_id,plan_id,direction,amount,paid_at) VALUES" +
+      "($1,$2,$3,$4,'customer_to_agency',400000,NOW())," +
+      "($5,$2,$3,$6,'agency_to_operator',200000,NOW())," +
+      "($7,$2,$8,$9,'customer_to_agency',150000,NOW())",
+      [customerPaymentId, organizationId, bookingDealId, customerPlanId, operatorPaymentId, operatorPlanId, refundPaymentId, refusedDealId, retentionPlanId]
+    );
+
+    const firstCaptureAt = new Date("2026-03-01T22:30:00.000Z");
+    const firstCapture = await captureFinancialSnapshots(pool, firstCaptureAt);
+    assert.equal(firstCapture.inserted, 2, "One organization and one manager snapshot should be inserted");
+    const organizationHistory = await listFinancialSnapshots(pool, {
+      organizationId, scopeType: "organization", managerId: null,
+      from: "2026-03-02", to: "2026-03-02"
+    });
+    const managerHistory = await listFinancialSnapshots(pool, {
+      organizationId, scopeType: "manager", managerId,
+      from: "2026-03-02", to: "2026-03-02"
+    });
+    assert.equal(organizationHistory.length, 1);
+    assert.equal(managerHistory.length, 1);
+    assert.equal(organizationHistory[0].date, "2026-03-02", "Snapshot date must use the organization's time zone");
+    for (const snapshot of [organizationHistory[0], managerHistory[0]]) {
+      assert.equal(snapshot.customer_debt, 600000, "Customer debt is target less net receipts");
+      assert.equal(snapshot.operator_balance, 500000, "Operator balance is planned settlement less net payments");
+      assert.equal(snapshot.customer_refund_due, 50000, "Refund due is net receipts above the retention amount");
+      assert.equal(snapshot.customer_debt_deals, 1);
+      assert.equal(snapshot.operator_debt_deals, 1);
+      assert.equal(snapshot.refund_due_deals, 1);
+    }
+
+    await pool.query("UPDATE crm_payments SET amount=900000 WHERE id=$1", [customerPaymentId]);
+    const repeatedCapture = await captureFinancialSnapshots(pool, firstCaptureAt);
+    assert.equal(repeatedCapture.inserted, 0, "A second run on the same local date must not overwrite the daily snapshot");
+    const afterRepeat = await listFinancialSnapshots(pool, {
+      organizationId, scopeType: "organization", managerId: null,
+      from: "2026-03-02", to: "2026-03-02"
+    });
+    assert.equal(afterRepeat[0].customer_debt, 600000, "The first daily snapshot is immutable");
+
+    const secondCapture = await captureFinancialSnapshots(pool, new Date("2026-03-02T22:30:00.000Z"));
+    assert.equal(secondCapture.inserted, 2, "The next local date should produce a fresh organization and manager snapshot");
+    const history = await listFinancialSnapshots(pool, {
+      organizationId, scopeType: "organization", managerId: null,
+      from: "2026-03-02", to: "2026-03-03"
+    });
+    assert.equal(history.length, 2);
+    assert.deepEqual(history.map(row => row.date), ["2026-03-02", "2026-03-03"]);
+    assert.equal(history[1].customer_debt, 100000, "The next daily snapshot must reflect changed receipts");
+    assert.equal(history[1].customer_refund_due, 50000);
+    console.log("CRM financial snapshot integration tests passed: organization time zone, organization/manager scopes, debt/refund balances, daily idempotency and history.");
+  } finally {
+    await pool.query("DELETE FROM organizations WHERE id=$1", [organizationId]).catch(() => {});
+    await pool.query("DELETE FROM clients WHERE id=$1", [clientId]).catch(() => {});
+    await pool.query("DELETE FROM users WHERE id=$1", [managerId]).catch(() => {});
+    await pool.end();
+  }
+}
+
+main().catch(error => {
+  console.error("CRM financial snapshot integration tests failed:", error);
+  process.exitCode = 1;
+});
