@@ -70,7 +70,7 @@ class PostgresStore {
       db.users = Object.fromEntries(users.rows.map(row => [row.id, row.payload]));
       db.clients = Object.fromEntries(clients.rows.map(row => [row.id, row.payload]));
       db.collections = Object.fromEntries(collections.rows.map(row => [row.id, row.payload]));
-      db.analyticsShares = Object.fromEntries(shares.rows.map(row => [row.id, { ...row.payload, clientId: row.client_id || row.payload?.clientId || null }]));
+      db.analyticsShares = Object.fromEntries(shares.rows.map(row => [row.id, { ...row.payload, clientId: row.client_id || null }]));
       db.analyticsEvents = events.rows.map(row => row.payload);
       await client.query("COMMIT");
       return db;
