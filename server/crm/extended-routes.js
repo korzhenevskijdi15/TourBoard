@@ -613,19 +613,44 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       const deal = dealResult.rows[0];
       if (authUser.user.role === "manager" && deal.manager_id && deal.manager_id !== authUser.user.id) throw err(404, "Сделка не найдена");
       if (req.method === "POST") {
-        const shareId = String(input.shareId || "");
-        if (!shareId) throw err(400, "Укажите персональную ссылку подборки");
-        const share = await db.query(
-          "SELECT id,collection_id,client_id,payload FROM analytics_shares WHERE id=$1 AND organization_id=$2",
-          [shareId, authUser.organizationId]
-        );
-        if (!share.rowCount) throw err(404, "Ссылка подборки не найдена");
-        const row = share.rows[0];
-        if (row.client_id && row.client_id !== deal.client_id) throw err(422, "Персональная ссылка создана для другого клиента");
-        const collection = row.collection_id ? await db.query(
-          "SELECT id,owner_id,client_id,payload FROM collections WHERE id=$1 AND organization_id=$2",
-          [row.collection_id, authUser.organizationId]
-        ) : { rows: [] };
+        let shareId = String(input.shareId || "");
+        let generatedToken = null;
+        let row;
+        let collection;
+        if (shareId) {
+          const share = await db.query(
+            "SELECT id,collection_id,client_id,payload FROM analytics_shares WHERE id=$1 AND organization_id=$2",
+            [shareId, authUser.organizationId]
+          );
+          if (!share.rowCount) throw err(404, "Ссылка подборки не найдена");
+          row = share.rows[0];
+          if (row.client_id && row.client_id !== deal.client_id) throw err(422, "Персональная ссылка создана для другого клиента");
+          collection = row.collection_id ? await db.query(
+            "SELECT id,owner_id,client_id,payload FROM collections WHERE id=$1 AND organization_id=$2",
+            [row.collection_id, authUser.organizationId]
+          ) : { rows: [] };
+        } else {
+          const collectionId = String(input.collectionId || "");
+          if (!collectionId) throw err(400, "Укажите shareId существующей ссылки или collectionId для создания персональной ссылки");
+          collection = await db.query("SELECT id,owner_id,client_id,payload FROM collections WHERE id=$1 AND organization_id=$2", [collectionId, authUser.organizationId]);
+          if (!collection.rowCount) throw err(404, "Подборка не найдена");
+          if (collection.rows[0].client_id && collection.rows[0].client_id !== deal.client_id) throw err(422, "Подборка назначена другому клиенту");
+          shareId = id("share");
+          generatedToken = crypto.randomBytes(24).toString("hex");
+          const managerId = authUser.user.role === "manager" ? authUser.user.id : (input.managerId ? String(input.managerId) : null);
+          if (managerId) {
+            const manager = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager'", [managerId, authUser.organizationId]);
+            if (!manager.rowCount) throw err(400, "Ответственный менеджер не найден");
+          }
+          const sharePayload = {
+            id: shareId, collectionId, organizationId: authUser.organizationId, clientId: deal.client_id,
+            managerId, source: "crm", tokenHash: crypto.createHash("sha256").update(generatedToken).digest("hex"),
+            createdAt: new Date().toISOString()
+          };
+          await db.query("INSERT INTO analytics_shares(id,collection_id,organization_id,client_id,created_at,payload) VALUES($1,$2,$3,$4,$5,$6::jsonb)",
+            [shareId, collectionId, authUser.organizationId, deal.client_id, sharePayload.createdAt, JSON.stringify(sharePayload)]);
+          row = { id: shareId, collection_id: collectionId, client_id: deal.client_id, payload: sharePayload };
+        }
         if (!collection.rows[0]) throw err(404, "Подборка не найдена");
         if (authUser.user.role === "manager" && collection.rows[0].owner_id && collection.rows[0].owner_id !== authUser.user.id) throw err(403, "Нет доступа к этой подборке");
         const title = String(obj(collection.rows[0].payload).title || obj(collection.rows[0].payload).name || "Подборка").slice(0, 300);
@@ -639,7 +664,13 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
         await db.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,share_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,$5,'deal_collection_linked',$6,'user',$7::jsonb)",
           [id("crm_event"), authUser.organizationId, dealId, deal.client_id, shareId, authUser.user.id, JSON.stringify({ shareId, collectionId: row.collection_id, title, channel: input.channel || null })]);
         await db.query("COMMIT");
-        return send(res, 201, { dealId, shareId, collectionId: row.collection_id, title, sentAt: sentAt?.toISOString() || null });
+        if (generatedToken && typeof read === "function" && typeof write === "function") {
+          const state = read() || {};
+          state.analyticsShares = state.analyticsShares || {};
+          state.analyticsShares[shareId] = row.payload;
+          await Promise.resolve(write(state)).catch(error => console.error("CRM share app-state sync failed:", error.message));
+        }
+        return send(res, 201, { dealId, shareId, collectionId: row.collection_id, title, sentAt: sentAt?.toISOString() || null, token: generatedToken, trackingPath: generatedToken ? "/s/" + generatedToken : null });
       }
       const shareId = String(input.shareId || new URL(req.url, "http://localhost").searchParams.get("shareId") || "");
       if (!shareId) throw err(400, "Укажите shareId");
