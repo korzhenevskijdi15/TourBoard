@@ -507,6 +507,24 @@ async function main() {
     assert.deepEqual(fullSettlementHistory.rows.map(row => row.type), [
       "operator_settlement_closed","operator_settlement_reopened","operator_settlement_closed","operator_settlement_reopened"
     ]);
+    const closeBeforeOperatorRefund = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/operator-settlement/close", {
+      finalAmount: 2550, confirm: true
+    });
+    assert.equal(closeBeforeOperatorRefund.statusCode, 200);
+    const operatorRefundAfterClose = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payments", {
+      direction: "operator_to_agency", amount: 500, paidAt: "2026-12-13T14:00:00.000Z",
+      method: "bank", reason: "Возврат части оплаты оператором"
+    });
+    assert.equal(operatorRefundAfterClose.statusCode, 201);
+    const reopenedAfterOperatorRefund = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
+    assert.equal(reopenedAfterOperatorRefund.payload.operatorSettlement.closed, false);
+    assert.equal(reopenedAfterOperatorRefund.payload.commission.actual, null);
+    const refundReopenEvent = await bootstrap.query(
+      "SELECT payload FROM crm_events WHERE deal_id=$1 AND type='operator_settlement_reopened' ORDER BY created_at DESC LIMIT 1",
+      [financeDealId]
+    );
+    assert.equal(refundReopenEvent.rows[0].payload.action, "operator_refund_recorded");
+    assert.equal(refundReopenEvent.rows[0].payload.reason, "Возврат части оплаты оператором");
 
     const shareClientColumn = await bootstrap.query(
       "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='analytics_shares' AND column_name='client_id'"
