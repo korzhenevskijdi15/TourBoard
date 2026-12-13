@@ -1844,10 +1844,11 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
     const access=crmAccessState(read(),admin,{hasCrmData:true});
     const inboxStatus=access.allowed&&access.canWrite?"pending":"deferred";
     const shareToken=requestPayload.shareToken,share=shareToken?findAnalyticsShare(db,shareToken):null;
-    await pgStore.pool.query(
-     "INSERT INTO crm_inbox(id,organization_id,request_id,dedupe_key,share_id,payload,status,attempts,next_attempt_at) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,0,CASE WHEN $7='pending' THEN NOW() ELSE NULL END) ON CONFLICT(organization_id,request_id) DO NOTHING",
+    const inboxInsert=await pgStore.pool.query(
+     "INSERT INTO crm_inbox(id,organization_id,request_id,dedupe_key,share_id,payload,status,attempts,next_attempt_at) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,0,CASE WHEN $7='pending' THEN NOW() ELSE NULL END) ON CONFLICT(organization_id,request_id) DO NOTHING RETURNING id",
      ["crm_inbox_"+crypto.randomBytes(12).toString("hex"),adminId,requestId,requestDedupeKey,share?.id||null,JSON.stringify(requestPayload),inboxStatus]
     );
+    if(!inboxInsert.rowCount)return send(res,200,{ok:true,duplicate:true,requestId,message:"Запрос уже зарегистрирован"});
    }catch(inboxError){console.error("CRM inbox persistence error:",inboxError.message);}
 
    const transport=resetMailTransport("offers"),from=mailFrom("offers");
