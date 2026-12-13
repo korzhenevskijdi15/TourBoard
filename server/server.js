@@ -296,7 +296,7 @@ function read(){if(dbCache)return dbCache;try{return JSON.parse(fs.readFileSync(
 function write(db,options={}){const snapshot=JSON.parse(JSON.stringify(db));if(pgStore&&options.organizationDeletion){pendingDbWrite=pendingDbWrite.catch(()=>{}).then(()=>pgStore.persist(snapshot,options)).then(()=>{dbCache=db;try{const tmp=DATA+"."+process.pid+".tmp";fs.writeFileSync(tmp,JSON.stringify(snapshot,null,2),"utf8");fs.renameSync(tmp,DATA)}catch(error){console.error("Local snapshot refresh after organization deletion failed:",error.message)}});return pendingDbWrite}dbCache=db;const tmp=DATA+"."+process.pid+".tmp";fs.writeFileSync(tmp,JSON.stringify(snapshot,null,2),"utf8");fs.renameSync(tmp,DATA);if(pgStore)pendingDbWrite=pendingDbWrite.catch(()=>{}).then(()=>pgStore.persist(snapshot,options));return pendingDbWrite}
 function analyticsTokenHash(token){return crypto.createHash("sha256").update(String(token)).digest("hex")}
 function findAnalyticsShare(db,token){if(!/^[a-f0-9]{48}$/.test(String(token||"")))return null;const hash=analyticsTokenHash(token);return Object.values(db.analyticsShares||{}).find(x=>x.tokenHash===hash)||null}
-function recordAnalyticsEvent(db,share,type,details={}){db.analyticsEvents=db.analyticsEvents||[];db.analyticsEvents.push({id:crypto.randomBytes(10).toString("hex"),shareId:share.id,collectionId:share.collectionId,clientId:share.clientId,managerId:share.managerId||null,organizationId:share.organizationId||null,source:share.source,type,offerIndex:Number.isInteger(details.offerIndex)?details.offerIndex:null,createdAt:new Date().toISOString()});if(db.analyticsEvents.length>200000)db.analyticsEvents.splice(0,db.analyticsEvents.length-200000)}
+function recordAnalyticsEvent(db,share,type,details={}){db.analyticsEvents=db.analyticsEvents||[];db.analyticsEvents.push({id:crypto.randomBytes(10).toString("hex"),shareId:share.id,collectionId:share.collectionId,clientId:share.clientId,managerId:share.managerId||null,organizationId:share.organizationId||null,source:share.source,type,offerIndex:Number.isInteger(details.offerIndex)?details.offerIndex:null,viewerUserId:details.viewerUserId||null,createdAt:new Date().toISOString()});if(db.analyticsEvents.length>200000)db.analyticsEvents.splice(0,db.analyticsEvents.length-200000)}
 async function waitForDatabaseWrite(res){try{await pendingDbWrite;return true}catch(error){console.error("PostgreSQL persistence error:",error.message);if(!res.writableEnded){res.writeHead(503,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});res.end(JSON.stringify({error:"Не удалось сохранить данные в PostgreSQL"}))}return false}}
 function send(res,status,obj,headers={}){pendingDbWrite.then(()=>{if(res.writableEnded)return;res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers});res.end(JSON.stringify(obj))}).catch(error=>{console.error("PostgreSQL persistence error:",error.message);if(!res.writableEnded){res.writeHead(503,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});res.end(JSON.stringify({error:"Не удалось сохранить данные в PostgreSQL"}))}})}
 function applyCors(req,res){
@@ -470,7 +470,7 @@ const app=http.createServer(async(req,res)=>{
  if(req.method==="GET"&&u.pathname.startsWith("/s/")){
   const token=decodeURIComponent(u.pathname.slice(3)),share=findAnalyticsShare(db,token);
   if(!share||!db.collections?.[share.collectionId]){res.writeHead(404,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"});return res.end("Ссылка не найдена или устарела")}
-  recordAnalyticsEvent(db,share,"share_click");
+  recordAnalyticsEvent(db,share,"share_click",{viewerUserId:currentUser(req)?.id||null});
   const booking=u.searchParams.get("booking")==="1",offerIndex=Number(u.searchParams.get("offerIndex"));
   if(booking&&Number.isInteger(offerIndex)&&offerIndex>=0){
    const collection=db.collections[share.collectionId];
@@ -502,14 +502,14 @@ const app=http.createServer(async(req,res)=>{
  if(req.method==="POST"&&u.pathname==="/api/analytics/view"){
   try{const input=await body(req),token=String(input.token||""),share=findAnalyticsShare(db,token),collectionId=String(input.collectionId||"");
    if(!share||share.collectionId!==collectionId||!db.collections?.[collectionId])return send(res,404,{error:"Отслеживаемая ссылка не найдена"});
-   recordAnalyticsEvent(db,share,"page_view");write(db);return send(res,200,{ok:true});
+   recordAnalyticsEvent(db,share,"page_view",{viewerUserId:currentUser(req)?.id||null});write(db);return send(res,200,{ok:true});
   }catch(e){return send(res,400,{error:"Не удалось записать событие"})}
  }
  if(req.method==="POST"&&u.pathname==="/api/analytics/action"){
   try{const input=await body(req),token=String(input.token||""),share=findAnalyticsShare(db,token),collectionId=String(input.collectionId||""),action=String(input.action||"");
    if(!share||share.collectionId!==collectionId||!db.collections?.[collectionId])return send(res,404,{error:"Отслеживаемая ссылка не найдена"});
    if(!["booking_click","contact_click","object_link_click","outbound_click"].includes(action))return send(res,400,{error:"Неизвестное событие"});
-   recordAnalyticsEvent(db,share,action);write(db);return send(res,200,{ok:true});
+   recordAnalyticsEvent(db,share,action,{viewerUserId:currentUser(req)?.id||null});write(db);return send(res,200,{ok:true});
   }catch(e){return send(res,400,{error:"Не удалось записать событие"})}
  }
  if(req.method==="GET"&&u.pathname==="/api/auth/status")return send(res,200,{setupRequired:!Object.values(db.users||{}).some(x=>x.role==="admin")&&!Object.values(db.users||{}).some(x=>x.role==="creator")});
