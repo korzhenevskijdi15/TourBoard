@@ -433,10 +433,35 @@ function createCrmExtendedHandler({ pool, read, requireCrmUser, send, body }) {
        LEFT JOIN operator_plans op ON op.deal_id=d.id
        WHERE d.organization_id=$1 ${scope}`, params
     );
-    const result = { period: { from: from || null, to: to || null }, stages: summary.rows, activity: activity.rows[0], sales: sales.rows[0], finance: financial.rows[0], scope: manager ? "own" : "organization", level: advanced ? "extended" : "basic" };
+    let breakdown = [];
+    if (advanced && !manager) {
+      const breakdownParams = [authUser.organizationId];
+      const breakdownDates = [];
+      if (from) { breakdownParams.push(from); breakdownDates.push(`e.created_at >= ${breakdownParams.length}::date`); }
+      if (to) { breakdownParams.push(to); breakdownDates.push(`e.created_at < (${breakdownParams.length}::date + INTERVAL '1 day')`); }
+      const details = await pool.query(
+        `WITH first_sales AS (
+           SELECT DISTINCT ON (e.deal_id) e.deal_id,e.created_at,e.payload,d.manager_id,d.source,d.destination,d.sale_amount
+           FROM crm_events e JOIN crm_deals d ON d.id=e.deal_id AND d.organization_id=e.organization_id
+           WHERE e.organization_id=$1 AND e.type='deal_stage_changed' AND e.payload->>'newStage'='booking'
+           ORDER BY e.deal_id,e.created_at,e.id
+         )
+         SELECT COALESCE(u.payload->>'name',u.payload->>'username','Без ответственного') AS manager,
+           COALESCE(first_sales.source,'Не указан') AS source,
+           COALESCE(first_sales.destination,'Не указано') AS destination,
+           COUNT(*)::int AS deals,
+           COALESCE(SUM(COALESCE(NULLIF(first_sales.payload->>'saleAmount','')::bigint,first_sales.sale_amount)),0)::bigint AS sales_amount
+         FROM first_sales LEFT JOIN users u ON u.id=first_sales.manager_id AND u.organization_id=$1
+         WHERE TRUE ${breakdownDates.length ? "AND " + breakdownDates.join(" AND ") : ""}
+         GROUP BY manager,source,destination ORDER BY deals DESC,manager,source,destination LIMIT 200`,
+        breakdownParams
+      );
+      breakdown = details.rows;
+    }
+    const result = { period: { from: from || null, to: to || null }, stages: summary.rows, activity: activity.rows[0], sales: sales.rows[0], finance: financial.rows[0], breakdown, scope: manager ? "own" : "organization", level: advanced ? "extended" : "basic" };
     if (u.searchParams.get("format") === "csv") {
       if (manager) return send(res, 403, { error: "CSV-экспорт доступен только администратору" });
-      const rows = [["Этап", "Сделок", "Сумма продаж, коп."], ...summary.rows.map(r => [r.stage, r.deals, r.sales])];
+      const rows = [["Раздел", "Показатель", "Значение"], ...summary.rows.map(r => ["Воронка", r.stage, r.deals]), ["Активность", "Заявки", activity.rows[0].applications], ["Активность", "Продажи", sales.rows[0].deals], ["Продажи", "Сумма продаж, коп.", sales.rows[0].amount], ["Продажи", "Средний чек, коп.", sales.rows[0].average_amount], ["Активность", "Завершено", activity.rows[0].completed], ["Активность", "Отказы", activity.rows[0].refused], ["Долги", "Долг туристов, коп.", financial.rows[0].customer_debt], ["Долги", "Остаток оператору, коп.", financial.rows[0].operator_balance], ["Комиссия", "Ожидаемая, коп.", financial.rows[0].expected_commission], ["Комиссия", "Фактическая, коп.", financial.rows[0].actual_commission]];
       const csv = rows.map(row => row.map(value => {
         let v = String(value ?? "");
         if (/^[=+@\-]/.test(v)) v = "'" + v;
