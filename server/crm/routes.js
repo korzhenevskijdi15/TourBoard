@@ -257,6 +257,132 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
     }
   }
 
+  async function dealById(req, res, dealId, method) {
+    const preliminary = requireCrmUser(req, res, { hasCrmData: true });
+    if (!preliminary) return true;
+    const present = await hasCrmData(preliminary.organizationId);
+    const auth = requireCrmUser(req, res, { hasCrmData: present, write: method === "PATCH" });
+    if (!auth) return true;
+
+    const settings = await pool.query(
+      "SELECT managers_can_view_all_deals FROM crm_settings WHERE organization_id=$1",
+      [auth.organizationId]
+    );
+    const managerCanViewAll = settings.rows[0]?.managers_can_view_all_deals === true;
+    const dbClient = await pool.connect();
+    try {
+      await dbClient.query("BEGIN");
+      const result = await dbClient.query(
+        "SELECT d.*, c.payload AS client_payload FROM crm_deals d JOIN clients c ON c.id=d.client_id AND c.organization_id=d.organization_id WHERE d.id=$1 AND d.organization_id=$2 FOR UPDATE OF d",
+        [dealId, auth.organizationId]
+      );
+      if (!result.rowCount) {
+        await dbClient.query("ROLLBACK");
+        return send(res, 404, { error: "Сделка не найдена" });
+      }
+      const row = result.rows[0];
+      if (auth.user.role === "manager" && !managerCanViewAll &&
+          row.manager_id && row.manager_id !== auth.user.id) {
+        await dbClient.query("ROLLBACK");
+        return send(res, 404, { error: "Сделка не найдена" });
+      }
+      if (method === "GET") {
+        const [tour, collections, tasks, events] = await Promise.all([
+          dbClient.query("SELECT snapshot,copied_at FROM crm_deal_tour WHERE deal_id=$1 AND organization_id=$2", [dealId, auth.organizationId]),
+          dbClient.query("SELECT id,share_id,collection_id,title_snapshot,sent_at,channel FROM crm_deal_collections WHERE deal_id=$1 AND organization_id=$2 ORDER BY sent_at DESC NULLS LAST", [dealId, auth.organizationId]),
+          dbClient.query("SELECT id,type,text,due_at,completed_at,assignee_id,source,dedupe_key,suppressed_at,version FROM crm_tasks WHERE deal_id=$1 AND organization_id=$2 ORDER BY due_at NULLS LAST", [dealId, auth.organizationId]),
+          dbClient.query("SELECT id,type,actor_id,source,payload,created_at FROM crm_events WHERE deal_id=$1 AND organization_id=$2 ORDER BY created_at DESC,id DESC LIMIT 100", [dealId, auth.organizationId])
+        ]);
+        await dbClient.query("COMMIT");
+        return send(res, 200, {
+          id: row.id, clientId: row.client_id, client: jsonObject(row.client_payload),
+          managerId: row.manager_id, stage: row.stage, destination: row.destination,
+          dateFrom: row.date_from, dateTo: row.date_to, adults: row.adults, children: row.children,
+          childrenAges: row.children_ages || [], budget: row.budget == null ? null : Number(row.budget),
+          saleAmount: row.sale_amount == null ? null : Number(row.sale_amount),
+          retentionAmount: row.retention_amount == null ? null : Number(row.retention_amount),
+          operator: row.operator, bookingNumber: row.booking_number, lossReason: row.loss_reason,
+          source: row.source, version: row.version, createdAt: row.created_at, updatedAt: row.updated_at,
+          tour: tour.rows[0] ? { snapshot: tour.rows[0].snapshot, copiedAt: tour.rows[0].copied_at } : null,
+          collections: collections.rows, tasks: tasks.rows, events: events.rows
+        });
+      }
+
+      const input = await body(req);
+      const version = Number(input.version);
+      if (!Number.isInteger(version) || version !== row.version) {
+        await dbClient.query("ROLLBACK");
+        return send(res, 409, { error: "Сделка изменилась. Обновите данные перед сохранением.", code: "VERSION_CONFLICT" });
+      }
+      const fields = [
+        ["destination", "destination", value => value == null ? null : String(value).trim().slice(0, 200)],
+        ["dateFrom", "date_from", value => value || null],
+        ["dateTo", "date_to", value => value || null],
+        ["adults", "adults", value => value == null || value === "" ? null : Number(value)],
+        ["children", "children", value => value == null || value === "" ? null : Number(value)],
+        ["budget", "budget", value => value == null || value === "" ? null : Number(value)],
+        ["saleAmount", "sale_amount", value => value == null || value === "" ? null : Number(value)],
+        ["retentionAmount", "retention_amount", value => value == null || value === "" ? null : Number(value)],
+        ["operator", "operator", value => value == null ? null : String(value).trim().slice(0, 200)],
+        ["bookingNumber", "booking_number", value => value == null ? null : String(value).trim().slice(0, 100)],
+        ["source", "source", value => value == null ? null : String(value).trim().slice(0, 100)]
+      ];
+      const updates = [];
+      const values = [];
+      for (const [inputKey, column, convert] of fields) {
+        if (!Object.prototype.hasOwnProperty.call(input, inputKey)) continue;
+        const value = convert(input[inputKey]);
+        if (["adults", "children", "budget", "saleAmount", "retentionAmount"].includes(inputKey) &&
+            value !== null && (!Number.isSafeInteger(value) || value < 0)) {
+          await dbClient.query("ROLLBACK");
+          return send(res, 400, { error: "Количество и денежные суммы должны быть целыми неотрицательными числами; суммы передаются в копейках." });
+        }
+        if (["dateFrom", "dateTo"].includes(inputKey) && value !== null && !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) {
+          await dbClient.query("ROLLBACK");
+          return send(res, 400, { error: "Даты тура должны быть в формате ГГГГ-ММ-ДД" });
+        }
+        updates.push(column + "=$" + (values.length + 1));
+        values.push(value);
+      }
+      if (Object.prototype.hasOwnProperty.call(input, "childrenAges")) {
+        const ages = Array.isArray(input.childrenAges) ? input.childrenAges.slice(0, 20).map(Number) : [];
+        if (ages.some(age => !Number.isInteger(age) || age < 0 || age > 17)) {
+          await dbClient.query("ROLLBACK");
+          return send(res, 400, { error: "Возраст детей должен быть целым числом от 0 до 17" });
+        }
+        updates.push("children_ages=$" + (values.length + 1) + "::jsonb");
+        values.push(JSON.stringify(ages));
+      }
+      if (!updates.length) {
+        await dbClient.query("ROLLBACK");
+        return send(res, 400, { error: "Нет полей для изменения" });
+      }
+      const nextVersion = row.version + 1;
+      values.push(dealId, auth.organizationId, version);
+      const update = await dbClient.query(
+        "UPDATE crm_deals SET " + updates.join(",") + ",version=version+1,updated_at=NOW() WHERE id=$" +
+          (values.length - 2) + " AND organization_id=$" + (values.length - 1) + " AND version=$" + values.length +
+          " RETURNING version,updated_at",
+        values
+      );
+      if (!update.rowCount) {
+        await dbClient.query("ROLLBACK");
+        return send(res, 409, { error: "Сделка изменилась. Обновите данные перед сохранением.", code: "VERSION_CONFLICT" });
+      }
+      await dbClient.query(
+        "INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'deal_updated',$5,'user',$6::jsonb)",
+        [makeId("crm_event"), auth.organizationId, dealId, row.client_id, auth.user.id, JSON.stringify({ changedFields: fields.filter(([key]) => Object.prototype.hasOwnProperty.call(input, key)).map(([key]) => key).concat(Object.prototype.hasOwnProperty.call(input, "childrenAges") ? ["childrenAges"] : []), version: nextVersion })]
+      );
+      await dbClient.query("COMMIT");
+      return send(res, 200, { id: dealId, version: nextVersion, updatedAt: update.rows[0].updated_at });
+    } catch (error) {
+      await dbClient.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally {
+      dbClient.release();
+    }
+  }
+
   return async function handleCrmRequest(req, res, u) {
     try {
       if (req.method === "GET" && u.pathname === "/api/crm/clients") return await listClients(req, res, u);
@@ -266,6 +392,10 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       }
       if (req.method === "GET" && u.pathname === "/api/crm/deals") return await listDeals(req, res, u);
       if (req.method === "POST" && u.pathname === "/api/crm/deals") return await createDeal(req, res);
+      const dealMatch = u.pathname.match(/^\\/api\\/crm\\/deals\\/([^/]+)$/);
+      if (dealMatch && ["GET", "PATCH"].includes(req.method)) {
+        return await dealById(req, res, decodeURIComponent(dealMatch[1]), req.method);
+      }
       return false;
     } catch (error) {
       console.error("CRM request error:", error.message);
