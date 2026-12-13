@@ -694,11 +694,11 @@ function createCrmExtendedHandler({ pool, read, requireCrmUser, send, body }) {
     }
 
 
-    const dealCollectionsMatch = u.pathname.match(/^\\/api\\/crm\\/deals\\/([^/]+)\\/collections$/);
+    const dealCollectionsMatch = u.pathname.match(/^\/api\/crm\/deals\/([^/]+)\/collections$/);
     if (dealCollectionsMatch && ["POST", "DELETE"].includes(req.method)) {
       const a = await auth(req, res, true); return a ? dealCollections(req, res, decodeURIComponent(dealCollectionsMatch[1]), a) : true;
     }
-    const dealTourMatch = u.pathname.match(/^\\/api\\/crm\\/deals\\/([^/]+)\\/tour$/);
+    const dealTourMatch = u.pathname.match(/^\/api\/crm\/deals\/([^/]+)\/tour$/);
     if (dealTourMatch && req.method === "PUT") {
       const a = await auth(req, res, true); return a ? saveDealTour(req, res, decodeURIComponent(dealTourMatch[1]), a) : true;
     }
@@ -708,15 +708,15 @@ function createCrmExtendedHandler({ pool, read, requireCrmUser, send, body }) {
     if (u.pathname === "/api/crm/inbox" && req.method === "GET") {
       const a = await auth(req, res, false); return a ? listInbox(req, res, u, a) : true;
     }
-    const inboxMatch = u.pathname.match(/^\\/api\\/crm\\/inbox\\/([^/]+)$/);
+    const inboxMatch = u.pathname.match(/^\/api\/crm\/inbox\/([^/]+)$/);
     if (inboxMatch && req.method === "GET") {
       const a = await auth(req, res, false); return a ? inboxDetail(req, res, decodeURIComponent(inboxMatch[1]), a) : true;
     }
-    const inboxRetryMatch = u.pathname.match(/^\\/api\\/crm\\/inbox\\/([^/]+)\\/retry$/);
+    const inboxRetryMatch = u.pathname.match(/^\/api\/crm\/inbox\/([^/]+)\/retry$/);
     if (inboxRetryMatch && req.method === "POST") {
       const a = await auth(req, res, true); return a ? retryInbox(req, res, decodeURIComponent(inboxRetryMatch[1]), a) : true;
     }
-    const inboxResolveMatch = u.pathname.match(/^\\/api\\/crm\\/inbox\\/([^/]+)\\/resolve$/);
+    const inboxResolveMatch = u.pathname.match(/^\/api\/crm\/inbox\/([^/]+)\/resolve$/);
     if (inboxResolveMatch && req.method === "POST") {
       const a = await auth(req, res, true); return a ? resolveInbox(req, res, decodeURIComponent(inboxResolveMatch[1]), a) : true;
     }
