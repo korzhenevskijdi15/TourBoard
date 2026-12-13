@@ -289,12 +289,13 @@ async function main() {
       "Refunds must not be linked to payment plans"
     );
 
+    let activeCrmUser = { id: crmUser, role: "admin" };
     const { createCrmHandler } = require("../crm/routes");
     const crmHandler = createCrmHandler({
       pool: bootstrap,
       read: () => ({}),
       requireCrmUser: (_req, _res, options = {}) => ({
-        user: { id: crmUser, role: "admin" },
+        user: activeCrmUser,
         organizationId: crmOrg,
         access: { allowed: true, canWrite: options.write !== true || true }
       }),
@@ -577,6 +578,51 @@ async function main() {
       "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='analytics_shares' AND column_name='client_id'"
     );
     assert.equal(shareClientColumn.rowCount, 1, "Analytics shares must support a nullable client_id");
+    const crmManagerId = "ci-crm-manager-" + process.pid;
+    const otherManagerId = "ci-crm-other-manager-" + process.pid;
+    await bootstrap.query("INSERT INTO users(id,organization_id,role,payload) VALUES($1,$2,'manager','{}'::jsonb),($3,$2,'manager','{}'::jsonb)",
+      [crmManagerId, crmOrg, otherManagerId]);
+    await bootstrap.query(
+      "INSERT INTO crm_settings(id,organization_id,manager_permissions,managers_can_view_all_deals) VALUES($1,$2,$3::jsonb,FALSE)",
+      ["ci-crm-settings-" + process.pid, crmOrg, JSON.stringify({ operator_payments: false, refunds: false, close_operator_settlement: false, manage_inbox: false })]
+    );
+    const managerDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, managerId: crmManagerId, destination: "Сделка менеджера" });
+    const unassignedDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, destination: "Неназначенная сделка" });
+    const otherManagerDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, managerId: otherManagerId, destination: "Чужая сделка" });
+    assert.equal(managerDeal.statusCode, 201);
+    assert.equal(unassignedDeal.statusCode, 201);
+    assert.equal(otherManagerDeal.statusCode, 201);
+    activeCrmUser = { id: crmManagerId, role: "manager" };
+    const managerDeals = await invokeCrm("GET", "/api/crm/deals");
+    const managerDealIds = managerDeals.payload.items.map(item => item.id);
+    assert.ok(managerDealIds.includes(managerDeal.payload.id), "Manager must see assigned deals");
+    assert.ok(managerDealIds.includes(unassignedDeal.payload.id), "Manager must see unassigned deals");
+    assert.ok(!managerDealIds.includes(otherManagerDeal.payload.id), "Manager must not see another manager's deal by default");
+    const hiddenFinance = await invokeCrm("GET", "/api/crm/deals/" + otherManagerDeal.payload.id + "/finance");
+    assert.equal(hiddenFinance.statusCode, 404, "Manager must not access another manager's finance");
+    const operatorPaymentDenied = await invokeCrm("POST", "/api/crm/deals/" + managerDeal.payload.id + "/payments", {
+      direction: "agency_to_operator", amount: 1000, paidAt: new Date().toISOString(), method: "bank"
+    });
+    assert.equal(operatorPaymentDenied.statusCode, 403, "Operator payments require explicit manager permission");
+    const refundDenied = await invokeCrm("POST", "/api/crm/deals/" + managerDeal.payload.id + "/payments", {
+      direction: "agency_to_customer", amount: 100, paidAt: new Date().toISOString(), method: "bank", reason: "Тест запрета возврата"
+    });
+    assert.equal(refundDenied.statusCode, 403, "Refunds require explicit manager permission");
+    const inboxDenied = await invokeCrm("GET", "/api/crm/inbox");
+    assert.equal(inboxDenied.statusCode, 403, "Inbox review requires explicit manager permission");
+    const unassignedTask = await invokeCrm("POST", "/api/crm/tasks", {
+      dealId: unassignedDeal.payload.id, type: "call", text: "Взять задачу неназначенной сделки"
+    });
+    assert.equal(unassignedTask.statusCode, 201);
+    assert.equal(unassignedTask.payload.assigneeId, crmManagerId);
+    const claimedTask = await invokeCrm("PATCH", "/api/crm/tasks/" + unassignedTask.payload.id, {
+      version: 1, completed: true
+    });
+    assert.equal(claimedTask.statusCode, 200);
+    const claimedDeal = await bootstrap.query("SELECT manager_id FROM crm_deals WHERE id=$1", [unassignedDeal.payload.id]);
+    assert.equal(claimedDeal.rows[0].manager_id, crmManagerId, "Taking an unassigned deal task must assign the deal to the manager");
+    activeCrmUser = { id: crmUser, role: "admin" };
+
     const snapshotBeforePersist = await store.load();
     // Simulate a CRM worker creating a client after the app-state snapshot was loaded.
     const workerClient = "ci-crm-worker-client-" + process.pid;
