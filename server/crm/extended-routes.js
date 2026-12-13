@@ -654,7 +654,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
         if (!collection.rows[0]) throw err(404, "Подборка не найдена");
         if (authUser.user.role === "manager" && collection.rows[0].owner_id && collection.rows[0].owner_id !== authUser.user.id) throw err(403, "Нет доступа к этой подборке");
         const title = String(obj(collection.rows[0].payload).title || obj(collection.rows[0].payload).name || "Подборка").slice(0, 300);
-        const sentAt = input.sentAt ? new Date(input.sentAt) : (obj(row.payload).createdAt ? new Date(obj(row.payload).createdAt) : null);
+        const sentAt = input.sentAt ? new Date(input.sentAt) : (obj(row.payload).sentAt ? new Date(obj(row.payload).sentAt) : null);
         if (sentAt && !Number.isFinite(sentAt.getTime())) throw err(400, "Некорректная дата отправки подборки");
         await db.query(
           "INSERT INTO crm_deal_collections(id,organization_id,deal_id,client_id,share_id,collection_id,title_snapshot,sent_at,channel) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(deal_id,share_id) DO UPDATE SET collection_id=EXCLUDED.collection_id,title_snapshot=EXCLUDED.title_snapshot,sent_at=COALESCE(EXCLUDED.sent_at,crm_deal_collections.sent_at),channel=COALESCE(EXCLUDED.channel,crm_deal_collections.channel),updated_at=NOW()",
