@@ -99,7 +99,7 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
           tags: row.tags || [], companions: row.companions || [],
           birthday: row.birthday || null, comment: row.comment || "",
           marketingConsentAt: row.marketing_consent_at || null,
-          archivedAt: row.archived_at || null, version: row.profile_version
+          archivedAt: row.archived_at || client.archivedAt || null, version: row.profile_version
         }
       };
     });
