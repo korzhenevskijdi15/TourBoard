@@ -670,9 +670,12 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
        WHERE p.organization_id=$1 AND p.deal_id=$2 ORDER BY p.due_at,p.created_at`,
       [auth.organizationId, deal.id]
     );
+    const customerPlanDue = plans.rows
+      .filter(p => p.direction === "customer_to_agency" && p.status !== "cancelled")
+      .reduce((sum, p) => sum + Number(p.amount || 0), 0);
     const receivedDue = deal.stage === "refused"
       ? (deal.retention_amount == null ? null : Number(deal.retention_amount))
-      : (deal.sale_amount == null ? null : Number(deal.sale_amount));
+      : (deal.sale_amount == null ? (customerPlanDue > 0 ? customerPlanDue : null) : Number(deal.sale_amount));
     const customerNet = totals.customerReceived - totals.customerRefunded;
     const customerBalance = receivedDue == null ? null : receivedDue - customerNet;
     const operatorPlans = plans.rows.filter(p => p.direction === "agency_to_operator" && p.status !== "cancelled");
