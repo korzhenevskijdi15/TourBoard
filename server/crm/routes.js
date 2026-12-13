@@ -434,13 +434,17 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       const stages = ["new_lead","collection_sent","discussion","booking","payment","awaiting_departure","completed"];
       const from = stages.indexOf(deal.stage), to = stages.indexOf(targetStage);
       const refusal = targetStage === "refused";
+      const tourResult = await dbClient.query("SELECT snapshot FROM crm_deal_tour WHERE deal_id=$1 AND organization_id=$2", [dealId, auth.organizationId]);
+      const tourSnapshot = jsonObject(tourResult.rows[0]?.snapshot);
+      const hasFlight = !!(tourSnapshot.flight || tourSnapshot.departure || tourSnapshot.departureDate);
+      const flightlessCompletion = targetStage === "completed" && deal.stage === "payment" && !hasFlight;
       const backward = !refusal && to >= 0 && to < from;
       if (backward && (!confirmed || !reason)) {
         await dbClient.query("ROLLBACK");
         return send(res, 422, { error: "Для возврата на предыдущий этап подтвердите действие и укажите причину.", code: "STAGE_ROLLBACK_CONFIRMATION_REQUIRED" });
       }
       if (refusal && !reason) { await dbClient.query("ROLLBACK"); return send(res, 422, { error: "Для отказа укажите причину." }); }
-      if (!refusal && !backward && to !== from + 1) {
+      if (!refusal && !backward && !flightlessCompletion && to !== from + 1) {
         await dbClient.query("ROLLBACK");
         return send(res, 422, { error: "Переходите по этапам последовательно. Пропуск этапов не допускается." });
       }
@@ -475,7 +479,10 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
           await dbClient.query("ROLLBACK"); return send(res, 422, { error: "Нельзя перевести сделку в «Ожидает вылета»: турист оплатил не всю сумму.", code: "CUSTOMER_DEBT_REMAINS" });
         }
       }
-      if (targetStage === "completed" && !returned) {
+      if (targetStage === "completed" && flightlessCompletion && (sale == null || netPaid < sale)) {
+        await dbClient.query("ROLLBACK"); return send(res, 422, { error: "Тур без перелёта можно завершить после полной оплаты туристом." });
+      }
+      if (targetStage === "completed" && !flightlessCompletion && !returned) {
         await dbClient.query("ROLLBACK"); return send(res, 422, { error: "Завершить сделку вручную можно только после даты возвращения." });
       }
       if (targetStage === "completed" && !confirmed) {
