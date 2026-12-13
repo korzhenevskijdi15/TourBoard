@@ -34,7 +34,7 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
 
   async function hasCrmData(organizationId) {
     const result = await pool.query(
-      "SELECT EXISTS (
+      `SELECT EXISTS (
         SELECT 1 FROM crm_deals WHERE organization_id=$1
         UNION ALL SELECT 1 FROM crm_tasks WHERE organization_id=$1
         UNION ALL SELECT 1 FROM crm_client_profiles WHERE organization_id=$1
@@ -45,7 +45,7 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
         UNION ALL SELECT 1 FROM crm_inbox WHERE organization_id=$1
         UNION ALL SELECT 1 FROM crm_drafts WHERE organization_id=$1
         UNION ALL SELECT 1 FROM crm_settings WHERE organization_id=$1
-      ) AS present",
+      ) AS present`,
       [organizationId]
     );
     return result.rows[0]?.present === true;
