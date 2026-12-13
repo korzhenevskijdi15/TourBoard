@@ -4,7 +4,7 @@ const crypto = require("crypto");
 
 const STAGES = new Set([
   "new_lead", "collection_sent", "discussion", "booking",
-  "payment", "awaiting_departure", "completed", "lost"
+  "payment", "awaiting_departure", "completed", "refused"
 ]);
 
 function jsonObject(value) {
