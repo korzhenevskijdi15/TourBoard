@@ -576,10 +576,19 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
     if (!(await settlementPermission(db, auth))) throw httpError(403, "Нет разрешения на переоткрытие расчёта с оператором.");
     const normalizedReason = String(reason || "").trim().slice(0, 1000);
     if (!normalizedReason) throw httpError(422, "Для изменения закрытого расчёта укажите причину переоткрытия.");
-    const previousClose = { amount: Number(deal.operator_final_amount), closedAt: deal.operator_settlement_closed_at, closedBy: deal.operator_settlement_closed_by };
+    const previousEvent = await db.query(
+      "SELECT id,payload,created_at FROM crm_events WHERE organization_id=$1 AND deal_id=$2 AND type='operator_settlement_closed' ORDER BY created_at DESC,id DESC LIMIT 1",
+      [auth.organizationId, deal.id]
+    );
+    const previousClose = {
+      amount: Number(deal.operator_final_amount), closedAt: deal.operator_settlement_closed_at,
+      closedBy: deal.operator_settlement_closed_by,
+      eventId: previousEvent.rows[0]?.id || null
+    };
     await db.query("UPDATE crm_deals SET operator_settlement_closed=FALSE,operator_settlement_closed_at=NULL,operator_settlement_closed_by=NULL,updated_at=NOW() WHERE id=$1 AND organization_id=$2", [deal.id, auth.organizationId]);
-    await db.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'operator_settlement_reopened',$5,'user',$6::jsonb)",
-      [makeId("crm_event"), auth.organizationId, deal.id, deal.client_id, auth.user.id, JSON.stringify({ reason: normalizedReason, action, previousClose })]);
+    await db.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'operator_settlement_reopened',$5,'user',$6::jsonb) RETURNING created_at",
+      [makeId("crm_event"), auth.organizationId, deal.id, deal.client_id, auth.user.id,
+        JSON.stringify({ reason: normalizedReason, action, reopenedBy: auth.user.id, previousClose, previousCloseEventId: previousClose.eventId })]);
     deal.operator_settlement_closed = false;
     deal.operator_settlement_closed_at = null;
     deal.operator_settlement_closed_by = null;
@@ -734,8 +743,10 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       if(deal.operator_settlement_closed){await db.query("ROLLBACK");return send(res,409,{error:"Расчёт уже закрыт. Сначала переоткройте его с причиной."});}
       const comment=String(input.comment||"").trim().slice(0,1000)||null;
       const updated=await db.query("UPDATE crm_deals SET operator_settlement_closed=TRUE,operator_settlement_closed_at=NOW(),operator_settlement_closed_by=$1,operator_final_amount=$2,version=version+1,updated_at=NOW() WHERE id=$3 AND organization_id=$4 RETURNING operator_settlement_closed_at,version",[auth.user.id,amount,dealId,auth.organizationId]);
+      const closeEventId=makeId("crm_event");
       await db.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'operator_settlement_closed',$5,'user',$6::jsonb)",
-        [makeId("crm_event"),auth.organizationId,dealId,deal.client_id,auth.user.id,JSON.stringify({finalAmount:amount,closedAt:updated.rows[0].operator_settlement_closed_at,closedBy:auth.user.id,version:updated.rows[0].version,comment})]);
+        [closeEventId,auth.organizationId,dealId,deal.client_id,auth.user.id,
+          JSON.stringify({finalAmount:amount,closedAt:updated.rows[0].operator_settlement_closed_at,closedBy:auth.user.id,version:updated.rows[0].version,calculationVersion:updated.rows[0].version,comment})]);
       await db.query("COMMIT");
       return send(res,200,{dealId,closed:true,finalAmount:amount,closedAt:updated.rows[0].operator_settlement_closed_at,version:updated.rows[0].version});
     }catch(e){await db.query("ROLLBACK").catch(()=>{});if(e.statusCode)return send(res,e.statusCode,{error:e.message,code:e.code});throw e;}finally{db.release();}
