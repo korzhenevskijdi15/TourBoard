@@ -2076,7 +2076,7 @@ async function start(){
  const migrationsDir=path.join(__dirname,"db","migrations");
  const migrations=fs.readdirSync(migrationsDir).filter(name=>name.endsWith(".sql")&&/^[0-9]{3}_/.test(name)).sort().map(name=>({name,sql:fs.readFileSync(path.join(migrationsDir,name),"utf8")}));
  dbCache=await pgStore.initialize(schema,migrations);
- crmHandler=createCrmHandler({pool:pgStore.pool,read,requireCrmUser,send,body});
+ crmHandler=createCrmHandler({pool:pgStore.pool,read,write,requireCrmUser,send,body});
  try{await runCrmWorker({pool:pgStore.pool,read,crmAccessState})}catch(error){console.error("CRM worker startup pass error:",error.message)}
  const crmWorkerTimer=setInterval(()=>runCrmWorker({pool:pgStore.pool,read,crmAccessState}).catch(error=>console.error("CRM worker error:",error.message)),60*1000);crmWorkerTimer.unref();
 
