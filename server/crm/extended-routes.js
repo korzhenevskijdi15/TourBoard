@@ -117,7 +117,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
         if (deal && deal.client_id !== clientId) throw err(422, "Клиент задачи должен совпадать с клиентом сделки");
       }
       if (assigneeId) {
-        const ucheck = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager'", [assigneeId, authUser.organizationId]);
+        const ucheck = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE", [assigneeId, authUser.organizationId]);
         if (!ucheck.rowCount) throw err(400, "Ответственный не найден в организации");
         if (authUser.user.role === "manager" && assigneeId !== authUser.user.id) throw err(403, "Менеджер может назначить задачу только себе");
       }
@@ -159,7 +159,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       if (Number(input.version) !== task.version) throw err(409, "Задача изменилась. Обновите данные.", "VERSION_CONFLICT");
       const nextAssignee = Object.prototype.hasOwnProperty.call(input, "assigneeId") ? (input.assigneeId || null) : task.assignee_id;
       if (nextAssignee) {
-        const ucheck = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager'", [nextAssignee, authUser.organizationId]);
+        const ucheck = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE", [nextAssignee, authUser.organizationId]);
         if (!ucheck.rowCount) throw err(400, "Ответственный не найден");
       }
       if (authUser.user.role === "manager" && nextAssignee && nextAssignee !== authUser.user.id) throw err(403, "Менеджер может назначить задачу только себе");
@@ -598,7 +598,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
         );
         let managerId = authUser.user.role === "manager" ? authUser.user.id : (input.managerId ? String(input.managerId) : null);
         if (managerId) {
-          const manager = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager'", [managerId, authUser.organizationId]);
+          const manager = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE", [managerId, authUser.organizationId]);
           if (!manager.rowCount) throw err(400, "Ответственный менеджер не найден");
         }
         if (existingDeal.rowCount) {
@@ -617,7 +617,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       if (action === "create_deal") {
         let managerId = authUser.user.role === "manager" ? authUser.user.id : (input.managerId ? String(input.managerId) : null);
         if (managerId) {
-          const manager = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager'", [managerId, authUser.organizationId]);
+          const manager = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE", [managerId, authUser.organizationId]);
           if (!manager.rowCount) throw err(400, "Ответственный менеджер не найден");
           if (authUser.user.role === "manager" && managerId !== authUser.user.id) throw err(403, "Менеджер может назначить только себя");
         }
@@ -697,7 +697,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
           generatedToken = crypto.randomBytes(24).toString("hex");
           const managerId = authUser.user.role === "manager" ? authUser.user.id : (input.managerId ? String(input.managerId) : null);
           if (managerId) {
-            const manager = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager'", [managerId, authUser.organizationId]);
+            const manager = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE", [managerId, authUser.organizationId]);
             if (!manager.rowCount) throw err(400, "Ответственный менеджер не найден");
           }
           const sharePayload = {
