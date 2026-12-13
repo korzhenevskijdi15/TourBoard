@@ -588,6 +588,32 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
             [clientId, authUser.organizationId, JSON.stringify({ name, phone, email, createdAt: new Date().toISOString(), source: "crm_inbox" })]);
         }
       }
+      if (action === "link_client") {
+        const existingDeal = await db.query(
+          `SELECT id,manager_id FROM crm_deals WHERE organization_id=$1 AND client_id=$2
+           AND stage NOT IN ('completed','refused')
+           AND ($3::text IS NULL OR manager_id IS NULL OR manager_id=$3)
+           ORDER BY updated_at DESC LIMIT 1 FOR UPDATE`,
+          [authUser.organizationId, clientId, authUser.user.role === "manager" ? authUser.user.id : null]
+        );
+        let managerId = authUser.user.role === "manager" ? authUser.user.id : (input.managerId ? String(input.managerId) : null);
+        if (managerId) {
+          const manager = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager'", [managerId, authUser.organizationId]);
+          if (!manager.rowCount) throw err(400, "Ответственный менеджер не найден");
+        }
+        if (existingDeal.rowCount) {
+          dealId = existingDeal.rows[0].id;
+          if (!existingDeal.rows[0].manager_id && managerId) await db.query("UPDATE crm_deals SET manager_id=$1,version=version+1,updated_at=NOW() WHERE id=$2 AND organization_id=$3 AND manager_id IS NULL",
+            [managerId, dealId, authUser.organizationId]);
+        } else {
+          dealId = id("crm_deal");
+          const destination = String(payload.destination || payload.direction || "").trim().slice(0, 200) || null;
+          await db.query("INSERT INTO crm_deals(id,organization_id,client_id,manager_id,stage,destination,source) VALUES($1,$2,$3,$4,'new_lead',$5,'website_request')",
+            [dealId, authUser.organizationId, clientId, managerId, destination]);
+        }
+        await db.query("INSERT INTO crm_tasks(id,organization_id,deal_id,client_id,assignee_id,type,text,due_at,source,dedupe_key) VALUES($1,$2,$3,$4,$5,'call','Связаться',NOW()+INTERVAL '1 hour','inbox',$6) ON CONFLICT (organization_id,dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING",
+          [id("crm_task"), authUser.organizationId, dealId, clientId, managerId, "inbox-contact:" + row.dedupe_key]);
+      }
       if (action === "create_deal") {
         let managerId = authUser.user.role === "manager" ? authUser.user.id : (input.managerId ? String(input.managerId) : null);
         if (managerId) {
