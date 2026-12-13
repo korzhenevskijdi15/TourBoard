@@ -662,6 +662,9 @@ async function main() {
     assert.equal(movedDeal.rows[0].client_id, crmClient);
     const archivedSource = await bootstrap.query("SELECT payload->>'mergedInto' AS merged_into FROM clients WHERE id=$1", [mergeSource]);
     assert.equal(archivedSource.rows[0].merged_into, crmClient);
+    const mergedTarget = await bootstrap.query("SELECT payload->>'name' AS name,payload->>'phone' AS phone FROM clients WHERE id=$1", [crmClient]);
+    assert.equal(mergedTarget.rows[0].name, "Дубликат", "Client merge must fill missing target contact fields from the source");
+    assert.equal(mergedTarget.rows[0].phone, "+7 999 111 22 33");
 
     const snapshotBeforePersist = await store.load();
     // Simulate a CRM worker creating a client after the app-state snapshot was loaded.
