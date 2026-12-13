@@ -538,6 +538,11 @@ async function main() {
     });
     assert.equal(closeBeforeRetentionChange.statusCode, 200);
     const dealBeforeRetentionChange = await invokeCrm("GET", "/api/crm/deals/" + financeDealId);
+    const retentionChangeWithoutReason = await invokeCrm("PATCH", "/api/crm/deals/" + financeDealId, {
+      version: dealBeforeRetentionChange.payload.version,
+      retentionAmount: 6000
+    });
+    assert.equal(retentionChangeWithoutReason.statusCode, 422);
     const retentionChange = await invokeCrm("PATCH", "/api/crm/deals/" + financeDealId, {
       version: dealBeforeRetentionChange.payload.version,
       retentionAmount: 6000,
