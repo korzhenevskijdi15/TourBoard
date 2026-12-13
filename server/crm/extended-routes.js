@@ -645,6 +645,26 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
         await db.query("INSERT INTO crm_tasks(id,organization_id,deal_id,client_id,assignee_id,type,text,due_at,source,dedupe_key) VALUES($1,$2,$3,$4,$5,'call','Связаться',NOW()+INTERVAL '1 hour','inbox',$6) ON CONFLICT (organization_id,dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING",
           [id("crm_task"), authUser.organizationId, dealId, clientId, managerId, "inbox-contact:" + row.dedupe_key]);
       }
+      const offerSnapshot = obj(payload.offer);
+      if (dealId && Object.keys(offerSnapshot).length) {
+        await db.query(
+          "INSERT INTO crm_deal_tour(id,organization_id,deal_id,snapshot,copied_at) VALUES($1,$2,$3,$4::jsonb,NOW()) ON CONFLICT(deal_id) DO UPDATE SET snapshot=EXCLUDED.snapshot,copied_at=EXCLUDED.copied_at,updated_at=NOW()",
+          [id("crm_tour"), authUser.organizationId, dealId, JSON.stringify(offerSnapshot)]
+        );
+      }
+      if (dealId && row.share_id) {
+        const share = await db.query("SELECT collection_id FROM analytics_shares WHERE id=$1 AND organization_id=$2", [row.share_id, authUser.organizationId]);
+        if (share.rowCount) {
+          const collection = share.rows[0].collection_id ? await db.query("SELECT payload FROM collections WHERE id=$1 AND organization_id=$2", [share.rows[0].collection_id, authUser.organizationId]) : { rows: [] };
+          const title = String(obj(collection.rows[0]?.payload).title || obj(collection.rows[0]?.payload).name || payload.collectionTitle || "Подборка").slice(0, 300);
+          const sent = await db.query("SELECT MIN(created_at) AS sent_at FROM analytics_events WHERE organization_id=$1 AND share_id=$2 AND event_type='email_sent'", [authUser.organizationId, row.share_id]);
+          const sentAt = sent.rows[0]?.sent_at || null;
+          await db.query(
+            "INSERT INTO crm_deal_collections(id,organization_id,deal_id,client_id,share_id,collection_id,title_snapshot,sent_at,channel) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(deal_id,share_id) DO UPDATE SET sent_at=COALESCE(EXCLUDED.sent_at,crm_deal_collections.sent_at),channel=COALESCE(EXCLUDED.channel,crm_deal_collections.channel),updated_at=NOW()",
+            [id("crm_collection"), authUser.organizationId, dealId, clientId, row.share_id, share.rows[0].collection_id, title, sentAt, sentAt ? "email" : "website_link"]
+          );
+        }
+      }
       const resolution = { action, reason: reason || null, clientId, dealId, resolvedBy: authUser.user.id };
       await db.query("UPDATE crm_inbox SET status='processed',processed_at=NOW(),resolved_at=NOW(),resolved_by=$1,resolution=$2::jsonb,version=version+1,updated_at=NOW() WHERE id=$3 AND organization_id=$4",
         [authUser.user.id, JSON.stringify(resolution), inboxId, authUser.organizationId]);
