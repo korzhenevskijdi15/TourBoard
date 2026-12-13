@@ -7,6 +7,7 @@ CREATE TABLE crm_financial_snapshots (
   snapshot_date DATE NOT NULL,
   scope_type TEXT NOT NULL CHECK (scope_type IN ('organization', 'manager')),
   manager_id TEXT,
+  manager_name TEXT,
   manager_scope_id TEXT GENERATED ALWAYS AS (COALESCE(manager_id, '')) STORED,
   customer_debt BIGINT NOT NULL DEFAULT 0 CHECK (customer_debt >= 0),
   operator_balance BIGINT NOT NULL DEFAULT 0 CHECK (operator_balance >= 0),
@@ -20,8 +21,6 @@ CREATE TABLE crm_financial_snapshots (
     (scope_type = 'organization' AND manager_id IS NULL)
     OR scope_type = 'manager'
   ),
-  FOREIGN KEY (manager_id, organization_id)
-    REFERENCES users(id, organization_id) ON DELETE SET NULL (manager_id)
 );
 
 CREATE UNIQUE INDEX crm_financial_snapshots_scope_day_uidx
