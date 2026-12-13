@@ -63,14 +63,14 @@ class PostgresStore {
       const users = await client.query("SELECT id,payload FROM users");
       const clients = await client.query("SELECT id,payload FROM clients");
       const collections = await client.query("SELECT id,payload FROM collections");
-      const shares = await client.query("SELECT id,payload FROM analytics_shares");
+      const shares = await client.query("SELECT id,client_id,payload FROM analytics_shares");
       const events = await client.query("SELECT id,payload FROM analytics_events ORDER BY created_at NULLS FIRST,id");
       db.tariffs = Object.fromEntries(tariffRows.rows.map(row => [row.id, {id:row.id,name:row.name,publishOnSite:row.publish_on_site,userLimit:row.user_limit,availableTemplates:row.available_templates||[],analyticsLevel:row.analytics_level,status:row.status,monthlyPrice:Number(row.monthly_price||0),periodPrices:row.period_prices||{1:Number(row.monthly_price||0)},createdAt:row.created_at,updatedAt:row.updated_at}]));
       db.organizations = Object.fromEntries(orgs.rows.map(row => [row.id, row.payload]));
       db.users = Object.fromEntries(users.rows.map(row => [row.id, row.payload]));
       db.clients = Object.fromEntries(clients.rows.map(row => [row.id, row.payload]));
       db.collections = Object.fromEntries(collections.rows.map(row => [row.id, row.payload]));
-      db.analyticsShares = Object.fromEntries(shares.rows.map(row => [row.id, row.payload]));
+      db.analyticsShares = Object.fromEntries(shares.rows.map(row => [row.id, { ...row.payload, clientId: row.client_id || row.payload?.clientId || null }]));
       db.analyticsEvents = events.rows.map(row => row.payload);
       await client.query("COMMIT");
       return db;
@@ -92,7 +92,7 @@ class PostgresStore {
       const userRows = entries(db.users).map(([id,row]) => ({id:String(row.id||id),organization_id:row.organizationId||row.adminId||(row.role==="admin"?row.id||id:null),role:row.role||null,payload:row}));
       const clientRows = entries(db.clients).map(([id,row]) => ({id:String(row.id||id),organization_id:row.organizationId||row.adminId||null,payload:row}));
       const collectionRows = entries(db.collections).map(([id,row]) => ({id:String(row.id||id),organization_id:row.organizationId||row.adminId||null,owner_id:row.ownerId||null,client_id:row.clientId||null,created_at:validDate(row.createdAt),payload:row}));
-      const shareRows = entries(db.analyticsShares).map(([id,row]) => ({id:String(row.id||id),collection_id:row.collectionId||null,organization_id:row.organizationId||null,created_at:validDate(row.createdAt),payload:row}));
+      const shareRows = entries(db.analyticsShares).map(([id,row]) => ({id:String(row.id||id),collection_id:row.collectionId||null,organization_id:row.organizationId||null,client_id:row.clientId||null,created_at:validDate(row.createdAt),payload:row}));
       const events = Array.isArray(db.analyticsEvents) ? db.analyticsEvents : [];
       const eventRows = events.map((row,index) => ({id:eventId(row||{},index),share_id:row?.shareId||null,collection_id:row?.collectionId||null,organization_id:row?.organizationId||null,event_type:row?.type||null,created_at:validDate(row?.createdAt),payload:row||{}}));
 
@@ -124,11 +124,11 @@ class PostgresStore {
           IS DISTINCT FROM (EXCLUDED.organization_id,EXCLUDED.owner_id,EXCLUDED.client_id,EXCLUDED.created_at,EXCLUDED.payload)
       `, [JSON.stringify(collectionRows)]);
       await client.query(`
-        INSERT INTO analytics_shares(id,collection_id,organization_id,created_at,payload)
-        SELECT id,collection_id,organization_id,created_at,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,collection_id text,organization_id text,created_at timestamptz,payload jsonb)
-        ON CONFLICT(id) DO UPDATE SET collection_id=EXCLUDED.collection_id,organization_id=EXCLUDED.organization_id,created_at=EXCLUDED.created_at,payload=EXCLUDED.payload
-        WHERE (analytics_shares.collection_id,analytics_shares.organization_id,analytics_shares.created_at,analytics_shares.payload)
-          IS DISTINCT FROM (EXCLUDED.collection_id,EXCLUDED.organization_id,EXCLUDED.created_at,EXCLUDED.payload)
+        INSERT INTO analytics_shares(id,collection_id,organization_id,client_id,created_at,payload)
+        SELECT id,collection_id,organization_id,client_id,created_at,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,collection_id text,organization_id text,client_id text,created_at timestamptz,payload jsonb)
+        ON CONFLICT(id) DO UPDATE SET collection_id=EXCLUDED.collection_id,organization_id=EXCLUDED.organization_id,client_id=EXCLUDED.client_id,created_at=EXCLUDED.created_at,payload=EXCLUDED.payload
+        WHERE (analytics_shares.collection_id,analytics_shares.organization_id,analytics_shares.client_id,analytics_shares.created_at,analytics_shares.payload)
+          IS DISTINCT FROM (EXCLUDED.collection_id,EXCLUDED.organization_id,EXCLUDED.client_id,EXCLUDED.created_at,EXCLUDED.payload)
       `, [JSON.stringify(shareRows)]);
       await client.query(`
         INSERT INTO analytics_events(id,share_id,collection_id,organization_id,event_type,created_at,payload)
