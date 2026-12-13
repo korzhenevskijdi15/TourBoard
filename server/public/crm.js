@@ -67,7 +67,7 @@ async function loadReports(from='',to=''){
   const metrics=[
    ['Заявки',count(a.applications)],['Продажи',count(s.deals)],['Сумма продаж',fmt(s.amount)],['Средний чек',fmt(s.average_amount)],
    ['Завершено',count(a.completed)],['Отказы',count(a.refused)],['Долг туристов',fmt(f.customer_debt)],['Остаток оператору',fmt(f.operator_balance)],
-   ['К возврату туристам',fmt(f.customer_refund_due??f.customer_overpayment)],['Ожидаемая комиссия',fmt(f.expected_commission)],['Фактическая комиссия',fmt(f.actual_commission)]
+   ['К возврату туристам',fmt(f.customer_refund_due??f.customer_overpayment)],['Отказы без закрытого расчёта',count(f.unresolved_refusals)],['Ожидаемая комиссия',fmt(f.expected_commission)],['Фактическая комиссия',fmt(f.actual_commission)]
   ];
   const lossRows=(d.lossReasons||[]).map(x=>'<div class="report-line"><span>'+esc(x.reason)+'</span><b>'+count(x.deals)+' · '+esc(x.share)+'%</b></div>').join('');
   const overdueRows=(d.overdue||[]).map(x=>'<tr><td>'+esc(x.direction==='customer_to_agency'?'От туристов':'Оператору')+'</td><td>'+esc(x.age_bucket)+'</td><td>'+count(x.plans)+'</td><td>'+fmt(x.amount)+'</td></tr>').join('');
