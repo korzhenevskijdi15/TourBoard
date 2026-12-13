@@ -154,7 +154,7 @@ async function createTask(pool, organizationId, dealId, clientId, assigneeId, ty
   );
 }
 
-async function runAutomations(pool) {
+async function runAutomations(pool, writableOrgIds = null) {
   const orgs = await pool.query(
     `SELECT DISTINCT orgs.organization_id,
        COALESCE(s.signal_thresholds->>'debt_before_departure_days','7')::int AS debt_days
@@ -167,6 +167,7 @@ async function runAutomations(pool) {
   let created = 0;
   for (const org of orgs.rows) {
     const orgId = org.organization_id;
+    if (writableOrgIds && !writableOrgIds.has(orgId)) continue;
     const opens = await pool.query(
       `SELECT e.share_id,MIN(e.created_at) AS first_open,
          COUNT(*) FILTER (WHERE e.created_at>=NOW()-INTERVAL '24 hours')::int AS views_24h
@@ -306,19 +307,24 @@ async function runCrmWorker({ pool, read, crmAccessState }) {
   let processed = 0;
   try {
     await pool.query("DELETE FROM crm_drafts WHERE expires_at<=NOW()");
+    let writableOrgIds = null;
     if (typeof read === "function" && typeof crmAccessState === "function") {
       const state = read() || {};
-      const queuedOrgs = await pool.query("SELECT DISTINCT organization_id FROM crm_inbox WHERE status IN ('pending','failed')");
-      for (const queued of queuedOrgs.rows) {
-        const admin = state.users?.[queued.organization_id];
+      writableOrgIds = new Set();
+      const crmOrgs = await pool.query(
+        "SELECT organization_id FROM crm_deals UNION SELECT organization_id FROM crm_client_profiles UNION SELECT organization_id FROM crm_inbox"
+      );
+      for (const orgRow of crmOrgs.rows) {
+        const admin = state.users?.[orgRow.organization_id];
         const access = admin ? crmAccessState(state, admin, { hasCrmData: true }) : { allowed: false, canWrite: false };
-        if (!access.allowed || !access.canWrite) {
+        if (access.allowed && access.canWrite) writableOrgIds.add(orgRow.organization_id);
+        else {
           await pool.query("UPDATE crm_inbox SET status='deferred',next_attempt_at=NULL,locked_at=NULL,last_error='CRM временно недоступна: ожидается восстановление доступа',updated_at=NOW() WHERE organization_id=$1 AND status IN ('pending','failed')",
-            [queued.organization_id]);
+            [orgRow.organization_id]);
         }
       }
     }
-    const automationResult = await runAutomations(pool);
+    const automationResult = await runAutomations(pool, writableOrgIds);
     await pool.query(
       "UPDATE crm_inbox SET status='failed',next_attempt_at=NOW(),locked_at=NULL,last_error=COALESCE(last_error,'Обработка прервана перезапуском сервера'),updated_at=NOW() WHERE status='processing' AND locked_at<NOW()-INTERVAL '5 minutes'"
     );
