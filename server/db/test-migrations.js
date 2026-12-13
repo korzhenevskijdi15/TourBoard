@@ -329,6 +329,48 @@ async function main() {
     const crossOrgDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: "client-from-another-org" });
     assert.equal(crossOrgDeal.statusCode, 404, "CRM deal creation must reject clients from another organization");
 
+    const missingChannel = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", { stage: "collection_sent", version: 2 });
+    assert.equal(missingChannel.statusCode, 422, "Collection-sent stage requires a channel or collection");
+    const sent = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", { stage: "collection_sent", channel: "email", version: 2 });
+    assert.equal(sent.statusCode, 200);
+    assert.equal(sent.payload.version, 3);
+    const discussed = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", { stage: "discussion", version: 3 });
+    assert.equal(discussed.statusCode, 200);
+    const bookingWithoutTour = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", { stage: "booking", version: 4 });
+    assert.equal(bookingWithoutTour.statusCode, 422, "Booking requires a selected tour and sale amount");
+    const dealForBooking = await invokeCrm("PATCH", "/api/crm/deals/" + createdDealId, {
+      version: 4, saleAmount: 10000, dateFrom: "2020-01-01", dateTo: "2020-01-07"
+    });
+    assert.equal(dealForBooking.statusCode, 200);
+    await bootstrap.query(
+      "INSERT INTO crm_deal_tour(id,organization_id,deal_id,snapshot) VALUES($1,$2,$3,$4::jsonb)",
+      ["ci-crm-tour-" + process.pid, crmOrg, createdDealId, JSON.stringify({ hotel: "Test hotel" })]
+    );
+    const booked = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", { stage: "booking", version: 5 });
+    assert.equal(booked.statusCode, 200);
+    const paymentBeforeMoney = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", { stage: "payment", version: 6 });
+    assert.equal(paymentBeforeMoney.statusCode, 422, "Payment stage requires an actual customer payment");
+    await bootstrap.query(
+      "INSERT INTO crm_payments(id,organization_id,deal_id,direction,amount,paid_at,created_by) VALUES($1,$2,$3,'customer_to_agency',10000,NOW(),$4)",
+      ["ci-crm-stage-payment-" + process.pid, crmOrg, createdDealId, crmUser]
+    );
+    const paid = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", { stage: "payment", version: 6 });
+    assert.equal(paid.statusCode, 200);
+    const awaiting = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", { stage: "awaiting_departure", version: 7 });
+    assert.equal(awaiting.statusCode, 200, "Fully paid deal with tour dates can await departure");
+    const rollbackWithoutReason = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", { stage: "payment", version: 8 });
+    assert.equal(rollbackWithoutReason.statusCode, 422, "Manual rollback requires confirmation and a reason");
+    const rollback = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", {
+      stage: "payment", version: 8, confirm: true, reason: "Проверка ручного возврата"
+    });
+    assert.equal(rollback.statusCode, 200);
+    assert.equal(rollback.payload.stage, "payment");
+    const stageEvents = await bootstrap.query(
+      "SELECT COUNT(*)::int AS count FROM crm_events WHERE deal_id=$1 AND type='deal_stage_changed'",
+      [createdDealId]
+    );
+    assert.equal(stageEvents.rows[0].count, 5, "Every successful stage transition must be audited");
+
     const shareClientColumn = await bootstrap.query(
       "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='analytics_shares' AND column_name='client_id'"
     );
