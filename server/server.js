@@ -1780,6 +1780,9 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    if(!privacyConsent)return send(res,400,{error:"Для отправки запроса необходимо подтвердить согласие с Политикой обработки персональных данных"});
    const item=db.collections?.[collectionId];if(!item)return send(res,404,{error:"Подборка не найдена или ссылка устарела"});
    const offer=item.offers?.[offerIndex];if(!offer)return send(res,404,{error:"Выбранный вариант не найден"});
+   const suppliedShareToken=String(input.token||input.shareToken||"").trim();
+   const suppliedShare=suppliedShareToken?findAnalyticsShare(db,suppliedShareToken):null;
+   if(suppliedShareToken&&(!suppliedShare||suppliedShare.collectionId!==collectionId))return send(res,404,{error:"Ссылка на подборку недействительна или устарела"});
    const adminId=item.adminId||item.organizationId||db.users?.[item.ownerId]?.adminId,admin=db.users?.[adminId];
    if(!admin||admin.role!=="admin")return send(res,400,{error:"Не удалось определить организацию подборки"});
    const organization=orgSettingsFor(db,admin),to=String(organization.email||"").trim();
@@ -1810,7 +1813,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const existingInbox=await pgStore.pool.query("SELECT id,status FROM crm_inbox WHERE organization_id=$1 AND request_id=$2",[adminId,requestId]);
    if(existingInbox.rowCount)return send(res,200,{ok:true,duplicate:true,requestId,status:existingInbox.rows[0].status,message:"Запрос уже зарегистрирован"});
    await pgStore.pool.query("INSERT INTO booking_consents(id,organization_id,collection_id,offer_index,client_name,phone,email,privacy_consent,policy_version,policy_url,consented_at) VALUES($1,$2,$3,$4,$5,$6,$7,TRUE,$8,$9,$10)",[consentId,adminId,collectionId,offerIndex,name,phone||null,email||null,"2.0","https://tourboard.online/privacy",consentedAt]);
-   const requestPayload={requestId,collectionId,offerIndex,client:{name,phone,email},existingClientId:item.clientId||null,managerId:manager?.role==="manager"?manager.id:null,shareToken:String(input.token||input.shareToken||"").slice(0,300),offer:{hotel:offer.hotel||offer.name||null,address:offer.address||offer.location||null,date:offer.date||null,nights:offer.nights||null,adults:offer.adults||null,children:offer.children||null,childAges:Array.isArray(offer.childAges)?offer.childAges:[],room:offer.room||null,meal:offer.meal||null,price:offer.price||null},consent:{id:consentId,consentedAt,policyVersion:"2.0",policyUrl:"https://tourboard.online/privacy"},collectionTitle:item.title||""};
+   const requestPayload={requestId,collectionId,offerIndex,client:{name,phone,email},existingClientId:item.clientId||null,managerId:manager?.role==="manager"?manager.id:null,shareToken:suppliedShareToken.slice(0,300),offer:{...offer,selectedOfferIndex:offerIndex,copiedAt:consentedAt},consent:{id:consentId,consentedAt,policyVersion:"2.0",policyUrl:"https://tourboard.online/privacy"},collectionTitle:item.title||""};
    try{
     const access=crmAccessState(read(),admin,{hasCrmData:true});
     const inboxStatus=access.allowed&&access.canWrite?"pending":"deferred";
