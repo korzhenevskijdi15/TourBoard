@@ -60,7 +60,27 @@ async function main() {
       [tariffId]
     );
 
+    const legacyShareOrg = "ci-legacy-share-org-" + process.pid;
+    const validShareClient = "ci-legacy-share-client-" + process.pid;
+    await bootstrap.query("INSERT INTO organizations(id,admin_id,payload) VALUES($1,$1,'{}'::jsonb)", [legacyShareOrg]);
+    await bootstrap.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,'{}'::jsonb)", [validShareClient, legacyShareOrg]);
+    await bootstrap.query(
+      "INSERT INTO analytics_shares(id,organization_id,payload) VALUES($1,$2,$3::jsonb)",
+      ["ci-legacy-valid-share-" + process.pid, legacyShareOrg, JSON.stringify({ clientId: validShareClient })]
+    );
+    await bootstrap.query(
+      "INSERT INTO analytics_shares(id,organization_id,payload) VALUES($1,$2,$3::jsonb)",
+      ["ci-legacy-orphan-share-" + process.pid, legacyShareOrg, JSON.stringify({ clientId: "deleted-client" })]
+    );
+
     const loaded = await store.initialize(schemaSql, migrations);
+    const shareBackfill = await bootstrap.query(
+      "SELECT id,client_id FROM analytics_shares WHERE id IN ($1,$2)",
+      ["ci-legacy-valid-share-" + process.pid, "ci-legacy-orphan-share-" + process.pid]
+    );
+    assert.equal(shareBackfill.rows.find(row => row.id === "ci-legacy-valid-share-" + process.pid).client_id, validShareClient);
+    assert.equal(shareBackfill.rows.find(row => row.id === "ci-legacy-orphan-share-" + process.pid).client_id, null, "Legacy shares with deleted or foreign clients must remain unassigned");
+
     const paymentAttemptColumns = await bootstrap.query("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='orders' AND column_name IN ('provider_order_id','payment_url','payment_attempt')");
     assert.equal(paymentAttemptColumns.rowCount, 3, "T-Bank payment attempt fields must be migrated");
     const paymentEventTable = await bootstrap.query("SELECT to_regclass('payment_webhook_events') AS table_name");
