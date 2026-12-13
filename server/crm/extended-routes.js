@@ -617,6 +617,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
         let generatedToken = null;
         let row;
         let collection;
+        let createdCollection = null;
         if (shareId) {
           const share = await db.query(
             "SELECT id,collection_id,client_id,payload FROM analytics_shares WHERE id=$1 AND organization_id=$2",
@@ -630,11 +631,26 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
             [row.collection_id, authUser.organizationId]
           ) : { rows: [] };
         } else {
-          const collectionId = String(input.collectionId || "");
-          if (!collectionId) throw err(400, "Укажите shareId существующей ссылки или collectionId для создания персональной ссылки");
-          collection = await db.query("SELECT id,owner_id,client_id,payload FROM collections WHERE id=$1 AND organization_id=$2", [collectionId, authUser.organizationId]);
-          if (!collection.rowCount) throw err(404, "Подборка не найдена");
-          if (collection.rows[0].client_id && collection.rows[0].client_id !== deal.client_id) throw err(422, "Подборка назначена другому клиенту");
+          let collectionId = String(input.collectionId || "");
+          if (!collectionId && input.collection && typeof input.collection === "object" && !Array.isArray(input.collection)) {
+            const draftCollection = obj(input.collection);
+            const title = String(draftCollection.title || draftCollection.name || "").trim().slice(0, 200);
+            const offers = Array.isArray(draftCollection.offers) ? draftCollection.offers.slice(0, 100) : [];
+            if (!title || !offers.length) throw err(400, "Для новой подборки укажите название и хотя бы один вариант");
+            createdCollection = { ...draftCollection, id: id("collection"), organizationId: authUser.organizationId,
+              ownerId: authUser.user.id, clientId: deal.client_id, title, offers, createdAt: new Date().toISOString(), source: "crm" };
+            const serializedCollection = JSON.stringify(createdCollection);
+            if (serializedCollection.length > 500000) throw err(413, "Подборка слишком большая");
+            collectionId = createdCollection.id;
+            await db.query("INSERT INTO collections(id,organization_id,owner_id,client_id,created_at,payload) VALUES($1,$2,$3,$4,$5,$6::jsonb)",
+              [collectionId, authUser.organizationId, authUser.user.id, deal.client_id, createdCollection.createdAt, serializedCollection]);
+            collection = { rows: [{ id: collectionId, owner_id: authUser.user.id, client_id: deal.client_id, payload: createdCollection }] };
+          } else {
+            if (!collectionId) throw err(400, "Укажите shareId, collectionId или данные новой подборки");
+            collection = await db.query("SELECT id,owner_id,client_id,payload FROM collections WHERE id=$1 AND organization_id=$2", [collectionId, authUser.organizationId]);
+            if (!collection.rowCount) throw err(404, "Подборка не найдена");
+            if (collection.rows[0].client_id && collection.rows[0].client_id !== deal.client_id) throw err(422, "Подборка назначена другому клиенту");
+          }
           shareId = id("share");
           generatedToken = crypto.randomBytes(24).toString("hex");
           const managerId = authUser.user.role === "manager" ? authUser.user.id : (input.managerId ? String(input.managerId) : null);
@@ -668,9 +684,13 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
           const state = read() || {};
           state.analyticsShares = state.analyticsShares || {};
           state.analyticsShares[shareId] = row.payload;
+          if (createdCollection) {
+            state.collections = state.collections || {};
+            state.collections[createdCollection.id] = createdCollection;
+          }
           await Promise.resolve(write(state)).catch(error => console.error("CRM share app-state sync failed:", error.message));
         }
-        return send(res, 201, { dealId, shareId, collectionId: row.collection_id, title, sentAt: sentAt?.toISOString() || null, token: generatedToken, trackingPath: generatedToken ? "/s/" + generatedToken : null });
+        return send(res, 201, { dealId, shareId, collectionId: row.collection_id, title, sentAt: sentAt?.toISOString() || null, token: generatedToken, trackingPath: generatedToken ? "/s/" + generatedToken : null, collectionCreated: !!createdCollection });
       }
       const shareId = String(input.shareId || new URL(req.url, "http://localhost").searchParams.get("shareId") || "");
       if (!shareId) throw err(400, "Укажите shareId");
