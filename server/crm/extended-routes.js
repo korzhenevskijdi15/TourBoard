@@ -12,6 +12,17 @@ const DEFAULT_SETTINGS = {
 const SENSITIVE_KEY = /(password|token|passport|сертификат|паспорт|cardnumber|card_number|cvv|cvc|bankaccount|bank_account|paymentdetail|payment_detail)/i;
 const TASK_TYPES = new Set(["call", "reminder", "payment", "debt", "birthday", "feedback", "other"]);
 
+const REPORT_STAGE_ORDER = ["new_lead","collection_sent","discussion","booking","payment","awaiting_departure","completed","refused"];
+function buildReportStages(rows) {
+  const byStage = new Map((Array.isArray(rows) ? rows : []).map(row => [row.stage, row]));
+  const counts = new Map([...byStage].map(([stage, row]) => [stage, Number(row.deals) || 0]));
+  return REPORT_STAGE_ORDER.map((stage, index) => {
+    const row = byStage.get(stage) || {};
+    const count = counts.get(stage) || 0;
+    const denominator = stage === "refused" ? (counts.get("new_lead") || 0) : index > 0 ? (counts.get(REPORT_STAGE_ORDER[index - 1]) || 0) : 0;
+    return { stage, deals: count, sales: Number(row.sales) || 0, average_sale: row.average_sale == null ? null : Number(row.average_sale), conversion_from_previous: denominator > 0 ? Math.round(count / denominator * 10000) / 100 : null };
+  });
+}
 function obj(value) { return value && typeof value === "object" && !Array.isArray(value) ? value : {}; }
 function id(prefix) { return prefix + "_" + crypto.randomBytes(12).toString("hex"); }
 function err(statusCode, message, code) { const e = new Error(message); e.statusCode = statusCode; if (code) e.code = code; return e; }
@@ -438,20 +449,8 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       ].join("\n"),
       eventParams
     );
-    const stageOrder = ["new_lead","collection_sent","discussion","booking","payment","awaiting_departure","completed","refused"];
-    const stageCounts = new Map(summary.rows.map(row => [row.stage, Number(row.deals) || 0]));
-    const stages = stageOrder.map((stage, index) => {
-      const row = summary.rows.find(item => item.stage === stage) || {};
-      const count = stageCounts.get(stage) || 0;
-      const denominator = stage === "refused" ? (stageCounts.get("new_lead") || 0) : index > 0 ? (stageCounts.get(stageOrder[index - 1]) || 0) : 0;
-      return {
-        stage,
-        deals: count,
-        sales: Number(row.sales) || 0,
-        average_sale: row.average_sale == null ? null : Number(row.average_sale),
-        conversion_from_previous: denominator > 0 ? Math.round(count / denominator * 10000) / 100 : null
-      };
-    });
+    const stages = buildReportStages(summary.rows);
+    const stageCounts = new Map(stages.map(row => [row.stage, row.deals]));
 
     const activity = {
       applications: stageCounts.get("new_lead") || 0,
@@ -494,12 +493,15 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
         ")",
         " SELECT",
         "   COALESCE(SUM(GREATEST(0,COALESCE(CASE WHEN d.stage='refused' THEN d.retention_amount ELSE COALESCE(d.sale_amount,cp.planned) END,0)",
-        "     -(COALESCE(p.customer_received,0)-COALESCE(p.customer_refunded,0)))),0)::bigint AS customer_debt,",
+        "     -(COALESCE(p.customer_received,0)-COALESCE(p.customer_refunded,0))) FILTER (WHERE d.stage<>'refused' OR d.retention_amount IS NOT NULL),0)::bigint AS customer_debt,",
         "   COALESCE(SUM(GREATEST(0,COALESCE(CASE WHEN d.operator_settlement_closed THEN d.operator_final_amount ELSE op.planned END,0)",
         "     -(COALESCE(p.operator_paid,0)-COALESCE(p.operator_refunded,0)))),0)::bigint AS operator_balance,",
-        "   COALESCE(SUM(CASE WHEN d.operator_settlement_closed AND d.sale_amount IS NOT NULL THEN d.sale_amount-d.operator_final_amount ELSE 0 END),0)::bigint AS actual_commission,",
-        "   COALESCE(SUM(CASE WHEN NOT d.operator_settlement_closed AND op.planned IS NOT NULL AND d.sale_amount IS NOT NULL THEN d.sale_amount-op.planned ELSE 0 END),0)::bigint AS expected_commission,",
-        "   COALESCE(SUM(GREATEST(0,(COALESCE(p.customer_received,0)-COALESCE(p.customer_refunded,0))-COALESCE(CASE WHEN d.stage='refused' THEN d.retention_amount ELSE COALESCE(d.sale_amount,cp.planned) END,0))),0)::bigint AS customer_refund_due",
+        "   COALESCE(SUM(CASE WHEN d.operator_settlement_closed AND ((d.stage='refused' AND d.retention_amount IS NOT NULL) OR (d.stage<>'refused' AND d.sale_amount IS NOT NULL))",
+        "     THEN (CASE WHEN d.stage='refused' THEN d.retention_amount ELSE d.sale_amount END)-d.operator_final_amount ELSE 0 END),0)::bigint AS actual_commission,",
+        "   COALESCE(SUM(CASE WHEN NOT d.operator_settlement_closed AND d.stage<>'refused' AND op.planned IS NOT NULL AND d.sale_amount IS NOT NULL",
+        "     THEN d.sale_amount-op.planned ELSE 0 END),0)::bigint AS expected_commission,",
+        "   COALESCE(SUM(GREATEST(0,(COALESCE(p.customer_received,0)-COALESCE(p.customer_refunded,0))-COALESCE(CASE WHEN d.stage='refused' THEN d.retention_amount ELSE COALESCE(d.sale_amount,cp.planned) END,0))) FILTER (WHERE d.stage<>'refused' OR d.retention_amount IS NOT NULL),0)::bigint AS customer_refund_due,",
+        "   COUNT(*) FILTER (WHERE d.stage='refused' AND (d.retention_amount IS NULL OR NOT d.operator_settlement_closed))::int AS unresolved_refusals",
         " FROM crm_deals d LEFT JOIN payments p ON p.deal_id=d.id",
         " LEFT JOIN operator_plans op ON op.deal_id=d.id LEFT JOIN customer_plans cp ON cp.deal_id=d.id",
         " WHERE d.organization_id=$1 " + dealScope
@@ -590,6 +592,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
         ["Долги","Долг туристов, коп.",financial.rows[0].customer_debt],
         ["Долги","Остаток оператору, коп.",financial.rows[0].operator_balance],
         ["Возвраты","К возврату туристам, коп.",financial.rows[0].customer_refund_due],
+        ["Отказы","Отказы с незавершённым расчётом",financial.rows[0].unresolved_refusals],
         ["Комиссия","Ожидаемая, коп.",financial.rows[0].expected_commission],
         ["Комиссия","Фактическая, коп.",financial.rows[0].actual_commission],
         ...lossReasons.rows.map(row => ["Отказы",row.reason,row.deals]),
@@ -1060,4 +1063,4 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
   };
 }
 
-module.exports = { createCrmExtendedHandler, cleanDraft };
+module.exports = { createCrmExtendedHandler, cleanDraft, buildReportStages, REPORT_STAGE_ORDER };
