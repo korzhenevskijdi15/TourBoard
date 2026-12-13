@@ -392,7 +392,7 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       }
       if (req.method === "GET" && u.pathname === "/api/crm/deals") return await listDeals(req, res, u);
       if (req.method === "POST" && u.pathname === "/api/crm/deals") return await createDeal(req, res);
-      const dealMatch = u.pathname.match(/^\\/api\\/crm\\/deals\\/([^/]+)$/);
+      const dealMatch = u.pathname.match(/^\/api\/crm\/deals\/([^/]+)$/);
       if (dealMatch && ["GET", "PATCH"].includes(req.method)) {
         return await dealById(req, res, decodeURIComponent(dealMatch[1]), req.method);
       }
