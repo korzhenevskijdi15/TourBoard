@@ -343,6 +343,15 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
         ["bookingNumber", "booking_number", value => value == null ? null : String(value).trim().slice(0, 100)],
         ["source", "source", value => value == null ? null : String(value).trim().slice(0, 100)]
       ];
+      const retentionChanged=Object.prototype.hasOwnProperty.call(input,"retentionAmount")&&
+        (input.retentionAmount==null||input.retentionAmount===""?null:Number(input.retentionAmount))!==
+        (row.retention_amount==null?null:Number(row.retention_amount));
+      if(retentionChanged&&row.operator_settlement_closed){
+        const reopenReason=String(input.settlementReopenReason||"").trim();
+        if(!reopenReason){await dbClient.query("ROLLBACK");return send(res,422,{error:"Расчёт закрыт. Укажите причину переоткрытия при изменении суммы удержания."});}
+        try{await reopenOperatorSettlement(dbClient,row,auth,reopenReason,"retention_amount_changed");}
+        catch(error){await dbClient.query("ROLLBACK");return send(res,error.statusCode||500,{error:error.message,code:error.code});}
+      }
       const updates = [];
       const values = [];
       for (const [inputKey, column, convert] of fields) {
@@ -558,6 +567,25 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
     return jsonObject(result.rows[0]?.manager_permissions)[key] === true;
   }
 
+  async function settlementPermission(db, auth) {
+    return managerFinancePermission(db, auth, "close_operator_settlement");
+  }
+
+  async function reopenOperatorSettlement(db, deal, auth, reason, action) {
+    if (!deal.operator_settlement_closed) return false;
+    if (!(await settlementPermission(db, auth))) throw httpError(403, "Нет разрешения на переоткрытие расчёта с оператором.");
+    const normalizedReason = String(reason || "").trim().slice(0, 1000);
+    if (!normalizedReason) throw httpError(422, "Для изменения закрытого расчёта укажите причину переоткрытия.");
+    const previousClose = { amount: Number(deal.operator_final_amount), closedAt: deal.operator_settlement_closed_at, closedBy: deal.operator_settlement_closed_by };
+    await db.query("UPDATE crm_deals SET operator_settlement_closed=FALSE,operator_settlement_closed_at=NULL,operator_settlement_closed_by=NULL,updated_at=NOW() WHERE id=$1 AND organization_id=$2", [deal.id, auth.organizationId]);
+    await db.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'operator_settlement_reopened',$5,'user',$6::jsonb)",
+      [makeId("crm_event"), auth.organizationId, deal.id, deal.client_id, auth.user.id, JSON.stringify({ reason: normalizedReason, action, previousClose })]);
+    deal.operator_settlement_closed = false;
+    deal.operator_settlement_closed_at = null;
+    deal.operator_settlement_closed_by = null;
+    return true;
+  }
+
   async function paymentTotals(db, organizationId, dealId) {
     const result = await db.query(
       `SELECT
@@ -685,6 +713,46 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
     } catch(e){await db.query("ROLLBACK").catch(()=>{});throw e;} finally{db.release();}
   }
 
+
+  async function closeOperatorSettlement(req,res,dealId) {
+    const auth=await financeAccess(req,res,true); if(!auth)return true;
+    const input=await body(req), amount=Number(input.finalAmount);
+    if(!Number.isSafeInteger(amount)||amount<0)return send(res,400,{error:"Укажите итоговую сумму расчёта в целых копейках."});
+    if(input.confirm!==true)return send(res,422,{error:"Для закрытия расчёта требуется явное подтверждение."});
+    const db=await pool.connect();
+    try{
+      await db.query("BEGIN");
+      const deal=await dealForFinance(db,dealId,auth.organizationId,auth);
+      if(!deal){await db.query("ROLLBACK");return send(res,404,{error:"Сделка не найдена"});}
+      if(!(await settlementPermission(db,auth))){await db.query("ROLLBACK");return send(res,403,{error:"Нет разрешения на закрытие расчёта с оператором."});}
+      if(deal.operator_settlement_closed){await db.query("ROLLBACK");return send(res,409,{error:"Расчёт уже закрыт. Сначала переоткройте его с причиной."});}
+      const comment=String(input.comment||"").trim().slice(0,1000)||null;
+      const updated=await db.query("UPDATE crm_deals SET operator_settlement_closed=TRUE,operator_settlement_closed_at=NOW(),operator_settlement_closed_by=$1,operator_final_amount=$2,version=version+1,updated_at=NOW() WHERE id=$3 AND organization_id=$4 RETURNING operator_settlement_closed_at,version",[auth.user.id,amount,dealId,auth.organizationId]);
+      await db.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'operator_settlement_closed',$5,'user',$6::jsonb)",
+        [makeId("crm_event"),auth.organizationId,dealId,deal.client_id,auth.user.id,JSON.stringify({finalAmount:amount,closedAt:updated.rows[0].operator_settlement_closed_at,closedBy:auth.user.id,version:updated.rows[0].version,comment})]);
+      await db.query("COMMIT");
+      return send(res,200,{dealId,closed:true,finalAmount:amount,closedAt:updated.rows[0].operator_settlement_closed_at,version:updated.rows[0].version});
+    }catch(e){await db.query("ROLLBACK").catch(()=>{});if(e.statusCode)return send(res,e.statusCode,{error:e.message,code:e.code});throw e;}finally{db.release();}
+  }
+
+  async function reopenOperatorSettlementRoute(req,res,dealId) {
+    const auth=await financeAccess(req,res,true); if(!auth)return true;
+    const input=await body(req), reason=String(input.reason||"").trim().slice(0,1000);
+    if(!reason)return send(res,400,{error:"Укажите причину переоткрытия расчёта."});
+    const db=await pool.connect();
+    try{
+      await db.query("BEGIN");
+      const deal=await dealForFinance(db,dealId,auth.organizationId,auth);
+      if(!deal){await db.query("ROLLBACK");return send(res,404,{error:"Сделка не найдена"});}
+      if(!(await settlementPermission(db,auth))){await db.query("ROLLBACK");return send(res,403,{error:"Нет разрешения на переоткрытие расчёта с оператором."});}
+      if(!deal.operator_settlement_closed){await db.query("ROLLBACK");return send(res,409,{error:"Расчёт уже открыт."});}
+      await reopenOperatorSettlement(db,deal,auth,reason,"manual_reopen");
+      const updated=await db.query("UPDATE crm_deals SET version=version+1,updated_at=NOW() WHERE id=$1 AND organization_id=$2 RETURNING version",[dealId,auth.organizationId]);
+      await db.query("COMMIT");
+      return send(res,200,{dealId,closed:false,version:updated.rows[0].version});
+    }catch(e){await db.query("ROLLBACK").catch(()=>{});if(e.statusCode)return send(res,e.statusCode,{error:e.message,code:e.code});throw e;}finally{db.release();}
+  }
+
   async function createPaymentPlan(req,res,dealId) {
     const auth=await financeAccess(req,res,true); if(!auth)return true;
     const input=await body(req);
@@ -697,6 +765,11 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       const deal=await dealForFinance(db,dealId,auth.organizationId,auth);
       if(!deal){await db.query("ROLLBACK");return send(res,404,{error:"Сделка не найдена"});}
       if(direction==="agency_to_operator" && !(await managerFinancePermission(db,auth,"operator_payments"))){await db.query("ROLLBACK");return send(res,403,{error:"Нет разрешения на операции с оплатами оператора."});}
+      if(direction==="agency_to_operator"&&deal.operator_settlement_closed){
+        const reason=String(input.settlementReopenReason||"").trim();
+        if(!reason){await db.query("ROLLBACK");return send(res,422,{error:"Расчёт закрыт. Укажите причину его переоткрытия."});}
+        await reopenOperatorSettlement(db,deal,auth,reason,"operator_plan_created");
+      }
       const id=makeId("crm_plan");
       await db.query(
         "INSERT INTO crm_payment_plans(id,organization_id,deal_id,direction,amount,due_at,comment) VALUES($1,$2,$3,$4,$5,$6,$7)",
@@ -727,6 +800,19 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       if(Number(input.version)!==p.version){await db.query("ROLLBACK");return send(res,409,{error:"План изменился. Обновите данные.",code:"VERSION_CONFLICT"});}
       if(p.status==="cancelled"){await db.query("ROLLBACK");return send(res,409,{error:"Отменённый план нельзя изменить."});}
       const before={amount:Number(p.amount),dueAt:p.due_at,comment:p.comment};
+      const planChanged=p.direction==="agency_to_operator"&&(input.cancel===true||
+        (input.amount!=null&&Number(input.amount)!==Number(p.amount))||
+        (input.dueAt!=null&&new Date(input.dueAt).getTime()!==new Date(p.due_at).getTime())||
+        (input.comment!=null&&String(input.comment).trim()!==(p.comment||"")));
+      if(planChanged){
+        const dr=await db.query("SELECT * FROM crm_deals WHERE id=$1 AND organization_id=$2 FOR UPDATE",[p.deal_id,auth.organizationId]);
+        const deal=dr.rows[0];
+        if(deal.operator_settlement_closed){
+          const reopenReason=String(input.settlementReopenReason||"").trim();
+          if(!reopenReason){await db.query("ROLLBACK");return send(res,422,{error:"Расчёт закрыт. Укажите причину его переоткрытия."});}
+          await reopenOperatorSettlement(db,deal,auth,reopenReason,input.cancel===true?"operator_plan_cancelled":"operator_plan_updated");
+        }
+      }
       if(input.cancel===true){
         const reason=String(input.reason||"").trim().slice(0,1000);
         const paid=await db.query("SELECT COALESCE(SUM(amount),0)::bigint AS amount FROM crm_payments WHERE plan_id=$1 AND voided_at IS NULL",[planId]);
@@ -763,6 +849,11 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       const deal=await dealForFinance(db,dealId,auth.organizationId,auth);
       if(!deal){await db.query("ROLLBACK");return send(res,404,{error:"Сделка не найдена"});}
       if((direction==="agency_to_operator"||direction==="operator_to_agency")&&!(await managerFinancePermission(db,auth,"operator_payments"))){await db.query("ROLLBACK");return send(res,403,{error:"Нет разрешения на операции с оплатами оператора."});}
+      if((direction==="agency_to_operator"||direction==="operator_to_agency")&&deal.operator_settlement_closed){
+        const reopenReason=String(input.settlementReopenReason||"").trim();
+        if(!reopenReason){await db.query("ROLLBACK");return send(res,422,{error:"Расчёт закрыт. Укажите причину его переоткрытия."});}
+        await reopenOperatorSettlement(db,deal,auth,reopenReason,refunds?"operator_refund_recorded":"operator_payment_recorded");
+      }
       if(refunds&&!(await managerFinancePermission(db,auth,"refunds"))){await db.query("ROLLBACK");return send(res,403,{error:"Нет разрешения на возвраты."});}
       const planId=input.planId?String(input.planId):null;
       if(refunds&&planId){await db.query("ROLLBACK");return send(res,400,{error:"Возврат нельзя привязать к плану."});}
@@ -810,7 +901,7 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
     try{
       await db.query("BEGIN");
       const found=await db.query(
-        "SELECT p.*,d.client_id,d.manager_id,d.stage,d.sale_amount,d.retention_amount,d.date_from,d.date_to FROM crm_payments p JOIN crm_deals d ON d.id=p.deal_id AND d.organization_id=p.organization_id WHERE p.id=$1 AND p.organization_id=$2 FOR UPDATE OF p,d",
+        "SELECT p.*,d.client_id,d.manager_id,d.stage,d.sale_amount,d.retention_amount,d.date_from,d.date_to,d.operator_settlement_closed,d.operator_settlement_closed_at,d.operator_settlement_closed_by,d.operator_final_amount FROM crm_payments p JOIN crm_deals d ON d.id=p.deal_id AND d.organization_id=p.organization_id WHERE p.id=$1 AND p.organization_id=$2 FOR UPDATE OF p,d",
         [paymentId,auth.organizationId]);
       if(!found.rowCount){await db.query("ROLLBACK");return send(res,404,{error:"Платёж не найден"});}
       const p=found.rows[0];
@@ -819,6 +910,11 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       if((p.direction==="agency_to_operator"||p.direction==="operator_to_agency")&&!(await managerFinancePermission(db,auth,"operator_payments"))){await db.query("ROLLBACK");return send(res,403,{error:"Нет разрешения на операции с оплатами оператора."});}
       if(p.direction==="agency_to_customer"||p.direction==="operator_to_agency"){
         if(!(await managerFinancePermission(db,auth,"refunds"))){await db.query("ROLLBACK");return send(res,403,{error:"Нет разрешения на возвраты."});}
+      }
+      if((p.direction==="agency_to_operator"||p.direction==="operator_to_agency")&&p.operator_settlement_closed){
+        const reopenReason=String(input.settlementReopenReason||"").trim();
+        if(!reopenReason){await db.query("ROLLBACK");return send(res,422,{error:"Расчёт закрыт. Укажите причину его переоткрытия."});}
+        await reopenOperatorSettlement(db,p,auth,reopenReason,"operator_payment_voided");
       }
       if(p.direction==="customer_to_agency"||p.direction==="agency_to_operator"){
         const refundDirection=p.direction==="customer_to_agency"?"agency_to_customer":"operator_to_agency";
@@ -857,6 +953,11 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       }
       if (req.method === "GET" && u.pathname === "/api/crm/deals") return await listDeals(req, res, u);
       if (req.method === "POST" && u.pathname === "/api/crm/deals") return await createDeal(req, res);
+      const settlementMatch = u.pathname.match(/^\/api\/crm\/deals\/([^/]+)\/operator-settlement\/(close|reopen)$/);
+      if(req.method==="POST"&&settlementMatch){
+        const id=decodeURIComponent(settlementMatch[1]);
+        return settlementMatch[2]==="close"?await closeOperatorSettlement(req,res,id):await reopenOperatorSettlementRoute(req,res,id);
+      }
       const financeMatch = u.pathname.match(/^\/api\/crm\/deals\/([^/]+)\/finance$/);
       if (req.method === "GET" && financeMatch) return await getFinance(req,res,decodeURIComponent(financeMatch[1]));
       const plansMatch = u.pathname.match(/^\/api\/crm\/deals\/([^/]+)\/payment-plans$/);
