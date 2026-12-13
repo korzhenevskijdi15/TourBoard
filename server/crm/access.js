@@ -1,6 +1,6 @@
 "use strict";
 
-const { organizationAccessState } = require("./subscription-access");
+const { organizationAccessState } = require("../subscription-access");
 
 function organizationIdForCrm(user) {
   if (!user || user.role === "creator") return null;
