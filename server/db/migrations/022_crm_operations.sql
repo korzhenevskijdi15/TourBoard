@@ -16,8 +16,7 @@ ALTER TABLE crm_inbox
 ALTER TABLE crm_events ADD COLUMN share_id TEXT;
 ALTER TABLE crm_events
   ADD CONSTRAINT crm_events_share_org_fk
-    FOREIGN KEY (share_id, organization_id) REFERENCES analytics_shares(id, organization_id)
-    ON DELETE SET NULL (share_id);
+    FOREIGN KEY (share_id, organization_id) REFERENCES analytics_shares(id, organization_id);
 
 CREATE INDEX crm_inbox_due_retry_idx
   ON crm_inbox(status, next_attempt_at, created_at)
