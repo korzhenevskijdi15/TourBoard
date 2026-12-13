@@ -374,6 +374,40 @@ function createCrmExtendedHandler({ pool, read, requireCrmUser, send, body }) {
        FROM crm_deals d WHERE d.organization_id=$1 ${scope} ${dateSql}
        GROUP BY d.stage ORDER BY d.stage`, dateParams
     );
+    const eventParams = [authUser.organizationId];
+    const eventScope = manager ? (eventParams.push(authUser.user.id), " AND d.manager_id=$2") : "";
+    const eventDateSql = "";
+    if (from) { eventParams.push(from); }
+    if (to) { eventParams.push(to); }
+    const eventFilters = [];
+    if (from) eventFilters.push(`e.created_at >= ${eventParams.length - (to ? 1 : 0)}::date`);
+    if (to) eventFilters.push(`e.created_at < (${eventParams.length}::date + INTERVAL '1 day')`);
+    const eventDateWhere = eventFilters.length ? " AND " + eventFilters.join(" AND ") : "";
+    const activity = await pool.query(
+      `SELECT
+        COUNT(DISTINCT e.deal_id) FILTER (WHERE e.type='deal_created')::int AS applications,
+        COUNT(DISTINCT e.deal_id) FILTER (WHERE e.type='deal_stage_changed' AND e.payload->>'newStage'='booking')::int AS sales_count,
+        COUNT(DISTINCT e.deal_id) FILTER (WHERE e.type='deal_stage_changed' AND e.payload->>'newStage'='completed')::int AS completed,
+        COUNT(DISTINCT e.deal_id) FILTER (WHERE e.type='deal_stage_changed' AND e.payload->>'newStage'='refused')::int AS refused
+       FROM crm_events e JOIN crm_deals d ON d.id=e.deal_id AND d.organization_id=e.organization_id
+       WHERE e.organization_id=$1 ${eventScope} ${eventDateWhere}`,
+      eventParams
+    );
+    const sales = await pool.query(
+      `WITH first_sales AS (
+         SELECT DISTINCT ON (e.deal_id) e.deal_id,e.created_at,
+           COALESCE(NULLIF(e.payload->>'saleAmount','')::bigint,d.sale_amount) AS sale_amount
+         FROM crm_events e JOIN crm_deals d ON d.id=e.deal_id AND d.organization_id=e.organization_id
+         WHERE e.organization_id=$1 AND e.type='deal_stage_changed' AND e.payload->>'newStage'='booking' ${eventScope}
+         ORDER BY e.deal_id,e.created_at,e.id
+       )
+       SELECT COUNT(*)::int AS deals,COALESCE(SUM(sale_amount),0)::bigint AS amount,
+         AVG(sale_amount)::numeric(18,2) AS average_amount
+       FROM first_sales e WHERE TRUE
+       ${from ? "AND e.created_at >= $" + (eventParams.length - (to ? 1 : 0)) + "::date" : ""}
+       ${to ? "AND e.created_at < ($" + eventParams.length + "::date + INTERVAL '1 day')" : ""}`,
+      eventParams
+    );
     const financial = await pool.query(
       `SELECT
         COALESCE(SUM(CASE WHEN d.stage<>'refused' THEN d.sale_amount ELSE d.retention_amount END),0)::bigint AS due_customer,
@@ -384,9 +418,9 @@ function createCrmExtendedHandler({ pool, read, requireCrmUser, send, body }) {
          SELECT deal_id,SUM(amount)::bigint AS planned FROM crm_payment_plans
          WHERE organization_id=$1 AND direction='agency_to_operator' AND status<>'cancelled' GROUP BY deal_id
        ) op ON op.deal_id=d.id
-       WHERE d.organization_id=$1 ${scope} ${dateSql}`, dateParams
+       WHERE d.organization_id=$1 ${scope}`, params
     );
-    const result = { period: { from: from || null, to: to || null }, stages: summary.rows, finance: financial.rows[0], scope: manager ? "own" : "organization", level: advanced ? "extended" : "basic" };
+    const result = { period: { from: from || null, to: to || null }, stages: summary.rows, activity: activity.rows[0], sales: sales.rows[0], finance: financial.rows[0], scope: manager ? "own" : "organization", level: advanced ? "extended" : "basic" };
     if (u.searchParams.get("format") === "csv") {
       if (manager) return send(res, 403, { error: "CSV-экспорт доступен только администратору" });
       const rows = [["Этап", "Сделок", "Сумма продаж, коп."], ...summary.rows.map(r => [r.stage, r.deals, r.sales])];
