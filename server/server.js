@@ -1748,7 +1748,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
        const crmDeal=await pgStore.pool.query("SELECT id FROM crm_deals WHERE organization_id=$1 AND client_id=$2 AND stage NOT IN ('completed','refused') ORDER BY updated_at DESC LIMIT 1",[pendingShare.organizationId,pendingShare.clientId]);
        if(crmDeal.rowCount){
         const collectionTitle=String(item.title||"Подборка").slice(0,300),sentAt=new Date().toISOString();
-        await pgStore.pool.query("INSERT INTO crm_deal_collections(id,organization_id,deal_id,client_id,share_id,collection_id,title_snapshot,sent_at,channel) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'email') ON CONFLICT(deal_id,share_id) DO NOTHING",
+        await pgStore.pool.query("INSERT INTO crm_deal_collections(id,organization_id,deal_id,client_id,share_id,collection_id,title_snapshot,sent_at,channel) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'email') ON CONFLICT(deal_id,share_id) DO UPDATE SET sent_at=EXCLUDED.sent_at,channel=EXCLUDED.channel,title_snapshot=EXCLUDED.title_snapshot,updated_at=NOW()",
          ["crm_collection_"+crypto.randomBytes(12).toString("hex"),pendingShare.organizationId,crmDeal.rows[0].id,pendingShare.clientId,shareId,id,collectionTitle,sentAt]);
         await pgStore.pool.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,share_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,$5,'collection_sent',$6,'email',$7::jsonb)",
          ["crm_event_"+crypto.randomBytes(12).toString("hex"),pendingShare.organizationId,crmDeal.rows[0].id,pendingShare.clientId,shareId,user.id,JSON.stringify({collectionId:id,title:collectionTitle,sentAt,channel:"email",recipient:to})]);
