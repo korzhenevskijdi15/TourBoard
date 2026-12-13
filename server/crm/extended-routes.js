@@ -242,9 +242,12 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     if (!Number.isInteger(version) || version < 0) return send(res, 400, { error: "Не указана версия настроек" });
     const managerPermissions = { ...DEFAULT_SETTINGS.manager_permissions };
     for (const key of Object.keys(managerPermissions)) managerPermissions[key] = obj(input.managerPermissions)[key] === true;
-    const thresholds = { debt_before_departure_days: Math.max(0, Math.min(60, Number(obj(input.signalThresholds).debt_before_departure_days ?? 7) || 0)) };
+    const rawDebtDays = Number(obj(input.signalThresholds).debt_before_departure_days ?? 7);
+    if (!Number.isInteger(rawDebtDays) || rawDebtDays < 0 || rawDebtDays > 60) return send(res, 400, { error: "Порог долга до вылета должен быть целым числом от 0 до 60 дней" });
+    const thresholds = { debt_before_departure_days: rawDebtDays };
     const lossReasons = Array.isArray(input.lossReasons) ? [...new Set(input.lossReasons.map(x => String(x).trim()).filter(Boolean))].slice(0, 100) : [];
-    const notifications = obj(input.notifications);
+    const notifications = Object.fromEntries(Object.entries(obj(input.notifications))
+      .filter(([key, value]) => /^[a-zA-Z0-9_]{1,60}$/.test(key) && typeof value === "boolean").slice(0, 100));
     const managersCanViewAll = input.managersCanViewAllDeals === true;
     const db = await pool.connect();
     try {
@@ -303,6 +306,18 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     if (!["client", "deal", "task"].includes(entityType) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(draftKey)) return send(res, 400, { error: "Укажите entityType и корректный UUID draftKey" });
     const payload = cleanDraft(input.payload);
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) return send(res, 400, { error: "Черновик должен быть объектом" });
+    if (JSON.stringify(payload).length > 200000) return send(res, 413, { error: "Черновик превышает допустимый размер" });
+    if (entityId) {
+      if (entityType === "client") {
+        const exists = await pool.query("SELECT id FROM clients WHERE id=$1 AND organization_id=$2", [entityId, authUser.organizationId]);
+        if (!exists.rowCount) return send(res, 404, { error: "Клиент для черновика не найден" });
+      } else if (entityType === "deal") {
+        if (!(await canSeeDeal(pool, entityId, authUser))) return send(res, 404, { error: "Сделка для черновика не найдена" });
+      } else if (entityType === "task") {
+        const exists = await pool.query("SELECT id FROM crm_tasks WHERE id=$1 AND organization_id=$2", [entityId, authUser.organizationId]);
+        if (!exists.rowCount) return send(res, 404, { error: "Задача для черновика не найдена" });
+      }
+    }
     const version = Number(input.version || 0);
     if (!Number.isInteger(version) || version < 0) return send(res, 400, { error: "Некорректная версия черновика" });
     const db = await pool.connect();
