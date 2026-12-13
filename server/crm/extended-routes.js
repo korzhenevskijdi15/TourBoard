@@ -31,7 +31,7 @@ function cleanDraft(value, depth = 0) {
   return null;
 }
 
-function createCrmExtendedHandler({ pool, read, requireCrmUser, send, body }) {
+function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, body }) {
   async function auth(req, res, write = false) {
     const first = requireCrmUser(req, res, { hasCrmData: true });
     if (!first) return null;
@@ -704,6 +704,11 @@ function createCrmExtendedHandler({ pool, read, requireCrmUser, send, body }) {
       const source = found.rows.find(x => x.id === sourceId);
       const target = found.rows.find(x => x.id === targetId);
       const sourcePayload = obj(source.payload), targetPayload = obj(target.payload);
+      const mergedPayload = { ...sourcePayload, ...targetPayload };
+      for (const key of ["name", "phone", "email", "createdAt"]) {
+        if (!String(mergedPayload[key] || "").trim() && sourcePayload[key]) mergedPayload[key] = sourcePayload[key];
+      }
+      mergedPayload.updatedAt = new Date().toISOString();
       const sourceProfile = await db.query("SELECT * FROM crm_client_profiles WHERE client_id=$1 AND organization_id=$2 FOR UPDATE", [sourceId, authUser.organizationId]);
       const targetProfile = await db.query("SELECT * FROM crm_client_profiles WHERE client_id=$1 AND organization_id=$2 FOR UPDATE", [targetId, authUser.organizationId]);
       const sp = sourceProfile.rows[0], tp = targetProfile.rows[0];
@@ -732,11 +737,24 @@ function createCrmExtendedHandler({ pool, read, requireCrmUser, send, body }) {
         }
         if (tp) await db.query("DELETE FROM crm_client_profiles WHERE client_id=$1 AND organization_id=$2", [sourceId, authUser.organizationId]);
       }
+      const archivedSourcePayload = { ...sourcePayload, mergedInto: targetId, archivedAt: new Date().toISOString() };
       await db.query("UPDATE clients SET payload=$1::jsonb WHERE id=$2 AND organization_id=$3",
-        [JSON.stringify({ ...sourcePayload, mergedInto: targetId, archivedAt: new Date().toISOString() }), sourceId, authUser.organizationId]);
+        [JSON.stringify(mergedPayload), targetId, authUser.organizationId]);
+      await db.query("UPDATE clients SET payload=$1::jsonb WHERE id=$2 AND organization_id=$3",
+        [JSON.stringify(archivedSourcePayload), sourceId, authUser.organizationId]);
       await db.query("INSERT INTO crm_events(id,organization_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,'clients_merged',$4,'user',$5::jsonb)",
         [id("crm_event"), authUser.organizationId, targetId, authUser.user.id, JSON.stringify({ sourceClientId: sourceId, targetClientId: targetId, reason, sourceClient: { name: sourcePayload.name || "", phone: sourcePayload.phone || "", email: sourcePayload.email || "" } })]);
       await db.query("COMMIT");
+      if (typeof read === "function" && typeof write === "function") {
+        const state = read() || {};
+        state.clients = state.clients || {};
+        state.clients[targetId] = mergedPayload;
+        state.clients[sourceId] = archivedSourcePayload;
+        for (const share of Object.values(state.analyticsShares || {})) {
+          if (share.clientId === sourceId) share.clientId = targetId;
+        }
+        await Promise.resolve(write(state)).catch(error => console.error("CRM client merge app-state sync failed:", error.message));
+      }
       return send(res, 200, { sourceClientId: sourceId, targetClientId: targetId, merged: true });
     } catch (e) {
       await db.query("ROLLBACK").catch(() => {});
