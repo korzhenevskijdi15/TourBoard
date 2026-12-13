@@ -844,7 +844,6 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       await db.query("UPDATE crm_deals SET client_id=$1,version=version+1,updated_at=NOW() WHERE client_id=$2 AND organization_id=$3", [targetId, sourceId, authUser.organizationId]);
       await db.query("UPDATE crm_tasks SET client_id=$1,updated_at=NOW() WHERE client_id=$2 AND organization_id=$3", [targetId, sourceId, authUser.organizationId]);
       await db.query("UPDATE crm_deal_collections SET client_id=$1,updated_at=NOW() WHERE client_id=$2 AND organization_id=$3", [targetId, sourceId, authUser.organizationId]);
-      await db.query("UPDATE crm_events SET client_id=$1 WHERE client_id=$2 AND organization_id=$3", [targetId, sourceId, authUser.organizationId]);
       await db.query("UPDATE analytics_shares SET client_id=$1 WHERE client_id=$2 AND organization_id=$3", [targetId, sourceId, authUser.organizationId]);
       if (sp) {
         const merged = {
