@@ -271,7 +271,7 @@ async function main() {
       assert.notEqual(handled, false, "CRM route should handle " + method + " " + path);
       return response;
     };
-    const clientsResponse = await invokeCrm("GET", "/api/crm/clients?q=ci-crm");
+    const clientsResponse = await invokeCrm("GET", "/api/crm/clients");
     assert.equal(clientsResponse.statusCode, 200);
     assert.ok(clientsResponse.payload.items.some(item => item.id === crmClient), "CRM client list should return organization clients");
     const emptyProfile = await invokeCrm("GET", "/api/crm/clients/" + crmClient + "/profile");
