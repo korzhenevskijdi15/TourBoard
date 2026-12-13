@@ -548,7 +548,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       overdue = result.rows;
     }
 
-    let breakdown = [];
+    let effectiveness = [];
     if (advanced && !manager) {
       const result = await pool.query(
         stageEvents + [
@@ -557,17 +557,21 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
           " FROM stage_events WHERE stage='booking'",
           " ORDER BY deal_id,created_at,id",
           ")",
-          " SELECT COALESCE(u.payload->>'name',u.payload->>'username','Без ответственного') AS manager,",
-          "   COALESCE(first_sales.source,'Не указан') AS source,",
-          "   COALESCE(first_sales.destination,'Не указано') AS destination,",
+          " SELECT 'manager' AS dimension,COALESCE(u.payload->>'name',u.payload->>'username','Без ответственного') AS label,",
           "   COUNT(*)::int AS deals,COALESCE(SUM(first_sales.sale_amount),0)::bigint AS sales_amount",
           " FROM first_sales LEFT JOIN users u ON u.id=first_sales.manager_id AND u.organization_id=$1",
-          " GROUP BY manager,source,destination",
-          " ORDER BY deals DESC,manager,source,destination LIMIT 200"
+          " GROUP BY label",
+          " UNION ALL",
+          " SELECT 'source' AS dimension,COALESCE(source,'Не указан') AS label,COUNT(*)::int AS deals,",
+          "   COALESCE(SUM(sale_amount),0)::bigint AS sales_amount FROM first_sales GROUP BY label",
+          " UNION ALL",
+          " SELECT 'destination' AS dimension,COALESCE(destination,'Не указано') AS label,COUNT(*)::int AS deals,",
+          "   COALESCE(SUM(sale_amount),0)::bigint AS sales_amount FROM first_sales GROUP BY label",
+          " ORDER BY dimension,label"
         ].join("\n"),
         eventParams
       );
-      breakdown = result.rows;
+      effectiveness = result.rows;
     }
 
     const result = {
@@ -576,7 +580,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       finance: { ...financial.rows[0], customer_overpayment: financial.rows[0]?.customer_refund_due },
       lossReasons: lossReasons.rows.map(row => ({ reason: row.reason, deals: Number(row.deals) || 0,
         share: activity.refused > 0 ? Math.round(Number(row.deals) / activity.refused * 10000) / 100 : 0 })),
-      overdue, breakdown,
+      overdue, effectiveness,
       scope: manager ? "own" : "organization",
       level: advanced ? "extended" : "basic"
     };
