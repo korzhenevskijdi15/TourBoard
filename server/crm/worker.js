@@ -146,10 +146,13 @@ async function createTask(pool, organizationId, dealId, clientId, assigneeId, ty
 
 async function runAutomations(pool) {
   const orgs = await pool.query(
-    `SELECT DISTINCT d.organization_id,
+    `SELECT DISTINCT orgs.organization_id,
        COALESCE(s.signal_thresholds->>'debt_before_departure_days','7')::int AS debt_days
-     FROM crm_deals d LEFT JOIN crm_settings s ON s.organization_id=d.organization_id
-     WHERE d.stage NOT IN ('completed','refused')`
+     FROM (
+       SELECT organization_id FROM crm_deals
+       UNION SELECT organization_id FROM crm_client_profiles
+       UNION SELECT organization_id FROM crm_deal_collections
+     ) orgs LEFT JOIN crm_settings s ON s.organization_id=orgs.organization_id`
   );
   let created = 0;
   for (const org of orgs.rows) {
@@ -223,7 +226,7 @@ async function runAutomations(pool) {
 
     const feedback = await pool.query(
       `SELECT id,client_id,manager_id,date_to FROM crm_deals
-       WHERE organization_id=$1 AND date_to=CURRENT_DATE-3 AND stage IN ('completed','awaiting_departure') LIMIT 100`, [orgId]
+       WHERE organization_id=$1 AND date_to<=CURRENT_DATE-3 AND date_to>CURRENT_DATE-30 AND stage IN ('completed','awaiting_departure') LIMIT 100`, [orgId]
     );
     for (const row of feedback.rows) await createTask(pool, orgId, row.id, row.client_id, row.manager_id, "feedback",
       "Узнать впечатления после поездки", null, "trip-feedback:" + row.id);
@@ -231,7 +234,7 @@ async function runAutomations(pool) {
     const birthdays = await pool.query(
       `SELECT p.client_id,d.id AS deal_id,d.manager_id
        FROM crm_client_profiles p
-       JOIN LATERAL (SELECT id,manager_id FROM crm_deals x WHERE x.organization_id=p.organization_id AND x.client_id=p.client_id
+       LEFT JOIN LATERAL (SELECT id,manager_id FROM crm_deals x WHERE x.organization_id=p.organization_id AND x.client_id=p.client_id
          ORDER BY x.updated_at DESC LIMIT 1) d ON TRUE
        JOIN organizations o ON o.id=p.organization_id
        WHERE p.organization_id=$1 AND p.birthday IS NOT NULL
