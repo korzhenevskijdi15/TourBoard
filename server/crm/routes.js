@@ -225,6 +225,22 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
     const input = await body(req);
     const clientId = String(input.clientId || "").trim();
     if (!clientId) return send(res, 400, { error: "Выберите клиента" });
+    const dateFrom = input.dateFrom == null || input.dateFrom === "" ? null : String(input.dateFrom);
+    const dateTo = input.dateTo == null || input.dateTo === "" ? null : String(input.dateTo);
+    const validDate = value => !value || (/^\\d{4}-\\d{2}-\\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T00:00:00Z")) && new Date(value + "T00:00:00Z").toISOString().slice(0, 10) === value);
+    if (!validDate(dateFrom) || !validDate(dateTo) || (dateFrom && dateTo && dateTo < dateFrom)) {
+      return send(res, 400, { error: "Проверьте даты тура" });
+    }
+    const adults = input.adults == null || input.adults === "" ? null : Number(input.adults);
+    const children = input.children == null || input.children === "" ? null : Number(input.children);
+    const budget = input.budget == null || input.budget === "" ? null : Number(input.budget);
+    if ([adults, children, budget].some(value => value !== null && (!Number.isSafeInteger(value) || value < 0))) {
+      return send(res, 400, { error: "Количество туристов и бюджет должны быть целыми неотрицательными числами; бюджет передаётся в копейках." });
+    }
+    const childrenAges = Array.isArray(input.childrenAges) ? input.childrenAges.slice(0, 20).map(Number) : [];
+    if (childrenAges.some(age => !Number.isInteger(age) || age < 0 || age > 17)) {
+      return send(res, 400, { error: "Возраст детей должен быть целым числом от 0 до 17" });
+    }
     const clientCheck = await pool.query("SELECT id FROM clients WHERE id=$1 AND organization_id=$2", [clientId, auth.organizationId]);
     if (!clientCheck.rowCount) return send(res, 404, { error: "Клиент не найден" });
     const id = makeId("crm_deal");
@@ -241,7 +257,7 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       await dbClient.query("BEGIN");
       await dbClient.query(
         "INSERT INTO crm_deals(id,organization_id,client_id,manager_id,stage,destination,date_from,date_to,adults,children,children_ages,budget,source) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13)",
-        [id, auth.organizationId, clientId, managerId, stage, String(input.destination || "").trim().slice(0, 200) || null, input.dateFrom || null, input.dateTo || null, input.adults == null ? null : Number(input.adults), input.children == null ? null : Number(input.children), JSON.stringify(Array.isArray(input.childrenAges) ? input.childrenAges.slice(0, 20).map(Number) : []), input.budget == null ? null : Number(input.budget), String(input.source || "").trim().slice(0, 100) || null]
+        [id, auth.organizationId, clientId, managerId, stage, String(input.destination || "").trim().slice(0, 200) || null, dateFrom, dateTo, adults, children, JSON.stringify(childrenAges), budget, String(input.source || "").trim().slice(0, 100) || null]
       );
       await dbClient.query(
         "INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'deal_created',$5,'user',$6::jsonb)",
