@@ -148,10 +148,12 @@ async function processInboxItem(pool, item) {
 
 
 async function createTask(pool, organizationId, dealId, clientId, assigneeId, type, text, dueAt, dedupeKey) {
-  await pool.query(
-    "INSERT INTO crm_tasks(id,organization_id,deal_id,client_id,assignee_id,type,text,due_at,source,dedupe_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'signal',$9) ON CONFLICT (organization_id,dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING",
-    [makeId("crm_task"), organizationId, dealId || null, clientId || null, assigneeId || null, type, text, dueAt || null, dedupeKey]
-  );
+  try {
+    await pool.query(
+      "INSERT INTO crm_tasks(id,organization_id,deal_id,client_id,assignee_id,type,text,due_at,source,dedupe_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'signal',$9) ON CONFLICT (organization_id,dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING",
+      [makeId("crm_task"), organizationId, dealId || null, clientId || null, assigneeId || null, type, text, dueAt || null, dedupeKey]
+    );
+  } catch (error) { console.error("CRM signal task creation failed:", dedupeKey, error.message); }
 }
 
 async function runAutomations(pool, writableOrgIds = null) {
@@ -349,8 +351,8 @@ async function runCrmWorker({ pool, read, crmAccessState }) {
       throw error;
     } finally { db.release(); }
     for (const item of items) {
-      await processInboxItem(pool, item);
-      processed++;
+      try { await processInboxItem(pool, item); processed++; }
+      catch (error) { console.error("CRM inbox item processing failed:", item.id, error.message); }
     }
     return { skipped: false, processed, automations: automationResult };
   } finally {
