@@ -41,7 +41,9 @@ WITH eligible_orgs AS (
     AND status<>'cancelled'
   GROUP BY deal_id
 ), deal_balances AS (
-  SELECT d.organization_id, d.manager_id, o.snapshot_date,
+  SELECT d.organization_id, d.manager_id,
+    COALESCE(u.payload->>'name',u.payload->>'username','Менеджер') AS manager_name,
+    o.snapshot_date,
     CASE
       WHEN d.stage='refused' AND d.retention_amount IS NULL THEN NULL
       ELSE GREATEST(0,
@@ -64,10 +66,12 @@ WITH eligible_orgs AS (
   JOIN eligible_orgs o ON o.organization_id=d.organization_id
   LEFT JOIN payment_totals pay ON pay.deal_id=d.id
   LEFT JOIN plan_totals pt ON pt.deal_id=d.id
+  LEFT JOIN users u ON u.id=d.manager_id AND u.organization_id=d.organization_id
 ), grouped AS (
   SELECT organization_id, snapshot_date,
     CASE WHEN GROUPING(manager_id)=1 THEN 'organization' ELSE 'manager' END AS scope_type,
     CASE WHEN GROUPING(manager_id)=1 THEN NULL ELSE manager_id END AS manager_id,
+    CASE WHEN GROUPING(manager_id)=1 THEN NULL ELSE MAX(manager_name) END AS manager_name,
     COALESCE(SUM(customer_debt),0)::bigint AS customer_debt,
     COALESCE(SUM(operator_balance),0)::bigint AS operator_balance,
     COALESCE(SUM(customer_refund_due),0)::bigint AS customer_refund_due,
@@ -77,18 +81,18 @@ WITH eligible_orgs AS (
   FROM deal_balances
   GROUP BY GROUPING SETS (
     (organization_id, snapshot_date),
-    (organization_id, snapshot_date, manager_id)
+    (organization_id, snapshot_date, manager_id, manager_name)
   )
   HAVING GROUPING(manager_id)=1 OR manager_id IS NOT NULL
 )
 INSERT INTO crm_financial_snapshots(
-  id,organization_id,snapshot_date,scope_type,manager_id,
+  id,organization_id,snapshot_date,scope_type,manager_id,manager_name,
   customer_debt,operator_balance,customer_refund_due,
   customer_debt_deals,operator_debt_deals,refund_due_deals,captured_at
 )
 SELECT
   'crm_snapshot_' || md5(g.organization_id || ':' || g.snapshot_date::text || ':' || g.scope_type || ':' || COALESCE(g.manager_id,'')),
-  g.organization_id,g.snapshot_date,g.scope_type,g.manager_id,
+  g.organization_id,g.snapshot_date,g.scope_type,g.manager_id,g.manager_name,
   g.customer_debt,g.operator_balance,g.customer_refund_due,
   g.customer_debt_deals,g.operator_debt_deals,g.refund_due_deals,$1::timestamptz
 FROM grouped g
@@ -108,7 +112,7 @@ async function listFinancialSnapshots(pool, { organizationId, scopeType = "organ
   const result = await pool.query(
     `SELECT snapshot_date::text AS date,
        customer_debt,operator_balance,customer_refund_due,
-       customer_debt_deals,operator_debt_deals,refund_due_deals,captured_at
+       manager_name,customer_debt_deals,operator_debt_deals,refund_due_deals,captured_at
      FROM crm_financial_snapshots
      WHERE organization_id=$1 AND scope_type=$2
        AND manager_id IS NOT DISTINCT FROM $3::text
@@ -122,6 +126,7 @@ async function listFinancialSnapshots(pool, { organizationId, scopeType = "organ
     customer_debt: Number(row.customer_debt) || 0,
     operator_balance: Number(row.operator_balance) || 0,
     customer_refund_due: Number(row.customer_refund_due) || 0,
+    manager_name: row.manager_name || null,
     customer_debt_deals: Number(row.customer_debt_deals) || 0,
     operator_debt_deals: Number(row.operator_debt_deals) || 0,
     refund_due_deals: Number(row.refund_due_deals) || 0,
