@@ -900,7 +900,7 @@ const app=http.createServer(async(req,res)=>{
   try{
    const orgId=decodeURIComponent(orgTariffChangeMatch[1]),admin=db.users?.[orgId];if(!admin||admin.role!=="admin")return send(res,404,{error:"Организация не найдена"});
    const input=await body(req),targetId=String(input.tariffId||""),target=db.tariffs?.[targetId],org=ensureOrganization(db,orgId,orgSettingsFor(db,admin)),currentId=org.tariffId||null,current=db.tariffs?.[currentId];
-   if(!target||target.status!=="active")return send(res,400,{error:"Выберите действующий тариф"});
+   if(!target||target.status!=="active"||target.publishOnSite!==true)return send(res,400,{error:"Выберите опубликованный действующий тариф"});
    if(!current||currentId===targetId)return send(res,400,{error:"Выберите тариф, отличный от текущего"});
    const expiresAt=org.accessExpiresAt?new Date(org.accessExpiresAt):null;
    if(org.accessType==="trial"||org.accessType==="free"){
@@ -1466,7 +1466,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
   const user=requireAdmin(req,res);if(!user)return;
   try{
    const org=ensureOrganization(db,user.id,orgSettingsFor(db,user)),current=db.tariffs?.[org.tariffId]||null;
-   const tariffsResult=await pgStore.pool.query("SELECT id,name,period_prices,user_limit,available_templates,analytics_level,status FROM tariffs WHERE status='active' ORDER BY name");
+   const tariffsResult=await pgStore.pool.query("SELECT id,name,period_prices,user_limit,available_templates,analytics_level,status FROM tariffs WHERE status='active' AND publish_on_site=TRUE ORDER BY name");
    const tariffs=tariffsResult.rows.map(row=>({id:row.id,name:row.name,periodPrices:row.period_prices||{},userLimit:row.user_limit,availableTemplates:row.available_templates||[],analyticsLevel:row.analytics_level,status:row.status}));
    const pendingResult=await pgStore.pool.query("SELECT id,tariff_id,period_months,amount,status,snapshot,created_at FROM orders WHERE organization_id=$1 AND status='pending' AND snapshot->>'orderPurpose' IN ('tariff_upgrade','tariff_downgrade') ORDER BY created_at DESC LIMIT 1",[user.id]);
    const scheduledResult=await pgStore.pool.query("SELECT new_tariff_id,effective_at FROM organization_tariff_changes WHERE organization_id=$1",[user.id]);
