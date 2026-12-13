@@ -114,9 +114,10 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       if (clientId) {
         const c = await db.query("SELECT id FROM clients WHERE id=$1 AND organization_id=$2", [clientId, authUser.organizationId]);
         if (!c.rowCount) throw err(404, "Клиент не найден");
+        if (deal && deal.client_id !== clientId) throw err(422, "Клиент задачи должен совпадать с клиентом сделки");
       }
       if (assigneeId) {
-        const ucheck = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2", [assigneeId, authUser.organizationId]);
+        const ucheck = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager'", [assigneeId, authUser.organizationId]);
         if (!ucheck.rowCount) throw err(400, "Ответственный не найден в организации");
         if (authUser.user.role === "manager" && assigneeId !== authUser.user.id) throw err(403, "Менеджер может назначить задачу только себе");
       }
@@ -158,7 +159,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       if (Number(input.version) !== task.version) throw err(409, "Задача изменилась. Обновите данные.", "VERSION_CONFLICT");
       const nextAssignee = Object.prototype.hasOwnProperty.call(input, "assigneeId") ? (input.assigneeId || null) : task.assignee_id;
       if (nextAssignee) {
-        const ucheck = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2", [nextAssignee, authUser.organizationId]);
+        const ucheck = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager'", [nextAssignee, authUser.organizationId]);
         if (!ucheck.rowCount) throw err(400, "Ответственный не найден");
       }
       if (authUser.user.role === "manager" && nextAssignee && nextAssignee !== authUser.user.id) throw err(403, "Менеджер может назначить задачу только себе");
