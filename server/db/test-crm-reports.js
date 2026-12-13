@@ -76,6 +76,7 @@ async function main() {
       assert.equal(snapshot.operator_balance, 500000, "Operator balance is planned settlement less net payments");
       assert.equal(snapshot.customer_refund_due, 50000, "Refund due is net receipts above the retention amount");
       assert.equal(snapshot.customer_debt_deals, 1);
+      if (snapshot === managerHistory[0]) assert.equal(snapshot.manager_name, "Snapshot manager");
       assert.equal(snapshot.operator_debt_deals, 1);
       assert.equal(snapshot.refund_due_deals, 1);
     }
