@@ -198,7 +198,9 @@ async function main() {
     const crmClient = "ci-crm-client-" + process.pid;
     const crmDeal = "ci-crm-deal-" + process.pid;
     const crmPlan = "ci-crm-plan-" + process.pid;
+    const otherCrmOrg = "ci-crm-other-org-" + process.pid;
     await bootstrap.query("INSERT INTO organizations(id,admin_id,payload) VALUES($1,$1,'{}'::jsonb)", [crmOrg]);
+    await bootstrap.query("INSERT INTO organizations(id,admin_id,payload) VALUES($1,$1,'{}'::jsonb)", [otherCrmOrg]);
     await bootstrap.query("INSERT INTO users(id,organization_id,role,payload) VALUES($1,$2,'admin','{}'::jsonb)", [crmUser, crmOrg]);
     await bootstrap.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,'{}'::jsonb)", [crmClient, crmOrg]);
     await bootstrap.query(
@@ -217,6 +219,10 @@ async function main() {
       "INSERT INTO crm_payments(id,organization_id,deal_id,plan_id,direction,amount,paid_at,created_by) VALUES($1,$2,$3,$4,'customer_to_agency',5000,NOW(),$5)",
       ["ci-crm-payment-" + process.pid, crmOrg, crmDeal, crmPlan, crmUser]
     );
+    await bootstrap.query(
+      "INSERT INTO crm_payments(id,organization_id,deal_id,direction,amount,paid_at) VALUES($1,$2,$3,'customer_to_agency',500,NOW())",
+      ["ci-crm-unplanned-payment-" + process.pid, crmOrg, crmDeal]
+    );
     // Unplanned actual payments are valid; refunds must never be attached to a plan.
     await bootstrap.query(
       "INSERT INTO crm_payments(id,organization_id,deal_id,direction,amount,paid_at) VALUES($1,$2,$3,'agency_to_customer',1000,NOW())",
@@ -225,7 +231,7 @@ async function main() {
     await assert.rejects(
       bootstrap.query(
         "INSERT INTO crm_deals(id,organization_id,client_id,stage) VALUES($1,$2,$3,'new_lead')",
-        ["ci-crm-cross-org-deal-" + process.pid, "ci-other-org-" + process.pid, crmClient]
+        ["ci-crm-cross-org-deal-" + process.pid, otherCrmOrg, crmClient]
       ),
       error => error.code === "23503",
       "CRM deal must not reference a client from another organization"
