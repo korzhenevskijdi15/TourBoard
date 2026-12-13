@@ -457,6 +457,56 @@ async function main() {
     const operatorFinance = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
     assert.equal(operatorFinance.payload.operator.balance, 2000);
     assert.equal(operatorFinance.payload.commission.expected, 9000);
+    assert.equal(operatorFinance.payload.operatorSettlement.closed, false);
+    const closeWithoutConfirm = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/operator-settlement/close", {
+      finalAmount: 2500
+    });
+    assert.equal(closeWithoutConfirm.statusCode, 422, "Operator settlement closure requires explicit confirmation");
+    const closedSettlement = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/operator-settlement/close", {
+      finalAmount: 2500, confirm: true, comment: "Итог по акту оператора"
+    });
+    assert.equal(closedSettlement.statusCode, 200);
+    const closedFinance = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
+    assert.equal(closedFinance.payload.operatorSettlement.closed, true);
+    assert.equal(closedFinance.payload.operatorSettlement.finalAmount, 2500);
+    assert.equal(closedFinance.payload.commission.actual, 9500);
+    assert.equal(closedFinance.payload.commission.actualConfirmed, true);
+    const operatorPaymentWithoutReopenReason = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payments", {
+      direction: "agency_to_operator", planId: operatorPlan.payload.id, amount: 1000,
+      paidAt: "2026-12-13T13:00:00.000Z", method: "bank"
+    });
+    assert.equal(operatorPaymentWithoutReopenReason.statusCode, 422, "Operator payment after settlement closure requires a reopen reason");
+    const operatorPaymentAfterClose = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payments", {
+      direction: "agency_to_operator", planId: operatorPlan.payload.id, amount: 1000,
+      paidAt: "2026-12-13T13:00:00.000Z", method: "bank",
+      settlementReopenReason: "Доплата по уточнённому счёту оператора"
+    });
+    assert.equal(operatorPaymentAfterClose.statusCode, 201);
+    const reopenedFinance = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
+    assert.equal(reopenedFinance.payload.operatorSettlement.closed, false);
+    assert.equal(reopenedFinance.payload.commission.actual, null);
+    assert.equal(reopenedFinance.payload.commission.actualConfirmed, false);
+    const settlementEvents = await bootstrap.query(
+      "SELECT type,payload FROM crm_events WHERE deal_id=$1 AND type IN ('operator_settlement_closed','operator_settlement_reopened') ORDER BY created_at,id",
+      [financeDealId]
+    );
+    assert.deepEqual(settlementEvents.rows.map(row => row.type), ["operator_settlement_closed","operator_settlement_reopened"]);
+    assert.equal(settlementEvents.rows[1].payload.previousClose.amount, 2500);
+    const closeAgain = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/operator-settlement/close", {
+      finalAmount: 2600, confirm: true
+    });
+    assert.equal(closeAgain.statusCode, 200);
+    const manualReopen = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/operator-settlement/reopen", {
+      reason: "Проверка итогового акта"
+    });
+    assert.equal(manualReopen.statusCode, 200);
+    const fullSettlementHistory = await bootstrap.query(
+      "SELECT type,payload FROM crm_events WHERE deal_id=$1 AND type IN ('operator_settlement_closed','operator_settlement_reopened') ORDER BY created_at,id",
+      [financeDealId]
+    );
+    assert.deepEqual(fullSettlementHistory.rows.map(row => row.type), [
+      "operator_settlement_closed","operator_settlement_reopened","operator_settlement_closed","operator_settlement_reopened"
+    ]);
 
     const shareClientColumn = await bootstrap.query(
       "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='analytics_shares' AND column_name='client_id'"
