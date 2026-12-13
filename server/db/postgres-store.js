@@ -113,8 +113,10 @@ class PostgresStore {
       await client.query(`
         INSERT INTO clients(id,organization_id,payload)
         SELECT id,organization_id,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,organization_id text,payload jsonb)
-        ON CONFLICT(id) DO UPDATE SET organization_id=EXCLUDED.organization_id,payload=EXCLUDED.payload
-        WHERE (clients.organization_id,clients.payload) IS DISTINCT FROM (EXCLUDED.organization_id,EXCLUDED.payload)
+        ON CONFLICT(id) DO UPDATE SET organization_id=EXCLUDED.organization_id,
+          payload=CASE WHEN clients.payload ? 'mergedInto' THEN clients.payload ELSE EXCLUDED.payload END
+        WHERE clients.organization_id IS DISTINCT FROM EXCLUDED.organization_id
+          OR (NOT (clients.payload ? 'mergedInto') AND clients.payload IS DISTINCT FROM EXCLUDED.payload)
       `, [JSON.stringify(clientRows)]);
       await client.query(`
         INSERT INTO collections(id,organization_id,owner_id,client_id,created_at,payload)
@@ -149,7 +151,7 @@ class PostgresStore {
       await client.query("DELETE FROM users WHERE NOT (id = ANY($1::text[]))", [userRows.map(row => row.id)]);
       await client.query(
         `DELETE FROM clients c
-         WHERE NOT (c.id = ANY($1::text[]))
+         WHERE NOT (c.id = ANY($1::text[])) AND NOT (c.payload ? 'mergedInto')
            AND NOT EXISTS (SELECT 1 FROM crm_client_profiles p WHERE p.client_id=c.id AND p.organization_id=c.organization_id)
            AND NOT EXISTS (SELECT 1 FROM crm_deals d WHERE d.client_id=c.id AND d.organization_id=c.organization_id)
            AND NOT EXISTS (SELECT 1 FROM crm_tasks t WHERE t.client_id=c.id AND t.organization_id=c.organization_id)
@@ -159,7 +161,10 @@ class PostgresStore {
         [clientRows.map(row => row.id)]
       );
       await client.query("DELETE FROM collections WHERE NOT (id = ANY($1::text[]))", [collectionRows.map(row => row.id)]);
-      await client.query("DELETE FROM analytics_shares WHERE NOT (id = ANY($1::text[]))", [shareRows.map(row => row.id)]);
+      await client.query(
+        "DELETE FROM analytics_shares s WHERE NOT (s.id = ANY($1::text[])) AND NOT EXISTS (SELECT 1 FROM crm_deal_collections dc WHERE dc.share_id=s.id AND dc.organization_id=s.organization_id)",
+        [shareRows.map(row => row.id)]
+      );
       await client.query("DELETE FROM analytics_events WHERE NOT (id = ANY($1::text[]))", [eventRows.map(row => row.id)]);
 
       if (options.organizationDeletion) {
