@@ -36,7 +36,7 @@ function main() {
   assert.equal(stages.find(row => row.stage === "discussion").conversion_from_previous, 75);
   assert.equal(stages.find(row => row.stage === "booking").conversion_from_previous, 66.67);
   assert.equal(stages.find(row => row.stage === "refused").conversion_from_previous, 20);
-  assert.equal(stages.find(row => row.stage === "payment").conversion_from_previous, null);
+  assert.equal(stages.find(row => row.stage === "payment").conversion_from_previous, 0);
   assert.equal(stages.find(row => row.stage === "booking").sales, 800000);
   console.log("CRM extended route helper tests passed.");
 }
