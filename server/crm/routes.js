@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("crypto");
+const { createCrmExtendedHandler } = require("./extended-routes");
 
 const STAGES = new Set([
   "new_lead", "collection_sent", "discussion", "booking",
@@ -31,6 +32,8 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       typeof send !== "function" || typeof body !== "function") {
     throw new TypeError("CRM handler dependencies are required");
   }
+
+  const handleExtended = createCrmExtendedHandler({ pool, requireCrmUser, send, body });
 
   async function hasCrmData(organizationId) {
     const result = await pool.query(
@@ -945,6 +948,8 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
 
   return async function handleCrmRequest(req, res, u) {
     try {
+      const extendedHandled = await handleExtended(req, res, u);
+      if (extendedHandled !== false) return extendedHandled;
       if (req.method === "GET" && u.pathname === "/api/crm/clients") return await listClients(req, res, u);
       const profileMatch = u.pathname.match(/^\/api\/crm\/clients\/([^/]+)\/profile$/);
       if (profileMatch && ["GET", "PUT"].includes(req.method)) {
