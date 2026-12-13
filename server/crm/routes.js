@@ -103,7 +103,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
         }
       };
     });
-    return send(res, 200, { items, page, limit, total: count.rows[0].total });
+    return send(res, 200, { items, page, limit, total: count.rows[0].total, role: auth.user.role });
   }
 
   async function clientProfile(req, res, clientId, method) {
