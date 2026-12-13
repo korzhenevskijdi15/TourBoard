@@ -163,11 +163,10 @@ async function runAutomations(pool) {
   for (const org of orgs.rows) {
     const orgId = org.organization_id;
     const opens = await pool.query(
-      `SELECT e.share_id,MAX(e.created_at) AS last_open,COUNT(*)::int AS views,
-         MAX((e.payload->>'clientId')) AS client_id
+      `SELECT e.share_id,MIN(e.created_at) AS first_open,
+         COUNT(*) FILTER (WHERE e.created_at>=NOW()-INTERVAL '24 hours')::int AS views_24h
        FROM analytics_events e
        WHERE e.organization_id=$1 AND e.share_id IS NOT NULL AND e.event_type='page_view'
-         AND e.created_at>=NOW()-INTERVAL '24 hours'
          AND COALESCE(e.payload->>'viewerUserId','')=''
        GROUP BY e.share_id`, [orgId]
     );
@@ -183,9 +182,9 @@ async function runAutomations(pool) {
         );
         if (!first.rowCount) {
           await pool.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,share_id,type,source,payload) VALUES($1,$2,$3,$4,$5,'share_first_opened','signal',$6::jsonb)",
-            [makeId("crm_event"), orgId, link.deal_id, link.client_id, open.share_id, JSON.stringify({ shareId: open.share_id, firstOpenedAt: open.last_open })]);
+            [makeId("crm_event"), orgId, link.deal_id, link.client_id, open.share_id, JSON.stringify({ shareId: open.share_id, firstOpenedAt: open.first_open })]);
         }
-        if (Number(open.views) >= 3) {
+        if (Number(open.views_24h) >= 3) {
           const deal = await pool.query("SELECT manager_id FROM crm_deals WHERE id=$1 AND organization_id=$2", [link.deal_id, orgId]);
           await createTask(pool, orgId, link.deal_id, link.client_id, deal.rows[0]?.manager_id, "call", "Позвонить: клиент несколько раз открыл подборку", null,
             "share-open-call:" + link.deal_id + ":" + new Date().toISOString().slice(0, 10));
@@ -198,7 +197,7 @@ async function runAutomations(pool) {
        FROM analytics_events e JOIN crm_deal_collections dc
          ON dc.share_id=e.share_id AND dc.organization_id=e.organization_id
        WHERE e.organization_id=$1 AND e.event_type='contact_click'
-         AND COALESCE(e.payload->>'viewerUserId','')='' AND e.created_at>=NOW()-INTERVAL '30 days'
+         AND COALESCE(e.payload->>'viewerUserId','')=''
          AND NOT EXISTS (SELECT 1 FROM crm_events ce WHERE ce.organization_id=e.organization_id
            AND ce.type='contact_clicked' AND ce.payload->>'analyticsEventId'=e.id)
        ORDER BY e.created_at DESC LIMIT 100`, [orgId]
