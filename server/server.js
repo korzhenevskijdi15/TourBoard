@@ -1904,6 +1904,12 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
    delete item.archivedAt;item.title=String(input.title||item.title).slice(0,150);if(Object.prototype.hasOwnProperty.call(input,"clientId")){if(["admin","manager"].includes(user.role)&&!input.clientId)return send(res,400,{error:"Выберите клиента для подборки"});item.clientId=validateCollectionClient(db,user,input.clientId);}const allowedTemplates=["detailed","simple","cards-scroll","modern","travel","journal","premium"];if(allowedTemplates.includes(input.template)){const organizationAdminId=user.role==="admin"?user.id:user.adminId,allowedByTariff=organizationTemplates(db,organizationAdminId);if(allowedByTariff&&!allowedByTariff.has(input.template)&&input.template!==item.template)return send(res,403,{error:"Этот шаблон недоступен по тарифу организации"});item.template=input.template;}item.offers=Array.isArray(input.offers)?input.offers:item.offers;item.updatedAt=new Date().toISOString();write(db);return send(res,200,item)
   }catch(e){return send(res,400,{error:e.message})}
  }
+ if(req.method==="GET"&&u.pathname==="/crm"){
+  const user=currentUser(req);
+  if(!user)return sendPage(res,"login.html");
+  if(!["admin","manager"].includes(user.role))return send(res,403,{error:"CRM доступна Администратору и Менеджеру"});
+  return sendPage(res,"crm.html");
+ }
  if(req.method==="GET"&&(u.pathname==="/cabinet"||u.pathname==="/edit"||u.pathname.startsWith("/edit/"))){
   const hasAdmin=Object.values(db.users||{}).some(x=>x.role==="admin"),user=currentUser(req);
   return sendPage(res,user?"cabinet.html":(hasAdmin?"login.html":"setup.html"))
