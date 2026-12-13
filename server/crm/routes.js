@@ -431,6 +431,10 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       }
       if (deal.stage === targetStage) { await dbClient.query("ROLLBACK"); return send(res, 409, { error: "Сделка уже находится на этом этапе" }); }
       if (deal.stage === "refused") { await dbClient.query("ROLLBACK"); return send(res, 422, { error: "Отказ является конечным этапом. Изменить его нельзя." }); }
+      if (deal.stage === "completed" && targetStage === "refused") {
+        await dbClient.query("ROLLBACK");
+        return send(res, 422, { error: "Завершённую сделку нельзя перевести в отказ." });
+      }
       const stages = ["new_lead","collection_sent","discussion","booking","payment","awaiting_departure","completed"];
       const from = stages.indexOf(deal.stage), to = stages.indexOf(targetStage);
       const refusal = targetStage === "refused";
