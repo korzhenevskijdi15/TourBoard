@@ -1744,7 +1744,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
      try{
       await pendingDbWrite;
       const crmAccess=crmAccessState(read(),admin,{hasCrmData:true});
-      if(crmAccess.allowed&&crmAccess.canWrite){
+      if(crmAccess.allowed){
        const crmDeal=await pgStore.pool.query("SELECT id FROM crm_deals WHERE organization_id=$1 AND client_id=$2 AND stage NOT IN ('completed','refused') ORDER BY updated_at DESC LIMIT 1",[pendingShare.organizationId,pendingShare.clientId]);
        if(crmDeal.rowCount){
         const collectionTitle=String(item.title||"Подборка").slice(0,300),sentAt=new Date().toISOString();
