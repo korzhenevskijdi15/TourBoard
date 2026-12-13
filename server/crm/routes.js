@@ -722,6 +722,7 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       if(!found.rowCount){await db.query("ROLLBACK");return send(res,404,{error:"План не найден"});}
       const p=found.rows[0];
       if(auth.user.role==="manager"&&p.manager_id&&p.manager_id!==auth.user.id){await db.query("ROLLBACK");return send(res,404,{error:"План не найден"});}
+      if(p.direction==="agency_to_operator"&&!(await managerFinancePermission(db,auth,"operator_payments"))){await db.query("ROLLBACK");return send(res,403,{error:"Нет разрешения на операции с планами оплат оператора."});}
       if(Number(input.version)!==p.version){await db.query("ROLLBACK");return send(res,409,{error:"План изменился. Обновите данные.",code:"VERSION_CONFLICT"});}
       if(p.status==="cancelled"){await db.query("ROLLBACK");return send(res,409,{error:"Отменённый план нельзя изменить."});}
       const before={amount:Number(p.amount),dueAt:p.due_at,comment:p.comment};
