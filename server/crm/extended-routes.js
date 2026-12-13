@@ -236,7 +236,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     if (req.method === "GET") {
       const result = await pool.query("SELECT managers_can_view_all_deals,manager_permissions,signal_thresholds,loss_reasons,notifications,version,updated_at FROM crm_settings WHERE organization_id=$1", [authUser.organizationId]);
       const row = result.rows[0];
-      return send(res, 200, row ? { managersCanViewAllDeals: row.managers_can_view_all_deals, managerPermissions: row.manager_permissions, signalThresholds: row.signal_thresholds, lossReasons: row.loss_reasons, notifications: row.notifications, version: row.version, updatedAt: row.updated_at } : { ...DEFAULT_SETTINGS, managersCanViewAllDeals: false, managerPermissions: DEFAULT_SETTINGS.manager_permissions, signalThresholds: DEFAULT_SETTINGS.signal_thresholds, lossReasons: [], notifications: {}, version: 0 });
+      return send(res, 200, row ? { managersCanViewAllDeals: row.managers_can_view_all_deals, managerPermissions: row.manager_permissions, signalThresholds: row.signal_thresholds, lossReasons: row.loss_reasons, notifications: row.notifications, version: row.version, updatedAt: row.updated_at } : { managersCanViewAllDeals: false, managerPermissions: DEFAULT_SETTINGS.manager_permissions, signalThresholds: DEFAULT_SETTINGS.signal_thresholds, lossReasons: [], notifications: {}, version: 0 });
     }
     const input = await body(req);
     const version = Number(input.version);
