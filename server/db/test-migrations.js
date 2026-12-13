@@ -505,12 +505,16 @@ async function main() {
     });
     assert.equal(manualReopen.statusCode, 200);
     const fullSettlementHistory = await bootstrap.query(
-      "SELECT type,payload FROM crm_events WHERE deal_id=$1 AND type IN ('operator_settlement_closed','operator_settlement_reopened') ORDER BY created_at,id",
+      "SELECT id,type,payload,created_at FROM crm_events WHERE deal_id=$1 AND type IN ('operator_settlement_closed','operator_settlement_reopened') ORDER BY created_at,id",
       [financeDealId]
     );
     assert.deepEqual(fullSettlementHistory.rows.map(row => row.type), [
       "operator_settlement_closed","operator_settlement_reopened","operator_settlement_closed","operator_settlement_reopened"
     ]);
+    assert.equal(fullSettlementHistory.rows[3].payload.previousCloseEventId, fullSettlementHistory.rows[2].id);
+    assert.equal(fullSettlementHistory.rows[3].payload.previousClose.amount, 2600);
+    assert.equal(fullSettlementHistory.rows[3].payload.reopenedBy, crmUser);
+    assert.ok(fullSettlementHistory.rows[3].created_at);
     const closeBeforeOperatorRefund = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/operator-settlement/close", {
       finalAmount: 2550, confirm: true
     });
