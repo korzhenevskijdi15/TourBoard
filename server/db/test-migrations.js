@@ -737,13 +737,21 @@ async function main() {
     assert.equal(mergedTarget.rows[0].name, "Дубликат", "Client merge must fill missing target contact fields from the source");
     assert.equal(mergedTarget.rows[0].phone, "+7 999 111 22 33");
 
+    const deferredInboxId = "ci-crm-deferred-" + process.pid;
+    await bootstrap.query(
+      "INSERT INTO crm_inbox(id,organization_id,request_id,dedupe_key,payload,status,next_attempt_at) VALUES($1,$2,$3,$4,$5::jsonb,'deferred',NULL)",
+      [deferredInboxId, crmOrg, "ci-deferred-request-" + process.pid, "ci-deferred-dedupe-" + process.pid,
+        JSON.stringify({ client: { name: "Отложенная заявка", phone: "+7 900 000 00 77" } })]
+    );
     const workerRun = await runCrmWorker({
       pool: store.pool,
       read: () => ({ users: { [crmOrg]: { id: crmOrg, role: "admin" } } }),
       crmAccessState: () => ({ allowed: true, canWrite: true })
     });
     assert.equal(workerRun.skipped, false, "CRM worker must acquire its advisory lock");
-    assert.equal(workerRun.processed, 0, "No pending inbox records should remain after the integration scenarios");
+    assert.equal(workerRun.processed, 1, "Deferred inbox records must resume after CRM write access is restored");
+    const resumedInbox = await bootstrap.query("SELECT status FROM crm_inbox WHERE id=$1", [deferredInboxId]);
+    assert.equal(resumedInbox.rows[0].status, "processed");
     assert.ok(!workerRun.automations.error, "CRM automation SQL must execute successfully");
 
     const snapshotBeforePersist = await store.load();
