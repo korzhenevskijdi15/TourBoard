@@ -428,7 +428,7 @@ async function main() {
       "SELECT COUNT(*)::int AS count FROM crm_events WHERE deal_id=$1 AND type IN ('payment_plan_created','payment_recorded','payment_voided','payment_plan_updated')",
       [financeDealId]
     );
-    assert.equal(financeEvents.rows[0].count, 5, "Financial operations must be recorded in the CRM event history");
+    assert.equal(financeEvents.rows[0].count, 6, "Financial operations must be recorded in the CRM event history");
 
     const shareClientColumn = await bootstrap.query(
       "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='analytics_shares' AND column_name='client_id'"
