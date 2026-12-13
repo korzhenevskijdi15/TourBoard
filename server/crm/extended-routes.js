@@ -457,8 +457,8 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     if (advanced && !manager) {
       const breakdownParams = [authUser.organizationId];
       const breakdownDates = [];
-      if (from) { breakdownParams.push(from); breakdownDates.push(`e.created_at >= ${breakdownParams.length}::date`); }
-      if (to) { breakdownParams.push(to); breakdownDates.push(`e.created_at < (${breakdownParams.length}::date + INTERVAL '1 day')`); }
+      if (from) { breakdownParams.push(from); breakdownDates.push(`e.created_at >= $${breakdownParams.length}::date`); }
+      if (to) { breakdownParams.push(to); breakdownDates.push(`e.created_at < ($${breakdownParams.length}::date + INTERVAL '1 day')`); }
       const details = await pool.query(
         `WITH first_sales AS (
            SELECT DISTINCT ON (e.deal_id) e.deal_id,e.created_at,e.payload,d.manager_id,d.source,d.destination,d.sale_amount
