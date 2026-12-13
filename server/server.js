@@ -1192,7 +1192,7 @@ if(req.method==="DELETE"&&managerDeleteMatch){
    [replacementManagerId,organizationId,manager.id]);
   await client.query("UPDATE crm_tasks SET assignee_id=$1,version=version+1,updated_at=NOW() WHERE organization_id=$2 AND assignee_id=$3 AND completed_at IS NULL",
    [replacementManagerId,organizationId,manager.id]);
-  await client.query("UPDATE users SET payload=jsonb_set(COALESCE(payload,'{}'::jsonb),'{disabled}','true'::jsonb),payload=jsonb_set(COALESCE(payload,'{}'::jsonb),'{disabledAt}',to_jsonb(NOW()::text)),payload=jsonb_set(COALESCE(payload,'{}'::jsonb),'{disabledBy}',to_jsonb($1::text)) WHERE id=$2 AND organization_id=$3",
+  await client.query("UPDATE users SET payload=jsonb_set(jsonb_set(jsonb_set(COALESCE(payload,'{}'::jsonb),'{disabled}','true'::jsonb),'{disabledAt}',to_jsonb(NOW()::text)),'{disabledBy}',to_jsonb($1::text)) WHERE id=$2 AND organization_id=$3",
    [admin.id,manager.id,organizationId]);
   await client.query("COMMIT");
  }catch(error){await client.query("ROLLBACK").catch(()=>{});console.error("CRM manager reassignment failed:",error.message);return send(res,503,{error:"Не удалось безопасно передать сделки и задачи менеджера"});}
