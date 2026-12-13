@@ -117,6 +117,13 @@ class PostgresStore {
         await client.query("DELETE FROM crm_settings WHERE organization_id=$1", [organizationId]);
         await client.query("DELETE FROM crm_deals WHERE organization_id=$1", [organizationId]);
         await client.query("DELETE FROM booking_consents WHERE organization_id=$1", [organizationId]);
+
+        // Remove analytics dependants before clients: the generic client cleanup
+        // intentionally preserves clients still referenced by analytics_shares.
+        // For an explicit organization deletion these rows are all in scope.
+        await client.query("DELETE FROM analytics_events WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM analytics_shares WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM collections WHERE organization_id=$1", [organizationId]);
       }
       const state = { ...db };
       for (const key of ["organizations", "users", "clients", "collections", "analyticsShares", "analyticsEvents", "tariffs"]) delete state[key];
