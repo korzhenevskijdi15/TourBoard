@@ -471,6 +471,14 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
         return send(res, 422, { error: "Для возврата на предыдущий этап подтвердите действие и укажите причину.", code: "STAGE_ROLLBACK_CONFIRMATION_REQUIRED" });
       }
       if (refusal && !reason) { await dbClient.query("ROLLBACK"); return send(res, 422, { error: "Для отказа укажите причину." }); }
+      if (refusal) {
+        const configuredReasons = await dbClient.query("SELECT loss_reasons FROM crm_settings WHERE organization_id=$1", [auth.organizationId]);
+        const allowedReasons = Array.isArray(configuredReasons.rows[0]?.loss_reasons) ? configuredReasons.rows[0].loss_reasons : [];
+        if (allowedReasons.length && !allowedReasons.includes(reason)) {
+          await dbClient.query("ROLLBACK");
+          return send(res, 422, { error: "Выберите причину отказа из списка настроек CRM." });
+        }
+      }
       if (!refusal && !backward && !flightlessCompletion && to !== from + 1) {
         await dbClient.query("ROLLBACK");
         return send(res, 422, { error: "Переходите по этапам последовательно. Пропуск этапов не допускается." });
