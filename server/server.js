@@ -1172,19 +1172,41 @@ const orgTariffMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff$/)
   }catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="GET"&&u.pathname==="/api/managers"){
-  const user=requireAdmin(req,res);if(!user)return;return send(res,200,Object.values(db.users||{}).filter(x=>x.role==="manager"&&x.adminId===user.id).map(safeUser))
+  const user=requireAdmin(req,res);if(!user)return;return send(res,200,Object.values(db.users||{}).filter(x=>x.role==="manager"&&x.adminId===user.id&&!x.disabled).map(safeUser))
  }
  const managerDeleteMatch=u.pathname.match(/^\/api\/managers\/([^/]+)$/);
 if(req.method==="DELETE"&&managerDeleteMatch){
  const admin=requireAdmin(req,res);if(!admin)return;
  const managerId=decodeURIComponent(managerDeleteMatch[1]),manager=db.users?.[managerId];
- if(!manager||manager.role!=="manager"||manager.adminId!==admin.id)return send(res,404,{error:"Менеджер не найден"});
- for(const item of Object.values(db.collections||{})){
-  if(item.ownerId===manager.id){item.ownerId=admin.id;item.createdBy=admin.id;item.adminId=admin.id;item.organizationId=item.organizationId||orgIdFor(admin);item.managerId=null}
+ if(!manager||manager.role!=="manager"||manager.adminId!==admin.id||manager.disabled)return send(res,404,{error:"Менеджер не найден"});
+ const input=await body(req),replacementManagerId=input.replacementManagerId?String(input.replacementManagerId):null;
+ if(replacementManagerId){
+  const replacement=db.users?.[replacementManagerId];
+  if(!replacement||replacement.role!=="manager"||replacement.adminId!==admin.id||replacement.disabled||replacement.id===manager.id)
+   return send(res,400,{error:"Выберите действующего менеджера этой организации для передачи сделок и задач"});
  }
- delete db.users[manager.id];
+ const organizationId=orgIdFor(admin),client=await pgStore.pool.connect();
+ try{
+  await client.query("BEGIN");
+  await client.query("UPDATE crm_deals SET manager_id=$1,version=version+1,updated_at=NOW() WHERE organization_id=$2 AND manager_id=$3 AND stage NOT IN ('completed','refused')",
+   [replacementManagerId,organizationId,manager.id]);
+  await client.query("UPDATE crm_tasks SET assignee_id=$1,version=version+1,updated_at=NOW() WHERE organization_id=$2 AND assignee_id=$3 AND completed_at IS NULL",
+   [replacementManagerId,organizationId,manager.id]);
+  await client.query("UPDATE users SET payload=jsonb_set(COALESCE(payload,'{}'::jsonb),'{disabled}','true'::jsonb),payload=jsonb_set(COALESCE(payload,'{}'::jsonb),'{disabledAt}',to_jsonb(NOW()::text)),payload=jsonb_set(COALESCE(payload,'{}'::jsonb),'{disabledBy}',to_jsonb($1::text)) WHERE id=$2 AND organization_id=$3",
+   [admin.id,manager.id,organizationId]);
+  await client.query("COMMIT");
+ }catch(error){await client.query("ROLLBACK").catch(()=>{});console.error("CRM manager reassignment failed:",error.message);return send(res,503,{error:"Не удалось безопасно передать сделки и задачи менеджера"});}
+ finally{client.release();}
+ for(const item of Object.values(db.collections||{})){
+  if(item.ownerId===manager.id){item.ownerId=admin.id;item.createdBy=admin.id;item.adminId=admin.id;item.organizationId=item.organizationId||organizationId;item.managerId=null}
+ }
+ for(const share of Object.values(db.analyticsShares||{})){
+  if(share.managerId===manager.id)share.managerId=replacementManagerId;
+ }
+ manager.disabled=true;manager.disabledAt=new Date().toISOString();manager.disabledBy=admin.id;manager.reassignedTo=replacementManagerId;
  for(const [token,session] of sessions){if(session.userId===manager.id)sessions.delete(token)}
- write(db);return send(res,200,{ok:true});
+ write(db);try{await pendingDbWrite}catch(error){console.error("Manager disable app-state persistence error:",error.message);return send(res,503,{error:"Менеджер отключён, но обновление данных организации завершилось с ошибкой"});}
+ return send(res,200,{ok:true,disabled:true,reassignedTo:replacementManagerId});
 }
 if(req.method==="POST"&&u.pathname==="/api/managers"){
   const admin=requireAdmin(req,res);if(!admin)return;
