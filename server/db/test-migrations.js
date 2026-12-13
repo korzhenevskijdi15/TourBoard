@@ -232,10 +232,6 @@ async function main() {
     );
     await bootstrap.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,'{}'::jsonb)", [crmClient, crmOrg]);
     await bootstrap.query(
-      "INSERT INTO crm_client_profiles(id,organization_id,client_id) VALUES($1,$2,$3)",
-      ["ci-crm-profile-" + process.pid, crmOrg, crmClient]
-    );
-    await bootstrap.query(
       "INSERT INTO crm_deals(id,organization_id,client_id,manager_id,stage) VALUES($1,$2,$3,$4,'new_lead')",
       [crmDeal, crmOrg, crmClient, crmUser]
     );
