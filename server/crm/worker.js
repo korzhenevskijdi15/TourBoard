@@ -307,8 +307,12 @@ async function runAutomations(pool, writableOrgIds = null) {
 }
 
 async function runCrmWorker({ pool, read, crmAccessState }) {
-  const lock = await pool.query("SELECT pg_try_advisory_lock(72419031) AS locked");
-  if (!lock.rows[0]?.locked) return { skipped: true, processed: 0 };
+  const lockClient = await pool.connect();
+  const lock = await lockClient.query("SELECT pg_try_advisory_lock(72419031) AS locked");
+  if (!lock.rows[0]?.locked) {
+    lockClient.release();
+    return { skipped: true, processed: 0 };
+  }
   let processed = 0;
   try {
     await pool.query("DELETE FROM crm_drafts WHERE expires_at<=NOW()");
@@ -358,7 +362,8 @@ async function runCrmWorker({ pool, read, crmAccessState }) {
     }
     return { skipped: false, processed, automations: automationResult };
   } finally {
-    await pool.query("SELECT pg_advisory_unlock(72419031)").catch(() => {});
+    await lockClient.query("SELECT pg_advisory_unlock(72419031)").catch(() => {});
+    lockClient.release();
   }
 }
 
