@@ -20,7 +20,7 @@ CREATE TABLE crm_financial_snapshots (
   CHECK (
     (scope_type = 'organization' AND manager_id IS NULL)
     OR scope_type = 'manager'
-  ),
+  )
 );
 
 CREATE UNIQUE INDEX crm_financial_snapshots_scope_day_uidx
