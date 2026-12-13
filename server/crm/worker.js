@@ -113,9 +113,14 @@ async function processInboxItem(pool, item) {
       if (share.rowCount) {
         const collection = share.rows[0].collection_id ? await db.query("SELECT payload FROM collections WHERE id=$1 AND organization_id=$2", [share.rows[0].collection_id, row.organization_id]) : { rows: [] };
         const title = String(object(collection.rows[0]?.payload).title || object(collection.rows[0]?.payload).name || payload.collectionTitle || "Подборка").slice(0, 300);
+        const emailSent = await db.query(
+          "SELECT MIN(created_at) AS sent_at FROM analytics_events WHERE organization_id=$1 AND share_id=$2 AND event_type='email_sent'",
+          [row.organization_id, shareId]
+        );
+        const sentAt = emailSent.rows[0]?.sent_at || null;
         await db.query(
-          "INSERT INTO crm_deal_collections(id,organization_id,deal_id,client_id,share_id,collection_id,title_snapshot,sent_at,channel) VALUES($1,$2,$3,$4,$5,$6,$7,NOW(),'website_request') ON CONFLICT(deal_id,share_id) DO NOTHING",
-          [makeId("crm_collection"), row.organization_id, deal.id, clientId, shareId, share.rows[0].collection_id, title]
+          "INSERT INTO crm_deal_collections(id,organization_id,deal_id,client_id,share_id,collection_id,title_snapshot,sent_at,channel) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(deal_id,share_id) DO NOTHING",
+          [makeId("crm_collection"), row.organization_id, deal.id, clientId, shareId, share.rows[0].collection_id, title, sentAt, sentAt ? "email" : "website_link"]
         );
       }
     }
