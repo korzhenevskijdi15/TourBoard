@@ -375,6 +375,53 @@ async function main() {
     );
     assert.equal(stageEvents.rows[0].count, 7, "Every successful stage transition must be audited");
 
+    const financeDealResponse = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, destination: "Финансовый тест" });
+    assert.equal(financeDealResponse.statusCode, 201);
+    const financeDealId = financeDealResponse.payload.id;
+    const planResponse = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payment-plans", {
+      direction: "customer_to_agency", amount: 10000, dueAt: "2027-01-15T12:00:00.000Z", comment: "Первый платёж"
+    });
+    assert.equal(planResponse.statusCode, 201);
+    const planId = planResponse.payload.id;
+    const paymentResponse = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payments", {
+      direction: "customer_to_agency", planId, amount: 4000, paidAt: "2026-12-13T10:00:00.000Z", method: "card"
+    });
+    assert.equal(paymentResponse.statusCode, 201);
+    const financeAfterPartial = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
+    assert.equal(financeAfterPartial.statusCode, 200);
+    assert.equal(financeAfterPartial.payload.plans[0].status, "partial");
+    assert.equal(financeAfterPartial.payload.plans[0].balance, 6000);
+    assert.equal(financeAfterPartial.payload.customer.balance, 6000);
+    const cancelPaidPlan = await invokeCrm("PATCH", "/api/crm/payment-plans/" + planId, {
+      version: 1, cancel: true, reason: "Попытка отмены оплаченного плана"
+    });
+    assert.equal(cancelPaidPlan.statusCode, 422, "A plan with active payments cannot be cancelled");
+    const refundResponse = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payments", {
+      direction: "agency_to_customer", amount: 1000, paidAt: "2026-12-13T11:00:00.000Z",
+      method: "bank", reason: "Частичный возврат"
+    });
+    assert.equal(refundResponse.statusCode, 201);
+    const financeAfterRefund = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
+    assert.equal(financeAfterRefund.payload.customer.netPaid, 3000);
+    assert.equal(financeAfterRefund.payload.customer.balance, 7000);
+    const voidPayment = await invokeCrm("POST", "/api/crm/payments/" + paymentResponse.payload.id + "/void", {
+      reason: "Ошибка при внесении платежа"
+    });
+    assert.equal(voidPayment.statusCode, 200);
+    const financeAfterVoid = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
+    assert.equal(financeAfterVoid.payload.plans[0].status, "expected");
+    assert.equal(financeAfterVoid.payload.plans[0].paid, 0);
+    assert.equal(financeAfterVoid.payload.customer.netPaid, -1000);
+    const updatedPlan = await invokeCrm("PATCH", "/api/crm/payment-plans/" + planId, {
+      version: 1, amount: 12000, dueAt: "2027-01-20T12:00:00.000Z", comment: "Изменённый план"
+    });
+    assert.equal(updatedPlan.statusCode, 200);
+    const financeEvents = await bootstrap.query(
+      "SELECT COUNT(*)::int AS count FROM crm_events WHERE deal_id=$1 AND type IN ('payment_plan_created','payment_recorded','payment_voided','payment_plan_updated')",
+      [financeDealId]
+    );
+    assert.equal(financeEvents.rows[0].count, 4, "Financial operations must be recorded in the CRM event history");
+
     const shareClientColumn = await bootstrap.query(
       "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='analytics_shares' AND column_name='client_id'"
     );
