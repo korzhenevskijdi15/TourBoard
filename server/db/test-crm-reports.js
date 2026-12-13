@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 const { Pool } = require("pg");
 const { captureFinancialSnapshots, listFinancialSnapshots } = require("../crm/financial-snapshots");
+const { createCrmExtendedHandler } = require("../crm/extended-routes");
 
 async function main() {
   const connectionString = process.env.DATABASE_URL;
@@ -98,7 +99,40 @@ async function main() {
     assert.deepEqual(history.map(row => row.date), ["2026-03-02", "2026-03-03"]);
     assert.equal(history[1].customer_debt, 100000, "The next daily snapshot must reflect changed receipts");
     assert.equal(history[1].customer_refund_due, 50000);
-    console.log("CRM financial snapshot integration tests passed: organization time zone, organization/manager scopes, debt/refund balances, daily idempotency and history.");
+
+    const state = {
+      organizations: { [organizationId]: { tariffId: "ci-crm-extended" } },
+      tariffs: { "ci-crm-extended": { name: "Агентство", analyticsLevel: "extended" } }
+    };
+    const handler = createCrmExtendedHandler({
+      pool,
+      read: () => state,
+      write: async () => {},
+      requireCrmUser: () => ({
+        organizationId,
+        user: { id: managerId, role: "manager" },
+        access: { mode: "full" }
+      }),
+      send: (response, statusCode, payload) => {
+        response.statusCode = statusCode;
+        response.payload = payload;
+        return true;
+      },
+      body: async () => ({})
+    });
+    const response = {};
+    const handled = await handler(
+      { method: "GET" },
+      response,
+      new URL("http://localhost/api/crm/reports/summary?from=2026-03-02&to=2026-03-03")
+    );
+    assert.equal(handled, true);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.payload.scope, "own");
+    assert.equal(response.payload.financialHistory.length, 2);
+    assert.equal(response.payload.financialHistory[0].customer_debt, 600000);
+    assert.equal(response.payload.financialHistory[1].customer_debt, 100000);
+    console.log("CRM financial snapshot integration tests passed: PostgreSQL balances, organization time zone, organization/manager scopes, daily idempotency, history and reports API.");
   } finally {
     await pool.query("DELETE FROM organizations WHERE id=$1", [organizationId]).catch(() => {});
     await pool.query("DELETE FROM clients WHERE id=$1", [clientId]).catch(() => {});
