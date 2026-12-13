@@ -328,8 +328,11 @@ async function runCrmWorker({ pool, read, crmAccessState }) {
       for (const orgRow of crmOrgs.rows) {
         const admin = state.users?.[orgRow.organization_id];
         const access = admin ? crmAccessState(state, admin, { hasCrmData: true }) : { allowed: false, canWrite: false };
-        if (access.allowed && access.canWrite) writableOrgIds.add(orgRow.organization_id);
-        else {
+        if (access.allowed && access.canWrite) {
+          writableOrgIds.add(orgRow.organization_id);
+          await pool.query("UPDATE crm_inbox SET status='pending',next_attempt_at=NOW(),last_error=NULL,updated_at=NOW() WHERE organization_id=$1 AND status='deferred'",
+            [orgRow.organization_id]);
+        } else {
           await pool.query("UPDATE crm_inbox SET status='deferred',next_attempt_at=NULL,locked_at=NULL,last_error='CRM временно недоступна: ожидается восстановление доступа',updated_at=NOW() WHERE organization_id=$1 AND status IN ('pending','failed')",
             [orgRow.organization_id]);
         }
