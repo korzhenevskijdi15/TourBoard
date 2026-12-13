@@ -142,7 +142,17 @@ class PostgresStore {
       // Empty ID arrays intentionally delete all rows in that specific table.
       await client.query("DELETE FROM organizations WHERE NOT (id = ANY($1::text[]))", [orgRows.map(row => row.id)]);
       await client.query("DELETE FROM users WHERE NOT (id = ANY($1::text[]))", [userRows.map(row => row.id)]);
-      await client.query("DELETE FROM clients WHERE NOT (id = ANY($1::text[]))", [clientRows.map(row => row.id)]);
+      await client.query(
+        `DELETE FROM clients c
+         WHERE NOT (c.id = ANY($1::text[]))
+           AND NOT EXISTS (SELECT 1 FROM crm_client_profiles p WHERE p.client_id=c.id AND p.organization_id=c.organization_id)
+           AND NOT EXISTS (SELECT 1 FROM crm_deals d WHERE d.client_id=c.id AND d.organization_id=c.organization_id)
+           AND NOT EXISTS (SELECT 1 FROM crm_tasks t WHERE t.client_id=c.id AND t.organization_id=c.organization_id)
+           AND NOT EXISTS (SELECT 1 FROM crm_events e WHERE e.client_id=c.id AND e.organization_id=c.organization_id)
+           AND NOT EXISTS (SELECT 1 FROM crm_deal_collections dc WHERE dc.client_id=c.id AND dc.organization_id=c.organization_id)
+           AND NOT EXISTS (SELECT 1 FROM analytics_shares s WHERE s.client_id=c.id AND s.organization_id=c.organization_id)`,
+        [clientRows.map(row => row.id)]
+      );
       await client.query("DELETE FROM collections WHERE NOT (id = ANY($1::text[]))", [collectionRows.map(row => row.id)]);
       await client.query("DELETE FROM analytics_shares WHERE NOT (id = ANY($1::text[]))", [shareRows.map(row => row.id)]);
       await client.query("DELETE FROM analytics_events WHERE NOT (id = ANY($1::text[]))", [eventRows.map(row => row.id)]);
