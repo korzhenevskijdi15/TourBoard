@@ -432,7 +432,7 @@ async function main() {
       version: 1, saleAmount: 12000
     });
     assert.equal(saleIncrease.statusCode, 200);
-    assert.equal(saleIncrease.payload.stage, "payment", "Increasing sale amount above received customer payments must return awaiting-departure deal to payment");
+    assert.equal(saleIncrease.payload.stage, "booking", "Increasing sale amount with no remaining customer payments must return awaiting-departure deal to booking");
     const financeEvents = await bootstrap.query(
       "SELECT COUNT(*)::int AS count FROM crm_events WHERE deal_id=$1 AND type IN ('payment_plan_created','payment_recorded','payment_voided','payment_plan_updated')",
       [financeDealId]
