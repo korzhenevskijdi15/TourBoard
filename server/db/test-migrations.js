@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { Pool } = require("pg");
 const { PostgresStore } = require("./postgres-store");
-const { processInboxItem } = require("../crm/worker");
+const { processInboxItem, runCrmWorker } = require("../crm/worker");
 
 async function main() {
   const connectionString = process.env.DATABASE_URL;
@@ -736,6 +736,14 @@ async function main() {
     const mergedTarget = await bootstrap.query("SELECT payload->>'name' AS name,payload->>'phone' AS phone FROM clients WHERE id=$1", [crmClient]);
     assert.equal(mergedTarget.rows[0].name, "Дубликат", "Client merge must fill missing target contact fields from the source");
     assert.equal(mergedTarget.rows[0].phone, "+7 999 111 22 33");
+
+    const workerRun = await runCrmWorker({
+      pool: store.pool,
+      read: () => ({ users: { [crmOrg]: { id: crmOrg, role: "admin" } } }),
+      crmAccessState: () => ({ allowed: true, canWrite: true })
+    });
+    assert.equal(workerRun.locked, true, "CRM worker must acquire its advisory lock");
+    assert.equal(workerRun.processed, 0, "No pending inbox records should remain after the integration scenarios");
 
     const snapshotBeforePersist = await store.load();
     // Simulate a CRM worker creating a client after the app-state snapshot was loaded.
