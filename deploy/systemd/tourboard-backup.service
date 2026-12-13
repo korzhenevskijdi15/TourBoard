@@ -8,6 +8,7 @@ Type=oneshot
 User=tourboard
 Group=tourboard
 EnvironmentFile=/etc/tourboard/backup.env
+Environment=RCLONE_CACHE_DIR=/var/tmp/tourboard-rclone-cache
 ExecStart=/usr/bin/env bash /opt/tourboard/scripts/backup-postgres.sh
 UMask=0077
 NoNewPrivileges=true
