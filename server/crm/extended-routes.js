@@ -348,7 +348,7 @@ function createCrmExtendedHandler({ pool, read, requireCrmUser, send, body }) {
     const state = typeof read === "function" ? read() : {};
     const organization = state.organizations?.[authUser.organizationId] || {};
     const tariff = state.tariffs?.[organization.tariffId] || {};
-    const trial = organization.accessType === "trial" || organization.accessType === "free";
+    const trial = organization.accessType === "trial" || organization.crmPilotAccess?.enabled === true;
     const analyticsLevel = String(tariff.analyticsLevel || "").toLowerCase();
     const advanced = trial || /extended|advanced|расшир/i.test(analyticsLevel) || /агентств/i.test(String(tariff.name || ""));
     const basic = advanced || /basic|баз/i.test(analyticsLevel) || /команд/i.test(String(tariff.name || ""));
