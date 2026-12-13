@@ -1,0 +1,273 @@
+"use strict";
+
+const crypto = require("crypto");
+
+const STAGES = new Set([
+  "new_lead", "collection_sent", "discussion", "booking",
+  "payment", "awaiting_departure", "completed", "lost"
+]);
+
+function jsonObject(value) {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+}
+function normalizeSearch(value) {
+  return String(value || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
+}
+function validEmail(value) {
+  return !value || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+function makeId(prefix) {
+  return prefix + "_" + crypto.randomBytes(12).toString("hex");
+}
+function httpError(statusCode, message, code) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  if (code) error.code = code;
+  return error;
+}
+
+function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
+  if (!pool || typeof read !== "function" || typeof requireCrmUser !== "function" ||
+      typeof send !== "function" || typeof body !== "function") {
+    throw new TypeError("CRM handler dependencies are required");
+  }
+
+  async function hasCrmData(organizationId) {
+    const result = await pool.query(
+      "SELECT EXISTS (SELECT 1 FROM crm_deals WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_tasks WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_client_profiles WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_payment_plans WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_payments WHERE organization_id=$1) AS present",
+      [organizationId]
+    );
+    return result.rows[0]?.present === true;
+  }
+
+  async function authorize(req, res, organizationIdHint) {
+    const preliminary = requireCrmUser(req, res, { hasCrmData: true });
+    if (!preliminary) return null;
+    const present = await hasCrmData(preliminary.organizationId);
+    return requireCrmUser(req, res, { hasCrmData: present, write: ["POST", "PUT", "PATCH", "DELETE"].includes(req.method) });
+  }
+
+  async function listClients(req, res, u) {
+    const preliminary = requireCrmUser(req, res, { hasCrmData: true });
+    if (!preliminary) return true;
+    const present = await hasCrmData(preliminary.organizationId);
+    const auth = requireCrmUser(req, res, { hasCrmData: present });
+    if (!auth) return true;
+
+    const page = Math.max(1, Math.min(100000, Number.parseInt(u.searchParams.get("page") || "1", 10) || 1));
+    const limit = Math.max(1, Math.min(100, Number.parseInt(u.searchParams.get("limit") || "50", 10) || 50));
+    const offset = (page - 1) * limit;
+    const q = normalizeSearch(u.searchParams.get("q"));
+    const result = await pool.query(
+      `SELECT c.id, c.payload, p.source, p.preferences, p.tags, p.companions,
+              p.birthday, p.comment, p.marketing_consent_at, p.archived_at,
+              p.version AS profile_version
+       FROM clients c
+       LEFT JOIN crm_client_profiles p
+         ON p.client_id=c.id AND p.organization_id=c.organization_id
+       WHERE c.organization_id=$1
+         AND ($2='' OR
+           lower(coalesce(c.payload->>'name','')) LIKE '%'||$2||'%' OR
+           regexp_replace(coalesce(c.payload->>'phone',''), '\\D', '', 'g') LIKE '%'||$3||'%' OR
+           lower(coalesce(c.payload->>'email','')) LIKE '%'||$2||'%')
+       ORDER BY coalesce(c.payload->>'createdAt','') DESC, c.id
+       LIMIT $4 OFFSET $5`,
+      [auth.organizationId, q, q.replace(/\D/g, ""), limit, offset]
+    );
+    const count = await pool.query(
+      `SELECT COUNT(*)::int AS total FROM clients c
+       WHERE c.organization_id=$1 AND ($2='' OR
+         lower(coalesce(c.payload->>'name','')) LIKE '%'||$2||'%' OR
+         regexp_replace(coalesce(c.payload->>'phone',''), '\\D', '', 'g') LIKE '%'||$3||'%' OR
+         lower(coalesce(c.payload->>'email','')) LIKE '%'||$2||'%')`,
+      [auth.organizationId, q, q.replace(/\D/g, "")]
+    );
+    const items = result.rows.map(row => {
+      const client = jsonObject(row.payload);
+      return {
+        id: row.id, name: client.name || "", phone: client.phone || "",
+        email: client.email || "", createdAt: client.createdAt || null,
+        profile: row.profile_version == null ? null : {
+          source: row.source, preferences: row.preferences || {},
+          tags: row.tags || [], companions: row.companions || [],
+          birthday: row.birthday || null, comment: row.comment || "",
+          marketingConsentAt: row.marketing_consent_at || null,
+          archivedAt: row.archived_at || null, version: row.profile_version
+        }
+      };
+    });
+    return send(res, 200, { items, page, limit, total: count.rows[0].total });
+  }
+
+  async function clientProfile(req, res, clientId, method) {
+    const preliminary = requireCrmUser(req, res, { hasCrmData: true });
+    if (!preliminary) return true;
+    const present = await hasCrmData(preliminary.organizationId);
+    const auth = requireCrmUser(req, res, { hasCrmData: present, write: method === "PUT" });
+    if (!auth) return true;
+
+    const clientResult = await pool.query(
+      "SELECT id FROM clients WHERE id=$1 AND organization_id=$2",
+      [clientId, auth.organizationId]
+    );
+    if (!clientResult.rowCount) return send(res, 404, { error: "Клиент не найден" });
+
+    if (method === "GET") {
+      const result = await pool.query(
+        "SELECT source,preferences,tags,companions,birthday,comment,marketing_consent_at,archived_at,version,created_at,updated_at FROM crm_client_profiles WHERE client_id=$1 AND organization_id=$2",
+        [clientId, auth.organizationId]
+      );
+      const row = result.rows[0];
+      return send(res, 200, row ? {
+        clientId, source: row.source, preferences: row.preferences || {},
+        tags: row.tags || [], companions: row.companions || [],
+        birthday: row.birthday || null, comment: row.comment || "",
+        marketingConsentAt: row.marketing_consent_at || null,
+        archivedAt: row.archived_at || null, version: row.version,
+        createdAt: row.created_at, updatedAt: row.updated_at
+      } : { clientId, source: null, preferences: {}, tags: [], companions: [], birthday: null, comment: "", marketingConsentAt: null, archivedAt: null, version: 0 });
+    }
+
+    const input = await body(req);
+    const source = input.source == null ? null : String(input.source).trim().slice(0, 100);
+    const preferences = jsonObject(input.preferences);
+    const tags = Array.isArray(input.tags) ? [...new Set(input.tags.map(x => String(x).trim()).filter(Boolean))].slice(0, 100) : [];
+    const companions = Array.isArray(input.companions) ? input.companions.slice(0, 30).map(item => {
+      const value = jsonObject(item);
+      return { name: String(value.name || "").trim().slice(0, 150), relation: String(value.relation || "").trim().slice(0, 80) };
+    }) : [];
+    const birthday = input.birthday == null || input.birthday === "" ? null : String(input.birthday);
+    if (birthday && !/^\d{4}-\d{2}-\d{2}$/.test(birthday)) return send(res, 400, { error: "Укажите дату рождения в формате ГГГГ-ММ-ДД" });
+    const comment = String(input.comment || "").trim().slice(0, 5000);
+    const marketingConsentAt = input.marketingConsentAt ? new Date(input.marketingConsentAt) : null;
+    if (marketingConsentAt && !Number.isFinite(marketingConsentAt.getTime())) return send(res, 400, { error: "Некорректная дата согласия на маркетинговую рассылку" });
+    const version = Number(input.version);
+    if (!Number.isInteger(version) || version < 0) return send(res, 400, { error: "Не указана версия профиля клиента" });
+
+    const id = makeId("crm_event");
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const current = await client.query(
+        "SELECT version FROM crm_client_profiles WHERE client_id=$1 AND organization_id=$2 FOR UPDATE",
+        [clientId, auth.organizationId]
+      );
+      const currentVersion = current.rowCount ? current.rows[0].version : 0;
+      if (currentVersion !== version) throw httpError(409, "Карточка клиента изменилась. Обновите данные перед сохранением.", "VERSION_CONFLICT");
+      const nextVersion = currentVersion + 1;
+      await client.query(
+        `INSERT INTO crm_client_profiles
+          (id,organization_id,client_id,source,preferences,tags,companions,birthday,comment,marketing_consent_at,version,created_at,updated_at)
+         VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb,$8,$9,$10,$11,NOW(),NOW())
+         ON CONFLICT(client_id) DO UPDATE SET source=EXCLUDED.source,preferences=EXCLUDED.preferences,
+          tags=EXCLUDED.tags,companions=EXCLUDED.companions,birthday=EXCLUDED.birthday,comment=EXCLUDED.comment,
+          marketing_consent_at=EXCLUDED.marketing_consent_at,version=EXCLUDED.version,updated_at=NOW()`,
+        [makeId("crm_profile"), auth.organizationId, clientId, source, JSON.stringify(preferences), JSON.stringify(tags), JSON.stringify(companions), birthday, comment, marketingConsentAt ? marketingConsentAt.toISOString() : null, nextVersion]
+      );
+      await client.query(
+        "INSERT INTO crm_events(id,organization_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,'client_profile_updated',$4,'user',$5::jsonb)",
+        [id, auth.organizationId, clientId, auth.user.id, JSON.stringify({ version: nextVersion })]
+      );
+      await client.query("COMMIT");
+      return send(res, 200, { clientId, source, preferences, tags, companions, birthday, comment, marketingConsentAt: marketingConsentAt ? marketingConsentAt.toISOString() : null, version: nextVersion });
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      if (error.statusCode) return send(res, error.statusCode, { error: error.message, code: error.code });
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async function listDeals(req, res, u) {
+    const preliminary = requireCrmUser(req, res, { hasCrmData: true });
+    if (!preliminary) return true;
+    const present = await hasCrmData(preliminary.organizationId);
+    const auth = requireCrmUser(req, res, { hasCrmData: present });
+    if (!auth) return true;
+    const page = Math.max(1, Number.parseInt(u.searchParams.get("page") || "1", 10) || 1);
+    const limit = Math.max(1, Math.min(100, Number.parseInt(u.searchParams.get("limit") || "50", 10) || 50));
+    const offset = (page - 1) * limit;
+    const stage = String(u.searchParams.get("stage") || "");
+    if (stage && !STAGES.has(stage)) return send(res, 400, { error: "Неизвестный этап сделки" });
+    const managerId = auth.user.role === "manager" && !jsonObject((await pool.query("SELECT managers_can_view_all_deals FROM crm_settings WHERE organization_id=$1", [auth.organizationId])).rows[0]).managers_can_view_all_deals
+      ? auth.user.id : null;
+    const result = await pool.query(
+      `SELECT d.*, c.payload AS client_payload FROM crm_deals d
+       JOIN clients c ON c.id=d.client_id AND c.organization_id=d.organization_id
+       WHERE d.organization_id=$1 AND ($2::text IS NULL OR d.manager_id=$2 OR d.manager_id IS NULL)
+         AND ($3='' OR d.stage=$3)
+       ORDER BY d.updated_at DESC,d.id LIMIT $4 OFFSET $5`,
+      [auth.organizationId, managerId, stage, limit, offset]
+    );
+    return send(res, 200, { items: result.rows.map(row => ({
+      id: row.id, clientId: row.client_id, client: jsonObject(row.client_payload),
+      managerId: row.manager_id, stage: row.stage, destination: row.destination,
+      dateFrom: row.date_from, dateTo: row.date_to, adults: row.adults, children: row.children,
+      childrenAges: row.children_ages || [], budget: row.budget == null ? null : Number(row.budget),
+      saleAmount: row.sale_amount == null ? null : Number(row.sale_amount),
+      retentionAmount: row.retention_amount == null ? null : Number(row.retention_amount),
+      operator: row.operator, bookingNumber: row.booking_number, lossReason: row.loss_reason,
+      source: row.source, version: row.version, createdAt: row.created_at, updatedAt: row.updated_at
+    })), page, limit });
+  }
+
+  async function createDeal(req, res) {
+    const preliminary = requireCrmUser(req, res, { hasCrmData: true });
+    if (!preliminary) return true;
+    const present = await hasCrmData(preliminary.organizationId);
+    const auth = requireCrmUser(req, res, { hasCrmData: present, write: true });
+    if (!auth) return true;
+    const input = await body(req);
+    const clientId = String(input.clientId || "").trim();
+    if (!clientId) return send(res, 400, { error: "Выберите клиента" });
+    const clientCheck = await pool.query("SELECT id FROM clients WHERE id=$1 AND organization_id=$2", [clientId, auth.organizationId]);
+    if (!clientCheck.rowCount) return send(res, 404, { error: "Клиент не найден" });
+    const id = makeId("crm_deal");
+    const stage = "new_lead";
+    const managerId = auth.user.role === "manager" ? auth.user.id : (input.managerId ? String(input.managerId) : null);
+    if (managerId) {
+      const manager = await pool.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager'", [managerId, auth.organizationId]);
+      if (!manager.rowCount) return send(res, 400, { error: "Ответственный менеджер не найден в организации" });
+      if (auth.user.role === "manager" && managerId !== auth.user.id) return send(res, 403, { error: "Менеджер может назначить только себя" });
+    }
+    const eventId = makeId("crm_event");
+    const dbClient = await pool.connect();
+    try {
+      await dbClient.query("BEGIN");
+      await dbClient.query(
+        "INSERT INTO crm_deals(id,organization_id,client_id,manager_id,stage,destination,date_from,date_to,adults,children,children_ages,budget,source) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13)",
+        [id, auth.organizationId, clientId, managerId, stage, String(input.destination || "").trim().slice(0, 200) || null, input.dateFrom || null, input.dateTo || null, input.adults == null ? null : Number(input.adults), input.children == null ? null : Number(input.children), JSON.stringify(Array.isArray(input.childrenAges) ? input.childrenAges.slice(0, 20).map(Number) : []), input.budget == null ? null : Number(input.budget), String(input.source || "").trim().slice(0, 100) || null]
+      );
+      await dbClient.query(
+        "INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'deal_created',$5,'user',$6::jsonb)",
+        [eventId, auth.organizationId, id, clientId, auth.user.id, JSON.stringify({ stage })]
+      );
+      await dbClient.query("COMMIT");
+      return send(res, 201, { id, clientId, managerId, stage, version: 1 });
+    } catch (error) {
+      await dbClient.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally {
+      dbClient.release();
+    }
+  }
+
+  return async function handleCrmRequest(req, res, u) {
+    try {
+      if (req.method === "GET" && u.pathname === "/api/crm/clients") return await listClients(req, res, u);
+      const profileMatch = u.pathname.match(/^\/api\/crm\/clients\/([^/]+)\/profile$/);
+      if (profileMatch && ["GET", "PUT"].includes(req.method)) {
+        return await clientProfile(req, res, decodeURIComponent(profileMatch[1]), req.method);
+      }
+      if (req.method === "GET" && u.pathname === "/api/crm/deals") return await listDeals(req, res, u);
+      if (req.method === "POST" && u.pathname === "/api/crm/deals") return await createDeal(req, res);
+      return false;
+    } catch (error) {
+      console.error("CRM request error:", error.message);
+      return send(res, error.statusCode || 500, { error: error.statusCode ? error.message : "Внутренняя ошибка CRM", code: error.code || "CRM_ERROR" });
+    }
+  };
+}
+
+module.exports = { createCrmHandler, STAGES, normalizeSearch };
