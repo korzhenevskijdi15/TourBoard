@@ -646,6 +646,15 @@ async function main() {
     assert.equal(dealWithTour.payload.collections.length, 1);
     const unlinkCollection = await invokeCrm("DELETE", "/api/crm/deals/" + financeDealId + "/collections", { shareId: linkedShare });
     assert.equal(unlinkCollection.statusCode, 200);
+    const createCollectionFromDeal = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/collections", {
+      collection: { title: "Новая CRM-подборка", offers: [{ hotel: "Отель из CRM", date: "2027-02-01", nights: 7 }] }
+    });
+    assert.equal(createCollectionFromDeal.statusCode, 201);
+    assert.equal(createCollectionFromDeal.payload.collectionCreated, true);
+    assert.match(createCollectionFromDeal.payload.token, /^[a-f0-9]{48}$/);
+    const createdCollectionRow = await bootstrap.query("SELECT client_id,payload->>'title' AS title FROM collections WHERE id=$1", [createCollectionFromDeal.payload.collectionId]);
+    assert.equal(createdCollectionRow.rows[0].client_id, crmClient);
+    assert.equal(createdCollectionRow.rows[0].title, "Новая CRM-подборка");
 
     const mergeSource = "ci-crm-merge-source-" + process.pid;
     await bootstrap.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,$3::jsonb)",
