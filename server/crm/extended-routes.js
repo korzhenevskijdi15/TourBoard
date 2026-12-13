@@ -509,6 +509,150 @@ function createCrmExtendedHandler({ pool, requireCrmUser, send, body }) {
     } finally { db.release(); }
   }
 
+
+  async function dealCollections(req, res, dealId, authUser) {
+    const input = req.method === "POST" ? await body(req) : {};
+    const db = await pool.connect();
+    try {
+      await db.query("BEGIN");
+      const dealResult = await db.query("SELECT id,client_id,manager_id FROM crm_deals WHERE id=$1 AND organization_id=$2 FOR UPDATE",
+        [dealId, authUser.organizationId]);
+      if (!dealResult.rowCount) throw err(404, "Сделка не найдена");
+      const deal = dealResult.rows[0];
+      if (authUser.user.role === "manager" && deal.manager_id && deal.manager_id !== authUser.user.id) throw err(404, "Сделка не найдена");
+      if (req.method === "POST") {
+        const shareId = String(input.shareId || "");
+        if (!shareId) throw err(400, "Укажите персональную ссылку подборки");
+        const share = await db.query(
+          "SELECT id,collection_id,client_id,payload FROM analytics_shares WHERE id=$1 AND organization_id=$2",
+          [shareId, authUser.organizationId]
+        );
+        if (!share.rowCount) throw err(404, "Ссылка подборки не найдена");
+        const row = share.rows[0];
+        if (row.client_id && row.client_id !== deal.client_id) throw err(422, "Персональная ссылка создана для другого клиента");
+        const collection = row.collection_id ? await db.query(
+          "SELECT id,owner_id,client_id,payload FROM collections WHERE id=$1 AND organization_id=$2",
+          [row.collection_id, authUser.organizationId]
+        ) : { rows: [] };
+        if (!collection.rows[0]) throw err(404, "Подборка не найдена");
+        if (authUser.user.role === "manager" && collection.rows[0].owner_id && collection.rows[0].owner_id !== authUser.user.id) throw err(403, "Нет доступа к этой подборке");
+        const title = String(obj(collection.rows[0].payload).title || obj(collection.rows[0].payload).name || "Подборка").slice(0, 300);
+        const sentAt = input.sentAt ? new Date(input.sentAt) : (obj(row.payload).createdAt ? new Date(obj(row.payload).createdAt) : null);
+        if (sentAt && !Number.isFinite(sentAt.getTime())) throw err(400, "Некорректная дата отправки подборки");
+        await db.query(
+          "INSERT INTO crm_deal_collections(id,organization_id,deal_id,client_id,share_id,collection_id,title_snapshot,sent_at,channel) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(deal_id,share_id) DO UPDATE SET collection_id=EXCLUDED.collection_id,title_snapshot=EXCLUDED.title_snapshot,sent_at=COALESCE(EXCLUDED.sent_at,crm_deal_collections.sent_at),channel=COALESCE(EXCLUDED.channel,crm_deal_collections.channel),updated_at=NOW()",
+          [id("crm_deal_collection"), authUser.organizationId, dealId, deal.client_id, shareId, row.collection_id, title, sentAt?.toISOString() || null, String(input.channel || "").trim().slice(0, 80) || null]
+        );
+        await db.query("UPDATE crm_deals SET version=version+1,updated_at=NOW() WHERE id=$1 AND organization_id=$2", [dealId, authUser.organizationId]);
+        await db.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,share_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,$5,'deal_collection_linked',$6,'user',$7::jsonb)",
+          [id("crm_event"), authUser.organizationId, dealId, deal.client_id, shareId, authUser.user.id, JSON.stringify({ shareId, collectionId: row.collection_id, title, channel: input.channel || null })]);
+        await db.query("COMMIT");
+        return send(res, 201, { dealId, shareId, collectionId: row.collection_id, title, sentAt: sentAt?.toISOString() || null });
+      }
+      const shareId = String(input.shareId || new URL(req.url, "http://localhost").searchParams.get("shareId") || "");
+      if (!shareId) throw err(400, "Укажите shareId");
+      const deleted = await db.query("DELETE FROM crm_deal_collections WHERE deal_id=$1 AND organization_id=$2 AND share_id=$3 RETURNING id",
+        [dealId, authUser.organizationId, shareId]);
+      if (!deleted.rowCount) throw err(404, "Связь с подборкой не найдена");
+      await db.query("UPDATE crm_deals SET version=version+1,updated_at=NOW() WHERE id=$1 AND organization_id=$2", [dealId, authUser.organizationId]);
+      await db.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,share_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,$5,'deal_collection_unlinked',$6,'user',$7::jsonb)",
+        [id("crm_event"), authUser.organizationId, dealId, deal.client_id, shareId, authUser.user.id, JSON.stringify({ shareId })]);
+      await db.query("COMMIT");
+      return send(res, 200, { dealId, shareId, deleted: true });
+    } catch (e) {
+      await db.query("ROLLBACK").catch(() => {});
+      if (e.statusCode) return send(res, e.statusCode, { error: e.message, code: e.code });
+      if (e.code === "23505") return send(res, 409, { error: "Подборка уже связана со сделкой" });
+      throw e;
+    } finally { db.release(); }
+  }
+
+  async function saveDealTour(req, res, dealId, authUser) {
+    const input = await body(req);
+    const snapshot = obj(input.snapshot || input.tour);
+    if (!Object.keys(snapshot).length) return send(res, 400, { error: "Передайте снимок выбранного тура" });
+    const serialized = JSON.stringify(snapshot);
+    if (serialized.length > 200000) return send(res, 413, { error: "Снимок тура превышает допустимый размер" });
+    const db = await pool.connect();
+    try {
+      await db.query("BEGIN");
+      const deal = await canSeeDeal(db, dealId, authUser, true);
+      if (!deal) throw err(404, "Сделка не найдена");
+      const copiedAt = new Date().toISOString();
+      await db.query(
+        "INSERT INTO crm_deal_tour(id,organization_id,deal_id,snapshot,copied_at) VALUES($1,$2,$3,$4::jsonb,$5) ON CONFLICT(deal_id) DO UPDATE SET snapshot=EXCLUDED.snapshot,copied_at=EXCLUDED.copied_at,updated_at=NOW()",
+        [id("crm_deal_tour"), authUser.organizationId, dealId, serialized, copiedAt]
+      );
+      await db.query("UPDATE crm_deals SET version=version+1,updated_at=NOW() WHERE id=$1 AND organization_id=$2", [dealId, authUser.organizationId]);
+      await db.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'deal_tour_snapshot_saved',$5,'user',$6::jsonb)",
+        [id("crm_event"), authUser.organizationId, dealId, deal.client_id, authUser.user.id, JSON.stringify({ copiedAt, fields: Object.keys(snapshot) })]);
+      await db.query("COMMIT");
+      return send(res, 200, { dealId, snapshot, copiedAt });
+    } catch (e) {
+      await db.query("ROLLBACK").catch(() => {});
+      if (e.statusCode) return send(res, e.statusCode, { error: e.message, code: e.code });
+      throw e;
+    } finally { db.release(); }
+  }
+
+  async function mergeClients(req, res, authUser) {
+    if (authUser.user.role !== "admin") return send(res, 403, { error: "Объединять клиентов может только администратор" });
+    const input = await body(req);
+    const sourceId = String(input.sourceClientId || "");
+    const targetId = String(input.targetClientId || "");
+    if (!sourceId || !targetId || sourceId === targetId) return send(res, 400, { error: "Укажите разные sourceClientId и targetClientId" });
+    const reason = String(input.reason || "").trim().slice(0, 1000);
+    const db = await pool.connect();
+    try {
+      await db.query("BEGIN");
+      const ids = [sourceId, targetId].sort();
+      const found = await db.query("SELECT id,payload FROM clients WHERE id=ANY($1::text[]) AND organization_id=$2 ORDER BY id FOR UPDATE",
+        [ids, authUser.organizationId]);
+      if (found.rowCount !== 2) throw err(404, "Один из клиентов не найден");
+      const source = found.rows.find(x => x.id === sourceId);
+      const target = found.rows.find(x => x.id === targetId);
+      const sourcePayload = obj(source.payload), targetPayload = obj(target.payload);
+      const sourceProfile = await db.query("SELECT * FROM crm_client_profiles WHERE client_id=$1 AND organization_id=$2 FOR UPDATE", [sourceId, authUser.organizationId]);
+      const targetProfile = await db.query("SELECT * FROM crm_client_profiles WHERE client_id=$1 AND organization_id=$2 FOR UPDATE", [targetId, authUser.organizationId]);
+      const sp = sourceProfile.rows[0], tp = targetProfile.rows[0];
+      await db.query("UPDATE crm_deals SET client_id=$1,version=version+1,updated_at=NOW() WHERE client_id=$2 AND organization_id=$3", [targetId, sourceId, authUser.organizationId]);
+      await db.query("UPDATE crm_tasks SET client_id=$1,updated_at=NOW() WHERE client_id=$2 AND organization_id=$3", [targetId, sourceId, authUser.organizationId]);
+      await db.query("UPDATE crm_deal_collections SET client_id=$1,updated_at=NOW() WHERE client_id=$2 AND organization_id=$3", [targetId, sourceId, authUser.organizationId]);
+      await db.query("UPDATE crm_events SET client_id=$1 WHERE client_id=$2 AND organization_id=$3", [targetId, sourceId, authUser.organizationId]);
+      await db.query("UPDATE analytics_shares SET client_id=$1 WHERE client_id=$2 AND organization_id=$3", [targetId, sourceId, authUser.organizationId]);
+      if (sp) {
+        const merged = {
+          source: tp?.source || sp.source,
+          preferences: { ...obj(sp.preferences), ...obj(tp?.preferences) },
+          tags: [...new Set([...(Array.isArray(sp.tags) ? sp.tags : []), ...(Array.isArray(tp?.tags) ? tp.tags : [])])],
+          companions: [...(Array.isArray(tp?.companions) ? tp.companions : []), ...(Array.isArray(sp.companions) ? sp.companions : [])],
+          birthday: tp?.birthday || sp.birthday || null,
+          comment: [tp?.comment, sp.comment].filter(Boolean).join("\n\n").slice(0, 5000) || null,
+          marketing_consent_at: tp?.marketing_consent_at || sp.marketing_consent_at || null,
+          archived_at: tp?.archived_at || sp.archived_at || null
+        };
+        if (tp) {
+          await db.query("UPDATE crm_client_profiles SET source=$1,preferences=$2::jsonb,tags=$3::jsonb,companions=$4::jsonb,birthday=$5,comment=$6,marketing_consent_at=$7,archived_at=$8,version=version+1,updated_at=NOW() WHERE client_id=$9 AND organization_id=$10",
+            [merged.source, JSON.stringify(merged.preferences), JSON.stringify(merged.tags), JSON.stringify(merged.companions), merged.birthday, merged.comment, merged.marketing_consent_at, merged.archived_at, targetId, authUser.organizationId]);
+        } else {
+          await db.query("UPDATE crm_client_profiles SET client_id=$1,version=version+1,updated_at=NOW() WHERE client_id=$2 AND organization_id=$3",
+            [targetId, sourceId, authUser.organizationId]);
+        }
+        if (tp) await db.query("DELETE FROM crm_client_profiles WHERE client_id=$1 AND organization_id=$2", [sourceId, authUser.organizationId]);
+      }
+      await db.query("UPDATE clients SET payload=$1::jsonb WHERE id=$2 AND organization_id=$3",
+        [JSON.stringify({ ...sourcePayload, mergedInto: targetId, archivedAt: new Date().toISOString() }), sourceId, authUser.organizationId]);
+      await db.query("INSERT INTO crm_events(id,organization_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,'clients_merged',$4,'user',$5::jsonb)",
+        [id("crm_event"), authUser.organizationId, targetId, authUser.user.id, JSON.stringify({ sourceClientId: sourceId, targetClientId: targetId, reason, sourceClient: { name: sourcePayload.name || "", phone: sourcePayload.phone || "", email: sourcePayload.email || "" } })]);
+      await db.query("COMMIT");
+      return send(res, 200, { sourceClientId: sourceId, targetClientId: targetId, merged: true });
+    } catch (e) {
+      await db.query("ROLLBACK").catch(() => {});
+      if (e.statusCode) return send(res, e.statusCode, { error: e.message, code: e.code });
+      throw e;
+    } finally { db.release(); }
+  }
+
   return async function handleExtended(req, res, u) {
     if (u.pathname === "/api/crm/today" && req.method === "GET") {
       const a = await auth(req, res, false); return a ? today(req, res, a) : true;
@@ -531,6 +675,18 @@ function createCrmExtendedHandler({ pool, requireCrmUser, send, body }) {
       const a = await auth(req, res, true); return a ? deleteDraft(req, res, decodeURIComponent(draftMatch[1]), a) : true;
     }
 
+
+    const dealCollectionsMatch = u.pathname.match(/^\\/api\\/crm\\/deals\\/([^/]+)\\/collections$/);
+    if (dealCollectionsMatch && ["POST", "DELETE"].includes(req.method)) {
+      const a = await auth(req, res, true); return a ? dealCollections(req, res, decodeURIComponent(dealCollectionsMatch[1]), a) : true;
+    }
+    const dealTourMatch = u.pathname.match(/^\\/api\\/crm\\/deals\\/([^/]+)\\/tour$/);
+    if (dealTourMatch && req.method === "PUT") {
+      const a = await auth(req, res, true); return a ? saveDealTour(req, res, decodeURIComponent(dealTourMatch[1]), a) : true;
+    }
+    if (u.pathname === "/api/crm/clients/merge" && req.method === "POST") {
+      const a = await auth(req, res, true); return a ? mergeClients(req, res, a) : true;
+    }
     if (u.pathname === "/api/crm/inbox" && req.method === "GET") {
       const a = await auth(req, res, false); return a ? listInbox(req, res, u, a) : true;
     }
