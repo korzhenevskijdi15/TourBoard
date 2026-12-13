@@ -1786,7 +1786,22 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const contactRows=[["Имя",name],["Телефон",phone||"Не указан"],["Email",email||"Не указан"],["Согласие на обработку персональных данных","Подтверждено"],["Дата и время согласия",consentedAt]];
    const html='<div style="font-family:Arial,sans-serif;color:#20344d;max-width:700px;margin:auto"><h2 style="color:#1769b2">Новый запрос на бронирование</h2><p>Клиент оставил запрос со страницы обратной связи TourBoard.</p><h3>Подборка</h3><p><strong>'+escHtml(val(item.title))+'</strong></p><p>Менеджер, который отправлял подборку: <strong>'+escHtml(managerName)+'</strong></p><h3>Выбранный вариант и данные бронирования</h3><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">'+table(booking)+'</table><h3>Клиент в сервисе TourBoard</h3><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">'+table([["Имя",val(client.name)],["Телефон",val(client.phone)],["Почта",val(client.email)]])+'</table><h3>Контактные данные и согласие из запроса</h3><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">'+table(contactRows)+'</table><p style="margin-top:24px;color:#78879a;font-size:12px">Письмо сформировано автоматически сервисом TourBoard.</p></div>';
    const plain="Новый запрос на бронирование\n\nПодборка: "+val(item.title)+"\nМенеджер, который отправлял подборку: "+managerName+"\n\n"+booking.map(([k,v])=>k+": "+v).join("\n")+"\n\nКлиент в сервисе TourBoard:\nИмя: "+val(client.name)+"\nТелефон: "+val(client.phone)+"\nПочта: "+val(client.email)+"\n\nКонтактные данные и согласие из запроса:\n"+contactRows.map(([k,v])=>k+": "+v).join("\n");
+   const requestId=String(input.requestId||req.headers["idempotency-key"]||crypto.randomUUID()).trim().slice(0,120);
+   const requestDedupeKey="booking-request:"+requestId;
+   const existingInbox=await pgStore.pool.query("SELECT id,status FROM crm_inbox WHERE organization_id=$1 AND request_id=$2",[adminId,requestId]);
+   if(existingInbox.rowCount)return send(res,200,{ok:true,duplicate:true,requestId,status:existingInbox.rows[0].status,message:"Запрос уже зарегистрирован"});
    await pgStore.pool.query("INSERT INTO booking_consents(id,organization_id,collection_id,offer_index,client_name,phone,email,privacy_consent,policy_version,policy_url,consented_at) VALUES($1,$2,$3,$4,$5,$6,$7,TRUE,$8,$9,$10)",[consentId,adminId,collectionId,offerIndex,name,phone||null,email||null,"2.0","https://tourboard.online/privacy",consentedAt]);
+   const requestPayload={requestId,collectionId,offerIndex,client:{name,phone,email},existingClientId:item.clientId||null,managerId:manager?.role==="manager"?manager.id:null,shareToken:String(input.token||input.shareToken||"").slice(0,300),offer:{hotel:offer.hotel||offer.name||null,address:offer.address||offer.location||null,date:offer.date||null,nights:offer.nights||null,adults:offer.adults||null,children:offer.children||null,childAges:Array.isArray(offer.childAges)?offer.childAges:[],room:offer.room||null,meal:offer.meal||null,price:offer.price||null},consent:{id:consentId,consentedAt,policyVersion:"2.0",policyUrl:"https://tourboard.online/privacy"},collectionTitle:item.title||""};
+   try{
+    const access=crmAccessState(read(),admin,{hasCrmData:true});
+    const inboxStatus=access.allowed&&access.canWrite?"pending":"deferred";
+    const shareToken=requestPayload.shareToken,share=shareToken?findAnalyticsShare(db,shareToken):null;
+    await pgStore.pool.query(
+     "INSERT INTO crm_inbox(id,organization_id,request_id,dedupe_key,share_id,payload,status,attempts,next_attempt_at) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,0,CASE WHEN $7='pending' THEN NOW() ELSE NULL END) ON CONFLICT(organization_id,request_id) DO NOTHING",
+     ["crm_inbox_"+crypto.randomBytes(12).toString("hex"),adminId,requestId,requestDedupeKey,share?.id||null,JSON.stringify(requestPayload),inboxStatus]
+    );
+   }catch(inboxError){console.error("CRM inbox persistence error:",inboxError.message);}
+
    const transport=resetMailTransport("offers"),from=mailFrom("offers");
    const info=await transport.sendMail({from,to,subject:"Запрос на бронирование — "+val(item.title).slice(0,120),html,text:plain,replyTo:to});
    return send(res,200,{ok:true,message:"Запрос отправлен",messageId:info.messageId});
