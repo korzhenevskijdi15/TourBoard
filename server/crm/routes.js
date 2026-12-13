@@ -662,7 +662,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
   async function financeSummary(db, deal, auth) {
     const totals = await paymentTotals(db, auth.organizationId, deal.id);
     const plans = await db.query(
-      `SELECT p.*, COALESCE(x.paid,0)::bigint AS paid_amount
+      `SELECT p.*, COALESCE(x.paid,0)::bigint AS crm_paid_amount
        FROM crm_payment_plans p LEFT JOIN (
          SELECT plan_id,SUM(amount)::bigint AS paid FROM crm_payments
          WHERE organization_id=$1 AND deal_id=$2 AND voided_at IS NULL AND plan_id IS NOT NULL GROUP BY plan_id
@@ -711,7 +711,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       },
       plans: plans.rows.map(p=>({
         id:p.id,direction:p.direction,amount:Number(p.amount),dueAt:p.due_at,
-        status:p.status,paid:Number(p.paid_amount),balance:Math.max(0,Number(p.amount)-Number(p.paid_amount)),
+        status:p.status,paid:Number(p.crm_paid_amount||0),balance:Math.max(0,Number(p.amount||0)-Number(p.crm_paid_amount||0)),
         overpayment:Math.max(0,Number(p.paid_amount)-Number(p.amount)),
         comment:p.comment,version:p.version,cancelReason:p.cancel_reason
       }))
