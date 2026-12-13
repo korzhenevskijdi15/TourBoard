@@ -744,6 +744,7 @@ async function main() {
     });
     assert.equal(workerRun.skipped, false, "CRM worker must acquire its advisory lock");
     assert.equal(workerRun.processed, 0, "No pending inbox records should remain after the integration scenarios");
+    assert.equal(workerRun.automations.error, null, "CRM automation SQL must execute successfully");
 
     const snapshotBeforePersist = await store.load();
     // Simulate a CRM worker creating a client after the app-state snapshot was loaded.
