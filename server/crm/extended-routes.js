@@ -588,9 +588,21 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
           const email = String(contact.email || "").trim().slice(0, 150);
           if (!name && !phone && !email) throw err(422, "В заявке нет контактов. Выберите существующего клиента.");
           if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw err(422, "В заявке указан некорректный email");
-          clientId = id("client");
-          await db.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,$3::jsonb)",
-            [clientId, authUser.organizationId, JSON.stringify({ name, phone, email, createdAt: new Date().toISOString(), source: "crm_inbox" })]);
+          const phoneDigits = phone.replace(/\D/g, "");
+          const matches = await db.query(
+            `SELECT id FROM clients WHERE organization_id=$1 AND (
+              ($2<>'' AND regexp_replace(coalesce(payload->>'phone',''),'[^0-9]','','g')=$2)
+              OR ($3<>'' AND lower(coalesce(payload->>'email',''))=$3)
+            ) ORDER BY id LIMIT 3`,
+            [authUser.organizationId, phoneDigits, email.toLowerCase()]
+          );
+          if (matches.rowCount > 1) throw err(409, "Найдено несколько клиентов с совпадающими контактами. Выберите нужного клиента вручную.");
+          clientId = matches.rows[0]?.id || null;
+          if (!clientId) {
+            clientId = id("client");
+            await db.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,$3::jsonb)",
+              [clientId, authUser.organizationId, JSON.stringify({ name, phone, email, createdAt: new Date().toISOString(), source: "crm_inbox" })]);
+          }
         }
       }
       if (action === "link_client") {
