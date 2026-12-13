@@ -133,6 +133,14 @@ async function main() {
     assert.equal(response.payload.financialHistory.length, 2);
     assert.equal(response.payload.financialHistory[0].customer_debt, 600000);
     assert.equal(response.payload.financialHistory[1].customer_debt, 100000);
+    assert.equal(Number(response.payload.finance.customer_debt), 600000,
+      "The report must show customer debt after partial payment");
+    assert.equal(Number(response.payload.finance.operator_balance), 500000,
+      "The report must subtract net operator payments from the active settlement plan");
+    assert.equal(Number(response.payload.finance.customer_refund_due), 50000,
+      "The report must show overpayment above the retention amount as a customer refund due");
+    assert.equal(Number(response.payload.finance.unresolved_refusals), 1,
+      "A refused deal without a closed operator settlement must remain unresolved");
 
     await pool.query(
       "INSERT INTO crm_settings(id,organization_id,managers_can_view_all_deals) VALUES($1,$2,TRUE)",
