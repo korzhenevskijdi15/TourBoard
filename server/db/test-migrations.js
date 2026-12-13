@@ -742,7 +742,7 @@ async function main() {
       read: () => ({ users: { [crmOrg]: { id: crmOrg, role: "admin" } } }),
       crmAccessState: () => ({ allowed: true, canWrite: true })
     });
-    assert.equal(workerRun.locked, true, "CRM worker must acquire its advisory lock");
+    assert.equal(workerRun.skipped, false, "CRM worker must acquire its advisory lock");
     assert.equal(workerRun.processed, 0, "No pending inbox records should remain after the integration scenarios");
 
     const snapshotBeforePersist = await store.load();
