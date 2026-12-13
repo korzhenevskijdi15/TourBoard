@@ -628,6 +628,9 @@ async function main() {
     const claimedDeal = await bootstrap.query("SELECT manager_id FROM crm_deals WHERE id=$1", [unassignedDeal.payload.id]);
     assert.equal(claimedDeal.rows[0].manager_id, crmManagerId, "Taking an unassigned deal task must assign the deal to the manager");
     activeCrmUser = { id: crmUser, role: "admin" };
+    await bootstrap.query("UPDATE users SET payload=jsonb_set(COALESCE(payload,'{}'::jsonb),'{disabled}','true'::jsonb) WHERE id=$1 AND organization_id=$2", [otherManagerId, crmOrg]);
+    const disabledManagerAssignment = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, managerId: otherManagerId });
+    assert.equal(disabledManagerAssignment.statusCode, 400, "Disabled managers must not receive new CRM deals");
 
     const tasksList = await invokeCrm("GET", "/api/crm/tasks");
     assert.equal(tasksList.statusCode, 200);
