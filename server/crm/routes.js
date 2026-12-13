@@ -72,7 +72,7 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
        WHERE c.organization_id=$1
          AND ($2='' OR
            lower(coalesce(c.payload->>'name','')) LIKE '%'||$2||'%' OR
-           regexp_replace(coalesce(c.payload->>'phone',''), '\\D', '', 'g') LIKE '%'||$3||'%' OR
+           regexp_replace(coalesce(c.payload->>'phone',''), '[^0-9]', '', 'g') LIKE '%'||$3||'%' OR
            lower(coalesce(c.payload->>'email','')) LIKE '%'||$2||'%')
        ORDER BY coalesce(c.payload->>'createdAt','') DESC, c.id
        LIMIT $4 OFFSET $5`,
@@ -82,7 +82,7 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       `SELECT COUNT(*)::int AS total FROM clients c
        WHERE c.organization_id=$1 AND ($2='' OR
          lower(coalesce(c.payload->>'name','')) LIKE '%'||$2||'%' OR
-         regexp_replace(coalesce(c.payload->>'phone',''), '\\D', '', 'g') LIKE '%'||$3||'%' OR
+         regexp_replace(coalesce(c.payload->>'phone',''), '[^0-9]', '', 'g') LIKE '%'||$3||'%' OR
          lower(coalesce(c.payload->>'email','')) LIKE '%'||$2||'%')`,
       [auth.organizationId, q, q.replace(/\D/g, "")]
     );
