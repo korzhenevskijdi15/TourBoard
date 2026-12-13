@@ -30,7 +30,7 @@ const {addCalendarMonths,createAccountSetupToken,hashAccountSetupToken}=require(
 const {initPayment: initTbankPayment,verifyToken: verifyTbankToken,cancelPayment: cancelTbankPayment,getPaymentState: getTbankPaymentState}=require("./tbank-acquiring");
 const {createZip}=require("./organization-archive");
 const {createCreatorEventsXlsx}=require("./creator-event-export");
-const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");const {allowedOrigin,validateRequestOrigin}=require("./csrf");const {crmAccessState}=require("./crm/access");const {createCrmHandler}=require("./crm/routes");const {DEFAULT_TIME_ZONE,normalizeTimeZone,localDateTimeToISOString,localDateEndToISOString}=require("./time-zone");const {normalizeTrialEmail,createTrialPeriod,extendTrialPeriod}=require("./trial-period");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve(),crmHandler=null;
+const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");const {allowedOrigin,validateRequestOrigin}=require("./csrf");const {crmAccessState}=require("./crm/access");const {createCrmHandler}=require("./crm/routes");const {runCrmWorker}=require("./crm/worker");const {DEFAULT_TIME_ZONE,normalizeTimeZone,localDateTimeToISOString,localDateEndToISOString}=require("./time-zone");const {normalizeTrialEmail,createTrialPeriod,extendTrialPeriod}=require("./trial-period");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve(),crmHandler=null;
 const sessions=new Map(),SESSION_MS=12*60*60*1000,trialSetupResendRequests=new Map();
 function readProcCpuCounters(){
  const result={};
@@ -2055,6 +2055,8 @@ async function start(){
  const migrations=fs.readdirSync(migrationsDir).filter(name=>name.endsWith(".sql")&&/^[0-9]{3}_/.test(name)).sort().map(name=>({name,sql:fs.readFileSync(path.join(migrationsDir,name),"utf8")}));
  dbCache=await pgStore.initialize(schema,migrations);
  crmHandler=createCrmHandler({pool:pgStore.pool,read,requireCrmUser,send,body});
+ try{await runCrmWorker({pool:pgStore.pool})}catch(error){console.error("CRM worker startup pass error:",error.message)}
+ const crmWorkerTimer=setInterval(()=>runCrmWorker({pool:pgStore.pool}).catch(error=>console.error("CRM worker error:",error.message)),60*1000);crmWorkerTimer.unref();
 
  subscriptionNotifications=createSubscriptionNotificationService({pool:pgStore.pool,read,orgSettingsFor,resetMailTransport,mailFrom,recordSystemEvent});
  creatorNotifications=createCreatorNotificationService({pool:pgStore.pool,read,resetMailTransport,mailFrom,recordSystemEvent});
