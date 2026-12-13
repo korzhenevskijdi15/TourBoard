@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const { Pool } = require("pg");
 const { captureFinancialSnapshots, listFinancialSnapshots } = require("../crm/financial-snapshots");
 const { createCrmExtendedHandler } = require("../crm/extended-routes");
+const { createCrmHandler } = require("../crm/routes");
 
 async function main() {
   const connectionString = process.env.DATABASE_URL;
@@ -13,6 +14,8 @@ async function main() {
   const organizationId = "ci-crm-snapshot-org-" + suffix;
   const managerId = "ci-crm-snapshot-manager-" + suffix;
   const clientId = "ci-crm-snapshot-client-" + suffix;
+  const extensionClientId = "client_extension_" + suffix;
+  const crmCreatedClientIdPrefix = "client";
   const bookingDealId = "ci-crm-snapshot-booking-" + suffix;
   const refusedDealId = "ci-crm-snapshot-refused-" + suffix;
   const customerPlanId = "ci-crm-snapshot-customer-plan-" + suffix;
@@ -103,8 +106,64 @@ async function main() {
 
     const state = {
       organizations: { [organizationId]: { tariffId: "ci-crm-extended" } },
-      tariffs: { "ci-crm-extended": { name: "Агентство", analyticsLevel: "extended" } }
+      tariffs: { "ci-crm-extended": { name: "Агентство", analyticsLevel: "extended" } },
+      users: { [managerId]: { id: managerId, role: "manager", adminId: organizationId } },
+      clients: {}
     };
+    // This is the exact relational representation produced when the legacy
+    // /api/clients endpoint (used by the extension) persists db.clients.
+    await pool.query(
+      "INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,$3::jsonb)",
+      [extensionClientId, organizationId, JSON.stringify({
+        id: extensionClientId, adminId: organizationId, organizationId,
+        name: "Client created in browser extension", phone: "+79990001122",
+        email: "extension-client@example.test", createdBy: managerId,
+        createdAt: new Date().toISOString()
+      })]
+    );
+    let requestBody = {};
+    const crmHandler = createCrmHandler({
+      pool,
+      read: () => state,
+      write: async next => { Object.assign(state, next); },
+      requireCrmUser: () => ({
+        organizationId,
+        user: { id: managerId, role: "manager" },
+        access: { mode: "full" }
+      }),
+      send: (response, statusCode, payload) => {
+        response.statusCode = statusCode;
+        response.payload = payload;
+        return true;
+      },
+      body: async () => requestBody
+    });
+    const clientsResponse = {};
+    await crmHandler({ method: "GET" }, clientsResponse, new URL("http://localhost/api/crm/clients"));
+    assert.equal(clientsResponse.statusCode, 200);
+    const extensionClient = clientsResponse.payload.items.find(item => item.id === extensionClientId);
+    assert.ok(extensionClient, "A client created through the browser extension must appear in CRM");
+    assert.equal(extensionClient.name, "Client created in browser extension");
+    assert.equal(extensionClient.profile, null, "Legacy extension clients remain valid without a CRM profile");
+
+    requestBody = { clientId: extensionClientId, destination: "Турция", source: "browser_extension" };
+    const dealResponse = {};
+    await crmHandler({ method: "POST" }, dealResponse, new URL("http://localhost/api/crm/deals"));
+    assert.equal(dealResponse.statusCode, 201,
+      "A client created through the extension must be eligible for CRM deal creation");
+    assert.equal(dealResponse.payload.clientId, extensionClientId);
+
+    requestBody = {
+      name: "Client created in CRM", phone: "+79990002233",
+      email: "crm-client@example.test", source: "crm"
+    };
+    const crmClientResponse = {};
+    await crmHandler({ method: "POST" }, crmClientResponse, new URL("http://localhost/api/crm/clients"));
+    assert.equal(crmClientResponse.statusCode, 201);
+    assert.ok(state.clients[crmClientResponse.payload.id],
+      "CRM-created clients must be mirrored into the legacy registry used by extension and collections");
+    assert.equal(state.clients[crmClientResponse.payload.id].adminId, organizationId);
+
     const handler = createCrmExtendedHandler({
       pool,
       read: () => state,
