@@ -373,7 +373,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     if (!basic) return send(res, 403, { error: "Отчёты доступны на тарифах «Команда» и «Агентство»" });
     const from = u.searchParams.get("from");
     const to = u.searchParams.get("to");
-    const validDate = value => !value || /^\d{4}-\d{2}-\d{2}$/.test(value);
+    const validDate = value => { if (!value) return true; if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false; const date = new Date(value + "T00:00:00.000Z"); return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value; };
     if (!validDate(from) || !validDate(to) || (from && to && from > to)) return send(res, 400, { error: "Проверьте период отчёта" });
     const manager = authUser.user.role === "manager";
     const params = [authUser.organizationId];
