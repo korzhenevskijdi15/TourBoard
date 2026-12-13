@@ -94,7 +94,7 @@ function createCrmHandler({ pool, read, requireCrmUser, send, body }) {
       return {
         id: row.id, name: client.name || "", phone: client.phone || "",
         email: client.email || "", createdAt: client.createdAt || null,
-        profile: row.profile_version == null ? null : {
+        profile: row.profile_version == null ? (client.archivedAt ? { archivedAt: client.archivedAt, version: 0 } : null) : {
           source: row.source, preferences: row.preferences || {},
           tags: row.tags || [], companions: row.companions || [],
           birthday: row.birthday || null, comment: row.comment || "",
