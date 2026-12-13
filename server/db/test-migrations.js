@@ -404,6 +404,14 @@ async function main() {
     const financeAfterRefund = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
     assert.equal(financeAfterRefund.payload.customer.netPaid, 3000);
     assert.equal(financeAfterRefund.payload.customer.balance, 7000);
+    const blockedVoid = await invokeCrm("POST", "/api/crm/payments/" + paymentResponse.payload.id + "/void", {
+      reason: "Нельзя отменить источник действующего возврата"
+    });
+    assert.equal(blockedVoid.statusCode, 422, "A source payment cannot be voided while active refunds exceed the remaining source amount");
+    const voidRefund = await invokeCrm("POST", "/api/crm/payments/" + refundResponse.payload.id + "/void", {
+      reason: "Возврат внесён ошибочно"
+    });
+    assert.equal(voidRefund.statusCode, 200);
     const voidPayment = await invokeCrm("POST", "/api/crm/payments/" + paymentResponse.payload.id + "/void", {
       reason: "Ошибка при внесении платежа"
     });
@@ -411,7 +419,7 @@ async function main() {
     const financeAfterVoid = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
     assert.equal(financeAfterVoid.payload.plans[0].status, "expected");
     assert.equal(financeAfterVoid.payload.plans[0].paid, 0);
-    assert.equal(financeAfterVoid.payload.customer.netPaid, -1000);
+    assert.equal(financeAfterVoid.payload.customer.netPaid, 0);
     const updatedPlan = await invokeCrm("PATCH", "/api/crm/payment-plans/" + planId, {
       version: 1, amount: 12000, dueAt: "2027-01-20T12:00:00.000Z", comment: "Изменённый план"
     });
@@ -420,7 +428,7 @@ async function main() {
       "SELECT COUNT(*)::int AS count FROM crm_events WHERE deal_id=$1 AND type IN ('payment_plan_created','payment_recorded','payment_voided','payment_plan_updated')",
       [financeDealId]
     );
-    assert.equal(financeEvents.rows[0].count, 4, "Financial operations must be recorded in the CRM event history");
+    assert.equal(financeEvents.rows[0].count, 5, "Financial operations must be recorded in the CRM event history");
 
     const shareClientColumn = await bootstrap.query(
       "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='analytics_shares' AND column_name='client_id'"
