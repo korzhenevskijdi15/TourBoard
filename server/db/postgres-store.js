@@ -179,7 +179,7 @@ class PostgresStore {
       );
       await client.query("DELETE FROM collections WHERE NOT (id = ANY($1::text[]))", [collectionRows.map(row => row.id)]);
       await client.query(
-        "DELETE FROM analytics_shares s WHERE NOT (s.id = ANY($1::text[])) AND NOT EXISTS (SELECT 1 FROM crm_deal_collections dc WHERE dc.share_id=s.id AND dc.organization_id=s.organization_id)",
+        "DELETE FROM analytics_shares s WHERE NOT (s.id = ANY($1::text[])) AND NOT EXISTS (SELECT 1 FROM crm_deal_collections dc WHERE dc.share_id=s.id AND dc.organization_id=s.organization_id) AND NOT EXISTS (SELECT 1 FROM crm_events e WHERE e.share_id=s.id AND e.organization_id=s.organization_id)",
         [shareRows.map(row => row.id)]
       );
       await client.query("DELETE FROM analytics_events WHERE NOT (id = ANY($1::text[]))", [eventRows.map(row => row.id)]);
