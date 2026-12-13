@@ -264,6 +264,18 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
         [eventId, auth.organizationId, clientId, auth.user.id, JSON.stringify({ name, phone, email, source: source || null })]
       );
       await db.query('COMMIT');
+
+      // Keep the legacy client registry in sync: the browser extension and
+      // collection endpoints still read db.clients, while CRM owns the
+      // relational client/profile records in PostgreSQL.
+      const state = read();
+      state.clients = state.clients || {};
+      state.clients[clientId] = {
+        id: clientId, adminId: auth.organizationId, organizationId: auth.organizationId,
+        name, phone, email, createdBy: auth.user.id, createdAt
+      };
+      await write(state);
+
       return send(res, 201, { id: clientId, name, phone, email, source: source || null, createdAt });
     } catch (error) {
       await db.query('ROLLBACK').catch(() => {});
