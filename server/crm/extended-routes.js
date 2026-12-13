@@ -409,15 +409,28 @@ function createCrmExtendedHandler({ pool, read, requireCrmUser, send, body }) {
       eventParams
     );
     const financial = await pool.query(
-      `SELECT
-        COALESCE(SUM(CASE WHEN d.stage<>'refused' THEN d.sale_amount ELSE d.retention_amount END),0)::bigint AS due_customer,
-        COALESCE(SUM(CASE WHEN d.operator_settlement_closed THEN d.operator_final_amount ELSE op.planned END),0)::bigint AS due_operator,
-        COALESCE(SUM(CASE WHEN d.operator_settlement_closed AND d.sale_amount IS NOT NULL THEN d.sale_amount-d.operator_final_amount END),0)::bigint AS actual_commission,
-        COALESCE(SUM(CASE WHEN NOT d.operator_settlement_closed AND op.planned IS NOT NULL AND d.sale_amount IS NOT NULL THEN d.sale_amount-op.planned END),0)::bigint AS expected_commission
-       FROM crm_deals d LEFT JOIN (
-         SELECT deal_id,SUM(amount)::bigint AS planned FROM crm_payment_plans
-         WHERE organization_id=$1 AND direction='agency_to_operator' AND status<>'cancelled' GROUP BY deal_id
-       ) op ON op.deal_id=d.id
+      `WITH payments AS (
+         SELECT deal_id,
+           COALESCE(SUM(amount) FILTER (WHERE direction='customer_to_agency' AND voided_at IS NULL),0)::bigint AS customer_received,
+           COALESCE(SUM(amount) FILTER (WHERE direction='agency_to_customer' AND voided_at IS NULL),0)::bigint AS customer_refunded,
+           COALESCE(SUM(amount) FILTER (WHERE direction='agency_to_operator' AND voided_at IS NULL),0)::bigint AS operator_paid,
+           COALESCE(SUM(amount) FILTER (WHERE direction='operator_to_agency' AND voided_at IS NULL),0)::bigint AS operator_refunded
+         FROM crm_payments WHERE organization_id=$1 GROUP BY deal_id
+       ), operator_plans AS (
+         SELECT deal_id,COALESCE(SUM(amount),0)::bigint AS planned
+         FROM crm_payment_plans WHERE organization_id=$1 AND direction='agency_to_operator' AND status<>'cancelled'
+         GROUP BY deal_id
+       )
+       SELECT
+         COALESCE(SUM(GREATEST(0,COALESCE(CASE WHEN d.stage='refused' THEN d.retention_amount ELSE d.sale_amount END,0)
+           -(COALESCE(p.customer_received,0)-COALESCE(p.customer_refunded,0)))),0)::bigint AS customer_debt,
+         COALESCE(SUM(GREATEST(0,COALESCE(CASE WHEN d.operator_settlement_closed THEN d.operator_final_amount ELSE op.planned END,0)
+           -(COALESCE(p.operator_paid,0)-COALESCE(p.operator_refunded,0)))),0)::bigint AS operator_balance,
+         COALESCE(SUM(CASE WHEN d.operator_settlement_closed AND d.sale_amount IS NOT NULL THEN d.sale_amount-d.operator_final_amount ELSE 0 END),0)::bigint AS actual_commission,
+         COALESCE(SUM(CASE WHEN NOT d.operator_settlement_closed AND op.planned IS NOT NULL AND d.sale_amount IS NOT NULL THEN d.sale_amount-op.planned ELSE 0 END),0)::bigint AS expected_commission,
+         COALESCE(SUM(GREATEST(0,(COALESCE(p.customer_received,0)-COALESCE(p.customer_refunded,0))-COALESCE(CASE WHEN d.stage='refused' THEN d.retention_amount ELSE d.sale_amount END,0))),0)::bigint AS customer_overpayment
+       FROM crm_deals d LEFT JOIN payments p ON p.deal_id=d.id
+       LEFT JOIN operator_plans op ON op.deal_id=d.id
        WHERE d.organization_id=$1 ${scope}`, params
     );
     const result = { period: { from: from || null, to: to || null }, stages: summary.rows, activity: activity.rows[0], sales: sales.rows[0], finance: financial.rows[0], scope: manager ? "own" : "organization", level: advanced ? "extended" : "basic" };
