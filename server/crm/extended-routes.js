@@ -385,6 +385,130 @@ function createCrmExtendedHandler({ pool, requireCrmUser, send, body }) {
     return send(res, 200, result);
   }
 
+
+  async function inboxAllowed(authUser) {
+    if (authUser.user.role !== "manager") return true;
+    const result = await pool.query("SELECT manager_permissions FROM crm_settings WHERE organization_id=$1", [authUser.organizationId]);
+    return obj(result.rows[0]?.manager_permissions).manage_inbox === true;
+  }
+
+  async function listInbox(req, res, u, authUser) {
+    if (!(await inboxAllowed(authUser))) return send(res, 403, { error: "Нет разрешения на ручной разбор заявок" });
+    const page = Math.max(1, Number.parseInt(u.searchParams.get("page") || "1", 10) || 1);
+    const limit = Math.max(1, Math.min(100, Number.parseInt(u.searchParams.get("limit") || "50", 10) || 50));
+    const status = u.searchParams.get("status") || "";
+    const allowed = new Set(["pending", "processing", "processed", "deferred", "manual_review", "failed"]);
+    if (status && !allowed.has(status)) return send(res, 400, { error: "Неизвестный статус заявки" });
+    const result = await pool.query(
+      `SELECT id,request_id,share_id,status,attempts,next_attempt_at,last_error,processed_at,created_at,updated_at,version
+       FROM crm_inbox WHERE organization_id=$1 AND ($2='' OR status=$2)
+       ORDER BY created_at DESC,id LIMIT $3 OFFSET $4`,
+      [authUser.organizationId, status, limit, (page - 1) * limit]
+    );
+    const count = await pool.query("SELECT COUNT(*)::int AS total FROM crm_inbox WHERE organization_id=$1 AND ($2='' OR status=$2)", [authUser.organizationId, status]);
+    return send(res, 200, { items: result.rows, page, limit, total: count.rows[0].total });
+  }
+
+  async function inboxDetail(req, res, inboxId, authUser) {
+    if (!(await inboxAllowed(authUser))) return send(res, 403, { error: "Нет разрешения на ручной разбор заявок" });
+    const result = await pool.query(
+      "SELECT id,request_id,dedupe_key,share_id,payload,status,attempts,next_attempt_at,last_error,processed_at,resolution,version,created_at,updated_at FROM crm_inbox WHERE id=$1 AND organization_id=$2",
+      [inboxId, authUser.organizationId]
+    );
+    if (!result.rowCount) return send(res, 404, { error: "Заявка не найдена" });
+    return send(res, 200, result.rows[0]);
+  }
+
+  async function retryInbox(req, res, inboxId, authUser) {
+    if (!(await inboxAllowed(authUser))) return send(res, 403, { error: "Нет разрешения на повторную обработку заявок" });
+    const input = await body(req);
+    const db = await pool.connect();
+    try {
+      await db.query("BEGIN");
+      const found = await db.query("SELECT * FROM crm_inbox WHERE id=$1 AND organization_id=$2 FOR UPDATE", [inboxId, authUser.organizationId]);
+      if (!found.rowCount) throw err(404, "Заявка не найдена");
+      const row = found.rows[0];
+      if (Number(input.version) !== row.version) throw err(409, "Заявка изменилась. Обновите список.", "VERSION_CONFLICT");
+      if (row.status === "processed") throw err(409, "Заявка уже обработана");
+      if (row.status === "processing") throw err(409, "Заявка уже обрабатывается");
+      await db.query(
+        "UPDATE crm_inbox SET status='pending',attempts=0,next_attempt_at=NOW(),last_error=NULL,locked_at=NULL,version=version+1,updated_at=NOW() WHERE id=$1 AND organization_id=$2",
+        [inboxId, authUser.organizationId]
+      );
+      await db.query("INSERT INTO crm_events(id,organization_id,type,actor_id,source,payload) VALUES($1,$2,'inbox_retry_requested',$3,'user',$4::jsonb)",
+        [id("crm_event"), authUser.organizationId, authUser.user.id, JSON.stringify({ inboxId, requestId: row.request_id, dedupeKey: row.dedupe_key })]);
+      await db.query("COMMIT");
+      return send(res, 200, { id: inboxId, status: "pending", queued: true, idempotent: true, version: row.version + 1 });
+    } catch (e) {
+      await db.query("ROLLBACK").catch(() => {});
+      if (e.statusCode) return send(res, e.statusCode, { error: e.message, code: e.code });
+      throw e;
+    } finally { db.release(); }
+  }
+
+  async function resolveInbox(req, res, inboxId, authUser) {
+    if (!(await inboxAllowed(authUser))) return send(res, 403, { error: "Нет разрешения на ручной разбор заявок" });
+    const input = await body(req);
+    const action = String(input.action || "");
+    const reason = String(input.reason || "").trim().slice(0, 1000);
+    if (!["link_client", "create_deal", "duplicate", "spam"].includes(action)) return send(res, 400, { error: "Неизвестное решение по заявке" });
+    if (["duplicate", "spam"].includes(action) && !reason) return send(res, 400, { error: "Для закрытия заявки укажите причину" });
+    const db = await pool.connect();
+    try {
+      await db.query("BEGIN");
+      const found = await db.query("SELECT * FROM crm_inbox WHERE id=$1 AND organization_id=$2 FOR UPDATE", [inboxId, authUser.organizationId]);
+      if (!found.rowCount) throw err(404, "Заявка не найдена");
+      const row = found.rows[0];
+      if (Number(input.version) !== row.version) throw err(409, "Заявка изменилась. Обновите данные.", "VERSION_CONFLICT");
+      if (row.status === "processed") throw err(409, "Заявка уже обработана");
+      const payload = obj(row.payload);
+      const contact = obj(payload.client || payload.contact || payload.customer || payload);
+      let clientId = input.clientId ? String(input.clientId) : null;
+      let dealId = null;
+      if (action === "link_client" || action === "create_deal") {
+        if (clientId) {
+          const clientCheck = await db.query("SELECT id FROM clients WHERE id=$1 AND organization_id=$2", [clientId, authUser.organizationId]);
+          if (!clientCheck.rowCount) throw err(404, "Клиент не найден в этой организации");
+        } else {
+          const name = String(contact.name || contact.fullName || "").trim().slice(0, 150);
+          const phone = String(contact.phone || "").trim().slice(0, 80);
+          const email = String(contact.email || "").trim().slice(0, 150);
+          if (!name && !phone && !email) throw err(422, "В заявке нет контактов. Выберите существующего клиента.");
+          if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw err(422, "В заявке указан некорректный email");
+          clientId = id("client");
+          await db.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,$3::jsonb)",
+            [clientId, authUser.organizationId, JSON.stringify({ name, phone, email, createdAt: new Date().toISOString(), source: "crm_inbox" })]);
+        }
+      }
+      if (action === "create_deal") {
+        let managerId = authUser.user.role === "manager" ? authUser.user.id : (input.managerId ? String(input.managerId) : null);
+        if (managerId) {
+          const manager = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager'", [managerId, authUser.organizationId]);
+          if (!manager.rowCount) throw err(400, "Ответственный менеджер не найден");
+          if (authUser.user.role === "manager" && managerId !== authUser.user.id) throw err(403, "Менеджер может назначить только себя");
+        }
+        dealId = id("crm_deal");
+        const destination = String(payload.destination || payload.direction || "").trim().slice(0, 200) || null;
+        await db.query("INSERT INTO crm_deals(id,organization_id,client_id,manager_id,stage,destination,source) VALUES($1,$2,$3,$4,'new_lead',$5,'website_request')",
+          [dealId, authUser.organizationId, clientId, managerId, destination]);
+        await db.query("INSERT INTO crm_tasks(id,organization_id,deal_id,client_id,assignee_id,type,text,due_at,source,dedupe_key) VALUES($1,$2,$3,$4,$5,'call','Связаться',NOW()+INTERVAL '1 hour','inbox',$6) ON CONFLICT (organization_id,dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING",
+          [id("crm_task"), authUser.organizationId, dealId, clientId, managerId, "inbox-contact:" + row.dedupe_key]);
+      }
+      const resolution = { action, reason: reason || null, clientId, dealId, resolvedBy: authUser.user.id };
+      await db.query("UPDATE crm_inbox SET status='processed',processed_at=NOW(),resolved_at=NOW(),resolved_by=$1,resolution=$2::jsonb,version=version+1,updated_at=NOW() WHERE id=$3 AND organization_id=$4",
+        [authUser.user.id, JSON.stringify(resolution), inboxId, authUser.organizationId]);
+      await db.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'inbox_resolved',$5,'user',$6::jsonb)",
+        [id("crm_event"), authUser.organizationId, dealId, clientId, authUser.user.id, JSON.stringify({ inboxId, requestId: row.request_id, action, reason, dedupeKey: row.dedupe_key })]);
+      await db.query("COMMIT");
+      return send(res, 200, { id: inboxId, status: "processed", resolution, version: row.version + 1 });
+    } catch (e) {
+      await db.query("ROLLBACK").catch(() => {});
+      if (e.code === "23505") return send(res, 409, { error: "Клиент или сделка уже созданы при параллельной обработке", code: "INBOX_DUPLICATE" });
+      if (e.statusCode) return send(res, e.statusCode, { error: e.message, code: e.code });
+      throw e;
+    } finally { db.release(); }
+  }
+
   return async function handleExtended(req, res, u) {
     if (u.pathname === "/api/crm/today" && req.method === "GET") {
       const a = await auth(req, res, false); return a ? today(req, res, a) : true;
@@ -405,6 +529,22 @@ function createCrmExtendedHandler({ pool, requireCrmUser, send, body }) {
     const draftMatch = u.pathname.match(/^\/api\/crm\/drafts\/([^/]+)$/);
     if (draftMatch && req.method === "DELETE") {
       const a = await auth(req, res, true); return a ? deleteDraft(req, res, decodeURIComponent(draftMatch[1]), a) : true;
+    }
+
+    if (u.pathname === "/api/crm/inbox" && req.method === "GET") {
+      const a = await auth(req, res, false); return a ? listInbox(req, res, u, a) : true;
+    }
+    const inboxMatch = u.pathname.match(/^\\/api\\/crm\\/inbox\\/([^/]+)$/);
+    if (inboxMatch && req.method === "GET") {
+      const a = await auth(req, res, false); return a ? inboxDetail(req, res, decodeURIComponent(inboxMatch[1]), a) : true;
+    }
+    const inboxRetryMatch = u.pathname.match(/^\\/api\\/crm\\/inbox\\/([^/]+)\\/retry$/);
+    if (inboxRetryMatch && req.method === "POST") {
+      const a = await auth(req, res, true); return a ? retryInbox(req, res, decodeURIComponent(inboxRetryMatch[1]), a) : true;
+    }
+    const inboxResolveMatch = u.pathname.match(/^\\/api\\/crm\\/inbox\\/([^/]+)\\/resolve$/);
+    if (inboxResolveMatch && req.method === "POST") {
+      const a = await auth(req, res, true); return a ? resolveInbox(req, res, decodeURIComponent(inboxResolveMatch[1]), a) : true;
     }
     if (u.pathname === "/api/crm/reports/summary" && req.method === "GET") {
       const a = await auth(req, res, false); return a ? reports(req, res, u, a) : true;
