@@ -444,6 +444,20 @@ async function main() {
     );
     assert.equal(financeEvents.rows[0].count, 6, "Financial operations must be recorded in the CRM event history");
 
+    const operatorPlan = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payment-plans", {
+      direction: "agency_to_operator", amount: 3000, dueAt: "2027-01-18T12:00:00.000Z"
+    });
+    assert.equal(operatorPlan.statusCode, 201);
+    const operatorPayment = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payments", {
+      direction: "agency_to_operator", planId: operatorPlan.payload.id, amount: 1000,
+      paidAt: "2026-12-13T12:00:00.000Z", method: "bank"
+    });
+    assert.equal(operatorPayment.statusCode, 201);
+    assert.equal(operatorPayment.payload.stage, "booking", "Operator payments must not change the deal stage");
+    const operatorFinance = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
+    assert.equal(operatorFinance.payload.operator.balance, 2000);
+    assert.equal(operatorFinance.payload.commission.expected, 9000);
+
     const shareClientColumn = await bootstrap.query(
       "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='analytics_shares' AND column_name='client_id'"
     );
