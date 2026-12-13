@@ -253,6 +253,52 @@ async function main() {
       "Refunds must not be linked to payment plans"
     );
 
+    const { createCrmHandler } = require("../crm/routes");
+    const crmHandler = createCrmHandler({
+      pool: bootstrap,
+      read: () => ({}),
+      requireCrmUser: (_req, _res, options = {}) => ({
+        user: { id: crmUser, role: "admin" },
+        organizationId: crmOrg,
+        access: { allowed: true, canWrite: options.write !== true || true }
+      }),
+      send: (res, status, payload) => { res.statusCode = status; res.payload = payload; return true; },
+      body: async req => req.payload || {}
+    });
+    const invokeCrm = async (method, path, payload = {}) => {
+      const response = {};
+      const handled = await crmHandler({ method, payload }, response, new URL("http://localhost" + path));
+      assert.notEqual(handled, false, "CRM route should handle " + method + " " + path);
+      return response;
+    };
+    const clientsResponse = await invokeCrm("GET", "/api/crm/clients?q=ci-crm");
+    assert.equal(clientsResponse.statusCode, 200);
+    assert.ok(clientsResponse.payload.items.some(item => item.id === crmClient), "CRM client list should return organization clients");
+    const emptyProfile = await invokeCrm("GET", "/api/crm/clients/" + crmClient + "/profile");
+    assert.equal(emptyProfile.payload.version, 0, "New CRM client profile should start at version zero");
+    const savedProfile = await invokeCrm("PUT", "/api/crm/clients/" + crmClient + "/profile", {
+      version: 0, source: "website", preferences: { meal: "breakfast" }, tags: ["family"],
+      companions: [{ name: "Test companion", relation: "family" }], birthday: "1990-01-02",
+      comment: "CRM profile test", marketingConsentAt: null
+    });
+    assert.equal(savedProfile.statusCode, 200);
+    assert.equal(savedProfile.payload.version, 1, "CRM profile updates should increment version");
+    const staleProfile = await invokeCrm("PUT", "/api/crm/clients/" + crmClient + "/profile", { version: 0, tags: [] });
+    assert.equal(staleProfile.statusCode, 409, "Stale CRM profile updates must conflict");
+    const createdDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, destination: "Тестовое направление" });
+    assert.equal(createdDeal.statusCode, 201);
+    assert.equal(createdDeal.payload.stage, "new_lead");
+    const createdDealId = createdDeal.payload.id;
+    const listedDeals = await invokeCrm("GET", "/api/crm/deals");
+    assert.ok(listedDeals.payload.items.some(item => item.id === createdDealId));
+    const updatedDeal = await invokeCrm("PATCH", "/api/crm/deals/" + createdDealId, { version: 1, destination: "Обновлённое направление" });
+    assert.equal(updatedDeal.statusCode, 200);
+    assert.equal(updatedDeal.payload.version, 2);
+    const staleDeal = await invokeCrm("PATCH", "/api/crm/deals/" + createdDealId, { version: 1, destination: "Устаревшее значение" });
+    assert.equal(staleDeal.statusCode, 409, "Stale CRM deal updates must conflict");
+    const crossOrgDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: "client-from-another-org" });
+    assert.equal(crossOrgDeal.statusCode, 404, "CRM deal creation must reject clients from another organization");
+
     const shareClientColumn = await bootstrap.query(
       "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='analytics_shares' AND column_name='client_id'"
     );
