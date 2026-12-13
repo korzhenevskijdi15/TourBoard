@@ -119,12 +119,151 @@ async function processInboxItem(pool, item) {
   } finally { db.release(); }
 }
 
+
+async function createTask(pool, organizationId, dealId, clientId, assigneeId, type, text, dueAt, dedupeKey) {
+  await pool.query(
+    "INSERT INTO crm_tasks(id,organization_id,deal_id,client_id,assignee_id,type,text,due_at,source,dedupe_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'signal',$9) ON CONFLICT (organization_id,dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING",
+    [makeId("crm_task"), organizationId, dealId || null, clientId || null, assigneeId || null, type, text, dueAt || null, dedupeKey]
+  );
+}
+
+async function runAutomations(pool) {
+  const orgs = await pool.query(
+    `SELECT DISTINCT d.organization_id,
+       COALESCE(s.signal_thresholds->>'debt_before_departure_days','7')::int AS debt_days
+     FROM crm_deals d LEFT JOIN crm_settings s ON s.organization_id=d.organization_id
+     WHERE d.stage NOT IN ('completed','refused')`
+  );
+  let created = 0;
+  for (const org of orgs.rows) {
+    const orgId = org.organization_id;
+    const opens = await pool.query(
+      `SELECT e.share_id,MAX(e.created_at) AS last_open,COUNT(*)::int AS views,
+         MAX((e.payload->>'clientId')) AS client_id
+       FROM analytics_events e
+       WHERE e.organization_id=$1 AND e.share_id IS NOT NULL AND e.event_type='page_view'
+         AND e.created_at>=NOW()-INTERVAL '24 hours'
+         AND COALESCE(e.payload->>'viewerUserId','')=''
+       GROUP BY e.share_id`, [orgId]
+    );
+    for (const open of opens.rows) {
+      const links = await pool.query(
+        "SELECT deal_id,client_id FROM crm_deal_collections WHERE organization_id=$1 AND share_id=$2",
+        [orgId, open.share_id]
+      );
+      for (const link of links.rows) {
+        const first = await pool.query(
+          "SELECT 1 FROM crm_events WHERE organization_id=$1 AND share_id=$2 AND type='share_first_opened' LIMIT 1",
+          [orgId, open.share_id]
+        );
+        if (!first.rowCount) {
+          await pool.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,share_id,type,source,payload) VALUES($1,$2,$3,$4,$5,'share_first_opened','signal',$6::jsonb)",
+            [makeId("crm_event"), orgId, link.deal_id, link.client_id, open.share_id, JSON.stringify({ shareId: open.share_id, firstOpenedAt: open.last_open })]);
+        }
+        if (Number(open.views) >= 3) {
+          const deal = await pool.query("SELECT manager_id FROM crm_deals WHERE id=$1 AND organization_id=$2", [link.deal_id, orgId]);
+          await createTask(pool, orgId, link.deal_id, link.client_id, deal.rows[0]?.manager_id, "call", "Позвонить: клиент несколько раз открыл подборку", null,
+            "share-open-call:" + link.deal_id + ":" + new Date().toISOString().slice(0, 10));
+        }
+      }
+    }
+
+    const noOpen = await pool.query(
+      `SELECT dc.deal_id,dc.client_id,dc.share_id,d.manager_id
+       FROM crm_deal_collections dc JOIN crm_deals d ON d.id=dc.deal_id AND d.organization_id=dc.organization_id
+       WHERE dc.organization_id=$1 AND dc.sent_at IS NOT NULL AND dc.sent_at<=NOW()-INTERVAL '48 hours'
+         AND d.stage NOT IN ('completed','refused')
+         AND NOT EXISTS (SELECT 1 FROM analytics_events e WHERE e.organization_id=dc.organization_id AND e.share_id=dc.share_id
+           AND e.event_type='page_view' AND COALESCE(e.payload->>'viewerUserId','')='')
+       LIMIT 100`, [orgId]
+    );
+    for (const row of noOpen.rows) await createTask(pool, orgId, row.deal_id, row.client_id, row.manager_id, "reminder",
+      "Напомнить: клиент не открывал подборку", null, "share-no-open:" + row.share_id);
+
+    const paymentDue = await pool.query(
+      `SELECT p.id,p.deal_id,d.client_id,d.manager_id,p.due_at
+       FROM crm_payment_plans p JOIN crm_deals d ON d.id=p.deal_id AND d.organization_id=p.organization_id
+       WHERE p.organization_id=$1 AND p.direction='customer_to_agency' AND p.status IN ('expected','partial')
+         AND p.due_at BETWEEN NOW() AND NOW()+INTERVAL '2 days' LIMIT 100`, [orgId]
+    );
+    for (const row of paymentDue.rows) await createTask(pool, orgId, row.deal_id, row.client_id, row.manager_id, "payment",
+      "Напомнить об оплате туристу", row.due_at, "payment-reminder:" + row.id);
+
+    const feedback = await pool.query(
+      `SELECT id,client_id,manager_id,date_to FROM crm_deals
+       WHERE organization_id=$1 AND date_to=CURRENT_DATE-3 AND stage IN ('completed','awaiting_departure') LIMIT 100`, [orgId]
+    );
+    for (const row of feedback.rows) await createTask(pool, orgId, row.id, row.client_id, row.manager_id, "feedback",
+      "Узнать впечатления после поездки", null, "trip-feedback:" + row.id);
+
+    const birthdays = await pool.query(
+      `SELECT p.client_id,d.id AS deal_id,d.manager_id
+       FROM crm_client_profiles p
+       JOIN LATERAL (SELECT id,manager_id FROM crm_deals x WHERE x.organization_id=p.organization_id AND x.client_id=p.client_id
+         ORDER BY x.updated_at DESC LIMIT 1) d ON TRUE
+       JOIN organizations o ON o.id=p.organization_id
+       WHERE p.organization_id=$1 AND p.birthday IS NOT NULL
+         AND EXTRACT(MONTH FROM p.birthday)=EXTRACT(MONTH FROM (NOW() AT TIME ZONE COALESCE(o.payload #>> '{settings,timeZone}','Europe/Moscow')))
+         AND EXTRACT(DAY FROM p.birthday)=EXTRACT(DAY FROM (NOW() AT TIME ZONE COALESCE(o.payload #>> '{settings,timeZone}','Europe/Moscow')))
+       LIMIT 100`, [orgId]
+    );
+    const localYear = new Date().getUTCFullYear();
+    for (const row of birthdays.rows) await createTask(pool, orgId, row.deal_id, row.client_id, row.manager_id, "birthday",
+      "Поздравить клиента с днём рождения", null, "client-birthday:" + row.client_id + ":" + localYear);
+
+    const debtDeals = await pool.query(
+      `SELECT d.id,d.client_id,d.manager_id,d.date_from,d.sale_amount,
+        COALESCE(pay.received,0)-COALESCE(pay.refunded,0) AS net_paid
+       FROM crm_deals d LEFT JOIN (
+         SELECT deal_id,
+           SUM(amount) FILTER (WHERE direction='customer_to_agency' AND voided_at IS NULL) AS received,
+           SUM(amount) FILTER (WHERE direction='agency_to_customer' AND voided_at IS NULL) AS refunded
+         FROM crm_payments WHERE organization_id=$1 GROUP BY deal_id
+       ) pay ON pay.deal_id=d.id
+       WHERE d.organization_id=$1 AND d.stage NOT IN ('completed','refused')
+         AND d.date_from IS NOT NULL AND d.date_from<=CURRENT_DATE+$2::int
+         AND d.sale_amount IS NOT NULL
+         AND d.sale_amount>COALESCE(pay.received,0)-COALESCE(pay.refunded,0)
+       LIMIT 100`, [orgId, Math.max(0, Math.min(60, Number(org.debt_days) || 7))]
+    );
+    for (const row of debtDeals.rows) await createTask(pool, orgId, row.id, row.client_id, row.manager_id, "debt",
+      "Проверить долг до вылета", null, "debt-before-flight:" + row.id + ":" + String(row.date_from).slice(0, 10));
+
+    const returned = await pool.query(
+      `SELECT d.id,d.client_id,d.manager_id,d.date_to,d.sale_amount,
+        COALESCE(pay.received,0)-COALESCE(pay.refunded,0) AS net_paid
+       FROM crm_deals d LEFT JOIN (
+         SELECT deal_id,
+           SUM(amount) FILTER (WHERE direction='customer_to_agency' AND voided_at IS NULL) AS received,
+           SUM(amount) FILTER (WHERE direction='agency_to_customer' AND voided_at IS NULL) AS refunded
+         FROM crm_payments WHERE organization_id=$1 GROUP BY deal_id
+       ) pay ON pay.deal_id=d.id
+       WHERE d.organization_id=$1 AND d.stage='awaiting_departure' AND d.date_to<CURRENT_DATE
+       LIMIT 100`, [orgId]
+    );
+    for (const row of returned.rows) {
+      const debt = row.sale_amount != null && Number(row.sale_amount) > Number(row.net_paid || 0);
+      if (debt) {
+        await createTask(pool, orgId, row.id, row.client_id, row.manager_id, "debt", "Разобрать долг после возвращения", null, "post-return-debt:" + row.id);
+      } else {
+        const done = await pool.query("UPDATE crm_deals SET stage='completed',version=version+1,updated_at=NOW() WHERE id=$1 AND organization_id=$2 AND stage='awaiting_departure' RETURNING version",
+          [row.id, orgId]);
+        if (done.rowCount) await pool.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,source,payload) VALUES($1,$2,$3,$4,'deal_stage_changed','system',$5::jsonb)",
+          [makeId("crm_event"), orgId, row.id, row.client_id, JSON.stringify({ previousStage: "awaiting_departure", newStage: "completed", reason: "Автоматическое завершение после даты возвращения", version: done.rows[0].version })]);
+      }
+    }
+    created += opens.rows.length + paymentDue.rowCount + feedback.rowCount + birthdays.rowCount + debtDeals.rowCount + returned.rowCount;
+  }
+  return { organizations: orgs.rowCount, checked: created };
+}
+
 async function runCrmWorker({ pool }) {
   const lock = await pool.query("SELECT pg_try_advisory_lock(72419031) AS locked");
   if (!lock.rows[0]?.locked) return { skipped: true, processed: 0 };
   let processed = 0;
   try {
     await pool.query("DELETE FROM crm_drafts WHERE expires_at<=NOW()");
+    const automationResult = await runAutomations(pool);
     await pool.query(
       "UPDATE crm_inbox SET status='failed',next_attempt_at=NOW(),locked_at=NULL,last_error=COALESCE(last_error,'Обработка прервана перезапуском сервера'),updated_at=NOW() WHERE status='processing' AND locked_at<NOW()-INTERVAL '5 minutes'"
     );
@@ -149,7 +288,7 @@ async function runCrmWorker({ pool }) {
       await processInboxItem(pool, item);
       processed++;
     }
-    return { skipped: false, processed };
+    return { skipped: false, processed, automations: automationResult };
   } finally {
     await pool.query("SELECT pg_advisory_unlock(72419031)").catch(() => {});
   }
