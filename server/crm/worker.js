@@ -308,7 +308,9 @@ async function runAutomations(pool, writableOrgIds = null) {
 
 async function runCrmWorker({ pool, read, crmAccessState }) {
   const lockClient = await pool.connect();
-  const lock = await lockClient.query("SELECT pg_try_advisory_lock(72419031) AS locked");
+  let lock;
+  try { lock = await lockClient.query("SELECT pg_try_advisory_lock(72419031) AS locked"); }
+  catch (error) { lockClient.release(); throw error; }
   if (!lock.rows[0]?.locked) {
     lockClient.release();
     return { skipped: true, processed: 0 };
