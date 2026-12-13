@@ -11,7 +11,13 @@ ALTER TABLE analytics_shares ADD CONSTRAINT analytics_shares_id_organization_uid
 ALTER TABLE analytics_shares ADD COLUMN client_id TEXT;
 UPDATE analytics_shares
 SET client_id = NULLIF(payload->>'clientId', '')
-WHERE client_id IS NULL AND NULLIF(payload->>'clientId', '') IS NOT NULL;
+WHERE client_id IS NULL
+  AND NULLIF(payload->>'clientId', '') IS NOT NULL
+  AND EXISTS (
+    SELECT 1 FROM clients c
+    WHERE c.id = NULLIF(analytics_shares.payload->>'clientId', '')
+      AND c.organization_id = analytics_shares.organization_id
+  );
 ALTER TABLE analytics_shares
   ADD CONSTRAINT analytics_shares_client_org_fk
   FOREIGN KEY (client_id, organization_id) REFERENCES clients(id, organization_id)
