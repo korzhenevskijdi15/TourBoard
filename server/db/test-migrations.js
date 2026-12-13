@@ -220,16 +220,16 @@ async function main() {
     const crmClient = "ci-crm-client-" + process.pid;
     const crmDeal = "ci-crm-deal-" + process.pid;
     const crmInboxId = "ci-crm-inbox-" + process.pid;
-    await bootstrap.query(
-      "INSERT INTO crm_inbox(id,organization_id,request_id,dedupe_key,payload,status,next_attempt_at) VALUES($1,$2,$3,$4,$5::jsonb,'processing',NOW())",
-      [crmInboxId, crmOrg, "ci-request-" + process.pid, "ci-dedupe-inbox-" + process.pid,
-        JSON.stringify({ client: { name: "Inbox client", phone: "+7 900 000 00 01", email: "inbox-ci@example.test" }, offer: { hotel: "Test hotel", date: "2027-01-10" } })]
-    );
     const crmPlan = "ci-crm-plan-" + process.pid;
     const otherCrmOrg = "ci-crm-other-org-" + process.pid;
     await bootstrap.query("INSERT INTO organizations(id,admin_id,payload) VALUES($1,$1,'{}'::jsonb)", [crmOrg]);
     await bootstrap.query("INSERT INTO organizations(id,admin_id,payload) VALUES($1,$1,'{}'::jsonb)", [otherCrmOrg]);
     await bootstrap.query("INSERT INTO users(id,organization_id,role,payload) VALUES($1,$2,'admin','{}'::jsonb)", [crmUser, crmOrg]);
+    await bootstrap.query(
+      "INSERT INTO crm_inbox(id,organization_id,request_id,dedupe_key,payload,status,next_attempt_at) VALUES($1,$2,$3,$4,$5::jsonb,'processing',NOW())",
+      [crmInboxId, crmOrg, "ci-request-" + process.pid, "ci-dedupe-inbox-" + process.pid,
+        JSON.stringify({ client: { name: "Inbox client", phone: "+7 900 000 00 01", email: "inbox-ci@example.test" }, offer: { hotel: "Test hotel", date: "2027-01-10" } })]
+    );
     await bootstrap.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,'{}'::jsonb)", [crmClient, crmOrg]);
     await bootstrap.query(
       "INSERT INTO crm_client_profiles(id,organization_id,client_id) VALUES($1,$2,$3)",
