@@ -1667,7 +1667,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const email=Object.prototype.hasOwnProperty.call(input,"email")?String(input.email||"").trim().slice(0,150):client.email||"";
    if(!name&&!phone&&!email)return send(res,400,{error:"Заполните хотя бы одно поле: имя, телефон или Email"});
    if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return send(res,400,{error:"Проверьте Email клиента"});
-   client.name=name;client.phone=phone;client.email=email;client.updatedAt=new Date().toISOString();write(db);
+   client.name=name;client.phone=phone;client.email=email;client.updatedAt=new Date().toISOString();write(db);await pendingDbWrite;
    return send(res,200,{id:client.id,name:client.name,phone:client.phone,email:client.email,updatedAt:client.updatedAt});
   }catch(e){return send(res,400,{error:e.message})}
  }

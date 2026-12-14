@@ -850,7 +850,7 @@ $("organizationCreateForm").addEventListener("submit",async e=>{
  catch(err){result.textContent="Ошибка: "+err.message}
 });
 if(["admin","manager"].includes(currentUser.role)){
- fetch("/api/crm/access").then(r=>r.ok?r.json():null).then(access=>{if(!access||!access.allowed)return;["crmTodayTab","crmDealsTab"].forEach(id=>{const el=$(id);if(el){el.hidden=false;el.style.display=""}})}).catch(()=>{});
+ fetch("/api/crm/access").then(r=>r.ok?r.json():null).then(access=>{if(!access||!access.allowed)return;["crmTodayTab","crmDealsTab"].forEach(id=>{const el=$(id);if(el){el.hidden=false;el.style.display=""}});const ct=access.canWrite!==false?$("clientsTab"):null;if(ct){ct.title="Клиенты ведутся в CRM";ct.addEventListener("click",e=>{e.stopImmediatePropagation();e.preventDefault();location.href="/crm#clients"},true)}if(ct&&location.hash==="#clientsPanel")location.replace("/crm#clients")}).catch(()=>{});
 }
 {const requestedTab=location.hash.slice(1);if(requestedTab&&cabinetTabSections.includes(requestedTab)){const tab=document.querySelector('.cabinet-tab[data-tab="'+requestedTab+'"]');if(tab&&!tab.hidden&&tab.style.display!=="none")tab.click()}}
 })();
