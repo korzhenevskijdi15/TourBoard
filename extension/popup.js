@@ -221,7 +221,12 @@ async function syncCollection(clientId){
  const data=await response.json();if(!response.ok)throw new Error(data.error||"Ошибка сервера");
  await chrome.storage.local.set({offers,collectionTitle:title,serverCollectionId:data.id||serverCollectionId,savedCollection:{title,offers:JSON.parse(JSON.stringify(offers)),clientId,savedAt:new Date().toISOString()}});
  const collectionId=data.id||serverCollectionId;if(!collectionId)throw new Error("Сервер не вернул ID сохранённой подборки");
- return {id:collectionId,url:data.url||`https://tourboard.online/c/${collectionId}`};
+ return {id:collectionId,url:data.url||`https://tourboard.online/c/${collectionId}`,crm:data.crm||null};
+}
+function savedStatusText(crm){
+ if(crm?.dealCreated)return "Подборка сохранена, в CRM создана новая заявка.";
+ if(crm?.dealId)return "Подборка сохранена и добавлена в открытую заявку клиента в CRM.";
+ return "Подборка сохранена.";
 }
 const saveButton=document.getElementById("save");
 const clientModal=document.getElementById("clientModal"),clientSelect=document.getElementById("saveClientSelect"),clientModalStatus=document.getElementById("clientModalStatus"),confirmSave=document.getElementById("confirmSaveCollection"),createClientForm=document.getElementById("popupCreateClientForm");
@@ -231,7 +236,7 @@ document.getElementById("showCreateClient").addEventListener("click",()=>{create
 document.getElementById("cancelPopupCreateClient").addEventListener("click",()=>{createClientForm.reset();createClientForm.hidden=true;clientModalStatus.textContent=""});
 createClientForm.addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(createClientForm),payload={name:f.get("name"),phone:f.get("phone"),email:f.get("email")};if(!Object.values(payload).some(v=>String(v||"").trim())){clientModalStatus.textContent="Заполните хотя бы одно поле: имя, телефон или Email.";return}clientModalStatus.textContent="Создаём клиента…";try{const r=await fetch("https://tourboard.online/api/clients",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось создать клиента");const option=document.createElement("option");option.value=d.id;option.textContent=[d.name||"Клиент без имени",d.phone,d.email].filter(Boolean).join(" · ");clientSelect.append(option);clientSelect.value=d.id;confirmSave.disabled=false;createClientForm.reset();createClientForm.hidden=true;clientModalStatus.textContent="Клиент создан и выбран."}catch(err){clientModalStatus.textContent="Ошибка: "+err.message}});
 document.getElementById("cancelClientModal").addEventListener("click",()=>{clientModal.hidden=true;saveStatus.textContent="Сохранение отменено."});
-confirmSave.addEventListener("click",async()=>{if(!clientSelect.value){clientModalStatus.textContent="Выберите клиента.";return}confirmSave.disabled=true;saveButton.disabled=true;clientModalStatus.textContent="Сохраняем подборку…";try{const result=await syncCollection(clientSelect.value);clientModal.hidden=true;await chrome.storage.local.set({offers:[],serverCollectionId:null,collectionTitle:"Моя подборка"});titleInput.value="Моя подборка";saveStatus.textContent="Подборка сохранена. Открываем подборку…";await render();try{await chrome.tabs.create({url:`https://tourboard.online/c/${encodeURIComponent(result.id)}`})}catch(tabError){saveStatus.textContent="Подборка сохранена, но редактор не открылся. Откройте её из веб-кабинета."}}catch(e){clientModalStatus.textContent="Не удалось сохранить подборку: "+e.message}finally{confirmSave.disabled=!clientSelect.value;saveButton.disabled=false}});
+confirmSave.addEventListener("click",async()=>{if(!clientSelect.value){clientModalStatus.textContent="Выберите клиента.";return}confirmSave.disabled=true;saveButton.disabled=true;clientModalStatus.textContent="Сохраняем подборку…";try{const result=await syncCollection(clientSelect.value);clientModal.hidden=true;await chrome.storage.local.set({offers:[],serverCollectionId:null,collectionTitle:"Моя подборка"});titleInput.value="Моя подборка";const savedText=savedStatusText(result.crm);saveStatus.textContent=savedText+" Открываем подборку…";await chrome.storage.local.set({lastSaveNotice:{text:savedText,at:Date.now()}});await render();try{await chrome.tabs.create({url:`https://tourboard.online/c/${encodeURIComponent(result.id)}`})}catch(tabError){saveStatus.textContent=savedText+" Редактор не открылся, откройте подборку из веб-кабинета."}}catch(e){clientModalStatus.textContent="Не удалось сохранить подборку: "+e.message}finally{confirmSave.disabled=!clientSelect.value;saveButton.disabled=false}});
 saveButton.addEventListener("click",openClientModal);
 // Быстрый переход в веб-кабинет в новой вкладке Chrome.
 document.getElementById("cabinet").addEventListener("click",()=>{
@@ -273,6 +278,13 @@ chrome.storage.onChanged.addListener((changes, areaName)=>{
  });
 });
 loadOrganizationBrand();
+// Popup закрывается, когда открывается вкладка подборки, поэтому итог сохранения
+// показываем ещё раз при следующем открытии (в течение 10 минут, один раз).
+chrome.storage.local.get({lastSaveNotice:null}).then(({lastSaveNotice})=>{
+ if(!lastSaveNotice)return;
+ chrome.storage.local.remove("lastSaveNotice");
+ if(Date.now()-Number(lastSaveNotice.at||0)<10*60*1000&&lastSaveNotice.text)saveStatus.textContent=lastSaveNotice.text;
+}).catch(()=>{});
 render().catch(err=>{
  saveStatus.textContent="Не удалось загрузить предложения: "+(err?.message||err);
  console.error("[TourBoard] popup render failed",err);
