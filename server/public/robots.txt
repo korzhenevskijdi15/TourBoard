@@ -3,6 +3,7 @@ Allow: /
 Disallow: /login
 Disallow: /password-recovery
 Disallow: /cabinet
+Disallow: /crm$
 Disallow: /edit
 Disallow: /analytics/
 Disallow: /setup
