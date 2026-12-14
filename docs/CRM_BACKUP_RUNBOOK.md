@@ -47,6 +47,32 @@ sudo journalctl -u tourboard-backup.service --since today
 
 Confirm that a new `.dump.age` object exists in the offsite destination and that the service reports success. Confirm the configured retention path contains only TourBoard backup files before the first retention run.
 
+## Daily freshness check
+
+`scripts/check-backups.sh` lists the offsite folder and fails when the newest `.dump.age` is older than `BACKUP_MAX_AGE_HOURS` (default 26) or fewer than `BACKUP_MIN_COUNT` copies exist. The failure shows in `journalctl -u tourboard-backup-check.service`.
+
+```bash
+sudo install -o root -g tourboard -m 0750 scripts/check-backups.sh /opt/tourboard/scripts/check-backups.sh
+sudo install -o root -g root -m 0644 deploy/systemd/tourboard-backup-check.service /etc/systemd/system/
+sudo install -o root -g root -m 0644 deploy/systemd/tourboard-backup-check.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now tourboard-backup-check.timer
+sudo systemctl start tourboard-backup-check.service
+```
+
+## Switching from the old local backup (`ops/`)
+
+This script is the only supported backup. The older `ops/postgres-backup.sh` (local unencrypted dumps, 14 days, timer `tourboard-postgres-backup.timer`) and any separate job that copies those dumps to Google Drive are replaced by it.
+
+1. Install and run the new backup as described above and confirm a `.dump.age` object in the offsite folder.
+2. Run the freshness check once and confirm `OK`.
+3. Disable the old timer: `sudo systemctl disable --now tourboard-postgres-backup.timer`.
+4. Disable the old Google Drive copy job (cron entry or timer) so unencrypted dumps are no longer uploaded.
+5. Keep the existing local dumps in `/opt/tourboard/backups/postgresql` and the old unencrypted copies on Google Drive until the first monthly restore check of an encrypted backup succeeds, then delete them.
+6. Remove the old files: `/opt/tourboard/ops/`, `/etc/systemd/system/tourboard-postgres-backup.{service,timer}`, then `sudo systemctl daemon-reload`.
+
+The new timer runs at 02:30 UTC (05:30 Moscow time). To change it, use `sudo systemctl edit tourboard-backup.timer`.
+
 ## Restore verification (required before release and monthly)
 
 1. Download one encrypted backup to a separate trusted workstation or restore host.

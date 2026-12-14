@@ -1,0 +1,19 @@
+[Unit]
+Description=TourBoard offsite backup freshness check
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=tourboard
+Group=tourboard
+EnvironmentFile=/etc/tourboard/backup.env
+Environment=RCLONE_CACHE_DIR=/var/tmp/tourboard-rclone-cache
+ExecStart=/usr/bin/env bash /opt/tourboard/scripts/check-backups.sh
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/tmp
+TimeoutStartSec=10min

@@ -39,7 +39,7 @@ log "Uploading encrypted backup to offsite storage"
 rclone copyto "$encrypted" "$remote"
 
 log "Verifying remote object size"
-remote_size="$(rclone cat "$remote" | wc -c | tr -d '[:space:]')"
+remote_size="$(rclone size "$remote" --json | sed -n 's/.*"bytes":\([0-9]*\).*/\1/p')"
 [[ "$local_size" == "$remote_size" ]] || { log "Remote size mismatch: local=$local_size remote=$remote_size"; exit 1; }
 
 log "Applying ${BACKUP_KEEP_DAYS}-day retention"
