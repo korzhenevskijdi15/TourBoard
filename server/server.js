@@ -30,7 +30,7 @@ const {addCalendarMonths,createAccountSetupToken,hashAccountSetupToken}=require(
 const {initPayment: initTbankPayment,verifyToken: verifyTbankToken,cancelPayment: cancelTbankPayment,getPaymentState: getTbankPaymentState}=require("./tbank-acquiring");
 const {createZip}=require("./organization-archive");
 const {createCreatorEventsXlsx}=require("./creator-event-export");
-const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");const {DEFAULT_TIME_ZONE,normalizeTimeZone,localDateTimeToISOString,localDateEndToISOString}=require("./time-zone");const {normalizeTrialEmail,createTrialPeriod,extendTrialPeriod}=require("./trial-period");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve();
+const {organizationAccessState,blocksSubscriptionWrite}=require("./subscription-access");const {allowedOrigin,validateRequestOrigin}=require("./csrf");const {crmAccessState}=require("./crm/access");const {createCrmHandler}=require("./crm/routes");const {runCrmWorker}=require("./crm/worker");const {recordCollectionSent}=require("./crm/collection-sent");const {DEFAULT_TIME_ZONE,normalizeTimeZone,localDateTimeToISOString,localDateEndToISOString}=require("./time-zone");const {normalizeTrialEmail,createTrialPeriod,extendTrialPeriod}=require("./trial-period");let pgStore=null,dbCache=null,pendingDbWrite=Promise.resolve(),crmHandler=null;
 const sessions=new Map(),SESSION_MS=12*60*60*1000,trialSetupResendRequests=new Map();
 function readProcCpuCounters(){
  const result={};
@@ -296,15 +296,15 @@ function read(){if(dbCache)return dbCache;try{return JSON.parse(fs.readFileSync(
 function write(db,options={}){const snapshot=JSON.parse(JSON.stringify(db));if(pgStore&&options.organizationDeletion){pendingDbWrite=pendingDbWrite.catch(()=>{}).then(()=>pgStore.persist(snapshot,options)).then(()=>{dbCache=db;try{const tmp=DATA+"."+process.pid+".tmp";fs.writeFileSync(tmp,JSON.stringify(snapshot,null,2),"utf8");fs.renameSync(tmp,DATA)}catch(error){console.error("Local snapshot refresh after organization deletion failed:",error.message)}});return pendingDbWrite}dbCache=db;const tmp=DATA+"."+process.pid+".tmp";fs.writeFileSync(tmp,JSON.stringify(snapshot,null,2),"utf8");fs.renameSync(tmp,DATA);if(pgStore)pendingDbWrite=pendingDbWrite.catch(()=>{}).then(()=>pgStore.persist(snapshot,options));return pendingDbWrite}
 function analyticsTokenHash(token){return crypto.createHash("sha256").update(String(token)).digest("hex")}
 function findAnalyticsShare(db,token){if(!/^[a-f0-9]{48}$/.test(String(token||"")))return null;const hash=analyticsTokenHash(token);return Object.values(db.analyticsShares||{}).find(x=>x.tokenHash===hash)||null}
-function recordAnalyticsEvent(db,share,type,details={}){db.analyticsEvents=db.analyticsEvents||[];db.analyticsEvents.push({id:crypto.randomBytes(10).toString("hex"),shareId:share.id,collectionId:share.collectionId,clientId:share.clientId,managerId:share.managerId||null,organizationId:share.organizationId||null,source:share.source,type,offerIndex:Number.isInteger(details.offerIndex)?details.offerIndex:null,createdAt:new Date().toISOString()});if(db.analyticsEvents.length>200000)db.analyticsEvents.splice(0,db.analyticsEvents.length-200000)}
+function recordAnalyticsEvent(db,share,type,details={}){db.analyticsEvents=db.analyticsEvents||[];db.analyticsEvents.push({id:crypto.randomBytes(10).toString("hex"),shareId:share.id,collectionId:share.collectionId,clientId:share.clientId,managerId:share.managerId||null,organizationId:share.organizationId||null,source:share.source,type,offerIndex:Number.isInteger(details.offerIndex)?details.offerIndex:null,viewerUserId:details.viewerUserId||null,createdAt:new Date().toISOString()});if(db.analyticsEvents.length>200000)db.analyticsEvents.splice(0,db.analyticsEvents.length-200000)}
 async function waitForDatabaseWrite(res){try{await pendingDbWrite;return true}catch(error){console.error("PostgreSQL persistence error:",error.message);if(!res.writableEnded){res.writeHead(503,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});res.end(JSON.stringify({error:"Не удалось сохранить данные в PostgreSQL"}))}return false}}
 function send(res,status,obj,headers={}){pendingDbWrite.then(()=>{if(res.writableEnded)return;res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers});res.end(JSON.stringify(obj))}).catch(error=>{console.error("PostgreSQL persistence error:",error.message);if(!res.writableEnded){res.writeHead(503,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});res.end(JSON.stringify({error:"Не удалось сохранить данные в PostgreSQL"}))}})}
 function applyCors(req,res){
  const origin=req.headers.origin||"";
- if(/^chrome-extension:\/\/[a-p]{32}$/.test(origin)||/^http:\/\/(?:localhost|127\.0\.0\.1):8787$/.test(origin)){
+ if(allowedOrigin(origin,{publicUrl:PUBLIC_URL,allowLocalhost:process.env.NODE_ENV!=="production"})){
   res.setHeader("Access-Control-Allow-Origin",origin);
   res.setHeader("Access-Control-Allow-Credentials","true");
-  res.setHeader("Access-Control-Allow-Methods","GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods","GET, POST, PATCH, PUT, DELETE, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers","Content-Type, X-Tour-Selection");
   res.setHeader("Vary","Origin");
  }
@@ -349,6 +349,15 @@ function setSession(res,user){const token=crypto.randomBytes(32).toString("hex")
 function clearSession(req,res){const token=cookie(req,"ts_session");if(token)sessions.delete(token);res.setHeader("Set-Cookie","ts_session=; HttpOnly; SameSite=None; Secure; Path=/; Max-Age=0")}
 function requireUser(req,res){const user=currentUser(req);if(!user){send(res,401,{error:"Требуется авторизация"});return null}const access=organizationAccessState(read(),user);if(blocksSubscriptionWrite(access,req.method)){send(res,403,{error:"Срок доступа истёк. Доступен режим просмотра. Для восстановления полного доступа обратитесь к Создателю TourBoard.",code:"SUBSCRIPTION_EXPIRED",access});return null}return user}
 function requireAdmin(req,res){const user=requireUser(req,res);if(!user)return null;if(user.role!=="admin"){send(res,403,{error:"Доступно только администратору"});return null}return user}
+function requireCrmUser(req,res,options={}){
+ const user=currentUser(req);
+ if(!user){send(res,401,{error:"Требуется авторизация"});return null}
+ if(!["admin","manager"].includes(user.role)){send(res,403,{error:"CRM доступна Администратору и Менеджеру"});return null}
+ const access=crmAccessState(read(),user,{hasCrmData:options.hasCrmData===true});
+ if(!access.allowed){send(res,403,{error:"CRM недоступна на текущем тарифе",code:"CRM_NOT_AVAILABLE"});return null}
+ if(options.write===true&&!access.canWrite){send(res,403,{error:"CRM доступна только для чтения",code:"CRM_READ_ONLY",access});return null}
+ return {user,access,organizationId:access.organizationId};
+}
 function safeUser(user){return {id:user.id,username:user.username,role:user.role,managerId:user.managerId||null,adminId:user.adminId||null,name:user.name||"",createdAt:user.createdAt}}
 function passwordValid(p){return typeof p==="string"&&p.length>=10&&p.length<=200}
 async function passwordHash(password){const salt=crypto.randomBytes(16).toString("hex"),key=await scrypt(password,salt,64);return `scrypt$${salt}$${key.toString("hex")}`}
@@ -441,7 +450,27 @@ const app=http.createServer(async(req,res)=>{
  }
  applyCors(req,res);
  if(req.method==="OPTIONS"){res.writeHead(204);return res.end()}
+ if(["POST","PUT","PATCH","DELETE"].includes(req.method)){
+  const originCheck=validateRequestOrigin(req,{publicUrl:PUBLIC_URL,allowLocalhost:process.env.NODE_ENV!=="production"});
+  if(!originCheck.allowed&&cookie(req,"ts_session"))return send(res,403,{error:"Запрос отклонён: источник не подтверждён",code:"CSRF_ORIGIN_REJECTED"});
+  if(originCheck.origin&&!originCheck.allowed)return send(res,403,{error:"Запрос отклонён: источник не разрешён",code:"CSRF_ORIGIN_REJECTED"});
+ }
  const u=new URL(req.url,"http://localhost"),db=read();
+ if(req.method==="GET"&&u.pathname==="/api/crm/access"){
+  const user=currentUser(req);
+  if(!user)return send(res,401,{error:"Требуется авторизация"});
+  if(!["admin","manager"].includes(user.role))return send(res,200,{allowed:false,mode:"hidden",canRead:false,canWrite:false,reason:"role_not_allowed"});
+  let present=false;
+  const orgId=user.role==="admin"?user.id:user.adminId;
+  try{const r=await pgStore.pool.query("SELECT EXISTS(SELECT 1 FROM crm_deals WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_client_profiles WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_tasks WHERE organization_id=$1) AS present",[orgId]);present=r.rows[0]?.present===true}catch(error){console.error("CRM access check error:",error.message)}
+  const access=crmAccessState(read(),user,{hasCrmData:present});
+  return send(res,200,{allowed:access.allowed,mode:access.mode,canRead:access.canRead,canWrite:access.canWrite,reason:access.reason,role:user.role,name:user.name||"",userId:user.id});
+ }
+ if(crmHandler&&u.pathname.startsWith("/api/crm/")){
+  const handled=await crmHandler(req,res,u);
+  if(handled!==false)return;
+ }
+
  if(req.method==="GET"&&u.pathname.startsWith("/t/p/")){
   const token=decodeURIComponent(u.pathname.slice(5).replace(".gif","")),share=findAnalyticsShare(db,token);
   if(!share){res.writeHead(404,{"Cache-Control":"no-store"});return res.end()}
@@ -451,7 +480,7 @@ const app=http.createServer(async(req,res)=>{
  if(req.method==="GET"&&u.pathname.startsWith("/s/")){
   const token=decodeURIComponent(u.pathname.slice(3)),share=findAnalyticsShare(db,token);
   if(!share||!db.collections?.[share.collectionId]){res.writeHead(404,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"});return res.end("Ссылка не найдена или устарела")}
-  recordAnalyticsEvent(db,share,"share_click");
+  recordAnalyticsEvent(db,share,"share_click",{viewerUserId:currentUser(req)?.id||null});
   const booking=u.searchParams.get("booking")==="1",offerIndex=Number(u.searchParams.get("offerIndex"));
   if(booking&&Number.isInteger(offerIndex)&&offerIndex>=0){
    const collection=db.collections[share.collectionId];
@@ -478,19 +507,19 @@ const app=http.createServer(async(req,res)=>{
   const days={};for(const event of events){if(!["page_view","share_click","booking_click"].includes(event.type))continue;const day=String(event.createdAt||"").slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(day))continue;days[day]=days[day]||{date:day,views:0,shareClicks:0,bookingClicks:0};if(event.type==="page_view")days[day].views++;if(event.type==="share_click")days[day].shareClicks++;if(event.type==="booking_click")days[day].bookingClicks++}
   const daily=Object.values(days).sort((a,b)=>a.date.localeCompare(b.date)).slice(-30);
   const organizationAdminId=collectionOrganizationId(db,collection),tariff=organizationAdminId?organizationTariff(db,organizationAdminId):null,analyticsLevel=tariff?.analyticsLevel||"advanced",basicAnalytics=analyticsLevel==="basic";
-  return send(res,200,{analyticsLevel,collection:{id:collection.id,title:collection.title,createdAt:collection.createdAt,updatedAt:collection.updatedAt,offerCount:(collection.offers||[]).length},summary:{links:basicAnalytics?undefined:shares.length,emailSent:count("email_sent"),shareClicks:count("share_click"),views:count("page_view"),uniqueShareViews:viewedShares.size,emailOpens:count("email_open"),bookingClicks:basicAnalytics?undefined:count("booking_click"),contactClicks:count("contact_click"),objectClicks:basicAnalytics?undefined:count("object_link_click"),outboundClicks:basicAnalytics?undefined:count("outbound_click")},sources,offers:basicAnalytics?[]:offers,daily:basicAnalytics?daily.map(({date,views,shareClicks})=>({date,views,shareClicks,bookingClicks:0})):daily,generatedAt:new Date().toISOString()});
+  return send(res,200,{analyticsLevel,collection:{id:collection.id,title:collection.title,createdAt:collection.createdAt,updatedAt:collection.updatedAt,offerCount:(collection.offers||[]).length},summary:{links:basicAnalytics?undefined:shares.length,emailSent:count("email_sent"),shareClicks:count("share_click"),views:count("page_view"),uniqueShareViews:viewedShares.size,emailOpens:count("email_open"),bookingClicks:basicAnalytics?undefined:count("booking_click"),contactClicks:count("contact_click"),objectClicks:basicAnalytics?undefined:count("object_link_click"),outboundClicks:basicAnalytics?undefined:count("outbound_click")},sources:basicAnalytics?[]:sources,offers:basicAnalytics?[]:offers,daily:basicAnalytics?daily.map(({date,views,shareClicks})=>({date,views,shareClicks,bookingClicks:0})):daily,generatedAt:new Date().toISOString()});
  }
  if(req.method==="POST"&&u.pathname==="/api/analytics/view"){
   try{const input=await body(req),token=String(input.token||""),share=findAnalyticsShare(db,token),collectionId=String(input.collectionId||"");
    if(!share||share.collectionId!==collectionId||!db.collections?.[collectionId])return send(res,404,{error:"Отслеживаемая ссылка не найдена"});
-   recordAnalyticsEvent(db,share,"page_view");write(db);return send(res,200,{ok:true});
+   recordAnalyticsEvent(db,share,"page_view",{viewerUserId:currentUser(req)?.id||null});write(db);return send(res,200,{ok:true});
   }catch(e){return send(res,400,{error:"Не удалось записать событие"})}
  }
  if(req.method==="POST"&&u.pathname==="/api/analytics/action"){
   try{const input=await body(req),token=String(input.token||""),share=findAnalyticsShare(db,token),collectionId=String(input.collectionId||""),action=String(input.action||"");
    if(!share||share.collectionId!==collectionId||!db.collections?.[collectionId])return send(res,404,{error:"Отслеживаемая ссылка не найдена"});
    if(!["booking_click","contact_click","object_link_click","outbound_click"].includes(action))return send(res,400,{error:"Неизвестное событие"});
-   recordAnalyticsEvent(db,share,action);write(db);return send(res,200,{ok:true});
+   recordAnalyticsEvent(db,share,action,{viewerUserId:currentUser(req)?.id||null});write(db);return send(res,200,{ok:true});
   }catch(e){return send(res,400,{error:"Не удалось записать событие"})}
  }
  if(req.method==="GET"&&u.pathname==="/api/auth/status")return send(res,200,{setupRequired:!Object.values(db.users||{}).some(x=>x.role==="admin")&&!Object.values(db.users||{}).some(x=>x.role==="creator")});
@@ -595,7 +624,7 @@ const app=http.createServer(async(req,res)=>{
     count=Number(result.rows[0]?.count||0);
    }else if(["admin","manager"].includes(user.role)){
     const organizationId=user.role==="admin"?user.id:user.adminId;
-    const result=await pgStore.pool.query("SELECT COUNT(*)::int AS count FROM organization_notifications WHERE organization_id=$1 AND read_at IS NULL",[organizationId]);
+    const result=await pgStore.pool.query("SELECT COUNT(*)::int AS count FROM organization_notifications WHERE organization_id=$1 AND read_at IS NULL AND ($2::text IS NULL OR notification_type NOT LIKE 'crm\\_%' OR COALESCE(payload->>'managerId','')='' OR payload->>'managerId'=$2)",[organizationId,user.role==="manager"?user.id:null]);
     count=Number(result.rows[0]?.count||0);
    }else return send(res,403,{error:"Уведомления недоступны для этой роли"});
    return send(res,200,{count});
@@ -604,7 +633,8 @@ const app=http.createServer(async(req,res)=>{
  if(req.method==="GET"&&u.pathname==="/api/organization/notifications"){
   const user=requireUser(req,res);if(!user)return;if(!["admin","manager"].includes(user.role))return send(res,403,{error:"Раздел доступен Администратору и Менеджеру"});
   const orgId=user.role==="admin"?user.id:user.adminId;
-  try{const result=await pgStore.pool.query("SELECT id,notification_type,title,body,payload,created_at,read_at FROM organization_notifications WHERE organization_id=$1 ORDER BY created_at DESC LIMIT 30",[orgId]);return send(res,200,result.rows)}
+  // A manager sees CRM notifications of their own and unassigned deals only.
+  try{const result=await pgStore.pool.query("SELECT id,notification_type,title,body,payload,created_at,read_at FROM organization_notifications WHERE organization_id=$1 AND ($2::text IS NULL OR notification_type NOT LIKE 'crm\\_%' OR COALESCE(payload->>'managerId','')='' OR payload->>'managerId'=$2) ORDER BY created_at DESC LIMIT 30",[orgId,user.role==="manager"?user.id:null]);return send(res,200,result.rows)}
   catch(error){console.error("Organization notifications error:",error.message);return send(res,503,{error:"Не удалось загрузить уведомления организации"})}
  }
  const orgNotificationReadMatch=u.pathname.match(/^\/api\/organization\/notifications\/([^/]+)\/read$/);
@@ -690,6 +720,42 @@ const app=http.createServer(async(req,res)=>{
    }
    return send(res,400,{error:"Неизвестное действие"});
   }catch(error){console.error("Resolve notification error:",error.message);return send(res,500,{error:"Не удалось обработать уведомление"})}
+ }
+
+ const crmPilotMatch=u.pathname.match(/^\/api\/creator\/organizations\/([^/]+)\/crm-pilot-access$/);
+ if(req.method==="GET"&&crmPilotMatch){
+   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+   const orgId=decodeURIComponent(crmPilotMatch[1]),admin=db.users?.[orgId],organization=db.organizations?.[orgId];
+   if(!admin||admin.role!=="admin"||!organization)return send(res,404,{error:"Организация не найдена"});
+   return send(res,200,{organizationId:orgId,crmPilotAccess:organization.crmPilotAccess||null});
+  }
+  if((req.method==="POST"||req.method==="DELETE")&&crmPilotMatch){
+  const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
+  try{
+   const orgId=decodeURIComponent(crmPilotMatch[1]),admin=db.users?.[orgId],organization=db.organizations?.[orgId];
+   if(!admin||admin.role!=="admin"||!organization)return send(res,404,{error:"Организация не найдена"});
+   const now=new Date().toISOString();
+   if(req.method==="POST"){
+    const input=await body(req),reason=String(input.reason||"").trim(),expiresAt=String(input.expiresAt||"").trim(),expiry=new Date(expiresAt);
+    if(!reason||reason.length>500)return send(res,400,{error:"Укажите основание пилотного доступа (до 500 символов)"});
+    if(!expiresAt||!Number.isFinite(expiry.getTime())||expiry.getTime()<=Date.now())return send(res,400,{error:"Укажите корректный срок окончания пилотного доступа в будущем"});
+    const grant={enabled:true,reason,expiresAt:expiry.toISOString(),grantedAt:now,grantedBy:user.id};
+    organization.crmPilotAccess=grant;
+    await recordSystemEvent(orgId,"crm_pilot_access_granted","Создатель выдал организации пилотный доступ к CRM",{reason,expiresAt:grant.expiresAt,grantedAt:now},null,user.id);
+    write(db);await pendingDbWrite;
+    return send(res,200,{ok:true,crmPilotAccess:grant});
+   }
+   const current=organization.crmPilotAccess;
+   if(!current||current.enabled!==true)return send(res,409,{error:"Активный пилотный доступ не найден"});
+   const input=await body(req).catch(()=>({}));
+   const reason=String(input.reason||"").trim();
+   if(reason.length>500)return send(res,400,{error:"Основание отзыва не должно превышать 500 символов"});
+   const revoked={...current,enabled:false,revokedAt:now,revokedBy:user.id,revocationReason:reason||"Отозвано Создателем"};
+   organization.crmPilotAccess=revoked;
+   await recordSystemEvent(orgId,"crm_pilot_access_revoked","Создатель отозвал пилотный доступ к CRM",{previousExpiresAt:current.expiresAt,reason:revoked.revocationReason,revokedAt:now},null,user.id);
+   write(db);await pendingDbWrite;
+   return send(res,200,{ok:true,crmPilotAccess:revoked});
+  }catch(error){console.error("CRM pilot access management error:",error.message);return send(res,500,{error:"Не удалось изменить пилотный доступ CRM"})}
  }
  if(req.method==="GET"&&u.pathname==="/api/users"){
   const user=requireUser(req,res);if(!user)return;if(user.role!=="creator")return send(res,403,{error:"Доступно только Создателю"});
@@ -781,7 +847,7 @@ const app=http.createServer(async(req,res)=>{
   const admins=Object.values(db.users||{}).filter(x=>x.role==="admin");
   const pendingChanges=await pgStore.pool.query("SELECT organization_id,new_tariff_id,effective_at FROM organization_tariff_changes");
   const pendingByOrg=new Map(pendingChanges.rows.map(item=>[item.organization_id,item]));
-  const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),org=db.organizations?.[admin.id]||{},tariff=organizationTariff(db,admin.id),userCount=organizationUserCount(db,admin.id),userLimit=organizationUserLimit(db,admin.id),access=organizationAccessState(db,admin);return {id:orgIdFor(admin),paidPeriodMonths:Number(org.paidPeriodMonths)||null,accessStartsAt:org.accessStartsAt||null,name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,userLimit,unlimited:userLimit===null,overLimit:userLimit!==null&&userCount>userLimit,tariffId:org.tariffId||null,tariffName:tariff?.name||"Не назначен",tariffStatus:tariff?.status||null,pendingTariffChange:pendingByOrg.has(admin.id)?{tariffId:pendingByOrg.get(admin.id).new_tariff_id,tariffName:db.tariffs?.[pendingByOrg.get(admin.id).new_tariff_id]?.name||pendingByOrg.get(admin.id).new_tariff_id,effectiveAt:pendingByOrg.get(admin.id).effective_at}:null,accessExpiresAt:org.accessExpiresAt||null,accessType:access.accessType||"paid",trialStartedAt:org.trialStartedAt||null,trialExtendedDays:Number(org.trialExtendedDays)||0,trialExtensionDaysRemaining:org.trialRegistryId?Math.max(0,7-(Number(org.trialExtendedDays)||0)):0,freeAccessReason:org.freeAccessReason||"",freeAccessTerminatedAt:org.freeAccessTerminatedAt||null,paidAccessTerminationMode:org.paidAccessTerminationMode||null,paidAccessTerminationReason:org.paidAccessTerminationReason||"",timeZone:settings.timeZone||DEFAULT_TIME_ZONE,accessStatus:access.status,graceEndsAt:access.graceEndsAt,accessExpired:access.restricted,phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
+  const organizations=admins.map(admin=>{const settings=orgSettingsFor(db,admin),org=db.organizations?.[admin.id]||{},tariff=organizationTariff(db,admin.id),userCount=organizationUserCount(db,admin.id),userLimit=organizationUserLimit(db,admin.id),access=organizationAccessState(db,admin);return {id:orgIdFor(admin),paidPeriodMonths:Number(org.paidPeriodMonths)||null,accessStartsAt:org.accessStartsAt||null,name:settings.companyName||"Организация без названия",adminName:admin.name||admin.username,adminUsername:admin.username,userCount,userLimit,unlimited:userLimit===null,overLimit:userLimit!==null&&userCount>userLimit,tariffId:org.tariffId||null,tariffName:tariff?.name||"Не назначен",tariffStatus:tariff?.status||null,pendingTariffChange:pendingByOrg.has(admin.id)?{tariffId:pendingByOrg.get(admin.id).new_tariff_id,tariffName:db.tariffs?.[pendingByOrg.get(admin.id).new_tariff_id]?.name||pendingByOrg.get(admin.id).new_tariff_id,effectiveAt:pendingByOrg.get(admin.id).effective_at}:null,accessExpiresAt:org.accessExpiresAt||null,accessType:access.accessType||"paid",crmPilotAccess:org.crmPilotAccess||null,trialStartedAt:org.trialStartedAt||null,trialExtendedDays:Number(org.trialExtendedDays)||0,trialExtensionDaysRemaining:org.trialRegistryId?Math.max(0,7-(Number(org.trialExtendedDays)||0)):0,freeAccessReason:org.freeAccessReason||"",freeAccessTerminatedAt:org.freeAccessTerminatedAt||null,paidAccessTerminationMode:org.paidAccessTerminationMode||null,paidAccessTerminationReason:org.paidAccessTerminationReason||"",timeZone:settings.timeZone||DEFAULT_TIME_ZONE,accessStatus:access.status,graceEndsAt:access.graceEndsAt,accessExpired:access.restricted,phone:settings.phone||"",email:settings.email||"",website:settings.website||"",telegram:settings.telegram||"",whatsapp:settings.whatsapp||"",max:settings.max||"",vk:settings.vk||""}});
   return send(res,200,organizations)
  }
  const orgArchiveMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/archive$/);
@@ -1117,19 +1183,49 @@ const orgTariffMatch=u.pathname.match(/^\/api\/organizations\/([^/]+)\/tariff$/)
   }catch(e){return send(res,400,{error:e.message})}
  }
  if(req.method==="GET"&&u.pathname==="/api/managers"){
-  const user=requireAdmin(req,res);if(!user)return;return send(res,200,Object.values(db.users||{}).filter(x=>x.role==="manager"&&x.adminId===user.id).map(safeUser))
+  const user=requireAdmin(req,res);if(!user)return;return send(res,200,Object.values(db.users||{}).filter(x=>x.role==="manager"&&x.adminId===user.id&&!x.disabled).map(safeUser))
  }
  const managerDeleteMatch=u.pathname.match(/^\/api\/managers\/([^/]+)$/);
 if(req.method==="DELETE"&&managerDeleteMatch){
  const admin=requireAdmin(req,res);if(!admin)return;
  const managerId=decodeURIComponent(managerDeleteMatch[1]),manager=db.users?.[managerId];
- if(!manager||manager.role!=="manager"||manager.adminId!==admin.id)return send(res,404,{error:"Менеджер не найден"});
- for(const item of Object.values(db.collections||{})){
-  if(item.ownerId===manager.id){item.ownerId=admin.id;item.createdBy=admin.id;item.adminId=admin.id;item.organizationId=item.organizationId||orgIdFor(admin);item.managerId=null}
+ if(!manager||manager.role!=="manager"||manager.adminId!==admin.id||manager.disabled)return send(res,404,{error:"Менеджер не найден"});
+ const input=await body(req),replacementManagerId=input.replacementManagerId?String(input.replacementManagerId):null;
+ if(replacementManagerId){
+  const replacement=db.users?.[replacementManagerId];
+  if(!replacement||replacement.role!=="manager"||replacement.adminId!==admin.id||replacement.disabled||replacement.id===manager.id)
+   return send(res,400,{error:"Выберите действующего менеджера этой организации для передачи сделок и задач"});
  }
- delete db.users[manager.id];
+ const organizationId=orgIdFor(admin);
+ const activeWork=await pgStore.pool.query(
+  "SELECT (SELECT COUNT(*)::int FROM crm_deals WHERE organization_id=$1 AND manager_id=$2 AND stage NOT IN ('completed','refused')) AS deals,(SELECT COUNT(*)::int FROM crm_tasks WHERE organization_id=$1 AND assignee_id=$2 AND completed_at IS NULL) AS tasks",
+  [organizationId,manager.id]
+ );
+ const activeDeals=activeWork.rows[0]?.deals||0,openTasks=activeWork.rows[0]?.tasks||0;
+ if((activeDeals>0||openTasks>0)&&!replacementManagerId)
+  return send(res,409,{error:"Перед отключением менеджера переназначьте его активные сделки и задачи другому менеджеру",activeDeals,openTasks,requiresReplacement:true});
+ const client=await pgStore.pool.connect();
+ try{
+  await client.query("BEGIN");
+  await client.query("UPDATE crm_deals SET manager_id=$1,version=version+1,updated_at=NOW() WHERE organization_id=$2 AND manager_id=$3 AND stage NOT IN ('completed','refused')",
+   [replacementManagerId,organizationId,manager.id]);
+  await client.query("UPDATE crm_tasks SET assignee_id=$1,version=version+1,updated_at=NOW() WHERE organization_id=$2 AND assignee_id=$3 AND completed_at IS NULL",
+   [replacementManagerId,organizationId,manager.id]);
+  await client.query("UPDATE users SET payload=jsonb_set(jsonb_set(jsonb_set(COALESCE(payload,'{}'::jsonb),'{disabled}','true'::jsonb),'{disabledAt}',to_jsonb(NOW()::text)),'{disabledBy}',to_jsonb($1::text)) WHERE id=$2 AND organization_id=$3",
+   [admin.id,manager.id,organizationId]);
+  await client.query("COMMIT");
+ }catch(error){await client.query("ROLLBACK").catch(()=>{});console.error("CRM manager reassignment failed:",error.message);return send(res,503,{error:"Не удалось безопасно передать сделки и задачи менеджера"});}
+ finally{client.release();}
+ for(const item of Object.values(db.collections||{})){
+  if(item.ownerId===manager.id){item.ownerId=admin.id;item.createdBy=admin.id;item.adminId=admin.id;item.organizationId=item.organizationId||organizationId;item.managerId=null}
+ }
+ for(const share of Object.values(db.analyticsShares||{})){
+  if(share.managerId===manager.id)share.managerId=replacementManagerId;
+ }
+ manager.disabled=true;manager.disabledAt=new Date().toISOString();manager.disabledBy=admin.id;manager.reassignedTo=replacementManagerId;
  for(const [token,session] of sessions){if(session.userId===manager.id)sessions.delete(token)}
- write(db);return send(res,200,{ok:true});
+ write(db);try{await pendingDbWrite}catch(error){console.error("Manager disable app-state persistence error:",error.message);return send(res,503,{error:"Менеджер отключён, но обновление данных организации завершилось с ошибкой"});}
+ return send(res,200,{ok:true,disabled:true,reassignedTo:replacementManagerId});
 }
 if(req.method==="POST"&&u.pathname==="/api/managers"){
   const admin=requireAdmin(req,res);if(!admin)return;
@@ -1571,7 +1667,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const email=Object.prototype.hasOwnProperty.call(input,"email")?String(input.email||"").trim().slice(0,150):client.email||"";
    if(!name&&!phone&&!email)return send(res,400,{error:"Заполните хотя бы одно поле: имя, телефон или Email"});
    if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return send(res,400,{error:"Проверьте Email клиента"});
-   client.name=name;client.phone=phone;client.email=email;client.updatedAt=new Date().toISOString();write(db);
+   client.name=name;client.phone=phone;client.email=email;client.updatedAt=new Date().toISOString();write(db);await pendingDbWrite;
    return send(res,200,{id:client.id,name:client.name,phone:client.phone,email:client.email,updatedAt:client.updatedAt});
   }catch(e){return send(res,400,{error:e.message})}
  }
@@ -1579,8 +1675,39 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
   const user=requireUser(req,res);if(!user)return;if(!["admin","manager"].includes(user.role))return send(res,403,{error:"Раздел доступен Менеджеру и Администратору"});
   const clientId=decodeURIComponent(u.pathname.split("/").pop()),client=db.clients?.[clientId];if(!client)return send(res,404,{error:"Клиент не найден"});
   const adminId=user.role==="admin"?user.id:user.adminId;if(client.adminId!==adminId)return send(res,403,{error:"Нет доступа к этому клиенту"});
+  const history=await pgStore.pool.query(
+   `SELECT EXISTS(
+      SELECT 1 FROM crm_deals WHERE client_id=$1 AND organization_id=$2
+      UNION ALL SELECT 1 FROM crm_tasks WHERE client_id=$1 AND organization_id=$2
+      UNION ALL SELECT 1 FROM crm_events WHERE client_id=$1 AND organization_id=$2
+      UNION ALL SELECT 1 FROM crm_deal_collections WHERE client_id=$1 AND organization_id=$2
+      UNION ALL SELECT 1 FROM analytics_shares WHERE client_id=$1 AND organization_id=$2
+    ) AS present`,
+   [clientId,adminId]
+  );
+  if(history.rows[0]?.present){
+   if(user.role!=="admin")return send(res,403,{error:"Архивировать клиента с историей может только Администратор"});
+   const tx=await pgStore.pool.connect();
+   try{
+    await tx.query("BEGIN");
+    await tx.query(
+     `INSERT INTO crm_client_profiles(id,organization_id,client_id,archived_at)
+      VALUES($1,$2,$3,NOW())
+      ON CONFLICT(client_id) DO UPDATE SET archived_at=COALESCE(crm_client_profiles.archived_at,NOW()),version=crm_client_profiles.version+1,updated_at=NOW()`,
+     ["crm_profile_"+crypto.randomBytes(12).toString("hex"),adminId,clientId]
+    );
+    await tx.query(
+     "INSERT INTO crm_events(id,organization_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,'client_archived',$4,'user',$5::jsonb)",
+     ["crm_event_"+crypto.randomBytes(12).toString("hex"),adminId,clientId,user.id,JSON.stringify({reason:"legacy_client_delete"})]
+    );
+    await tx.query("COMMIT");
+    return send(res,200,{ok:true,id:clientId,archived:true});
+   }catch(error){await tx.query("ROLLBACK").catch(()=>{});throw error}
+   finally{tx.release()}
+  }
   for(const collection of Object.values(db.collections||{})){if(collection.clientId===clientId){collection.clientId=null;collection.updatedAt=new Date().toISOString();}}
-  delete db.clients[clientId];write(db);return send(res,200,{ok:true,id:clientId});
+  for(const share of Object.values(db.analyticsShares||{})){if(share.clientId===clientId)share.clientId=null;}
+  delete db.clients[clientId];write(db);return send(res,200,{ok:true,id:clientId,archived:false});
  }
  if(req.method==="POST"&&/^\/api\/collections\/[^/]+\/shares$/.test(u.pathname)){
   const user=requireUser(req,res);if(!user)return;
@@ -1654,6 +1781,19 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const info=await transport.sendMail({from,to,subject,html,text,replyTo});
    if(pendingShare){
     db.analyticsShares=db.analyticsShares||{};db.analyticsShares[shareId]=pendingShare;recordAnalyticsEvent(db,pendingShare,"share_created");recordAnalyticsEvent(db,pendingShare,"email_sent");write(db);
+    if(pendingShare.clientId&&pendingShare.organizationId){
+     try{
+      await pendingDbWrite;
+      const crmData=await pgStore.pool.query(
+       "SELECT EXISTS(SELECT 1 FROM crm_deals WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_tasks WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_client_profiles WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_payment_plans WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_payments WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_deal_collections WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_events WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_inbox WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_drafts WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_settings WHERE organization_id=$1) AS present",
+       [pendingShare.organizationId]
+      );
+      const crmAccess=crmAccessState(read(),admin,{hasCrmData:crmData.rows[0]?.present===true});
+      if(crmAccess.allowed&&crmAccess.canWrite){
+       await recordCollectionSent(pgStore.pool,{organizationId:pendingShare.organizationId,clientId:pendingShare.clientId,shareId,collectionId:id,title:item.title,actorId:user.id,recipient:to});
+      }
+     }catch(crmError){console.error("CRM collection sent event error:",crmError.message);}
+    }
    }
    let organizationCopySent=true;
    if(sendOrganizationCopy){
@@ -1675,6 +1815,9 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    if(!privacyConsent)return send(res,400,{error:"Для отправки запроса необходимо подтвердить согласие с Политикой обработки персональных данных"});
    const item=db.collections?.[collectionId];if(!item)return send(res,404,{error:"Подборка не найдена или ссылка устарела"});
    const offer=item.offers?.[offerIndex];if(!offer)return send(res,404,{error:"Выбранный вариант не найден"});
+   const suppliedShareToken=String(input.token||input.shareToken||"").trim();
+   const suppliedShare=suppliedShareToken?findAnalyticsShare(db,suppliedShareToken):null;
+   if(suppliedShareToken&&(!suppliedShare||suppliedShare.collectionId!==collectionId))return send(res,404,{error:"Ссылка на подборку недействительна или устарела"});
    const adminId=item.adminId||item.organizationId||db.users?.[item.ownerId]?.adminId,admin=db.users?.[adminId];
    if(!admin||admin.role!=="admin")return send(res,400,{error:"Не удалось определить организацию подборки"});
    const organization=orgSettingsFor(db,admin),to=String(organization.email||"").trim();
@@ -1700,7 +1843,23 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const contactRows=[["Имя",name],["Телефон",phone||"Не указан"],["Email",email||"Не указан"],["Согласие на обработку персональных данных","Подтверждено"],["Дата и время согласия",consentedAt]];
    const html='<div style="font-family:Arial,sans-serif;color:#20344d;max-width:700px;margin:auto"><h2 style="color:#1769b2">Новый запрос на бронирование</h2><p>Клиент оставил запрос со страницы обратной связи TourBoard.</p><h3>Подборка</h3><p><strong>'+escHtml(val(item.title))+'</strong></p><p>Менеджер, который отправлял подборку: <strong>'+escHtml(managerName)+'</strong></p><h3>Выбранный вариант и данные бронирования</h3><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">'+table(booking)+'</table><h3>Клиент в сервисе TourBoard</h3><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">'+table([["Имя",val(client.name)],["Телефон",val(client.phone)],["Почта",val(client.email)]])+'</table><h3>Контактные данные и согласие из запроса</h3><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">'+table(contactRows)+'</table><p style="margin-top:24px;color:#78879a;font-size:12px">Письмо сформировано автоматически сервисом TourBoard.</p></div>';
    const plain="Новый запрос на бронирование\n\nПодборка: "+val(item.title)+"\nМенеджер, который отправлял подборку: "+managerName+"\n\n"+booking.map(([k,v])=>k+": "+v).join("\n")+"\n\nКлиент в сервисе TourBoard:\nИмя: "+val(client.name)+"\nТелефон: "+val(client.phone)+"\nПочта: "+val(client.email)+"\n\nКонтактные данные и согласие из запроса:\n"+contactRows.map(([k,v])=>k+": "+v).join("\n");
-   await pgStore.pool.query("INSERT INTO booking_consents(id,organization_id,collection_id,offer_index,client_name,phone,email,privacy_consent,policy_version,policy_url,consented_at) VALUES($1,$2,$3,$4,$5,$6,$7,TRUE,$8,$9,$10)",[consentId,adminId,collectionId,offerIndex,name,phone||null,email||null,"2.0","https://tourboard.online/privacy",consentedAt]);
+   const requestId=String(input.requestId||req.headers["idempotency-key"]||crypto.randomUUID()).trim().slice(0,120);
+   const requestDedupeKey="booking-request:"+requestId;
+   const existingInbox=await pgStore.pool.query("SELECT id,status FROM crm_inbox WHERE organization_id=$1 AND request_id=$2",[adminId,requestId]);
+   if(existingInbox.rowCount)return send(res,200,{ok:true,duplicate:true,requestId,status:existingInbox.rows[0].status,message:"Запрос уже зарегистрирован"});
+   await pgStore.pool.query("INSERT INTO booking_consents(id,organization_id,request_id,collection_id,offer_index,client_name,phone,email,privacy_consent,policy_version,policy_url,consented_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,TRUE,$9,$10,$11) ON CONFLICT(organization_id,request_id) WHERE request_id IS NOT NULL DO NOTHING",[consentId,adminId,requestId,collectionId,offerIndex,name,phone||null,email||null,"2.0","https://tourboard.online/privacy",consentedAt]);
+   const requestPayload={requestId,collectionId,offerIndex,client:{name,phone,email},existingClientId:item.clientId||null,managerId:manager?.role==="manager"?manager.id:null,offer:{...offer,selectedOfferIndex:offerIndex,copiedAt:consentedAt},consent:{id:consentId,consentedAt,policyVersion:"2.0",policyUrl:"https://tourboard.online/privacy"},collectionTitle:item.title||""};
+   try{
+    const access=crmAccessState(read(),admin,{hasCrmData:true});
+    const inboxStatus=access.allowed&&access.canWrite?"pending":"deferred";
+    const shareToken=requestPayload.shareToken,share=shareToken?findAnalyticsShare(db,shareToken):null;
+    const inboxInsert=await pgStore.pool.query(
+     "INSERT INTO crm_inbox(id,organization_id,request_id,dedupe_key,share_id,payload,status,attempts,next_attempt_at) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,0,CASE WHEN $7='pending' THEN NOW() ELSE NULL END) ON CONFLICT(organization_id,request_id) DO NOTHING RETURNING id",
+     ["crm_inbox_"+crypto.randomBytes(12).toString("hex"),adminId,requestId,requestDedupeKey,share?.id||null,JSON.stringify(requestPayload),inboxStatus]
+    );
+    if(!inboxInsert.rowCount)return send(res,200,{ok:true,duplicate:true,requestId,message:"Запрос уже зарегистрирован"});
+   }catch(inboxError){console.error("CRM inbox persistence error:",inboxError.message);}
+
    const transport=resetMailTransport("offers"),from=mailFrom("offers");
    const info=await transport.sendMail({from,to,subject:"Запрос на бронирование — "+val(item.title).slice(0,120),html,text:plain,replyTo:to});
    return send(res,200,{ok:true,message:"Запрос отправлен",messageId:info.messageId});
@@ -1745,6 +1904,12 @@ if(req.method==="DELETE"&&u.pathname.startsWith("/api/collections/")){
   try{const input=await body(req),item=db.collections?.[id];if(!item)return send(res,404,{error:"Подборка не найдена"});if(!collectionOwnerAllowed(user,item,db))return send(res,403,{error:"Нет прав на эту подборку"});
    delete item.archivedAt;item.title=String(input.title||item.title).slice(0,150);if(Object.prototype.hasOwnProperty.call(input,"clientId")){if(["admin","manager"].includes(user.role)&&!input.clientId)return send(res,400,{error:"Выберите клиента для подборки"});item.clientId=validateCollectionClient(db,user,input.clientId);}const allowedTemplates=["detailed","simple","cards-scroll","modern","travel","journal","premium"];if(allowedTemplates.includes(input.template)){const organizationAdminId=user.role==="admin"?user.id:user.adminId,allowedByTariff=organizationTemplates(db,organizationAdminId);if(allowedByTariff&&!allowedByTariff.has(input.template)&&input.template!==item.template)return send(res,403,{error:"Этот шаблон недоступен по тарифу организации"});item.template=input.template;}item.offers=Array.isArray(input.offers)?input.offers:item.offers;item.updatedAt=new Date().toISOString();write(db);return send(res,200,item)
   }catch(e){return send(res,400,{error:e.message})}
+ }
+ if(req.method==="GET"&&u.pathname==="/crm"){
+  const user=currentUser(req);
+  if(!user)return sendPage(res,"login.html");
+  if(!["admin","manager"].includes(user.role))return send(res,403,{error:"CRM доступна Администратору и Менеджеру"});
+  return sendPage(res,"crm.html");
  }
  if(req.method==="GET"&&(u.pathname==="/cabinet"||u.pathname==="/edit"||u.pathname.startsWith("/edit/"))){
   const hasAdmin=Object.values(db.users||{}).some(x=>x.role==="admin"),user=currentUser(req);
@@ -1953,6 +2118,10 @@ async function start(){
  const migrationsDir=path.join(__dirname,"db","migrations");
  const migrations=fs.readdirSync(migrationsDir).filter(name=>name.endsWith(".sql")&&/^[0-9]{3}_/.test(name)).sort().map(name=>({name,sql:fs.readFileSync(path.join(migrationsDir,name),"utf8")}));
  dbCache=await pgStore.initialize(schema,migrations);
+ crmHandler=createCrmHandler({pool:pgStore.pool,read,write,requireCrmUser,send,body});
+ try{await runCrmWorker({pool:pgStore.pool,read,crmAccessState})}catch(error){console.error("CRM worker startup pass error:",error.message)}
+ const crmWorkerTimer=setInterval(()=>runCrmWorker({pool:pgStore.pool,read,crmAccessState}).catch(error=>console.error("CRM worker error:",error.message)),60*1000);crmWorkerTimer.unref();
+
  subscriptionNotifications=createSubscriptionNotificationService({pool:pgStore.pool,read,orgSettingsFor,resetMailTransport,mailFrom,recordSystemEvent});
  creatorNotifications=createCreatorNotificationService({pool:pgStore.pool,read,resetMailTransport,mailFrom,recordSystemEvent});
  fs.writeFileSync(DATA,JSON.stringify(dbCache,null,2),"utf8");

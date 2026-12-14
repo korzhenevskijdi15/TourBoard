@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { Pool } = require("pg");
 const { PostgresStore } = require("./postgres-store");
+const { processInboxItem, runCrmWorker } = require("../crm/worker");
 
 async function main() {
   const connectionString = process.env.DATABASE_URL;
@@ -38,7 +39,11 @@ async function main() {
     "017_optional_order_for_account_setup.sql",
     "018_tbank_payment_attempts.sql",
     "019_tbank_full_refunds.sql",
-    "020_refunded_order_history_status.sql"
+    "020_refunded_order_history_status.sql",
+    "021_crm_foundation.sql",
+    "022_crm_operations.sql",
+    "023_crm_financial_snapshots.sql",
+    "024_crm_signal_indexes.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });
@@ -59,7 +64,27 @@ async function main() {
       [tariffId]
     );
 
+    const legacyShareOrg = "ci-legacy-share-org-" + process.pid;
+    const validShareClient = "ci-legacy-share-client-" + process.pid;
+    await bootstrap.query("INSERT INTO organizations(id,admin_id,payload) VALUES($1,$1,'{}'::jsonb)", [legacyShareOrg]);
+    await bootstrap.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,'{}'::jsonb)", [validShareClient, legacyShareOrg]);
+    await bootstrap.query(
+      "INSERT INTO analytics_shares(id,organization_id,payload) VALUES($1,$2,$3::jsonb)",
+      ["ci-legacy-valid-share-" + process.pid, legacyShareOrg, JSON.stringify({ clientId: validShareClient })]
+    );
+    await bootstrap.query(
+      "INSERT INTO analytics_shares(id,organization_id,payload) VALUES($1,$2,$3::jsonb)",
+      ["ci-legacy-orphan-share-" + process.pid, legacyShareOrg, JSON.stringify({ clientId: "deleted-client" })]
+    );
+
     const loaded = await store.initialize(schemaSql, migrations);
+    const shareBackfill = await bootstrap.query(
+      "SELECT id,client_id FROM analytics_shares WHERE id IN ($1,$2)",
+      ["ci-legacy-valid-share-" + process.pid, "ci-legacy-orphan-share-" + process.pid]
+    );
+    assert.equal(shareBackfill.rows.find(row => row.id === "ci-legacy-valid-share-" + process.pid).client_id, validShareClient);
+    assert.equal(shareBackfill.rows.find(row => row.id === "ci-legacy-orphan-share-" + process.pid).client_id, null, "Legacy shares with deleted or foreign clients must remain unassigned");
+
     const paymentAttemptColumns = await bootstrap.query("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='orders' AND column_name IN ('provider_order_id','payment_url','payment_attempt')");
     assert.equal(paymentAttemptColumns.rowCount, 3, "T-Bank payment attempt fields must be migrated");
     const paymentEventTable = await bootstrap.query("SELECT to_regclass('payment_webhook_events') AS table_name");
@@ -173,6 +198,847 @@ async function main() {
     await bootstrap.query("DELETE FROM organization_notifications WHERE id='ci-auto-renew-notice'");
     const journalIndex = await bootstrap.query("SELECT to_regclass('system_events_actor_time_idx') AS index_name");
     assert.equal(journalIndex.rows[0].index_name, "system_events_actor_time_idx", "Creator journal actor/time index must be migrated");
+
+    const crmTables = await bootstrap.query(
+      "SELECT name, to_regclass(name) AS table_name FROM unnest(ARRAY['crm_client_profiles','crm_deals','crm_deal_tour','crm_deal_collections','crm_tasks','crm_payment_plans','crm_payments','crm_events','crm_settings','crm_inbox','crm_drafts']) AS name"
+    );
+    assert.equal(crmTables.rowCount, 11, "All CRM v1.5 relational tables must be created");
+    assert.ok(crmTables.rows.every(row => row.table_name === row.name), "Every CRM foundation table must exist");
+    const crmDealColumns = await bootstrap.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='crm_deals'"
+    );
+    for (const column of ["organization_id","client_id","manager_id","stage","date_from","date_to","sale_amount","retention_amount","operator_settlement_closed","operator_final_amount","version","created_at","updated_at"]) {
+      assert.ok(crmDealColumns.rows.some(row => row.column_name === column), "Missing crm_deals column " + column);
+    }
+    const crmPaymentColumns = await bootstrap.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='crm_payments'"
+    );
+    for (const column of ["plan_id","direction","amount","paid_at","voided_at","void_reason","created_by"]) {
+      assert.ok(crmPaymentColumns.rows.some(row => row.column_name === column), "Missing crm_payments column " + column);
+    }
+
+    const crmOrg = "ci-crm-org-" + process.pid;
+    const crmUser = "ci-crm-user-" + process.pid;
+    const crmClient = "ci-crm-client-" + process.pid;
+    const crmDeal = "ci-crm-deal-" + process.pid;
+    const crmInboxId = "ci-crm-inbox-" + process.pid;
+    const crmPlan = "ci-crm-plan-" + process.pid;
+    const otherCrmOrg = "ci-crm-other-org-" + process.pid;
+    await bootstrap.query("INSERT INTO organizations(id,admin_id,payload) VALUES($1,$1,'{}'::jsonb)", [crmOrg]);
+    await bootstrap.query("INSERT INTO organizations(id,admin_id,payload) VALUES($1,$1,'{}'::jsonb)", [otherCrmOrg]);
+    await bootstrap.query("INSERT INTO users(id,organization_id,role,payload) VALUES($1,$2,'admin','{}'::jsonb)", [crmUser, crmOrg]);
+    await bootstrap.query(
+      "INSERT INTO crm_inbox(id,organization_id,request_id,dedupe_key,payload,status,next_attempt_at) VALUES($1,$2,$3,$4,$5::jsonb,'processing',NOW())",
+      [crmInboxId, crmOrg, "ci-request-" + process.pid, "ci-dedupe-inbox-" + process.pid,
+        JSON.stringify({ client: { name: "Inbox client", phone: "+7 900 000 00 01", email: "inbox-ci@example.test" }, offer: { hotel: "Test hotel", date: "2027-01-10" } })]
+    );
+    await bootstrap.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,'{}'::jsonb)", [crmClient, crmOrg]);
+    await bootstrap.query(
+      "INSERT INTO crm_deals(id,organization_id,client_id,manager_id,stage) VALUES($1,$2,$3,$4,'new_lead')",
+      [crmDeal, crmOrg, crmClient, crmUser]
+    );
+    await bootstrap.query(
+      "INSERT INTO crm_payment_plans(id,organization_id,deal_id,direction,amount,due_at) VALUES($1,$2,$3,'customer_to_agency',10000,NOW())",
+      [crmPlan, crmOrg, crmDeal]
+    );
+    await bootstrap.query(
+      "INSERT INTO crm_payments(id,organization_id,deal_id,plan_id,direction,amount,paid_at,created_by) VALUES($1,$2,$3,$4,'customer_to_agency',5000,NOW(),$5)",
+      ["ci-crm-payment-" + process.pid, crmOrg, crmDeal, crmPlan, crmUser]
+    );
+    await bootstrap.query(
+      "INSERT INTO crm_payments(id,organization_id,deal_id,direction,amount,paid_at) VALUES($1,$2,$3,'customer_to_agency',500,NOW())",
+      ["ci-crm-unplanned-payment-" + process.pid, crmOrg, crmDeal]
+    );
+    // Unplanned actual payments are valid; refunds must never be attached to a plan.
+    await bootstrap.query(
+      "INSERT INTO crm_payments(id,organization_id,deal_id,direction,amount,paid_at) VALUES($1,$2,$3,'agency_to_customer',1000,NOW())",
+      ["ci-crm-refund-" + process.pid, crmOrg, crmDeal]
+    );
+    await assert.rejects(
+      bootstrap.query(
+        "INSERT INTO crm_deals(id,organization_id,client_id,stage) VALUES($1,$2,$3,'new_lead')",
+        ["ci-crm-cross-org-deal-" + process.pid, otherCrmOrg, crmClient]
+      ),
+      error => error.code === "23503",
+      "CRM deal must not reference a client from another organization"
+    );
+    await assert.rejects(
+      bootstrap.query(
+        "INSERT INTO crm_payments(id,organization_id,deal_id,plan_id,direction,amount,paid_at) VALUES($1,$2,$3,$4,'agency_to_operator',1000,NOW())",
+        ["ci-crm-wrong-direction-" + process.pid, crmOrg, crmDeal, crmPlan]
+      ),
+      error => error.code === "23503",
+      "A payment linked to a plan must use the same direction"
+    );
+    await assert.rejects(
+      bootstrap.query(
+        "INSERT INTO crm_deals(id,organization_id,client_id,stage) VALUES($1,$2,$3,'not_a_stage')",
+        ["ci-crm-invalid-stage-" + process.pid, crmOrg, crmClient]
+      ),
+      error => error.code === "23514",
+      "CRM deal stage must be one of the fixed pipeline values"
+    );
+    await assert.rejects(
+      bootstrap.query(
+        "INSERT INTO crm_payments(id,organization_id,deal_id,plan_id,direction,amount,paid_at) VALUES($1,$2,$3,$4,'agency_to_customer',1000,NOW())",
+        ["ci-crm-refund-plan-" + process.pid, crmOrg, crmDeal, crmPlan]
+      ),
+      error => error.code === "23514",
+      "Refunds must not be linked to payment plans"
+    );
+
+    let activeCrmUser = { id: crmUser, role: "admin" };
+    const { createCrmHandler } = require("../crm/routes");
+    const crmHandler = createCrmHandler({
+      pool: bootstrap,
+      read: () => ({ organizations: { [crmOrg]: { id: crmOrg, tariffId: "ci-crm-team", accessType: "paid" } }, tariffs: { "ci-crm-team": { id: "ci-crm-team", name: "Команда", analyticsLevel: "basic" } } }),
+      write: async () => {},
+      requireCrmUser: (_req, _res, options = {}) => ({
+        user: activeCrmUser,
+        organizationId: crmOrg,
+        access: { allowed: true, canWrite: options.write !== true || true }
+      }),
+      send: (res, status, payload) => { res.statusCode = status; res.payload = payload; return true; },
+      body: async req => req.payload || {}
+    });
+    const invokeCrm = async (method, path, payload = {}) => {
+      const response = {};
+      const handled = await crmHandler({ method, payload }, response, new URL("http://localhost" + path));
+      assert.notEqual(handled, false, "CRM route should handle " + method + " " + path);
+      return response;
+    };
+    const clientsResponse = await invokeCrm("GET", "/api/crm/clients");
+    assert.equal(clientsResponse.statusCode, 200);
+    assert.ok(clientsResponse.payload.items.some(item => item.id === crmClient), "CRM client list should return organization clients");
+    const emptyProfile = await invokeCrm("GET", "/api/crm/clients/" + crmClient + "/profile");
+    assert.equal(emptyProfile.payload.version, 0, "New CRM client profile should start at version zero");
+    const savedProfile = await invokeCrm("PUT", "/api/crm/clients/" + crmClient + "/profile", {
+      version: 0, source: "website", preferences: { meal: "breakfast" }, tags: ["family"],
+      companions: [{ name: "Test companion", relation: "family" }], birthday: "1990-01-02",
+      comment: "CRM profile test", marketingConsentAt: null
+    });
+    assert.equal(savedProfile.statusCode, 200);
+    assert.equal(savedProfile.payload.version, 1, "CRM profile updates should increment version");
+    const staleProfile = await invokeCrm("PUT", "/api/crm/clients/" + crmClient + "/profile", { version: 0, tags: [] });
+    assert.equal(staleProfile.statusCode, 409, "Stale CRM profile updates must conflict");
+    const invalidDealDate = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, dateFrom: "2026-02-31" });
+    assert.equal(invalidDealDate.statusCode, 400, "Invalid calendar dates must be rejected before insert");
+    const createdDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, destination: "Тестовое направление" });
+    assert.equal(createdDeal.statusCode, 201);
+    assert.equal(createdDeal.payload.stage, "new_lead");
+    const createdDealId = createdDeal.payload.id;
+    const listedDeals = await invokeCrm("GET", "/api/crm/deals");
+    assert.ok(listedDeals.payload.items.some(item => item.id === createdDealId));
+    const updatedDeal = await invokeCrm("PATCH", "/api/crm/deals/" + createdDealId, { version: 1, destination: "Обновлённое направление" });
+    assert.equal(updatedDeal.statusCode, 200);
+    assert.equal(updatedDeal.payload.version, 2);
+    const staleDeal = await invokeCrm("PATCH", "/api/crm/deals/" + createdDealId, { version: 1, destination: "Устаревшее значение" });
+    assert.equal(staleDeal.statusCode, 409, "Stale CRM deal updates must conflict");
+    const crossOrgDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: "client-from-another-org" });
+    assert.equal(crossOrgDeal.statusCode, 404, "CRM deal creation must reject clients from another organization");
+
+    const missingChannel = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", { stage: "collection_sent", version: 2 });
+    assert.equal(missingChannel.statusCode, 422, "Collection-sent stage requires a channel or collection");
+    const sent = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", { stage: "collection_sent", channel: "email", version: 2 });
+    assert.equal(sent.statusCode, 200);
+    assert.equal(sent.payload.version, 3);
+    const discussed = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", { stage: "discussion", version: 3 });
+    assert.equal(discussed.statusCode, 200);
+    const bookingWithoutTour = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", { stage: "booking", version: 4 });
+    assert.equal(bookingWithoutTour.statusCode, 422, "Booking requires a selected tour and sale amount");
+    const dealForBooking = await invokeCrm("PATCH", "/api/crm/deals/" + createdDealId, {
+      version: 4, saleAmount: 10000, dateFrom: "2020-01-01", dateTo: "2020-01-07"
+    });
+    assert.equal(dealForBooking.statusCode, 200);
+    await bootstrap.query(
+      "INSERT INTO crm_deal_tour(id,organization_id,deal_id,snapshot) VALUES($1,$2,$3,$4::jsonb)",
+      ["ci-crm-tour-" + process.pid, crmOrg, createdDealId, JSON.stringify({ hotel: "Test hotel", departure: "Москва" })]
+    );
+    const booked = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", { stage: "booking", version: 5 });
+    assert.equal(booked.statusCode, 200);
+    const paymentBeforeMoney = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", { stage: "payment", version: 6 });
+    assert.equal(paymentBeforeMoney.statusCode, 422, "Payment stage requires an actual customer payment");
+    await bootstrap.query(
+      "INSERT INTO crm_payments(id,organization_id,deal_id,direction,amount,paid_at,created_by) VALUES($1,$2,$3,'customer_to_agency',10000,NOW(),$4)",
+      ["ci-crm-stage-payment-" + process.pid, crmOrg, createdDealId, crmUser]
+    );
+    const paid = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", { stage: "payment", version: 6 });
+    assert.equal(paid.statusCode, 200);
+    const awaiting = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", { stage: "awaiting_departure", version: 7 });
+    assert.equal(awaiting.statusCode, 200, "Fully paid deal with tour dates can await departure");
+    const rollbackWithoutReason = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", { stage: "payment", version: 8 });
+    assert.equal(rollbackWithoutReason.statusCode, 422, "Manual rollback requires confirmation and a reason");
+    const rollback = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", {
+      stage: "payment", version: 8, confirm: true, reason: "Проверка ручного возврата"
+    });
+    assert.equal(rollback.statusCode, 200);
+    assert.equal(rollback.payload.stage, "payment");
+    await bootstrap.query("UPDATE crm_deal_tour SET snapshot=snapshot||'{\"noFlight\":true}'::jsonb WHERE deal_id=$1", [createdDealId]);
+    const flightlessCompleted = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", {
+      stage: "completed", version: 9, confirm: true
+    });
+    assert.equal(flightlessCompleted.statusCode, 200, "A fully paid tour without a flight can complete directly from payment");
+    const stageEvents = await bootstrap.query(
+      "SELECT COUNT(*)::int AS count FROM crm_events WHERE deal_id=$1 AND type='deal_stage_changed'",
+      [createdDealId]
+    );
+    assert.equal(stageEvents.rows[0].count, 7, "Every successful stage transition must be audited");
+
+    const financeDealResponse = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, destination: "Финансовый тест" });
+    assert.equal(financeDealResponse.statusCode, 201);
+    const financeDealId = financeDealResponse.payload.id;
+    const planResponse = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payment-plans", {
+      direction: "customer_to_agency", amount: 10000, dueAt: "2027-01-15T12:00:00.000Z", comment: "Первый платёж"
+    });
+    assert.equal(planResponse.statusCode, 201);
+    const planId = planResponse.payload.id;
+    const paymentResponse = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payments", {
+      direction: "customer_to_agency", planId, amount: 4000, paidAt: "2026-12-13T10:00:00.000Z", method: "card"
+    });
+    assert.equal(paymentResponse.statusCode, 201);
+    const financeAfterPartial = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
+    assert.equal(financeAfterPartial.statusCode, 200);
+    assert.equal(financeAfterPartial.payload.plans[0].status, "partial");
+    assert.equal(financeAfterPartial.payload.plans[0].balance, 6000);
+    assert.equal(financeAfterPartial.payload.customer.balance, 6000);
+    const excessiveRefund = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payments", {
+      direction: "agency_to_customer", amount: 5000, paidAt: "2026-12-13T10:30:00.000Z",
+      method: "bank", reason: "Возврат сверх полученного"
+    });
+    assert.equal(excessiveRefund.statusCode, 422, "Refunds must not exceed the actual received amount");
+    const cancelPaidPlan = await invokeCrm("PATCH", "/api/crm/payment-plans/" + planId, {
+      version: 1, cancel: true, reason: "Попытка отмены оплаченного плана"
+    });
+    assert.equal(cancelPaidPlan.statusCode, 422, "A plan with active payments cannot be cancelled");
+    const refundResponse = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payments", {
+      direction: "agency_to_customer", amount: 1000, paidAt: "2026-12-13T11:00:00.000Z",
+      method: "bank", reason: "Частичный возврат"
+    });
+    assert.equal(refundResponse.statusCode, 201);
+    const financeAfterRefund = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
+    assert.equal(financeAfterRefund.payload.customer.netPaid, 3000);
+    assert.equal(financeAfterRefund.payload.customer.balance, 7000);
+    const blockedVoid = await invokeCrm("POST", "/api/crm/payments/" + paymentResponse.payload.id + "/void", {
+      reason: "Нельзя отменить источник действующего возврата"
+    });
+    assert.equal(blockedVoid.statusCode, 422, "A source payment cannot be voided while active refunds exceed the remaining source amount");
+    const voidRefund = await invokeCrm("POST", "/api/crm/payments/" + refundResponse.payload.id + "/void", {
+      reason: "Возврат внесён ошибочно"
+    });
+    assert.equal(voidRefund.statusCode, 200);
+    const voidPayment = await invokeCrm("POST", "/api/crm/payments/" + paymentResponse.payload.id + "/void", {
+      reason: "Ошибка при внесении платежа"
+    });
+    assert.equal(voidPayment.statusCode, 200);
+    const financeAfterVoid = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
+    assert.equal(financeAfterVoid.payload.plans[0].status, "expected");
+    assert.equal(financeAfterVoid.payload.plans[0].paid, 0);
+    assert.equal(financeAfterVoid.payload.customer.netPaid, 0);
+    const updatedPlan = await invokeCrm("PATCH", "/api/crm/payment-plans/" + planId, {
+      version: 1, amount: 12000, dueAt: "2027-01-20T12:00:00.000Z", comment: "Изменённый план"
+    });
+    assert.equal(updatedPlan.statusCode, 200);
+    await bootstrap.query(
+      "UPDATE crm_deals SET stage='awaiting_departure',sale_amount=10000,version=1 WHERE id=$1 AND organization_id=$2",
+      [financeDealId, crmOrg]
+    );
+    const saleIncrease = await invokeCrm("PATCH", "/api/crm/deals/" + financeDealId, {
+      version: 1, saleAmount: 12000
+    });
+    assert.equal(saleIncrease.statusCode, 200);
+    assert.equal(saleIncrease.payload.stage, "booking", "Increasing sale amount with no remaining customer payments must return awaiting-departure deal to booking");
+    const financeEvents = await bootstrap.query(
+      "SELECT COUNT(*)::int AS count FROM crm_events WHERE deal_id=$1 AND type IN ('payment_plan_created','payment_recorded','payment_voided','payment_plan_updated')",
+      [financeDealId]
+    );
+    assert.equal(financeEvents.rows[0].count, 6, "Financial operations must be recorded in the CRM event history");
+
+    // Automatic customer stage progression: booking -> payment -> awaiting departure, and rollback after a void.
+    const autoStageDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, destination: "Автоэтапы" });
+    assert.equal(autoStageDeal.statusCode, 201);
+    const autoStageDealId = autoStageDeal.payload.id;
+    await bootstrap.query(
+      "UPDATE crm_deals SET stage='booking',sale_amount=10000,date_from='2030-06-01',date_to='2030-06-10' WHERE id=$1 AND organization_id=$2",
+      [autoStageDealId, crmOrg]
+    );
+    const firstCustomerPayment = await invokeCrm("POST", "/api/crm/deals/" + autoStageDealId + "/payments", {
+      direction: "customer_to_agency", amount: 4000, paidAt: "2026-12-13T10:00:00.000Z", method: "card"
+    });
+    assert.equal(firstCustomerPayment.statusCode, 201);
+    assert.equal(firstCustomerPayment.payload.stage, "payment", "The first customer payment must move a booked deal to payment");
+    const finalCustomerPayment = await invokeCrm("POST", "/api/crm/deals/" + autoStageDealId + "/payments", {
+      direction: "customer_to_agency", amount: 6000, paidAt: "2026-12-13T11:00:00.000Z", method: "card"
+    });
+    assert.equal(finalCustomerPayment.statusCode, 201);
+    assert.equal(finalCustomerPayment.payload.stage, "awaiting_departure", "Full customer payment must move the deal to awaiting departure");
+    const voidAfterFullPayment = await invokeCrm("POST", "/api/crm/payments/" + finalCustomerPayment.payload.id + "/void", {
+      reason: "Платёж внесён ошибочно"
+    });
+    assert.equal(voidAfterFullPayment.statusCode, 200);
+    assert.equal(voidAfterFullPayment.payload.stage, "payment", "Voiding a payment after awaiting departure must return the deal to payment");
+    const autoStageRow = await bootstrap.query("SELECT stage FROM crm_deals WHERE id=$1", [autoStageDealId]);
+    assert.equal(autoStageRow.rows[0].stage, "payment");
+
+    const fullAtOnceDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, destination: "Полная оплата сразу" });
+    await bootstrap.query(
+      "UPDATE crm_deals SET stage='booking',sale_amount=5000,date_from='2030-07-01',date_to='2030-07-05' WHERE id=$1 AND organization_id=$2",
+      [fullAtOnceDeal.payload.id, crmOrg]
+    );
+    const fullAtOncePayment = await invokeCrm("POST", "/api/crm/deals/" + fullAtOnceDeal.payload.id + "/payments", {
+      direction: "customer_to_agency", amount: 5000, paidAt: "2026-12-13T12:00:00.000Z", method: "cash"
+    });
+    assert.equal(fullAtOncePayment.payload.stage, "awaiting_departure", "A single full payment on a booked deal must go straight to awaiting departure");
+
+    // A tour without a flight skips «Ожидает вылета»: full payment completes it, a void reopens it.
+    const noFlightDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, destination: "Санаторий без перелёта" });
+    const noFlightDealId = noFlightDeal.payload.id;
+    await bootstrap.query(
+      "UPDATE crm_deals SET stage='booking',sale_amount=8000,date_from='2030-08-01',date_to='2030-08-10' WHERE id=$1 AND organization_id=$2",
+      [noFlightDealId, crmOrg]
+    );
+    await bootstrap.query(
+      "INSERT INTO crm_deal_tour(id,organization_id,deal_id,snapshot) VALUES($1,$2,$3,$4::jsonb)",
+      ["ci-crm-noflight-tour-" + process.pid, crmOrg, noFlightDealId, JSON.stringify({ hotel: "Санаторий", noFlight: true })]
+    );
+    const noFlightFirst = await invokeCrm("POST", "/api/crm/deals/" + noFlightDealId + "/payments", {
+      direction: "customer_to_agency", amount: 3000, paidAt: "2026-12-13T10:00:00.000Z", method: "card"
+    });
+    assert.equal(noFlightFirst.payload.stage, "payment");
+    const noFlightRow = await bootstrap.query("SELECT version FROM crm_deals WHERE id=$1", [noFlightDealId]);
+    const noFlightAwaiting = await invokeCrm("POST", "/api/crm/deals/" + noFlightDealId + "/stage", {
+      stage: "awaiting_departure", version: noFlightRow.rows[0].version
+    });
+    assert.equal(noFlightAwaiting.statusCode, 422, "A tour without a flight must not enter awaiting departure");
+    assert.equal(noFlightAwaiting.payload.code, "TOUR_WITHOUT_FLIGHT");
+    const noFlightFinal = await invokeCrm("POST", "/api/crm/deals/" + noFlightDealId + "/payments", {
+      direction: "customer_to_agency", amount: 5000, paidAt: "2026-12-13T11:00:00.000Z", method: "card"
+    });
+    assert.equal(noFlightFinal.payload.stage, "completed", "Full payment must complete a tour without a flight");
+    const noFlightDetail = await invokeCrm("GET", "/api/crm/deals/" + noFlightDealId);
+    assert.equal(noFlightDetail.payload.hasFlight, false);
+    const noFlightVoid = await invokeCrm("POST", "/api/crm/payments/" + noFlightFinal.payload.id + "/void", { reason: "Ошибочный платёж" });
+    assert.equal(noFlightVoid.payload.stage, "payment", "Voiding a payment must reopen a completed tour without a flight before the trip ends");
+
+    // Overdue plans and overpayment are computed from actual payments linked to the plan.
+    const overduePlan = await invokeCrm("POST", "/api/crm/deals/" + autoStageDealId + "/payment-plans", {
+      direction: "customer_to_agency", amount: 6000, dueAt: "2026-01-01T12:00:00.000Z"
+    });
+    assert.equal(overduePlan.statusCode, 201);
+    const overdueFinance = await invokeCrm("GET", "/api/crm/deals/" + autoStageDealId + "/finance");
+    assert.equal(overdueFinance.payload.customer.overdue, true, "An unpaid customer plan past its due date must be overdue");
+    const overduePlanRow = overdueFinance.payload.plans.find(plan => plan.id === overduePlan.payload.id);
+    assert.equal(overduePlanRow.overpayment, 0, "Overpayment must be a number, not NaN");
+    await invokeCrm("POST", "/api/crm/deals/" + autoStageDealId + "/payments", {
+      direction: "customer_to_agency", planId: overduePlan.payload.id, amount: 6500, paidAt: "2026-12-13T13:00:00.000Z", method: "card"
+    });
+    const paidOverdueFinance = await invokeCrm("GET", "/api/crm/deals/" + autoStageDealId + "/finance");
+    assert.equal(paidOverdueFinance.payload.customer.overdue, false, "A paid plan must not stay overdue");
+    assert.equal(paidOverdueFinance.payload.plans.find(plan => plan.id === overduePlan.payload.id).overpayment, 500);
+
+    // A successful collection email moves a new lead to "collection sent" and links the collection.
+    const { recordCollectionSent } = require("../crm/collection-sent");
+    const emailDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, destination: "Отправка подборки" });
+    await bootstrap.query("UPDATE crm_deals SET updated_at=NOW()+INTERVAL '1 day' WHERE id=$1", [emailDeal.payload.id]);
+    const emailShareId = "ci-crm-email-share-" + process.pid;
+    await bootstrap.query(
+      "INSERT INTO analytics_shares(id,organization_id,client_id,payload) VALUES($1,$2,$3,'{}'::jsonb)",
+      [emailShareId, crmOrg, crmClient]
+    );
+    const emailResult = await recordCollectionSent(bootstrap, {
+      organizationId: crmOrg, clientId: crmClient, shareId: emailShareId, collectionId: null,
+      title: "Тестовая подборка", actorId: crmUser, recipient: "client@example.test"
+    });
+    assert.equal(emailResult.dealId, emailDeal.payload.id);
+    assert.equal(emailResult.stageChanged, true);
+    const emailDealRow = await bootstrap.query("SELECT stage,version FROM crm_deals WHERE id=$1", [emailDeal.payload.id]);
+    assert.equal(emailDealRow.rows[0].stage, "collection_sent", "Emailing a collection must move a new lead to collection sent");
+    const emailLink = await bootstrap.query("SELECT channel FROM crm_deal_collections WHERE deal_id=$1 AND share_id=$2", [emailDeal.payload.id, emailShareId]);
+    assert.equal(emailLink.rows[0].channel, "email");
+    const repeatEmail = await recordCollectionSent(bootstrap, {
+      organizationId: crmOrg, clientId: crmClient, shareId: emailShareId, collectionId: null,
+      title: "Тестовая подборка", actorId: crmUser, recipient: "client@example.test"
+    });
+    assert.equal(repeatEmail.stageChanged, false, "A repeated email must not change the stage again");
+
+    const operatorPlan = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payment-plans", {
+      direction: "agency_to_operator", amount: 3000, dueAt: "2027-01-18T12:00:00.000Z"
+    });
+    assert.equal(operatorPlan.statusCode, 201);
+    const operatorPayment = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payments", {
+      direction: "agency_to_operator", planId: operatorPlan.payload.id, amount: 1000,
+      paidAt: "2026-12-13T12:00:00.000Z", method: "bank"
+    });
+    assert.equal(operatorPayment.statusCode, 201);
+    assert.equal(operatorPayment.payload.stage, "booking", "Operator payments must not change the deal stage");
+    const operatorFinance = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
+    assert.equal(operatorFinance.payload.operator.balance, 2000);
+    assert.equal(operatorFinance.payload.commission.expected, 9000);
+    assert.equal(operatorFinance.payload.operatorSettlement.closed, false);
+    const closeWithoutConfirm = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/operator-settlement/close", {
+      finalAmount: 2500
+    });
+    assert.equal(closeWithoutConfirm.statusCode, 422, "Operator settlement closure requires explicit confirmation");
+    const closedSettlement = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/operator-settlement/close", {
+      finalAmount: 2500, confirm: true, comment: "Итог по акту оператора"
+    });
+    assert.equal(closedSettlement.statusCode, 200);
+    const closedFinance = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
+    assert.equal(closedFinance.payload.operatorSettlement.closed, true);
+    assert.equal(closedFinance.payload.operatorSettlement.finalAmount, 2500);
+    assert.equal(closedFinance.payload.commission.actual, 9500);
+    assert.equal(closedFinance.payload.commission.actualConfirmed, true);
+    const operatorPaymentWithoutReopenReason = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payments", {
+      direction: "agency_to_operator", planId: operatorPlan.payload.id, amount: 1000,
+      paidAt: "2026-12-13T13:00:00.000Z", method: "bank"
+    });
+    assert.equal(operatorPaymentWithoutReopenReason.statusCode, 422, "Operator payment after settlement closure requires a reopen reason");
+    const operatorPaymentAfterClose = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payments", {
+      direction: "agency_to_operator", planId: operatorPlan.payload.id, amount: 1000,
+      paidAt: "2026-12-13T13:00:00.000Z", method: "bank",
+      settlementReopenReason: "Доплата по уточнённому счёту оператора"
+    });
+    assert.equal(operatorPaymentAfterClose.statusCode, 201);
+    const reopenedFinance = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
+    assert.equal(reopenedFinance.payload.operatorSettlement.closed, false);
+    assert.equal(reopenedFinance.payload.commission.actual, null);
+    assert.equal(reopenedFinance.payload.commission.actualConfirmed, false);
+    const settlementEvents = await bootstrap.query(
+      "SELECT id,type,payload,created_at FROM crm_events WHERE deal_id=$1 AND type IN ('operator_settlement_closed','operator_settlement_reopened') ORDER BY created_at,id",
+      [financeDealId]
+    );
+    assert.deepEqual(settlementEvents.rows.map(row => row.type), ["operator_settlement_closed","operator_settlement_reopened"]);
+    assert.equal(settlementEvents.rows[0].payload.calculationVersion, closedSettlement.payload.version);
+    assert.equal(settlementEvents.rows[1].payload.previousClose.amount, 2500);
+    assert.equal(settlementEvents.rows[1].payload.previousCloseEventId, settlementEvents.rows[0].id);
+    assert.equal(settlementEvents.rows[1].payload.reopenedBy, crmUser);
+    assert.ok(settlementEvents.rows[1].created_at instanceof Date || settlementEvents.rows[1].created_at);
+    const closeAgain = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/operator-settlement/close", {
+      finalAmount: 2600, confirm: true
+    });
+    assert.equal(closeAgain.statusCode, 200);
+    const manualReopen = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/operator-settlement/reopen", {
+      reason: "Проверка итогового акта"
+    });
+    assert.equal(manualReopen.statusCode, 200);
+    const fullSettlementHistory = await bootstrap.query(
+      "SELECT id,type,payload,created_at FROM crm_events WHERE deal_id=$1 AND type IN ('operator_settlement_closed','operator_settlement_reopened') ORDER BY created_at,id",
+      [financeDealId]
+    );
+    assert.deepEqual(fullSettlementHistory.rows.map(row => row.type), [
+      "operator_settlement_closed","operator_settlement_reopened","operator_settlement_closed","operator_settlement_reopened"
+    ]);
+    assert.equal(fullSettlementHistory.rows[3].payload.previousCloseEventId, fullSettlementHistory.rows[2].id);
+    assert.equal(fullSettlementHistory.rows[3].payload.previousClose.amount, 2600);
+    assert.equal(fullSettlementHistory.rows[3].payload.reopenedBy, crmUser);
+    assert.ok(fullSettlementHistory.rows[3].created_at);
+    const closeBeforeOperatorRefund = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/operator-settlement/close", {
+      finalAmount: 2550, confirm: true
+    });
+    assert.equal(closeBeforeOperatorRefund.statusCode, 200);
+    const operatorRefundAfterClose = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payments", {
+      direction: "operator_to_agency", amount: 500, paidAt: "2026-12-13T14:00:00.000Z",
+      method: "bank", reason: "Возврат части оплаты оператором"
+    });
+    assert.equal(operatorRefundAfterClose.statusCode, 201);
+    const reopenedAfterOperatorRefund = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
+    assert.equal(reopenedAfterOperatorRefund.payload.operatorSettlement.closed, false);
+    assert.equal(reopenedAfterOperatorRefund.payload.commission.actual, null);
+    const refundReopenEvent = await bootstrap.query(
+      "SELECT payload FROM crm_events WHERE deal_id=$1 AND type='operator_settlement_reopened' ORDER BY created_at DESC LIMIT 1",
+      [financeDealId]
+    );
+    assert.equal(refundReopenEvent.rows[0].payload.action, "operator_refund_recorded");
+    assert.equal(refundReopenEvent.rows[0].payload.reason, "Возврат части оплаты оператором");
+    const closeBeforeRetentionChange = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/operator-settlement/close", {
+      finalAmount: 2500, confirm: true
+    });
+    assert.equal(closeBeforeRetentionChange.statusCode, 200);
+    const dealBeforeRetentionChange = await invokeCrm("GET", "/api/crm/deals/" + financeDealId);
+    const retentionChangeWithoutReason = await invokeCrm("PATCH", "/api/crm/deals/" + financeDealId, {
+      version: dealBeforeRetentionChange.payload.version,
+      retentionAmount: 6000
+    });
+    assert.equal(retentionChangeWithoutReason.statusCode, 422);
+    const retentionChange = await invokeCrm("PATCH", "/api/crm/deals/" + financeDealId, {
+      version: dealBeforeRetentionChange.payload.version,
+      retentionAmount: 6000,
+      settlementReopenReason: "Уточнена сумма удержания при отказе"
+    });
+    assert.equal(retentionChange.statusCode, 200);
+    const financeAfterRetentionChange = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
+    assert.equal(financeAfterRetentionChange.payload.operatorSettlement.closed, false);
+    assert.equal(financeAfterRetentionChange.payload.commission.actual, null);
+
+    await processInboxItem(store.pool, { id: crmInboxId, organization_id: crmOrg, attempts: 1 });
+    const processedInbox = await bootstrap.query("SELECT status,processed_at FROM crm_inbox WHERE id=$1", [crmInboxId]);
+    assert.equal(processedInbox.rows[0].status, "processed", "Inbox worker must mark a successfully processed request");
+    assert.ok(processedInbox.rows[0].processed_at, "Inbox worker must record processing time");
+    const inboxDeals = await bootstrap.query("SELECT COUNT(*)::int AS count FROM crm_deals WHERE organization_id=$1 AND source='website_request'", [crmOrg]);
+    assert.equal(inboxDeals.rows[0].count, 1, "A public request must create one CRM deal");
+    const inboxTasks = await bootstrap.query("SELECT COUNT(*)::int AS count FROM crm_tasks WHERE organization_id=$1 AND source='inbox'", [crmOrg]);
+    assert.equal(inboxTasks.rows[0].count, 1, "A public request must create one contact task");
+    await processInboxItem(store.pool, { id: crmInboxId, organization_id: crmOrg, attempts: 2 });
+    const inboxDealsAfterRepeat = await bootstrap.query("SELECT COUNT(*)::int AS count FROM crm_deals WHERE organization_id=$1 AND source='website_request'", [crmOrg]);
+    assert.equal(inboxDealsAfterRepeat.rows[0].count, 1, "Reprocessing a completed inbox item must not create duplicate deals");
+
+    const shareClientColumn = await bootstrap.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='analytics_shares' AND column_name='client_id'"
+    );
+    assert.equal(shareClientColumn.rowCount, 1, "Analytics shares must support a nullable client_id");
+    const crmManagerId = "ci-crm-manager-" + process.pid;
+    const otherManagerId = "ci-crm-other-manager-" + process.pid;
+    await bootstrap.query("INSERT INTO users(id,organization_id,role,payload) VALUES($1,$2,'manager','{}'::jsonb),($3,$2,'manager','{}'::jsonb)",
+      [crmManagerId, crmOrg, otherManagerId]);
+    await bootstrap.query(
+      "INSERT INTO crm_settings(id,organization_id,manager_permissions,managers_can_view_all_deals) VALUES($1,$2,$3::jsonb,FALSE)",
+      ["ci-crm-settings-" + process.pid, crmOrg, JSON.stringify({ operator_payments: false, refunds: false, close_operator_settlement: false, manage_inbox: false })]
+    );
+    const managerDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, managerId: crmManagerId, destination: "Сделка менеджера" });
+    const unassignedDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, destination: "Неназначенная сделка" });
+    const otherManagerDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, managerId: otherManagerId, destination: "Чужая сделка" });
+    assert.equal(managerDeal.statusCode, 201);
+    assert.equal(unassignedDeal.statusCode, 201);
+    assert.equal(otherManagerDeal.statusCode, 201);
+    activeCrmUser = { id: crmManagerId, role: "manager" };
+    const managerDeals = await invokeCrm("GET", "/api/crm/deals");
+    const managerDealIds = managerDeals.payload.items.map(item => item.id);
+    assert.ok(managerDealIds.includes(managerDeal.payload.id), "Manager must see assigned deals");
+    assert.ok(managerDealIds.includes(unassignedDeal.payload.id), "Manager must see unassigned deals");
+    assert.ok(!managerDealIds.includes(otherManagerDeal.payload.id), "Manager must not see another manager's deal by default");
+    const hiddenFinance = await invokeCrm("GET", "/api/crm/deals/" + otherManagerDeal.payload.id + "/finance");
+    assert.equal(hiddenFinance.statusCode, 404, "Manager must not access another manager's finance");
+    const operatorPaymentDenied = await invokeCrm("POST", "/api/crm/deals/" + managerDeal.payload.id + "/payments", {
+      direction: "agency_to_operator", amount: 1000, paidAt: new Date().toISOString(), method: "bank"
+    });
+    assert.equal(operatorPaymentDenied.statusCode, 403, "Operator payments require explicit manager permission");
+    const refundDenied = await invokeCrm("POST", "/api/crm/deals/" + managerDeal.payload.id + "/payments", {
+      direction: "agency_to_customer", amount: 100, paidAt: new Date().toISOString(), method: "bank", reason: "Тест запрета возврата"
+    });
+    assert.equal(refundDenied.statusCode, 403, "Refunds require explicit manager permission");
+    const inboxDenied = await invokeCrm("GET", "/api/crm/inbox");
+    assert.equal(inboxDenied.statusCode, 403, "Inbox review requires explicit manager permission");
+    const managerSettingsDenied = await invokeCrm("GET", "/api/crm/settings");
+    assert.equal(managerSettingsDenied.statusCode, 403, "Organization CRM settings are admin-only");
+    const settlementDenied = await invokeCrm("POST", "/api/crm/deals/" + managerDeal.payload.id + "/operator-settlement/close", {
+      finalAmount: 0, confirm: true
+    });
+    assert.equal(settlementDenied.statusCode, 403, "Operator settlement closure requires explicit manager permission");
+    const taskAssignOtherManager = await invokeCrm("POST", "/api/crm/tasks", {
+      dealId: managerDeal.payload.id, assigneeId: otherManagerId, type: "call", text: "Запрет назначения другому менеджеру"
+    });
+    assert.equal(taskAssignOtherManager.statusCode, 403, "Managers may not assign tasks to other managers");
+    const unassignedTask = await invokeCrm("POST", "/api/crm/tasks", {
+      dealId: unassignedDeal.payload.id, type: "call", text: "Взять задачу неназначенной сделки"
+    });
+    assert.equal(unassignedTask.statusCode, 201);
+    assert.equal(unassignedTask.payload.assigneeId, crmManagerId);
+    const claimedTask = await invokeCrm("PATCH", "/api/crm/tasks/" + unassignedTask.payload.id, {
+      version: 1, completed: true
+    });
+    assert.equal(claimedTask.statusCode, 200);
+    const claimedDeal = await bootstrap.query("SELECT manager_id FROM crm_deals WHERE id=$1", [unassignedDeal.payload.id]);
+    assert.equal(claimedDeal.rows[0].manager_id, crmManagerId, "Taking an unassigned deal task must assign the deal to the manager");
+    const managerOwnPayment = await invokeCrm("POST", "/api/crm/deals/" + managerDeal.payload.id + "/payments", {
+      direction: "customer_to_agency", amount: 1000, paidAt: new Date().toISOString(), method: "card"
+    });
+    assert.equal(managerOwnPayment.statusCode, 201, "A manager may record a customer payment in their own deal");
+    const managerVoidDenied = await invokeCrm("POST", "/api/crm/payments/" + managerOwnPayment.payload.id + "/void", { reason: "Попытка отмены менеджером" });
+    assert.equal(managerVoidDenied.statusCode, 403, "Only an administrator may void payments");
+    const managerDealVersion = (await bootstrap.query("SELECT version FROM crm_deals WHERE id=$1", [managerDeal.payload.id])).rows[0].version;
+    const managerReassignDenied = await invokeCrm("PATCH", "/api/crm/deals/" + managerDeal.payload.id, { version: managerDealVersion, managerId: otherManagerId });
+    assert.equal(managerReassignDenied.statusCode, 403, "A manager may not hand their deal to another manager");
+    const takeUnassigned = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, destination: "Взять на себя" });
+    assert.equal(takeUnassigned.statusCode, 201);
+    assert.equal(takeUnassigned.payload.managerId, crmManagerId, "Deals created by a manager are assigned to that manager");
+    activeCrmUser = { id: crmUser, role: "admin" };
+    const adminUnassigned = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, destination: "Неназначенная для взятия" });
+    activeCrmUser = { id: crmManagerId, role: "manager" };
+    const claimDeal = await invokeCrm("PATCH", "/api/crm/deals/" + adminUnassigned.payload.id, { version: 1, managerId: crmManagerId });
+    assert.equal(claimDeal.statusCode, 200, "A manager may take an unassigned deal");
+    assert.equal(claimDeal.payload.managerId, crmManagerId);
+    activeCrmUser = { id: crmUser, role: "admin" };
+    const managerTaskForHandover = await bootstrap.query(
+      "INSERT INTO crm_tasks(id,organization_id,deal_id,assignee_id,type,text) VALUES($1,$2,$3,$4,'call','Передаётся вместе со сделкой') RETURNING id",
+      ["ci-crm-handover-task-" + process.pid, crmOrg, managerDeal.payload.id, crmManagerId]
+    );
+    const reassignVersion = (await bootstrap.query("SELECT version FROM crm_deals WHERE id=$1", [managerDeal.payload.id])).rows[0].version;
+    const adminReassign = await invokeCrm("PATCH", "/api/crm/deals/" + managerDeal.payload.id, { version: reassignVersion, managerId: otherManagerId });
+    assert.equal(adminReassign.statusCode, 200, "An administrator may change the responsible manager");
+    assert.equal(adminReassign.payload.managerId, otherManagerId);
+    const handedTask = await bootstrap.query("SELECT assignee_id FROM crm_tasks WHERE id=$1", [managerTaskForHandover.rows[0].id]);
+    assert.equal(handedTask.rows[0].assignee_id, otherManagerId, "Open tasks of the previous manager follow the deal");
+    const managerChangeEvents = await bootstrap.query("SELECT COUNT(*)::int AS count FROM crm_events WHERE deal_id=$1 AND type='deal_manager_changed'", [managerDeal.payload.id]);
+    assert.equal(managerChangeEvents.rows[0].count, 1, "Manager changes must be audited");
+    const adminVoid = await invokeCrm("POST", "/api/crm/payments/" + managerOwnPayment.payload.id + "/void", { reason: "Отмена администратором" });
+    assert.equal(adminVoid.statusCode, 200, "An administrator may void payments");
+    activeCrmUser = { id: crmManagerId, role: "manager" };
+    activeCrmUser = { id: crmUser, role: "admin" };
+    await bootstrap.query("UPDATE users SET payload=jsonb_set(COALESCE(payload,'{}'::jsonb),'{disabled}','true'::jsonb) WHERE id=$1 AND organization_id=$2", [otherManagerId, crmOrg]);
+    const disabledManagerAssignment = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, managerId: otherManagerId });
+    assert.equal(disabledManagerAssignment.statusCode, 400, "Disabled managers must not receive new CRM deals");
+
+    const tasksList = await invokeCrm("GET", "/api/crm/tasks");
+    assert.equal(tasksList.statusCode, 200);
+    const listedDealTask = tasksList.payload.items.find(task => task.deal_id);
+    assert.ok(listedDealTask, "Task list includes deal tasks");
+    assert.ok(typeof listedDealTask.client_name === "string" && listedDealTask.client_name.length > 0, "Task list carries the client name for the task row");
+    assert.ok("destination" in listedDealTask, "Task list carries the deal destination for the task row");
+    const todayResponse = await invokeCrm("GET", "/api/crm/today");
+    assert.equal(todayResponse.statusCode, 200);
+
+    // Deal list filters and kanban signals (opens, unopened collections, next task, customer payment due).
+    const signalDeal = await invokeCrm("POST", "/api/crm/deals", {
+      clientId: crmClient, destination: "Сигнальные Мальдивы", dateFrom: "2027-03-05", dateTo: "2027-03-15", source: "website"
+    });
+    assert.equal(signalDeal.statusCode, 201);
+    const signalDealId = signalDeal.payload.id;
+    const signalShareId = "ci-crm-signal-share-" + process.pid;
+    await bootstrap.query(
+      "INSERT INTO analytics_shares(id,organization_id,client_id,payload) VALUES($1,$2,$3,'{}'::jsonb)",
+      [signalShareId, crmOrg, crmClient]
+    );
+    await bootstrap.query(
+      "INSERT INTO crm_deal_collections(id,organization_id,deal_id,client_id,share_id,title_snapshot,channel,sent_at) VALUES($1,$2,$3,$4,$5,'Мальдивы','email',NOW()-INTERVAL '3 days')",
+      ["ci-crm-signal-link-" + process.pid, crmOrg, signalDealId, crmClient, signalShareId]
+    );
+    const filteredBefore = await invokeCrm("GET", "/api/crm/deals?destination=" + encodeURIComponent("сигнальные") + "&scope=active");
+    assert.equal(filteredBefore.statusCode, 200);
+    assert.deepEqual(filteredBefore.payload.items.map(item => item.id), [signalDealId], "Destination filter must be case-insensitive");
+    assert.equal(filteredBefore.payload.items[0].signals.shareViews, 0);
+    assert.ok(filteredBefore.payload.items[0].signals.lastSentAt, "Deal list must expose the last collection send time");
+    const unopenedToday = await invokeCrm("GET", "/api/crm/today");
+    assert.ok(unopenedToday.payload.signals.some(signal => signal.type === "share_not_opened" && signal.deal_id === signalDealId),
+      "A collection unopened for 48 hours must appear as a today signal");
+    for (let index = 0; index < 3; index += 1) {
+      await bootstrap.query(
+        "INSERT INTO analytics_events(id,share_id,organization_id,event_type,created_at,payload) VALUES($1,$2,$3,'page_view',NOW()-($4||' hours')::interval,'{}'::jsonb)",
+        ["ci-crm-signal-view-" + process.pid + "-" + index, signalShareId, crmOrg, String(index + 1)]
+      );
+    }
+    await bootstrap.query(
+      "INSERT INTO analytics_events(id,share_id,organization_id,event_type,created_at,payload) VALUES($1,$2,$3,'page_view',NOW(),$4::jsonb)",
+      ["ci-crm-signal-staff-view-" + process.pid, signalShareId, crmOrg, JSON.stringify({ viewerUserId: crmUser })]
+    );
+    const tasksBeforeSignal = await invokeCrm("POST", "/api/crm/tasks", { dealId: signalDealId, type: "call", text: "Позвонить по Мальдивам", dueAt: new Date(Date.now() + 86400000).toISOString() });
+    assert.equal(tasksBeforeSignal.statusCode, 201);
+    const filteredAfter = await invokeCrm("GET", "/api/crm/deals?departureFrom=2027-03-01&departureTo=2027-03-31&source=website");
+    const signalItem = filteredAfter.payload.items.find(item => item.id === signalDealId);
+    assert.ok(signalItem, "Departure and source filters must keep matching deals");
+    assert.equal(signalItem.signals.shareViews, 3, "Staff views must not count as client opens");
+    assert.equal(signalItem.signals.shareViews24h, 3);
+    assert.equal(signalItem.signals.nextTask.text, "Позвонить по Мальдивам");
+    const outsideRange = await invokeCrm("GET", "/api/crm/deals?departureFrom=2027-04-01");
+    assert.ok(!outsideRange.payload.items.some(item => item.id === signalDealId), "Departure filter must exclude earlier departures");
+    const otherSource = await invokeCrm("GET", "/api/crm/deals?source=instagram");
+    assert.ok(!otherSource.payload.items.some(item => item.id === signalDealId));
+    const unassigned = await invokeCrm("GET", "/api/crm/deals?manager=none");
+    assert.ok(unassigned.payload.items.every(item => !item.managerId), "manager=none must return only unassigned deals");
+    const badDepartureFilter = await invokeCrm("GET", "/api/crm/deals?departureFrom=03.05.2027");
+    assert.equal(badDepartureFilter.statusCode, 400);
+    const openedToday = await invokeCrm("GET", "/api/crm/today");
+    const manyOpens = openedToday.payload.signals.find(signal => signal.type === "share_many_opens" && signal.deal_id === signalDealId);
+    assert.ok(manyOpens, "Three client opens within 24 hours must appear as a today signal");
+    assert.ok(!openedToday.payload.signals.some(signal => signal.type === "share_not_opened" && signal.deal_id === signalDealId));
+    const signalTask = openedToday.payload.tasks.find(task => task.deal_id === signalDealId);
+    assert.equal(signalTask && signalTask.destination, "Сигнальные Мальдивы", "Today tasks must carry deal context");
+
+    // Client card overview: purchases count only booked and later deals, collections carry client reaction.
+    await bootstrap.query("UPDATE crm_deals SET stage='completed',sale_amount=30000 WHERE id=$1", [signalDealId]);
+    const overview = await invokeCrm("GET", "/api/crm/clients/" + crmClient + "/overview");
+    assert.equal(overview.statusCode, 200);
+    const purchasedDeals = (await bootstrap.query(
+      "SELECT COUNT(*)::int AS n,COALESCE(SUM(sale_amount),0)::bigint AS total FROM crm_deals WHERE organization_id=$1 AND client_id=$2 AND stage IN ('booking','payment','awaiting_departure','completed')",
+      [crmOrg, crmClient]
+    )).rows[0];
+    assert.equal(overview.payload.stats.purchases, purchasedDeals.n);
+    assert.equal(overview.payload.stats.total, Number(purchasedDeals.total));
+    assert.equal(overview.payload.stats.averageCheck, Math.round(Number(purchasedDeals.total) / purchasedDeals.n));
+    assert.ok(overview.payload.deals.some(item => item.id === signalDealId && item.stage === "completed"));
+    const signalCollection = overview.payload.collections.find(item => item.shareId === signalShareId);
+    assert.equal(signalCollection.views, 3, "Client card must count only client opens");
+    assert.equal(signalCollection.ledToPurchase, true, "A collection linked to a purchased deal must be marked as leading to purchase");
+    const missingOverview = await invokeCrm("GET", "/api/crm/clients/missing-client/overview");
+    assert.equal(missingOverview.statusCode, 404);
+
+    // Duplicate clients: "8 900…" and "+7 900…" are the same phone; soft hints while typing, hard block on create.
+    const dupCreated = await invokeCrm("POST", "/api/crm/clients", { name: "Дубль Тестовый", phone: "+7 (911) 555-44-33", email: "dup@example.test" });
+    assert.equal(dupCreated.statusCode, 201);
+    const dupByEightPrefix = await invokeCrm("POST", "/api/crm/clients", { name: "Другое имя", phone: "8 911 555 44 33" });
+    assert.equal(dupByEightPrefix.statusCode, 409, "A phone with 8 instead of +7 must be treated as the same client");
+    assert.equal(dupByEightPrefix.payload.clientId, dupCreated.payload.id, "The duplicate error must point to the existing client");
+    const dupHints = await invokeCrm("GET", "/api/crm/clients/duplicates?phone=" + encodeURIComponent("8-911-555-44-33"));
+    assert.deepEqual(dupHints.payload.items.map(item => [item.id, item.match]), [[dupCreated.payload.id, "phone"]]);
+    const nameHints = await invokeCrm("GET", "/api/crm/clients/duplicates?name=" + encodeURIComponent("дубль тестовый"));
+    assert.ok(nameHints.payload.items.some(item => item.id === dupCreated.payload.id && item.match === "name"));
+    const shortHints = await invokeCrm("GET", "/api/crm/clients/duplicates?phone=12");
+    assert.deepEqual(shortHints.payload.items, [], "Too short input must not return hints");
+    const nameSearch = await invokeCrm("GET", "/api/crm/clients?q=" + encodeURIComponent("дубль"));
+    assert.deepEqual(nameSearch.payload.items.map(item => item.id), [dupCreated.payload.id], "A name search must not match every phone");
+    const settingsResponse = await invokeCrm("GET", "/api/crm/settings");
+    assert.equal(settingsResponse.statusCode, 200);
+    const settingsUpdate = await invokeCrm("PUT", "/api/crm/settings", {
+      version: settingsResponse.payload.version, managersCanViewAllDeals: false,
+      managerPermissions: { operator_payments: false, refunds: false, close_operator_settlement: false, manage_inbox: true },
+      signalThresholds: { debt_before_departure_days: 10 }, lossReasons: ["Цена", "Не подошли даты"],
+      notifications: { email: true }
+    });
+    assert.equal(settingsUpdate.statusCode, 200);
+    assert.equal(settingsUpdate.payload.signalThresholds.debt_before_departure_days, 10);
+    const draftKey = "550e8400-e29b-41d4-a716-446655440000";
+    const savedDraft = await invokeCrm("PUT", "/api/crm/drafts", {
+      entityType: "deal", entityId: createdDealId, draftKey, version: 0,
+      payload: { destination: "Черновик", passportNumber: "1234567890", paymentDetails: { cardNumber: "4111111111111111" } }
+    });
+    assert.equal(savedDraft.statusCode, 200);
+    assert.equal(savedDraft.payload.version, 1);
+    assert.equal(savedDraft.payload.payload.passportNumber, undefined);
+    assert.equal(savedDraft.payload.payload.paymentDetails, undefined);
+    const loadedDraft = await invokeCrm("GET", "/api/crm/drafts?draft_key=" + draftKey);
+    assert.equal(loadedDraft.statusCode, 200);
+    assert.equal(loadedDraft.payload.draft_payload.destination, "Черновик");
+    const deletedDraft = await invokeCrm("DELETE", "/api/crm/drafts/" + savedDraft.payload.id);
+    assert.equal(deletedDraft.statusCode, 200);
+    const reportsResponse = await invokeCrm("GET", "/api/crm/reports/summary?from=2026-01-01&to=2027-12-31");
+    assert.equal(reportsResponse.statusCode, 200);
+    assert.ok(reportsResponse.payload.activity.applications >= 1);
+    assert.ok(reportsResponse.payload.sales.deals >= 1);
+    const reportsCsv = await invokeCrm("GET", "/api/crm/reports/summary?format=csv");
+    assert.equal(reportsCsv.statusCode, 200);
+    assert.match(reportsCsv.payload.csv, /Сумма продаж/);
+
+    const inboxIdForReview = "ci-crm-review-" + process.pid;
+    await bootstrap.query(
+      "INSERT INTO crm_inbox(id,organization_id,request_id,dedupe_key,payload,status,next_attempt_at) VALUES($1,$2,$3,$4,$5::jsonb,'manual_review',NULL)",
+      [inboxIdForReview, crmOrg, "ci-review-request-" + process.pid, "ci-review-dedupe-" + process.pid, JSON.stringify({ client: { name: "Заявка на разбор", phone: "+7 900 000 00 09" } })]
+    );
+    const inboxList = await invokeCrm("GET", "/api/crm/inbox?status=manual_review");
+    assert.ok(inboxList.payload.items.some(item => item.id === inboxIdForReview));
+    const inboxDetailResponse = await invokeCrm("GET", "/api/crm/inbox/" + inboxIdForReview);
+    assert.equal(inboxDetailResponse.statusCode, 200);
+    const retryInboxResponse = await invokeCrm("POST", "/api/crm/inbox/" + inboxIdForReview + "/retry", { version: 1 });
+    assert.equal(retryInboxResponse.statusCode, 200);
+    const resolveInboxResponse = await invokeCrm("POST", "/api/crm/inbox/" + inboxIdForReview + "/resolve", {
+      version: 2, action: "spam", reason: "Интеграционный тест ручного разбора"
+    });
+    assert.equal(resolveInboxResponse.statusCode, 200);
+    assert.equal(resolveInboxResponse.payload.status, "processed");
+
+    const linkedCollection = "ci-crm-collection-" + process.pid;
+    const linkedShare = "ci-crm-share-" + process.pid;
+    await bootstrap.query(
+      "INSERT INTO collections(id,organization_id,owner_id,client_id,created_at,payload) VALUES($1,$2,$3,$4,NOW(),$5::jsonb)",
+      [linkedCollection, crmOrg, crmUser, crmClient, JSON.stringify({ title: "Тестовая подборка" })]
+    );
+    await bootstrap.query(
+      "INSERT INTO analytics_shares(id,collection_id,organization_id,client_id,created_at,payload) VALUES($1,$2,$3,$4,NOW(),$5::jsonb)",
+      [linkedShare, linkedCollection, crmOrg, crmClient, JSON.stringify({ clientId: crmClient, collectionId: linkedCollection })]
+    );
+    const linkCollection = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/collections", {
+      shareId: linkedShare, channel: "email", sentAt: new Date().toISOString()
+    });
+    assert.equal(linkCollection.statusCode, 201);
+    const saveTour = await invokeCrm("PUT", "/api/crm/deals/" + financeDealId + "/tour", {
+      snapshot: { hotel: "Тестовый отель", date: "2027-01-10", currency: "RUB" }
+    });
+    assert.equal(saveTour.statusCode, 200);
+    const dealWithTour = await invokeCrm("GET", "/api/crm/deals/" + financeDealId);
+    assert.equal(dealWithTour.payload.tour.snapshot.hotel, "Тестовый отель");
+    assert.equal(dealWithTour.payload.collections.length, 1);
+    const unlinkCollection = await invokeCrm("DELETE", "/api/crm/deals/" + financeDealId + "/collections", { shareId: linkedShare });
+    assert.equal(unlinkCollection.statusCode, 200);
+    const createCollectionFromDeal = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/collections", {
+      collection: { title: "Новая CRM-подборка", offers: [{ hotel: "Отель из CRM", date: "2027-02-01", nights: 7 }] }
+    });
+    assert.equal(createCollectionFromDeal.statusCode, 201);
+    assert.equal(createCollectionFromDeal.payload.collectionCreated, true);
+    assert.match(createCollectionFromDeal.payload.token, /^[a-f0-9]{48}$/);
+    const createdCollectionRow = await bootstrap.query("SELECT client_id,payload->>'title' AS title FROM collections WHERE id=$1", [createCollectionFromDeal.payload.collectionId]);
+    assert.equal(createdCollectionRow.rows[0].client_id, crmClient);
+    assert.equal(createdCollectionRow.rows[0].title, "Новая CRM-подборка");
+
+    const mergeSource = "ci-crm-merge-source-" + process.pid;
+    await bootstrap.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,$3::jsonb)",
+      [mergeSource, crmOrg, JSON.stringify({ name: "Дубликат", phone: "+7 999 111 22 33" })]);
+    await bootstrap.query("INSERT INTO crm_client_profiles(id,organization_id,client_id,tags,comment) VALUES($1,$2,$3,$4::jsonb,$5)",
+      ["ci-crm-merge-profile-" + process.pid, crmOrg, mergeSource, JSON.stringify(["merge-test"]), "Комментарий дубликата"]);
+    const mergeDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: mergeSource, destination: "Сделка дубликата" });
+    assert.equal(mergeDeal.statusCode, 201);
+    const merged = await invokeCrm("POST", "/api/crm/clients/merge", {
+      sourceClientId: mergeSource, targetClientId: crmClient, reason: "Интеграционный тест объединения"
+    });
+    assert.equal(merged.statusCode, 200);
+    const movedDeal = await bootstrap.query("SELECT client_id FROM crm_deals WHERE id=$1", [mergeDeal.payload.id]);
+    assert.equal(movedDeal.rows[0].client_id, crmClient);
+    const archivedSource = await bootstrap.query("SELECT payload->>'mergedInto' AS merged_into FROM clients WHERE id=$1", [mergeSource]);
+    assert.equal(archivedSource.rows[0].merged_into, crmClient);
+    const mergedTarget = await bootstrap.query("SELECT payload->>'name' AS name,payload->>'phone' AS phone FROM clients WHERE id=$1", [crmClient]);
+    assert.equal(mergedTarget.rows[0].name, "Дубликат", "Client merge must fill missing target contact fields from the source");
+    assert.equal(mergedTarget.rows[0].phone, "+7 999 111 22 33");
+
+    const deferredInboxId = "ci-crm-deferred-" + process.pid;
+    await bootstrap.query(
+      "INSERT INTO crm_inbox(id,organization_id,request_id,dedupe_key,payload,status,next_attempt_at) VALUES($1,$2,$3,$4,$5::jsonb,'deferred',NULL)",
+      [deferredInboxId, crmOrg, "ci-deferred-request-" + process.pid, "ci-deferred-dedupe-" + process.pid,
+        JSON.stringify({ client: { name: "Отложенная заявка", phone: "+7 900 000 00 77" } })]
+    );
+    // Collection signals: first open and contact click create one CRM event and one bell notification each.
+    const notifyDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, destination: "Уведомления", managerId: crmManagerId });
+    assert.equal(notifyDeal.statusCode, 201);
+    const notifyShare = "ci-crm-notify-share-" + process.pid;
+    await bootstrap.query("INSERT INTO analytics_shares(id,organization_id,client_id,payload) VALUES($1,$2,$3,'{}'::jsonb)", [notifyShare, crmOrg, crmClient]);
+    await bootstrap.query(
+      "INSERT INTO crm_deal_collections(id,organization_id,deal_id,client_id,share_id,title_snapshot,channel,sent_at) VALUES($1,$2,$3,$4,$5,'Уведомления','email',NOW()-INTERVAL '1 day')",
+      ["ci-crm-notify-link-" + process.pid, crmOrg, notifyDeal.payload.id, crmClient, notifyShare]
+    );
+    for (let index = 0; index < 3; index += 1) {
+      await bootstrap.query("INSERT INTO analytics_events(id,share_id,organization_id,event_type,created_at,payload) VALUES($1,$2,$3,'page_view',NOW()-($4||' minutes')::interval,'{}'::jsonb)",
+        ["ci-crm-notify-view-" + process.pid + "-" + index, notifyShare, crmOrg, String(10 + index)]);
+    }
+    await bootstrap.query("INSERT INTO analytics_events(id,share_id,organization_id,event_type,created_at,payload) VALUES($1,$2,$3,'contact_click',NOW(),'{}'::jsonb)",
+      ["ci-crm-notify-click-" + process.pid, notifyShare, crmOrg]);
+    const workerRun = await runCrmWorker({
+      pool: store.pool,
+      read: () => ({ users: { [crmOrg]: { id: crmOrg, role: "admin" } } }),
+      crmAccessState: () => ({ allowed: true, canWrite: true })
+    });
+    assert.equal(workerRun.skipped, false, "CRM worker must acquire its advisory lock");
+    assert.equal(workerRun.processed, 1, "Deferred inbox records must resume after CRM write access is restored");
+    const resumedInbox = await bootstrap.query("SELECT status FROM crm_inbox WHERE id=$1", [deferredInboxId]);
+    assert.equal(resumedInbox.rows[0].status, "processed");
+    assert.ok(!workerRun.automations.error, "CRM automation SQL must execute successfully");
+    const notifyCounts = async () => (await bootstrap.query(
+      `SELECT
+         (SELECT COUNT(*)::int FROM crm_events WHERE organization_id=$1 AND share_id=$2 AND type='share_first_opened') AS first_events,
+         (SELECT COUNT(*)::int FROM crm_events WHERE organization_id=$1 AND share_id=$2 AND type='contact_clicked') AS click_events,
+         (SELECT COUNT(*)::int FROM organization_notifications WHERE organization_id=$1 AND payload->>'shareId'=$2 AND notification_type='crm_share_first_opened') AS first_notices,
+         (SELECT COUNT(*)::int FROM organization_notifications WHERE organization_id=$1 AND payload->>'shareId'=$2 AND notification_type='crm_contact_clicked') AS click_notices,
+         (SELECT COUNT(*)::int FROM crm_tasks WHERE organization_id=$1 AND deal_id=$3 AND dedupe_key LIKE 'share-open-call:%') AS call_tasks`,
+      [crmOrg, notifyShare, notifyDeal.payload.id]
+    )).rows[0];
+    assert.deepEqual(await notifyCounts(), { first_events: 1, click_events: 1, first_notices: 1, click_notices: 1, call_tasks: 1 });
+    const notice = await bootstrap.query("SELECT payload FROM organization_notifications WHERE organization_id=$1 AND payload->>'shareId'=$2 AND notification_type='crm_share_first_opened'", [crmOrg, notifyShare]);
+    assert.equal(notice.rows[0].payload.managerId, crmManagerId, "The notification must name the responsible manager");
+    assert.equal(notice.rows[0].payload.dealId, notifyDeal.payload.id);
+    await runCrmWorker({
+      pool: store.pool,
+      read: () => ({ users: { [crmOrg]: { id: crmOrg, role: "admin" } } }),
+      crmAccessState: () => ({ allowed: true, canWrite: true })
+    });
+    assert.deepEqual(await notifyCounts(), { first_events: 1, click_events: 1, first_notices: 1, click_notices: 1, call_tasks: 1 },
+      "A repeated worker run must not duplicate events, notifications or tasks");
+
+    const snapshotBeforePersist = await store.load();
+    // Simulate a CRM worker creating a client after the app-state snapshot was loaded.
+    const workerClient = "ci-crm-worker-client-" + process.pid;
+    await bootstrap.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,$3::jsonb)",
+      [workerClient, crmOrg, JSON.stringify({ name: "Inbox client", source: "website_request" })]);
+    await bootstrap.query("INSERT INTO crm_client_profiles(id,organization_id,client_id) VALUES($1,$2,$3)",
+      ["ci-crm-worker-profile-" + process.pid, crmOrg, workerClient]);
+    await store.persist(snapshotBeforePersist);
+    const crmSurvivesPersist = await bootstrap.query("SELECT COUNT(*)::int AS count FROM crm_deals WHERE id=$1", [crmDeal]);
+    assert.equal(crmSurvivesPersist.rows[0].count, 1, "PostgresStore.persist() must not delete independent CRM records");
+    const workerClientSurvivesPersist = await bootstrap.query("SELECT COUNT(*)::int AS count FROM clients WHERE id=$1", [workerClient]);
+    assert.equal(workerClientSurvivesPersist.rows[0].count, 1, "PostgresStore.persist() must preserve clients created by CRM after the app-state snapshot");
 
     // Re-running initialization must be safe and must not reapply migrations.
     await store.initialize(schemaSql, migrations);

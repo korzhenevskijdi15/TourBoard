@@ -1,5 +1,5 @@
 [Unit]
-Description=TourBoard PostgreSQL backup
+Description=TourBoard PostgreSQL backup (local dump + encrypted Google Drive copy)
 Wants=network-online.target
 After=network-online.target postgresql.service
 
@@ -8,7 +8,7 @@ Type=oneshot
 User=root
 Group=root
 UMask=0077
-ExecStart=/opt/tourboard/ops/postgres-backup.sh
+ExecStart=/opt/tourboard/scripts/backup-postgres.sh
 Nice=10
 IOSchedulingClass=best-effort
 IOSchedulingPriority=7
@@ -16,8 +16,10 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectHome=true
 ProtectSystem=strict
-ReadWritePaths=/opt/tourboard/backups/postgresql /run/lock
+# rclone saves the refreshed Google OAuth token back into rclone.conf, so the folder must be writable.
+ReadWritePaths=/opt/tourboard/backups/postgresql /run/lock /etc/tourboard/rclone
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true
 RestrictSUIDSGID=true
+TimeoutStartSec=60min

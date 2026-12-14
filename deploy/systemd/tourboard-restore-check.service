@@ -1,0 +1,15 @@
+[Unit]
+Description=TourBoard monthly restore check of the newest offsite backup
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+UMask=0077
+# Restores into a new tourboard_restore_verify_* database and drops it after a successful check.
+ExecStart=/opt/tourboard/scripts/restore-postgres.sh --latest --drop
+PrivateTmp=true
+Nice=10
+TimeoutStartSec=120min

@@ -59,19 +59,36 @@ class PostgresStore {
       const db = stateResult.rows[0].payload || {};
       // Keep all reads on one repeatable-read snapshot, but execute them sequentially.
       const tariffRows = await client.query("SELECT id,name,publish_on_site,user_limit,available_templates,analytics_level,status,monthly_price,period_prices,created_at,updated_at FROM tariffs");
-      const orgs = await client.query("SELECT id,payload FROM organizations");
-      const users = await client.query("SELECT id,payload FROM users");
-      const clients = await client.query("SELECT id,payload FROM clients");
-      const collections = await client.query("SELECT id,payload FROM collections");
-      const shares = await client.query("SELECT id,payload FROM analytics_shares");
-      const events = await client.query("SELECT id,payload FROM analytics_events ORDER BY created_at NULLS FIRST,id");
+      const orgs = await client.query("SELECT id,admin_id,payload FROM organizations");
+      const users = await client.query("SELECT id,organization_id,role,payload FROM users");
+      const clients = await client.query("SELECT id,organization_id,payload FROM clients");
+      const collections = await client.query("SELECT id,organization_id,owner_id,client_id,created_at,payload FROM collections");
+      const shares = await client.query("SELECT id,collection_id,organization_id,client_id,created_at,payload FROM analytics_shares");
+      const events = await client.query("SELECT id,share_id,collection_id,organization_id,event_type,created_at,payload FROM analytics_events ORDER BY created_at NULLS FIRST,id");
       db.tariffs = Object.fromEntries(tariffRows.rows.map(row => [row.id, {id:row.id,name:row.name,publishOnSite:row.publish_on_site,userLimit:row.user_limit,availableTemplates:row.available_templates||[],analyticsLevel:row.analytics_level,status:row.status,monthlyPrice:Number(row.monthly_price||0),periodPrices:row.period_prices||{1:Number(row.monthly_price||0)},createdAt:row.created_at,updatedAt:row.updated_at}]));
-      db.organizations = Object.fromEntries(orgs.rows.map(row => [row.id, row.payload]));
-      db.users = Object.fromEntries(users.rows.map(row => [row.id, row.payload]));
-      db.clients = Object.fromEntries(clients.rows.map(row => [row.id, row.payload]));
-      db.collections = Object.fromEntries(collections.rows.map(row => [row.id, row.payload]));
-      db.analyticsShares = Object.fromEntries(shares.rows.map(row => [row.id, row.payload]));
-      db.analyticsEvents = events.rows.map(row => row.payload);
+      db.organizations = Object.fromEntries(orgs.rows.map(row => [row.id, { ...(row.payload || {}), id: row.id, adminId: row.admin_id || row.payload?.adminId || null }]));
+      db.users = Object.fromEntries(users.rows.map(row => [row.id, {
+        ...(row.payload || {}), id: row.id, role: row.role || row.payload?.role || null,
+        organizationId: row.organization_id || row.payload?.organizationId || null,
+        ...(row.role === "manager" && !row.payload?.adminId ? { adminId: row.organization_id } : {})
+      }]));
+      db.clients = Object.fromEntries(clients.rows.map(row => [row.id, { ...(row.payload || {}), id: row.id, organizationId: row.organization_id || row.payload?.organizationId || null }]));
+      db.collections = Object.fromEntries(collections.rows.map(row => [row.id, {
+        ...(row.payload || {}), id: row.id, organizationId: row.organization_id || row.payload?.organizationId || null,
+        ownerId: row.owner_id, clientId: row.client_id,
+        createdAt: row.created_at
+      }]));
+      db.analyticsShares = Object.fromEntries(shares.rows.map(row => [row.id, {
+        ...(row.payload || {}), id: row.id, collectionId: row.collection_id,
+        organizationId: row.organization_id,
+        clientId: row.client_id, createdAt: row.created_at
+      }]));
+      db.analyticsEvents = events.rows.map(row => ({
+        ...(row.payload || {}), id: row.id, shareId: row.share_id,
+        collectionId: row.collection_id,
+        organizationId: row.organization_id,
+        type: row.event_type, createdAt: row.created_at
+      }));
       await client.query("COMMIT");
       return db;
     } catch (error) {
@@ -85,6 +102,29 @@ class PostgresStore {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
+      if (options.organizationDeletion) {
+        const organizationId = options.organizationDeletion.organizationId;
+        // Remove CRM dependants before the organization, users, clients and shares.
+        await client.query("DELETE FROM crm_events WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM crm_deal_collections WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM crm_deal_tour WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM crm_payments WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM crm_payment_plans WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM crm_tasks WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM crm_drafts WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM crm_inbox WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM crm_client_profiles WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM crm_settings WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM crm_deals WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM booking_consents WHERE organization_id=$1", [organizationId]);
+
+        // Remove analytics dependants before clients: the generic client cleanup
+        // intentionally preserves clients still referenced by analytics_shares.
+        // For an explicit organization deletion these rows are all in scope.
+        await client.query("DELETE FROM analytics_events WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM analytics_shares WHERE organization_id=$1", [organizationId]);
+        await client.query("DELETE FROM collections WHERE organization_id=$1", [organizationId]);
+      }
       const state = { ...db };
       for (const key of ["organizations", "users", "clients", "collections", "analyticsShares", "analyticsEvents", "tariffs"]) delete state[key];
 
@@ -92,7 +132,7 @@ class PostgresStore {
       const userRows = entries(db.users).map(([id,row]) => ({id:String(row.id||id),organization_id:row.organizationId||row.adminId||(row.role==="admin"?row.id||id:null),role:row.role||null,payload:row}));
       const clientRows = entries(db.clients).map(([id,row]) => ({id:String(row.id||id),organization_id:row.organizationId||row.adminId||null,payload:row}));
       const collectionRows = entries(db.collections).map(([id,row]) => ({id:String(row.id||id),organization_id:row.organizationId||row.adminId||null,owner_id:row.ownerId||null,client_id:row.clientId||null,created_at:validDate(row.createdAt),payload:row}));
-      const shareRows = entries(db.analyticsShares).map(([id,row]) => ({id:String(row.id||id),collection_id:row.collectionId||null,organization_id:row.organizationId||null,created_at:validDate(row.createdAt),payload:row}));
+      const shareRows = entries(db.analyticsShares).map(([id,row]) => ({id:String(row.id||id),collection_id:row.collectionId||null,organization_id:row.organizationId||null,client_id:row.clientId||null,created_at:validDate(row.createdAt),payload:row}));
       const events = Array.isArray(db.analyticsEvents) ? db.analyticsEvents : [];
       const eventRows = events.map((row,index) => ({id:eventId(row||{},index),share_id:row?.shareId||null,collection_id:row?.collectionId||null,organization_id:row?.organizationId||null,event_type:row?.type||null,created_at:validDate(row?.createdAt),payload:row||{}}));
 
@@ -113,8 +153,10 @@ class PostgresStore {
       await client.query(`
         INSERT INTO clients(id,organization_id,payload)
         SELECT id,organization_id,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,organization_id text,payload jsonb)
-        ON CONFLICT(id) DO UPDATE SET organization_id=EXCLUDED.organization_id,payload=EXCLUDED.payload
-        WHERE (clients.organization_id,clients.payload) IS DISTINCT FROM (EXCLUDED.organization_id,EXCLUDED.payload)
+        ON CONFLICT(id) DO UPDATE SET organization_id=EXCLUDED.organization_id,
+          payload=CASE WHEN clients.payload ? 'mergedInto' THEN clients.payload ELSE EXCLUDED.payload END
+        WHERE clients.organization_id IS DISTINCT FROM EXCLUDED.organization_id
+          OR (NOT (clients.payload ? 'mergedInto') AND clients.payload IS DISTINCT FROM EXCLUDED.payload)
       `, [JSON.stringify(clientRows)]);
       await client.query(`
         INSERT INTO collections(id,organization_id,owner_id,client_id,created_at,payload)
@@ -124,11 +166,16 @@ class PostgresStore {
           IS DISTINCT FROM (EXCLUDED.organization_id,EXCLUDED.owner_id,EXCLUDED.client_id,EXCLUDED.created_at,EXCLUDED.payload)
       `, [JSON.stringify(collectionRows)]);
       await client.query(`
-        INSERT INTO analytics_shares(id,collection_id,organization_id,created_at,payload)
-        SELECT id,collection_id,organization_id,created_at,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,collection_id text,organization_id text,created_at timestamptz,payload jsonb)
-        ON CONFLICT(id) DO UPDATE SET collection_id=EXCLUDED.collection_id,organization_id=EXCLUDED.organization_id,created_at=EXCLUDED.created_at,payload=EXCLUDED.payload
+        INSERT INTO analytics_shares(id,collection_id,organization_id,client_id,created_at,payload)
+        SELECT id,collection_id,organization_id,client_id,created_at,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,collection_id text,organization_id text,client_id text,created_at timestamptz,payload jsonb)
+        ON CONFLICT(id) DO UPDATE SET collection_id=EXCLUDED.collection_id,organization_id=EXCLUDED.organization_id,
+          client_id=CASE WHEN EXISTS (SELECT 1 FROM crm_deal_collections dc WHERE dc.share_id=analytics_shares.id AND dc.organization_id=analytics_shares.organization_id)
+            THEN analytics_shares.client_id ELSE EXCLUDED.client_id END,
+          created_at=EXCLUDED.created_at,payload=EXCLUDED.payload
         WHERE (analytics_shares.collection_id,analytics_shares.organization_id,analytics_shares.created_at,analytics_shares.payload)
           IS DISTINCT FROM (EXCLUDED.collection_id,EXCLUDED.organization_id,EXCLUDED.created_at,EXCLUDED.payload)
+          OR (NOT EXISTS (SELECT 1 FROM crm_deal_collections dc WHERE dc.share_id=analytics_shares.id AND dc.organization_id=analytics_shares.organization_id)
+            AND analytics_shares.client_id IS DISTINCT FROM EXCLUDED.client_id)
       `, [JSON.stringify(shareRows)]);
       await client.query(`
         INSERT INTO analytics_events(id,share_id,collection_id,organization_id,event_type,created_at,payload)
@@ -142,9 +189,22 @@ class PostgresStore {
       // Empty ID arrays intentionally delete all rows in that specific table.
       await client.query("DELETE FROM organizations WHERE NOT (id = ANY($1::text[]))", [orgRows.map(row => row.id)]);
       await client.query("DELETE FROM users WHERE NOT (id = ANY($1::text[]))", [userRows.map(row => row.id)]);
-      await client.query("DELETE FROM clients WHERE NOT (id = ANY($1::text[]))", [clientRows.map(row => row.id)]);
+      await client.query(
+        `DELETE FROM clients c
+         WHERE NOT (c.id = ANY($1::text[])) AND NOT (c.payload ? 'mergedInto')
+           AND NOT EXISTS (SELECT 1 FROM crm_client_profiles p WHERE p.client_id=c.id AND p.organization_id=c.organization_id)
+           AND NOT EXISTS (SELECT 1 FROM crm_deals d WHERE d.client_id=c.id AND d.organization_id=c.organization_id)
+           AND NOT EXISTS (SELECT 1 FROM crm_tasks t WHERE t.client_id=c.id AND t.organization_id=c.organization_id)
+           AND NOT EXISTS (SELECT 1 FROM crm_events e WHERE e.client_id=c.id AND e.organization_id=c.organization_id)
+           AND NOT EXISTS (SELECT 1 FROM crm_deal_collections dc WHERE dc.client_id=c.id AND dc.organization_id=c.organization_id)
+           AND NOT EXISTS (SELECT 1 FROM analytics_shares s WHERE s.client_id=c.id AND s.organization_id=c.organization_id)`,
+        [clientRows.map(row => row.id)]
+      );
       await client.query("DELETE FROM collections WHERE NOT (id = ANY($1::text[]))", [collectionRows.map(row => row.id)]);
-      await client.query("DELETE FROM analytics_shares WHERE NOT (id = ANY($1::text[]))", [shareRows.map(row => row.id)]);
+      await client.query(
+        "DELETE FROM analytics_shares s WHERE NOT (s.id = ANY($1::text[])) AND NOT EXISTS (SELECT 1 FROM crm_deal_collections dc WHERE dc.share_id=s.id AND dc.organization_id=s.organization_id) AND NOT EXISTS (SELECT 1 FROM crm_events e WHERE e.share_id=s.id AND e.organization_id=s.organization_id)",
+        [shareRows.map(row => row.id)]
+      );
       await client.query("DELETE FROM analytics_events WHERE NOT (id = ANY($1::text[]))", [eventRows.map(row => row.id)]);
 
       if (options.organizationDeletion) {

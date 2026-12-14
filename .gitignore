@@ -1,0 +1,6 @@
+# Local secrets and TourBoard database backups
+backup.env
+rclone.conf
+*.agekey
+*.dump
+*.dump.age

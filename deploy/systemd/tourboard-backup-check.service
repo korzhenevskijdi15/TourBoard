@@ -1,0 +1,18 @@
+[Unit]
+Description=TourBoard offsite backup freshness check
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+UMask=0077
+ExecStart=/opt/tourboard/scripts/check-backups.sh
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+# rclone saves the refreshed Google OAuth token back into rclone.conf, so the folder must be writable.
+ReadWritePaths=/etc/tourboard/rclone
+TimeoutStartSec=10min

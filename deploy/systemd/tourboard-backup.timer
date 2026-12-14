@@ -5,7 +5,7 @@ Description=Run TourBoard PostgreSQL backup daily
 OnCalendar=*-*-* 03:20:00 UTC
 RandomizedDelaySec=10m
 Persistent=true
-Unit=tourboard-postgres-backup.service
+Unit=tourboard-backup.service
 
 [Install]
 WantedBy=timers.target
