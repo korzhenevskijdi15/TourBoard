@@ -20,7 +20,15 @@ for command in pg_restore createdb psql sudo sha256sum; do
 done
 
 tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/tourboard-restore.XXXXXX")"
-trap 'rm -rf "$tmpdir"' EXIT
+CREATED_DB=""
+cleanup() {
+  local rc=$?
+  rm -rf "$tmpdir"
+  if (( rc != 0 )) && [[ "$DROP_AFTER" == "yes" && -n "$CREATED_DB" ]]; then
+    sudo -u postgres dropdb --if-exists "$CREATED_DB" && log "Verification database removed after failure: $CREATED_DB"
+  fi
+}
+trap cleanup EXIT
 if [[ "$SOURCE" == "--latest" ]]; then
   command -v rclone >/dev/null 2>&1 || { log "Missing required command: rclone"; exit 127; }
   newest="$(rclone --config "$RCLONE_CONFIG" lsf "$BACKUP_REMOTE" --include 'tourboard_*.dump' | sort | tail -n 1)"
@@ -47,26 +55,28 @@ if sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='$VERIFY_
 fi
 log "Creating isolated restore target: $VERIFY_DB"
 sudo -u postgres createdb --owner="$PGUSER" --template=template0 "$VERIFY_DB"
+CREATED_DB="$VERIFY_DB"
 started="$(date +%s)"
 # The archive is passed on stdin, so the postgres user needs no access to the root-only backup folder.
 sudo -u postgres pg_restore --exit-on-error --no-owner --no-acl --role="$PGUSER" --dbname="$VERIFY_DB" < "$BACKUP_FILE"
 
-RESULT="$(sudo -u postgres psql -d "$VERIFY_DB" -At -F '|' -c "
-SELECT 'organizations', count(*) FROM organizations
-UNION ALL SELECT 'users', count(*) FROM users
-UNION ALL SELECT 'clients', count(*) FROM clients
-UNION ALL SELECT 'collections', count(*) FROM collections
-UNION ALL SELECT 'analytics_shares', count(*) FROM analytics_shares
-UNION ALL SELECT 'analytics_events', count(*) FROM analytics_events
-UNION ALL SELECT 'crm_deals', count(*) FROM crm_deals
-UNION ALL SELECT 'crm_payments', count(*) FROM crm_payments
-UNION ALL SELECT 'crm_events', count(*) FROM crm_events
-UNION ALL SELECT 'app_state_legacy', count(*) FROM app_state WHERE id='legacy';
-")"
-printf '%s\n' "$RESULT"
-for table in organizations users clients collections analytics_shares analytics_events crm_deals crm_payments crm_events; do
-  grep -q "^$table|" <<<"$RESULT" || { log "Missing restored table: $table"; exit 1; }
+REQUIRED_TABLES=(organizations users clients collections analytics_shares analytics_events)
+# CRM tables exist only after the CRM migrations; production may not have them yet.
+OPTIONAL_TABLES=(crm_deals crm_payments crm_events)
+EXISTING="$(sudo -u postgres psql -d "$VERIFY_DB" -At -c "SELECT table_name FROM information_schema.tables WHERE table_schema='public'")"
+for table in "${REQUIRED_TABLES[@]}" app_state; do
+  grep -qx "$table" <<<"$EXISTING" || { log "Missing restored table: $table"; exit 1; }
 done
+QUERY="SELECT 'app_state_legacy', count(*) FROM app_state WHERE id='legacy'"
+for table in "${REQUIRED_TABLES[@]}" "${OPTIONAL_TABLES[@]}"; do
+  if grep -qx "$table" <<<"$EXISTING"; then
+    QUERY="$QUERY UNION ALL SELECT '$table', count(*) FROM $table"
+  else
+    log "Optional table not in backup (skipped): $table"
+  fi
+done
+RESULT="$(sudo -u postgres psql -d "$VERIFY_DB" -At -F '|' -c "$QUERY")"
+printf '%s\n' "$RESULT"
 grep -q '^app_state_legacy|1$' <<<"$RESULT" || { log "Restore check failed: app_state legacy row is missing."; exit 1; }
 log "PASS: $(basename "$BACKUP_FILE") restored in $(( $(date +%s) - started ))s into $VERIFY_DB"
 

@@ -71,7 +71,9 @@ systemctl daemon-reload
 
 ## Google Drive client_id
 
-rclone сообщает, что remote `gdrive` использует общий client_id rclone, а с 1 апреля 2027 года на него будут сильно ограничены запросы. До этой даты создайте свой client_id в Google Cloud ([инструкция rclone](https://rclone.org/drive/#making-your-own-client-id)) и пропишите его через `rclone config --config /etc/tourboard/rclone/rclone.conf`, отредактировав remote `gdrive`. Секцию `gdrive-crypt` при этом менять не нужно. После правки выполните `systemctl start tourboard-backup.service` и убедитесь, что загрузка проходит.
+Remote `gdrive` должен использовать собственный client_id из Google Cloud: с 1 апреля 2027 года общий client_id rclone будет сильно ограничен. Проверить можно командой `grep -A6 "^\[gdrive\]" /etc/tourboard/rclone/rclone.conf | grep -c "^client_id = ."`: результат `1` означает, что свой client_id прописан. Если его нет, создайте его по [инструкции rclone](https://rclone.org/drive/#making-your-own-client-id) и пропишите через `rclone config --config /etc/tourboard/rclone/rclone.conf`.
+
+rclone сохраняет обновлённый OAuth-токен обратно в `rclone.conf`, поэтому в unit-файлах папка `/etc/tourboard/rclone` открыта на запись. Если закрыть её, бэкап всё равно пройдёт, но в журнале будут ошибки `Failed to save config`.
 
 ## Настройки
 
