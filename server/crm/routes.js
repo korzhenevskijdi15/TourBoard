@@ -4,6 +4,14 @@ const crypto = require("crypto");
 const { createCrmExtendedHandler } = require("./extended-routes");
 
 const PURCHASE_STAGES = new Set(["booking", "payment", "awaiting_departure", "completed"]);
+// A tour without a flight skips «Ожидает вылета»: full customer payment completes the deal.
+// An explicit noFlight flag wins; older snapshots fall back to the copied departure fields.
+function tourHasFlight(snapshot) {
+  const value = snapshot && typeof snapshot === "object" ? snapshot : {};
+  if (value.noFlight === true) return false;
+  if (value.noFlight === false) return true;
+  return !!(value.flight || value.departure || value.departureDate || value.departureCity);
+}
 const STAGES = new Set([
   "new_lead", "collection_sent", "discussion", "booking",
   "payment", "awaiting_departure", "completed", "refused"
@@ -494,6 +502,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
           operator: row.operator, bookingNumber: row.booking_number, lossReason: row.loss_reason,
           source: row.source, version: row.version, createdAt: row.created_at, updatedAt: row.updated_at,
           tour: tour.rows[0] ? { snapshot: tour.rows[0].snapshot, copiedAt: tour.rows[0].copied_at } : null,
+          hasFlight: tour.rows[0] ? tourHasFlight(jsonObject(tour.rows[0].snapshot)) : null,
           collections: collections.rows, tasks: tasks.rows, events: events.rows
         });
       }
@@ -674,8 +683,12 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       const refusal = targetStage === "refused";
       const tourResult = await dbClient.query("SELECT snapshot FROM crm_deal_tour WHERE deal_id=$1 AND organization_id=$2", [dealId, auth.organizationId]);
       const tourSnapshot = jsonObject(tourResult.rows[0]?.snapshot);
-      const hasFlight = !!(tourSnapshot.flight || tourSnapshot.departure || tourSnapshot.departureDate);
-      const flightlessCompletion = targetStage === "completed" && deal.stage === "payment" && !hasFlight;
+      const hasFlight = tourHasFlight(tourSnapshot);
+      const flightlessCompletion = targetStage === "completed" && ["booking", "payment"].includes(deal.stage) && !hasFlight;
+      if (targetStage === "awaiting_departure" && tourResult.rowCount && !hasFlight) {
+        await dbClient.query("ROLLBACK");
+        return send(res, 422, { error: "Тур без перелёта не проходит этап «Ожидает вылета»: после полной оплаты сделка завершается.", code: "TOUR_WITHOUT_FLIGHT" });
+      }
       const backward = !refusal && to >= 0 && to < from;
       if (backward && (!confirmed || !reason)) {
         await dbClient.query("ROLLBACK");
@@ -858,15 +871,23 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
   }
 
   async function recalculateCustomerStage(db, deal, auth, totals, reason) {
-    if (["completed","refused"].includes(deal.stage) || deal.sale_amount == null) return null;
-    const targetDue = deal.stage === "refused" && deal.retention_amount != null ? Number(deal.retention_amount) : Number(deal.sale_amount);
+    if (deal.stage === "refused" || deal.sale_amount == null) return null;
+    const tour = await db.query("SELECT snapshot FROM crm_deal_tour WHERE deal_id=$1 AND organization_id=$2", [deal.id, auth.organizationId]);
+    const withoutFlight = tour.rowCount > 0 && !tourHasFlight(jsonObject(tour.rows[0].snapshot));
+    const today = new Date().toISOString().slice(0, 10);
+    const tripOver = !!deal.date_to && String(deal.date_to instanceof Date ? deal.date_to.toISOString() : deal.date_to).slice(0, 10) < today;
+    // A completed flightless deal reopens only while the trip is not over (e.g. a voided payment).
+    if (deal.stage === "completed" && (!withoutFlight || tripOver)) return null;
+    const targetDue = Number(deal.sale_amount);
     const net = totals.customerReceived - totals.customerRefunded;
     const balance = targetDue - net;
     let next = deal.stage;
     const hasTourDates = !!(deal.date_from && deal.date_to);
-    if (balance > 0 && deal.stage === "awaiting_departure") next = net <= 0 ? "booking" : "payment";
-    else if (deal.stage === "booking" && net > 0) next = balance <= 0 && hasTourDates ? "awaiting_departure" : "payment";
-    else if (balance <= 0 && deal.stage === "payment" && hasTourDates) next = "awaiting_departure";
+    const paidStage = withoutFlight ? "completed" : "awaiting_departure";
+    const canFinish = withoutFlight || hasTourDates;
+    if (balance > 0 && (deal.stage === "awaiting_departure" || deal.stage === "completed")) next = net <= 0 ? "booking" : "payment";
+    else if (deal.stage === "booking" && net > 0) next = balance <= 0 && canFinish ? paidStage : "payment";
+    else if (balance <= 0 && deal.stage === "payment" && canFinish) next = paidStage;
     if (next === deal.stage) return null;
     const updated = await db.query(
       "UPDATE crm_deals SET stage=$1,version=version+1,updated_at=NOW() WHERE id=$2 AND organization_id=$3 RETURNING version",
