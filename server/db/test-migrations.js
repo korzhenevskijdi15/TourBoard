@@ -43,7 +43,8 @@ async function main() {
     "021_crm_foundation.sql",
     "022_crm_operations.sql",
     "023_crm_financial_snapshots.sql",
-    "024_crm_signal_indexes.sql"
+    "024_crm_signal_indexes.sql",
+    "025_tariff_crm_enabled.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });

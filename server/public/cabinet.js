@@ -715,7 +715,7 @@ function renderTariffs(){
   const templateLabels=(t.availableTemplates||[]).map(key=>tariffTemplates.find(x=>x[0]===key)?.[1]||key);
   return `<article class="tariff-row ${t.status==="archived"?"tariff-row-archived":""}">
    <div class="tariff-row-main"><div class="tariff-row-heading"><h4>${esc(t.name)}</h4><span class="tariff-status ${t.status==="archived"?"archived":"active"}">${t.status==="archived"?"Архивный":"Активный"}</span></div>
-    <div class="meta">Стоимость: ${[1,3,6,12].map(period=>period+" мес. — "+Number((t.periodPrices||{})[String(period)]||0).toLocaleString("ru-RU")+" ₽").join(" · ")} · Пользователей: до ${Number(t.userLimit).toLocaleString("ru-RU")} · ${t.analyticsLevel==="advanced"?"Расширенная аналитика":"Базовая аналитика"}</div>
+    <div class="meta">Стоимость: ${[1,3,6,12].map(period=>period+" мес. — "+Number((t.periodPrices||{})[String(period)]||0).toLocaleString("ru-RU")+" ₽").join(" · ")} · Пользователей: до ${Number(t.userLimit).toLocaleString("ru-RU")} · ${t.analyticsLevel==="advanced"?"Расширенная аналитика":"Базовая аналитика"} · ${t.crmEnabled?"CRM включена":"Без CRM"}</div>
     <div class="meta">Шаблоны: ${templateLabels.length?templateLabels.map(esc).join(", "):"не выбраны"}</div>
     <div class="meta">${t.publishOnSite?"Предусмотрена публикация на сайте":"Не публиковать на сайте"}</div>
    </div><div class="tariff-row-actions"><button type="button" class="secondary" data-tariff-edit="${esc(t.id)}">Редактировать</button>${t.status==="active"?`<button type="button" class="danger" data-tariff-archive="${esc(t.id)}">В архив</button>`:`<button type="button" data-tariff-restore="${esc(t.id)}">Восстановить</button>`}</div>
@@ -733,7 +733,7 @@ async function loadTariffs(){
 function editTariff(id){
  const tariff=tariffsCache.find(item=>item.id===id);if(!tariff)return;
  const form=$("tariffForm");form.elements.id.value=tariff.id;form.elements.name.value=tariff.name;
- form.elements.userLimit.value=tariff.userLimit;for(const period of [1,3,6,12])form.elements["price"+period].value=Number((tariff.periodPrices||{})[String(period)]||0);form.elements.analyticsLevel.value=tariff.analyticsLevel;
+ form.elements.userLimit.value=tariff.userLimit;for(const period of [1,3,6,12])form.elements["price"+period].value=Number((tariff.periodPrices||{})[String(period)]||0);form.elements.analyticsLevel.value=tariff.analyticsLevel;form.elements.crmEnabled.checked=tariff.crmEnabled===true;
  form.elements.publishOnSite.checked=!!tariff.publishOnSite;
  form.querySelectorAll('input[name="templates"]').forEach(input=>input.checked=(tariff.availableTemplates||[]).includes(input.value));
  $("saveTariffButton").textContent="Сохранить изменения";$("cancelTariffEdit").hidden=false;
@@ -751,7 +751,7 @@ $("refreshTariffs").addEventListener("click",loadTariffs);
 $("cancelTariffEdit").addEventListener("click",resetTariffForm);
 $("tariffForm").addEventListener("submit",async event=>{
  event.preventDefault();const form=event.currentTarget,data=new FormData(form),id=String(data.get("id")||"");
- const payload={name:String(data.get("name")||"").trim(),periodPrices:{1:Number(data.get("price1")),3:Number(data.get("price3")),6:Number(data.get("price6")),12:Number(data.get("price12"))},userLimit:Number(data.get("userLimit")),analyticsLevel:String(data.get("analyticsLevel")||"basic"),publishOnSite:data.get("publishOnSite")==="on",availableTemplates:[...form.querySelectorAll('input[name="templates"]:checked')].map(input=>input.value)};
+ const payload={name:String(data.get("name")||"").trim(),periodPrices:{1:Number(data.get("price1")),3:Number(data.get("price3")),6:Number(data.get("price6")),12:Number(data.get("price12"))},userLimit:Number(data.get("userLimit")),analyticsLevel:String(data.get("analyticsLevel")||"basic"),publishOnSite:data.get("publishOnSite")==="on",crmEnabled:data.get("crmEnabled")==="on",availableTemplates:[...form.querySelectorAll('input[name="templates"]:checked')].map(input=>input.value)};
  const result=$("tariffFormResult");result.textContent="Сохраняем тариф…";
  try{const response=await fetch(id?"/api/tariffs/"+encodeURIComponent(id):"/api/tariffs",{method:id?"PATCH":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),answer=await response.json();if(!response.ok)throw Error(answer.error||"Не удалось сохранить тариф");const successMessage=id?"Изменения сохранены.":"Тариф создан.";resetTariffForm(false);result.textContent=successMessage;await loadTariffs()}
  catch(error){result.textContent="Ошибка: "+error.message}
