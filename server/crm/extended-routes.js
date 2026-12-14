@@ -113,8 +113,10 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       let statusSql = status === "open" ? "AND t.completed_at IS NULL" : status === "completed" ? "AND t.completed_at IS NOT NULL" : "";
       const result = await pool.query(
         `SELECT t.id,t.deal_id,t.client_id,t.assignee_id,t.type,t.text,t.due_at,t.completed_at,t.source,
-                t.dedupe_key,t.suppressed_at,t.version,t.created_at,t.updated_at,d.manager_id AS deal_manager_id
+                t.dedupe_key,t.suppressed_at,t.version,t.created_at,t.updated_at,d.manager_id AS deal_manager_id,
+                d.destination,c.payload->>'name' AS client_name
          FROM crm_tasks t LEFT JOIN crm_deals d ON d.id=t.deal_id AND d.organization_id=t.organization_id
+         LEFT JOIN clients c ON c.id=COALESCE(t.client_id,d.client_id) AND c.organization_id=t.organization_id
          WHERE t.organization_id=$1 AND ${visibility.sql} ${statusSql}
          ORDER BY t.completed_at NULLS FIRST,t.due_at NULLS LAST,t.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

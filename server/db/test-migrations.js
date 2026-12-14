@@ -779,6 +779,10 @@ async function main() {
 
     const tasksList = await invokeCrm("GET", "/api/crm/tasks");
     assert.equal(tasksList.statusCode, 200);
+    const listedDealTask = tasksList.payload.items.find(task => task.deal_id);
+    assert.ok(listedDealTask, "Task list includes deal tasks");
+    assert.ok(typeof listedDealTask.client_name === "string" && listedDealTask.client_name.length > 0, "Task list carries the client name for the task row");
+    assert.ok("destination" in listedDealTask, "Task list carries the deal destination for the task row");
     const todayResponse = await invokeCrm("GET", "/api/crm/today");
     assert.equal(todayResponse.statusCode, 200);
 
