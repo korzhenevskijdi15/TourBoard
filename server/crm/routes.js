@@ -391,6 +391,10 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
         });
       }
 
+      if (auth.user.role === "manager" && row.manager_id && row.manager_id !== auth.user.id) {
+        await dbClient.query("ROLLBACK");
+        return send(res, 403, { error: "Менеджер может изменять только свои и неназначенные сделки" });
+      }
       const input = await body(req);
       const version = Number(input.version);
       if (!Number.isInteger(version) || version !== row.version) {
@@ -445,6 +449,30 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
         updates.push("children_ages=$" + (values.length + 1) + "::jsonb");
         values.push(JSON.stringify(ages));
       }
+      let managerChange = null;
+      if (Object.prototype.hasOwnProperty.call(input, "managerId")) {
+        const targetManagerId = input.managerId == null || input.managerId === "" ? null : String(input.managerId);
+        const previousManagerId = row.manager_id || null;
+        if (targetManagerId !== previousManagerId) {
+          if (auth.user.role === "manager" && !(previousManagerId === null && targetManagerId === auth.user.id)) {
+            await dbClient.query("ROLLBACK");
+            return send(res, 403, { error: "Менеджер может только взять неназначенную сделку на себя" });
+          }
+          if (targetManagerId) {
+            const manager = await dbClient.query(
+              "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
+              [targetManagerId, auth.organizationId]
+            );
+            if (!manager.rowCount) {
+              await dbClient.query("ROLLBACK");
+              return send(res, 400, { error: "Ответственный менеджер не найден в организации" });
+            }
+          }
+          updates.push("manager_id=$" + (values.length + 1));
+          values.push(targetManagerId);
+          managerChange = { previousManagerId, newManagerId: targetManagerId };
+        }
+      }
       if (!updates.length) {
         await dbClient.query("ROLLBACK");
         return send(res, 400, { error: "Нет полей для изменения" });
@@ -476,8 +504,20 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
         "INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'deal_updated',$5,'user',$6::jsonb)",
         [makeId("crm_event"), auth.organizationId, dealId, row.client_id, auth.user.id, JSON.stringify({ changedFields: fields.filter(([key]) => Object.prototype.hasOwnProperty.call(input, key)).map(([key]) => key).concat(Object.prototype.hasOwnProperty.call(input, "childrenAges") ? ["childrenAges"] : []), version: resultingVersion, stageAfterRecalculation: resultingStage })]
       );
+      if (managerChange) {
+        if (managerChange.previousManagerId && managerChange.newManagerId) {
+          await dbClient.query(
+            "UPDATE crm_tasks SET assignee_id=$1,version=version+1,updated_at=NOW() WHERE organization_id=$2 AND deal_id=$3 AND assignee_id=$4 AND completed_at IS NULL",
+            [managerChange.newManagerId, auth.organizationId, dealId, managerChange.previousManagerId]
+          );
+        }
+        await dbClient.query(
+          "INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'deal_manager_changed',$5,'user',$6::jsonb)",
+          [makeId("crm_event"), auth.organizationId, dealId, row.client_id, auth.user.id, JSON.stringify(managerChange)]
+        );
+      }
       await dbClient.query("COMMIT");
-      return send(res, 200, { id: dealId, version: resultingVersion, stage: resultingStage, updatedAt: update.rows[0].updated_at });
+      return send(res, 200, { id: dealId, version: resultingVersion, stage: resultingStage, managerId: managerChange ? managerChange.newManagerId : (row.manager_id || null), updatedAt: update.rows[0].updated_at });
     } catch (error) {
       await dbClient.query("ROLLBACK").catch(() => {});
       throw error;
@@ -716,8 +756,10 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
     const net = totals.customerReceived - totals.customerRefunded;
     const balance = targetDue - net;
     let next = deal.stage;
+    const hasTourDates = !!(deal.date_from && deal.date_to);
     if (balance > 0 && deal.stage === "awaiting_departure") next = net <= 0 ? "booking" : "payment";
-    else if (balance <= 0 && deal.stage === "payment" && deal.date_from && deal.date_to) next = "awaiting_departure";
+    else if (deal.stage === "booking" && net > 0) next = balance <= 0 && hasTourDates ? "awaiting_departure" : "payment";
+    else if (balance <= 0 && deal.stage === "payment" && hasTourDates) next = "awaiting_departure";
     if (next === deal.stage) return null;
     const updated = await db.query(
       "UPDATE crm_deals SET stage=$1,version=version+1,updated_at=NOW() WHERE id=$2 AND organization_id=$3 RETURNING version",
@@ -766,13 +808,13 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
         amountDue: receivedDue, paid: totals.customerReceived, refunded: totals.customerRefunded,
         netPaid: customerNet, balance: customerBalance, hasDebt: customerBalance != null && customerBalance > 0,
         refundDue: customerBalance != null && customerBalance < 0 ? -customerBalance : 0,
-        overdue: customerBalance != null && customerBalance > 0 && plans.rows.some(p=>p.direction==="customer_to_agency" && p.status!=="cancelled" && new Date(p.due_at)<new Date() && Number(p.amount)>Number(p.paid_amount))
+        overdue: customerBalance != null && customerBalance > 0 && plans.rows.some(p=>p.direction==="customer_to_agency" && p.status!=="cancelled" && new Date(p.due_at)<new Date() && Number(p.amount)>Number(p.crm_paid_amount||0))
       },
       operator: {
         amountDue: operatorPlans.length || deal.operator_settlement_closed ? operatorDue : null,
         paid: totals.operatorPaid, refunded: totals.operatorRefunded, netPaid: operatorNet,
         balance: operatorPlans.length || deal.operator_settlement_closed ? operatorBalance : null,
-        overdue: plans.rows.some(p=>p.direction==="agency_to_operator" && p.status!=="cancelled" && new Date(p.due_at)<new Date() && Number(p.amount)>Number(p.paid_amount))
+        overdue: plans.rows.some(p=>p.direction==="agency_to_operator" && p.status!=="cancelled" && new Date(p.due_at)<new Date() && Number(p.amount)>Number(p.crm_paid_amount||0))
       },
       commission: {
         expected: expectedCommission, actual: actualCommission,
@@ -787,7 +829,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       plans: plans.rows.map(p=>({
         id:p.id,direction:p.direction,amount:Number(p.amount),dueAt:p.due_at,
         status:p.status,paid:Number(p.crm_paid_amount||0),balance:Math.max(0,Number(p.amount||0)-Number(p.crm_paid_amount||0)),
-        overpayment:Math.max(0,Number(p.paid_amount)-Number(p.amount)),
+        overpayment:Math.max(0,Number(p.crm_paid_amount||0)-Number(p.amount)),
         comment:p.comment,version:p.version,cancelReason:p.cancel_reason
       }))
     };
@@ -978,6 +1020,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
     const auth=await financeAccess(req,res,true); if(!auth)return true;
     const input=await body(req), reason=String(input.reason||"").trim().slice(0,1000);
     if(!reason)return send(res,400,{error:"Укажите причину отмены платежа."});
+    if(auth.user.role!=="admin")return send(res,403,{error:"Отменять платежи может только администратор."});
     const db=await pool.connect();
     try{
       await db.query("BEGIN");
@@ -1015,7 +1058,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       const totals=await paymentTotals(db,auth.organizationId,p.deal_id);
       const customerFlow=p.direction==="customer_to_agency"||p.direction==="agency_to_customer";
       const changedStage=customerFlow
-        ? await recalculateCustomerStage(db,p,auth,totals,"Пересчёт после отмены платежа: "+reason)
+        ? await recalculateCustomerStage(db,{...p,id:p.deal_id},auth,totals,"Пересчёт после отмены платежа: "+reason)
         : null;
       await db.query("UPDATE crm_deals SET version=version+1,updated_at=NOW() WHERE id=$1 AND organization_id=$2",[p.deal_id,auth.organizationId]);
       await db.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'payment_voided',$5,'user',$6::jsonb)",
