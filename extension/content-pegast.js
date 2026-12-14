@@ -93,6 +93,8 @@ function imageOf(card) {
   }
   const img=[...(card?.querySelectorAll("img")||[])].filter(x=>visible(x)&&(!x.naturalWidth||x.naturalWidth>100)&&!/(logo|icon|flag)/i.test((x.currentSrc||x.src)+" "+x.alt)).sort((a,b)=>(b.naturalWidth*b.naturalHeight)-(a.naturalWidth*a.naturalHeight))[0];
   const raw=img?.currentSrc||img?.src||"";
+  // Без фото в карточке new URL("", location.href) вернул бы адрес самой страницы.
+  if(!raw)return "";
   try{const u=new URL(raw,location.href);if(/^https?:$/.test(u.protocol)){u.protocol="https:";return u.href;}}catch{}
   return "";
 }
@@ -116,7 +118,7 @@ function fieldFromCard(card, patterns) {
   // even when its wording does not contain "номер", "размещение", or "room".
   return values[0]||"";
 }
-function cleanValue(value,label) { return norm(value).replace(new RegExp("^"+label+"\s*:?\s*","i"),"").trim(); }
+function cleanValue(value,label) { return norm(value).replace(new RegExp("^"+label+"\\s*:?\\s*","i"),"").trim(); }
 function offerData(row) {
   const card=hotelFor(row), all=text(card), dates=dateRange(card), guests=guestData(), from=departureCity();
   const priceButton=card.querySelector(".card__right-side .base-button--primary")||row;
