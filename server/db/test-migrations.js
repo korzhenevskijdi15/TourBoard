@@ -230,7 +230,7 @@ async function main() {
     await bootstrap.query(
       "INSERT INTO crm_inbox(id,organization_id,request_id,dedupe_key,payload,status,next_attempt_at) VALUES($1,$2,$3,$4,$5::jsonb,'processing',NOW())",
       [crmInboxId, crmOrg, "ci-request-" + process.pid, "ci-dedupe-inbox-" + process.pid,
-        JSON.stringify({ client: { name: "Inbox client", phone: "+7 900 000 00 01", email: "inbox-ci@example.test" }, offer: { hotel: "Test hotel", date: "2027-01-10" } })]
+        JSON.stringify({ client: { name: "Inbox client", phone: "+7 900 000 00 01", email: "inbox-ci@example.test" }, offer: { hotel: "Test hotel", date: "2027-01-10", nights: 7, price: "245 000 ₽" } })]
     );
     await bootstrap.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,'{}'::jsonb)", [crmClient, crmOrg]);
     await bootstrap.query(
@@ -699,21 +699,25 @@ async function main() {
     await processInboxItem(store.pool, { id: crmInboxId, organization_id: crmOrg, attempts: 2 });
     const inboxDealsAfterRepeat = await bootstrap.query("SELECT COUNT(*)::int AS count FROM crm_deals WHERE organization_id=$1 AND source='website_request'", [crmOrg]);
     assert.equal(inboxDealsAfterRepeat.rows[0].count, 1, "Reprocessing a completed inbox item must not create duplicate deals");
-    const inboxDealDate = await bootstrap.query("SELECT date_from::text AS date_from FROM crm_deals WHERE organization_id=$1 AND source='website_request'", [crmOrg]);
+    const inboxDealDate = await bootstrap.query("SELECT date_from::text AS date_from,date_to::text AS date_to,sale_amount FROM crm_deals WHERE organization_id=$1 AND source='website_request'", [crmOrg]);
     assert.equal(inboxDealDate.rows[0].date_from, "2027-01-10", "The offer start date becomes the deal departure date");
+    assert.equal(inboxDealDate.rows[0].date_to, "2027-01-17", "Start date plus nights becomes the return date");
+    assert.equal(Number(inboxDealDate.rows[0].sale_amount), 24500000, "The chosen offer price becomes the sale amount in kopecks");
     const requestNotices = await bootstrap.query("SELECT COUNT(*)::int AS count FROM organization_notifications WHERE organization_id=$1 AND notification_type='crm_booking_request'", [crmOrg]);
     assert.equal(requestNotices.rows[0].count, 1, "A booking request must notify the organization");
     const repeatInboxId = "ci-crm-inbox-repeat-" + process.pid;
     await bootstrap.query(
       "INSERT INTO crm_inbox(id,organization_id,request_id,dedupe_key,payload,status,next_attempt_at) VALUES($1,$2,$3,$4,$5::jsonb,'processing',NOW())",
       [repeatInboxId, crmOrg, "ci-request-repeat-" + process.pid, "ci-dedupe-inbox-repeat-" + process.pid,
-        JSON.stringify({ client: { name: "Inbox client", phone: "8 900 000-00-01" }, offer: { hotel: "Second hotel" } })]
+        JSON.stringify({ client: { name: "Inbox client", phone: "8 900 000-00-01" }, offer: { hotel: "Second hotel", price: "300 000 ₽" } })]
     );
     await processInboxItem(store.pool, { id: repeatInboxId, organization_id: crmOrg, attempts: 1 });
     const dealsAfterSecondRequest = await bootstrap.query("SELECT COUNT(*)::int AS count FROM crm_deals WHERE organization_id=$1 AND source='website_request'", [crmOrg]);
     assert.equal(dealsAfterSecondRequest.rows[0].count, 1, "A request from a client with an open deal must not create a second deal");
     const repeatTask = await bootstrap.query("SELECT text FROM crm_tasks WHERE organization_id=$1 AND dedupe_key=$2", [crmOrg, "inbox-repeat:ci-dedupe-inbox-repeat-" + process.pid]);
     assert.match(repeatTask.rows[0].text, /Second hotel/, "A repeated request sets the next step on the open deal");
+    const saleAfterRepeat = await bootstrap.query("SELECT sale_amount FROM crm_deals WHERE organization_id=$1 AND source='website_request'", [crmOrg]);
+    assert.equal(Number(saleAfterRepeat.rows[0].sale_amount), 24500000, "A repeated request must not overwrite a sale amount already set");
     const noticesAfterRepeat = await bootstrap.query("SELECT COUNT(*)::int AS count FROM organization_notifications WHERE organization_id=$1 AND notification_type='crm_booking_request'", [crmOrg]);
     assert.equal(noticesAfterRepeat.rows[0].count, 2, "A repeated request must also notify the organization");
 

@@ -24,6 +24,32 @@ function offerStartDate(offer) {
   return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== iso ? null : iso;
 }
 
+// Price of the chosen offer in kopecks, only for rouble prices ("245 000 ₽", "245000", "245 000,50 руб."), discount applied.
+function offerPriceKopecks(offer) {
+  const raw = String(offer?.price ?? "").trim();
+  const currency = String(offer?.currency || "").trim().toUpperCase();
+  if (!raw || (currency && currency !== "RUB")) return null;
+  if (/[$€₸₺₾֏₴]|\b(?:USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)\b/i.test(raw)) return null;
+  const m = raw.match(/\d[\d\s\u00a0\u202f]*(?:[.,]\d{1,2})?/);
+  if (!m) return null;
+  let amount = Number(m[0].replace(/[\s\u00a0\u202f]/g, "").replace(",", "."));
+  const discount = Math.min(100, Math.max(0, Number(offer?.discountPercent) || 0));
+  if (discount > 0) amount = Math.round(amount * (1 - discount / 100));
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const kopecks = Math.round(amount * 100);
+  return Number.isSafeInteger(kopecks) ? kopecks : null;
+}
+
+// Return date: start date plus the number of nights.
+function offerEndDate(offer) {
+  const start = offerStartDate(offer);
+  const nights = Number.parseInt(String(offer?.nights ?? "").replace(/\D/g, ""), 10);
+  if (!start || !Number.isInteger(nights) || nights <= 0 || nights > 365) return null;
+  const end = new Date(start + "T00:00:00Z");
+  end.setUTCDate(end.getUTCDate() + nights);
+  return end.toISOString().slice(0, 10);
+}
+
 async function processInboxItem(pool, item) {
   const db = await pool.connect();
   try {
@@ -117,8 +143,8 @@ async function processInboxItem(pool, item) {
       const dealId = makeId("crm_deal");
       const offer = object(payload.offer);
       await db.query(
-        "INSERT INTO crm_deals(id,organization_id,client_id,manager_id,stage,destination,source,date_from) VALUES($1,$2,$3,$4,'new_lead',$5,$6,$7)",
-        [dealId, row.organization_id, clientId, managerId, String(offer.destination || offer.hotel || payload.collectionTitle || "").trim().slice(0, 200) || null, linkForwarded ? "forwarded_share_request" : "website_request", offerStartDate(offer)]
+        "INSERT INTO crm_deals(id,organization_id,client_id,manager_id,stage,destination,source,date_from,date_to,sale_amount) VALUES($1,$2,$3,$4,'new_lead',$5,$6,$7,$8,$9)",
+        [dealId, row.organization_id, clientId, managerId, String(offer.destination || offer.hotel || payload.collectionTitle || "").trim().slice(0, 200) || null, linkForwarded ? "forwarded_share_request" : "website_request", offerStartDate(offer), offerEndDate(offer), offerPriceKopecks(offer)]
       );
       deal = { id: dealId, stage: "new_lead", manager_id: managerId };
       if (Object.keys(offer).length) {
@@ -137,6 +163,15 @@ async function processInboxItem(pool, item) {
         "INSERT INTO crm_tasks(id,organization_id,deal_id,client_id,assignee_id,type,text,due_at,source,dedupe_key) VALUES($1,$2,$3,$4,$5,'call',$6,NOW()+INTERVAL '1 hour','inbox',$7) ON CONFLICT (organization_id,dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING",
         [makeId("crm_task"), row.organization_id, deal.id, clientId, deal.manager_id || null, ("Клиент хочет забронировать" + (offerTitle ? ": " + offerTitle : "") + ". Связаться").slice(0, 300), "inbox-repeat:" + row.dedupe_key]
       );
+      const fillFrom = offerStartDate(offerForTask), fillTo = offerEndDate(offerForTask), fillSale = offerPriceKopecks(offerForTask);
+      if (fillFrom || fillTo || fillSale != null) {
+        // Only empty fields are filled: what the manager already entered is kept.
+        await db.query(
+          `UPDATE crm_deals SET date_from=COALESCE(date_from,$3::date),date_to=CASE WHEN date_to IS NULL AND COALESCE(date_from,$3::date)=$3::date THEN $4::date ELSE date_to END,sale_amount=COALESCE(sale_amount,$5::bigint),
+             version=version+1,updated_at=NOW()
+           WHERE id=$1 AND organization_id=$2 AND ((date_from IS NULL AND $3::date IS NOT NULL) OR (date_to IS NULL AND $4::date IS NOT NULL) OR (sale_amount IS NULL AND $5::bigint IS NOT NULL))`,
+          [deal.id, row.organization_id, fillFrom, fillTo, fillSale]);
+      }
       if (Object.keys(offerForTask).length) {
         const hasTour = await db.query("SELECT 1 FROM crm_deal_tour WHERE deal_id=$1 AND organization_id=$2", [deal.id, row.organization_id]);
         if (!hasTour.rowCount) {
@@ -432,4 +467,4 @@ async function runCrmWorker({ pool, read, crmAccessState }) {
   }
 }
 
-module.exports = { runCrmWorker, processInboxItem };
+module.exports = { runCrmWorker, processInboxItem, offerPriceKopecks, offerEndDate };
