@@ -9,6 +9,9 @@ function organizationIdForCrm(user) {
 
 function hasCrmTariff(tariff) {
   if (!tariff) return false;
+  // The Creator switches CRM on per tariff («CRM включена в тариф»).
+  if (typeof tariff.crmEnabled === "boolean") return tariff.crmEnabled;
+  // Fallback for records without the flag (before migration 025): decide by tariff family.
   const name = String(tariff.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
   // Tariffs are named by family plus a size, e.g. «Команда 1.5» or «Агентство 5.0».
   const family = name.split(/\s+/)[0];
