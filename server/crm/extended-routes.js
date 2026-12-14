@@ -224,8 +224,10 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     const params = [authUser.organizationId, ...visibility.params.slice(1)];
     const tasksResult = await pool.query(
       `SELECT t.id,t.deal_id,t.client_id,t.assignee_id,t.type,t.text,t.due_at,t.completed_at,t.version,
-              d.manager_id AS deal_manager_id
+              d.manager_id AS deal_manager_id,d.destination,d.stage,d.adults,d.children,d.date_from,
+              c.payload->>'name' AS client_name
        FROM crm_tasks t LEFT JOIN crm_deals d ON d.id=t.deal_id AND d.organization_id=t.organization_id
+       LEFT JOIN clients c ON c.id=COALESCE(t.client_id,d.client_id) AND c.organization_id=t.organization_id
        WHERE t.organization_id=$1 AND ${visibility.sql} AND t.completed_at IS NULL
          AND (t.due_at IS NULL OR t.due_at < NOW() + INTERVAL '30 days')
        ORDER BY t.due_at NULLS FIRST LIMIT 100`, params
@@ -249,15 +251,44 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     );
     const crmSettings = await pool.query("SELECT managers_can_view_all_deals FROM crm_settings WHERE organization_id=$1", [authUser.organizationId]);
     const managerCanViewAll = authUser.user.role === "manager" && crmSettings.rows[0]?.managers_can_view_all_deals === true;
+    const signalScope = [authUser.organizationId, managerCanViewAll, authUser.user.role === "manager" ? authUser.user.id : null];
     const signals = await pool.query(
-      `SELECT e.id,e.type,e.deal_id,e.client_id,e.share_id,e.payload,e.created_at
+      `SELECT e.id,e.type,e.deal_id,e.client_id,e.share_id,e.payload,e.created_at,
+              c.payload->>'name' AS client_name,d.destination
        FROM crm_events e LEFT JOIN crm_deals d ON d.id=e.deal_id AND d.organization_id=e.organization_id
+       LEFT JOIN clients c ON c.id=e.client_id AND c.organization_id=e.organization_id
        WHERE e.organization_id=$1 AND e.type IN ('share_first_opened','contact_clicked','request_received')
+         AND e.created_at>=NOW()-INTERVAL '7 days'
          AND ($2::boolean OR $3::text IS NULL OR d.manager_id=$3 OR d.manager_id IS NULL)
-       ORDER BY e.created_at DESC LIMIT 50`,
-      [authUser.organizationId, managerCanViewAll, authUser.user.role === "manager" ? authUser.user.id : null]
+       ORDER BY e.created_at DESC LIMIT 30`,
+      signalScope
     );
-    return send(res, 200, { tasks: tasksResult.rows, upcomingPayments: payments.rows, upcomingDepartures: departures.rows, inboxCount: inbox.rows[0].count, signals: signals.rows });
+    const shareSignals = await pool.query(
+      `SELECT dc.deal_id,dc.client_id,dc.share_id,dc.sent_at,dc.title_snapshot,d.destination,c.payload->>'name' AS client_name,
+              COUNT(e.id) FILTER (WHERE e.created_at>=NOW()-INTERVAL '24 hours')::int AS views_24h,
+              COUNT(e.id)::int AS views
+       FROM crm_deal_collections dc
+       JOIN crm_deals d ON d.id=dc.deal_id AND d.organization_id=dc.organization_id
+       JOIN clients c ON c.id=dc.client_id AND c.organization_id=dc.organization_id
+       LEFT JOIN analytics_events e ON e.organization_id=dc.organization_id AND e.share_id=dc.share_id
+         AND e.event_type='page_view' AND COALESCE(e.payload->>'viewerUserId','')=''
+       WHERE dc.organization_id=$1 AND d.stage NOT IN ('completed','refused') AND dc.sent_at IS NOT NULL
+         AND ($2::boolean OR $3::text IS NULL OR d.manager_id=$3 OR d.manager_id IS NULL)
+       GROUP BY dc.deal_id,dc.client_id,dc.share_id,dc.sent_at,dc.title_snapshot,d.destination,c.payload->>'name'
+       HAVING COUNT(e.id) FILTER (WHERE e.created_at>=NOW()-INTERVAL '24 hours')>=3
+           OR (COUNT(e.id)=0 AND dc.sent_at<=NOW()-INTERVAL '48 hours')
+       ORDER BY dc.sent_at DESC LIMIT 30`,
+      signalScope
+    );
+    const computedSignals = shareSignals.rows.map(row => ({
+      id: "share:" + row.share_id,
+      type: Number(row.views) === 0 ? "share_not_opened" : "share_many_opens",
+      deal_id: row.deal_id, client_id: row.client_id, share_id: row.share_id,
+      client_name: row.client_name, destination: row.destination,
+      payload: { views: Number(row.views), views24h: Number(row.views_24h), sentAt: row.sent_at, title: row.title_snapshot },
+      created_at: row.sent_at
+    }));
+    return send(res, 200, { tasks: tasksResult.rows, upcomingPayments: payments.rows, upcomingDepartures: departures.rows, inboxCount: inbox.rows[0].count, signals: computedSignals.concat(signals.rows) });
   }
 
   async function settings(req, res, authUser) {

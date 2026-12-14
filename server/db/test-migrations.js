@@ -748,6 +748,62 @@ async function main() {
     assert.equal(tasksList.statusCode, 200);
     const todayResponse = await invokeCrm("GET", "/api/crm/today");
     assert.equal(todayResponse.statusCode, 200);
+
+    // Deal list filters and kanban signals (opens, unopened collections, next task, customer payment due).
+    const signalDeal = await invokeCrm("POST", "/api/crm/deals", {
+      clientId: crmClient, destination: "Сигнальные Мальдивы", dateFrom: "2027-03-05", dateTo: "2027-03-15", source: "website"
+    });
+    assert.equal(signalDeal.statusCode, 201);
+    const signalDealId = signalDeal.payload.id;
+    const signalShareId = "ci-crm-signal-share-" + process.pid;
+    await bootstrap.query(
+      "INSERT INTO analytics_shares(id,organization_id,client_id,payload) VALUES($1,$2,$3,'{}'::jsonb)",
+      [signalShareId, crmOrg, crmClient]
+    );
+    await bootstrap.query(
+      "INSERT INTO crm_deal_collections(id,organization_id,deal_id,client_id,share_id,title_snapshot,channel,sent_at) VALUES($1,$2,$3,$4,$5,'Мальдивы','email',NOW()-INTERVAL '3 days')",
+      ["ci-crm-signal-link-" + process.pid, crmOrg, signalDealId, crmClient, signalShareId]
+    );
+    const filteredBefore = await invokeCrm("GET", "/api/crm/deals?destination=" + encodeURIComponent("сигнальные") + "&scope=active");
+    assert.equal(filteredBefore.statusCode, 200);
+    assert.deepEqual(filteredBefore.payload.items.map(item => item.id), [signalDealId], "Destination filter must be case-insensitive");
+    assert.equal(filteredBefore.payload.items[0].signals.shareViews, 0);
+    assert.ok(filteredBefore.payload.items[0].signals.lastSentAt, "Deal list must expose the last collection send time");
+    const unopenedToday = await invokeCrm("GET", "/api/crm/today");
+    assert.ok(unopenedToday.payload.signals.some(signal => signal.type === "share_not_opened" && signal.deal_id === signalDealId),
+      "A collection unopened for 48 hours must appear as a today signal");
+    for (let index = 0; index < 3; index += 1) {
+      await bootstrap.query(
+        "INSERT INTO analytics_events(id,share_id,organization_id,event_type,created_at,payload) VALUES($1,$2,$3,'page_view',NOW()-($4||' hours')::interval,'{}'::jsonb)",
+        ["ci-crm-signal-view-" + process.pid + "-" + index, signalShareId, crmOrg, String(index + 1)]
+      );
+    }
+    await bootstrap.query(
+      "INSERT INTO analytics_events(id,share_id,organization_id,event_type,created_at,payload) VALUES($1,$2,$3,'page_view',NOW(),$4::jsonb)",
+      ["ci-crm-signal-staff-view-" + process.pid, signalShareId, crmOrg, JSON.stringify({ viewerUserId: crmUser })]
+    );
+    const tasksBeforeSignal = await invokeCrm("POST", "/api/crm/tasks", { dealId: signalDealId, type: "call", text: "Позвонить по Мальдивам", dueAt: new Date(Date.now() + 86400000).toISOString() });
+    assert.equal(tasksBeforeSignal.statusCode, 201);
+    const filteredAfter = await invokeCrm("GET", "/api/crm/deals?departureFrom=2027-03-01&departureTo=2027-03-31&source=website");
+    const signalItem = filteredAfter.payload.items.find(item => item.id === signalDealId);
+    assert.ok(signalItem, "Departure and source filters must keep matching deals");
+    assert.equal(signalItem.signals.shareViews, 3, "Staff views must not count as client opens");
+    assert.equal(signalItem.signals.shareViews24h, 3);
+    assert.equal(signalItem.signals.nextTask.text, "Позвонить по Мальдивам");
+    const outsideRange = await invokeCrm("GET", "/api/crm/deals?departureFrom=2027-04-01");
+    assert.ok(!outsideRange.payload.items.some(item => item.id === signalDealId), "Departure filter must exclude earlier departures");
+    const otherSource = await invokeCrm("GET", "/api/crm/deals?source=instagram");
+    assert.ok(!otherSource.payload.items.some(item => item.id === signalDealId));
+    const unassigned = await invokeCrm("GET", "/api/crm/deals?manager=none");
+    assert.ok(unassigned.payload.items.every(item => !item.managerId), "manager=none must return only unassigned deals");
+    const badDepartureFilter = await invokeCrm("GET", "/api/crm/deals?departureFrom=03.05.2027");
+    assert.equal(badDepartureFilter.statusCode, 400);
+    const openedToday = await invokeCrm("GET", "/api/crm/today");
+    const manyOpens = openedToday.payload.signals.find(signal => signal.type === "share_many_opens" && signal.deal_id === signalDealId);
+    assert.ok(manyOpens, "Three client opens within 24 hours must appear as a today signal");
+    assert.ok(!openedToday.payload.signals.some(signal => signal.type === "share_not_opened" && signal.deal_id === signalDealId));
+    const signalTask = openedToday.payload.tasks.find(task => task.deal_id === signalDealId);
+    assert.equal(signalTask && signalTask.destination, "Сигнальные Мальдивы", "Today tasks must carry deal context");
     const settingsResponse = await invokeCrm("GET", "/api/crm/settings");
     assert.equal(settingsResponse.statusCode, 200);
     const settingsUpdate = await invokeCrm("PUT", "/api/crm/settings", {
