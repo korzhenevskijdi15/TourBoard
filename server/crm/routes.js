@@ -23,6 +23,11 @@ function jsonObject(value) {
 function normalizeSearch(value) {
   return String(value || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
 }
+// Phone key for duplicate checks: the last 10 digits, so "8 900…" and "+7 900…" match.
+function phoneKey(value) {
+  const digits = String(value || "").replace(/\D/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : digits;
+}
 function validEmail(value) {
   return !value || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
@@ -84,7 +89,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
        WHERE c.organization_id=$1
          AND ($2='' OR
            lower(coalesce(c.payload->>'name','')) LIKE '%'||$2||'%' OR
-           regexp_replace(coalesce(c.payload->>'phone',''), '[^0-9]', '', 'g') LIKE '%'||$3||'%' OR
+           ($3<>'' AND regexp_replace(coalesce(c.payload->>'phone',''), '[^0-9]', '', 'g') LIKE '%'||$3||'%') OR
            lower(coalesce(c.payload->>'email','')) LIKE '%'||$2||'%')
        ORDER BY coalesce(c.payload->>'createdAt','') DESC, c.id
        LIMIT $4 OFFSET $5`,
@@ -94,7 +99,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       `SELECT COUNT(*)::int AS total FROM clients c
        WHERE c.organization_id=$1 AND ($2='' OR
          lower(coalesce(c.payload->>'name','')) LIKE '%'||$2||'%' OR
-         regexp_replace(coalesce(c.payload->>'phone',''), '[^0-9]', '', 'g') LIKE '%'||$3||'%' OR
+         ($3<>'' AND regexp_replace(coalesce(c.payload->>'phone',''), '[^0-9]', '', 'g') LIKE '%'||$3||'%') OR
          lower(coalesce(c.payload->>'email','')) LIKE '%'||$2||'%')`,
       [auth.organizationId, q, q.replace(/\D/g, "")]
     );
@@ -358,12 +363,16 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       if (phone || email) {
         const duplicate = await db.query(
           `SELECT id FROM clients WHERE organization_id=$1 AND (
-            ($2<>'' AND regexp_replace(coalesce(payload->>'phone',''),'[^0-9]','','g')=$2)
+            ($2<>'' AND right(regexp_replace(coalesce(payload->>'phone',''),'[^0-9]','','g'),10)=$2)
             OR ($3<>'' AND lower(coalesce(payload->>'email',''))=$3)
           ) ORDER BY id LIMIT 1 FOR UPDATE`,
-          [auth.organizationId, phone.replace(/\D/g, ''), email]
+          [auth.organizationId, phoneKey(phone), email]
         );
-        if (duplicate.rowCount) throw httpError(409, 'Клиент с таким телефоном или email уже существует', 'CLIENT_DUPLICATE');
+        if (duplicate.rowCount) {
+          const error = httpError(409, 'Клиент с таким телефоном или email уже существует', 'CLIENT_DUPLICATE');
+          error.clientId = duplicate.rows[0].id;
+          throw error;
+        }
       }
       await db.query('INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,$3::jsonb)',
         [clientId, auth.organizationId, JSON.stringify(payload)]);
@@ -394,9 +403,36 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       return send(res, 201, { id: clientId, name, phone, email, source: source || null, createdAt });
     } catch (error) {
       await db.query('ROLLBACK').catch(() => {});
-      if (error.statusCode) return send(res, error.statusCode, { error: error.message, code: error.code });
+      if (error.statusCode) return send(res, error.statusCode, { error: error.message, code: error.code, clientId: error.clientId });
       throw error;
     } finally { db.release(); }
+  }
+  // Soft duplicate hints while a client is being typed in: same phone, same email or same name.
+  async function clientDuplicates(req, res, u) {
+    const auth = requireCrmUser(req, res, { hasCrmData: true });
+    if (!auth) return true;
+    const phone = phoneKey(u.searchParams.get("phone"));
+    const email = String(u.searchParams.get("email") || "").trim().toLowerCase().slice(0, 150);
+    const name = normalizeSearch(u.searchParams.get("name")).slice(0, 150);
+    if (phone.length < 7 && !email.includes("@") && name.length < 3) return send(res, 200, { items: [] });
+    const result = await pool.query(
+      `SELECT c.id,c.payload, p.archived_at,
+              ($2<>'' AND right(regexp_replace(coalesce(c.payload->>'phone',''),'[^0-9]','','g'),10)=$2) AS phone_match,
+              ($3<>'' AND lower(coalesce(c.payload->>'email',''))=$3) AS email_match,
+              ($4<>'' AND replace(lower(coalesce(c.payload->>'name','')),'ё','е')=$4) AS name_match
+       FROM clients c LEFT JOIN crm_client_profiles p ON p.client_id=c.id AND p.organization_id=c.organization_id
+       WHERE c.organization_id=$1 AND p.archived_at IS NULL AND (
+         ($2<>'' AND right(regexp_replace(coalesce(c.payload->>'phone',''),'[^0-9]','','g'),10)=$2)
+         OR ($3<>'' AND lower(coalesce(c.payload->>'email',''))=$3)
+         OR ($4<>'' AND replace(lower(coalesce(c.payload->>'name','')),'ё','е')=$4))
+       ORDER BY c.id LIMIT 5`,
+      [auth.organizationId, phone.length >= 7 ? phone : "", email.includes("@") ? email : "", name.length >= 3 ? name : ""]
+    );
+    return send(res, 200, { items: result.rows.map(row => {
+      const client = jsonObject(row.payload);
+      return { id: row.id, name: client.name || "", phone: client.phone || "", email: client.email || "",
+        match: row.phone_match ? "phone" : row.email_match ? "email" : "name" };
+    }) });
   }
   async function createDeal(req, res) {
     const preliminary = requireCrmUser(req, res, { hasCrmData: true });
@@ -1201,6 +1237,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       const extendedHandled = await handleExtended(req, res, u);
       if (extendedHandled !== false) return extendedHandled;
       if (req.method === "GET" && u.pathname === "/api/crm/clients") return await listClients(req, res, u);
+      if (req.method === "GET" && u.pathname === "/api/crm/clients/duplicates") return await clientDuplicates(req, res, u);
       if (req.method === "POST" && u.pathname === "/api/crm/clients") return await createClient(req, res);
       const overviewMatch = u.pathname.match(/^\/api\/crm\/clients\/([^/]+)\/overview$/);
       if (overviewMatch && req.method === "GET") return await clientOverview(req, res, decodeURIComponent(overviewMatch[1]));

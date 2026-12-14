@@ -124,3 +124,15 @@ details.panel.more{margin-top:18px}
 .stage-actions select,#managerSlot select{padding:9px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff;color:var(--ink)}
 .stage-actions .inline-field{display:grid;gap:4px;font-size:12px;color:var(--muted)}
 .client-main details.panel.more{margin-top:0}
+/* PR 4: drafts, duplicate hints, passport warnings */
+.drafts-panel{margin-bottom:18px}
+.draft-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.draft-row small{display:block;color:var(--muted)}
+.draft-actions{display:flex;gap:8px}
+.draft-actions .soft{padding:7px 14px;border-radius:99px;font-weight:600;cursor:pointer}
+.dup-hint{background:var(--amber);border-radius:12px;padding:10px 12px;margin:4px 0 10px;font-size:13px}
+.dup-row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:6px}
+.pii-warning{color:#b42318;font-size:12px;margin:4px 0 0}
+.pii-note{margin:-4px 0 8px}
+.new-client-fields{border-left:3px solid #e9e2fb;padding-left:12px;margin:4px 0 8px}
+.draft-status{margin:6px 0 0}

@@ -691,3 +691,7 @@
     min-width:0;
   }
 }
+/* CRM pilot access controls in the Creator's organization list */
+.organization-crm-pilot{display:grid;gap:8px;margin:12px 0;padding:12px 14px;border:1px dashed #d9cdf6;border-radius:14px;background:#faf8ff}
+.organization-crm-pilot form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.organization-crm-pilot label{display:grid;gap:4px;font-size:13px;flex:1 1 200px}
