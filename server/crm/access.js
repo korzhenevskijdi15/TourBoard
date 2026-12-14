@@ -10,7 +10,9 @@ function organizationIdForCrm(user) {
 function hasCrmTariff(tariff) {
   if (!tariff) return false;
   const name = String(tariff.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
-  return name === "команда" || name === "агентство";
+  // Tariffs are named by family plus a size, e.g. «Команда 1.5» or «Агентство 5.0».
+  const family = name.split(/\s+/)[0];
+  return family === "команда" || family === "агентство";
 }
 
 function activePilotGrant(organization, now) {

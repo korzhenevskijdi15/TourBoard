@@ -21,6 +21,8 @@ function main() {
   assert.equal(hasCrmTariff({ name: "Команда" }), true);
   assert.equal(hasCrmTariff({ name: "Агентство" }), true);
   assert.equal(hasCrmTariff({ name: "Старт" }), false);
+  for (const name of ["Команда 1.0", "Команда 1.5", "Агентство 2.5", "Агентство 5.0", "  агентство  5.0 "]) assert.equal(hasCrmTariff({ name }), true, name);
+  for (const name of ["Старт 0.2", "Старт 0.5", "Командировка", "Агентства", "Мини команда"]) assert.equal(hasCrmTariff({ name }), false, name);
   assert.equal(hasCrmTariff({ name: "кома́нда" }), false);
   assert.equal(organizationIdForCrm(admin), orgId);
   assert.equal(organizationIdForCrm(manager), orgId);
