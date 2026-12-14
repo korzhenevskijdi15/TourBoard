@@ -3,6 +3,15 @@
 const crypto = require("crypto");
 const { createCrmExtendedHandler } = require("./extended-routes");
 
+const PURCHASE_STAGES = new Set(["booking", "payment", "awaiting_departure", "completed"]);
+// A tour without a flight skips «Ожидает вылета»: full customer payment completes the deal.
+// An explicit noFlight flag wins; older snapshots fall back to the copied departure fields.
+function tourHasFlight(snapshot) {
+  const value = snapshot && typeof snapshot === "object" ? snapshot : {};
+  if (value.noFlight === true) return false;
+  if (value.noFlight === false) return true;
+  return !!(value.flight || value.departure || value.departureDate || value.departureCity);
+}
 const STAGES = new Set([
   "new_lead", "collection_sent", "discussion", "booking",
   "payment", "awaiting_departure", "completed", "refused"
@@ -104,6 +113,58 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       };
     });
     return send(res, 200, { items, page, limit, total: count.rows[0].total, role: auth.user.role });
+  }
+
+  // Client card per mockups: purchases, totals, deals, and how the client reacted to collections.
+  async function clientOverview(req, res, clientId) {
+    const preliminary = requireCrmUser(req, res, { hasCrmData: true });
+    if (!preliminary) return true;
+    const present = await hasCrmData(preliminary.organizationId);
+    const auth = requireCrmUser(req, res, { hasCrmData: present });
+    if (!auth) return true;
+    const clientResult = await pool.query("SELECT id,payload FROM clients WHERE id=$1 AND organization_id=$2", [clientId, auth.organizationId]);
+    if (!clientResult.rowCount) return send(res, 404, { error: "Клиент не найден" });
+    const managerId = auth.user.role === "manager" && !jsonObject((await pool.query("SELECT managers_can_view_all_deals FROM crm_settings WHERE organization_id=$1", [auth.organizationId])).rows[0]).managers_can_view_all_deals
+      ? auth.user.id : null;
+    const [dealsResult, sharesResult] = await Promise.all([
+      pool.query(
+        `SELECT id,stage,destination,date_from,date_to,sale_amount,manager_id,created_at FROM crm_deals
+         WHERE organization_id=$1 AND client_id=$2 AND ($3::text IS NULL OR manager_id=$3 OR manager_id IS NULL)
+         ORDER BY COALESCE(date_from,created_at::date) DESC,id`,
+        [auth.organizationId, clientId, managerId]
+      ),
+      pool.query(
+        `SELECT s.id,s.collection_id,s.created_at,col.payload->>'title' AS title,
+                CASE WHEN jsonb_typeof(col.payload->'offers')='array' THEN jsonb_array_length(col.payload->'offers') ELSE NULL END AS offers,
+                (SELECT MAX(dc.title_snapshot) FROM crm_deal_collections dc WHERE dc.organization_id=s.organization_id AND dc.share_id=s.id) AS title_snapshot,
+                (SELECT MAX(dc.sent_at) FROM crm_deal_collections dc WHERE dc.organization_id=s.organization_id AND dc.share_id=s.id) AS sent_at,
+                (SELECT COUNT(*) FROM analytics_events e WHERE e.organization_id=s.organization_id AND e.share_id=s.id
+                   AND e.event_type='page_view' AND COALESCE(e.payload->>'viewerUserId','')='')::int AS views,
+                EXISTS(SELECT 1 FROM crm_deal_collections dc JOIN crm_deals d ON d.id=dc.deal_id AND d.organization_id=dc.organization_id
+                   WHERE dc.organization_id=s.organization_id AND dc.share_id=s.id
+                     AND d.stage IN ('booking','payment','awaiting_departure','completed')) AS led_to_purchase
+         FROM analytics_shares s LEFT JOIN collections col ON col.id=s.collection_id AND col.organization_id=s.organization_id
+         WHERE s.organization_id=$1 AND s.client_id=$2
+         ORDER BY COALESCE((SELECT MAX(dc.sent_at) FROM crm_deal_collections dc WHERE dc.organization_id=s.organization_id AND dc.share_id=s.id),s.created_at) DESC
+         LIMIT 50`,
+        [auth.organizationId, clientId]
+      )
+    ]);
+    const purchased = dealsResult.rows.filter(row => PURCHASE_STAGES.has(row.stage));
+    const total = purchased.reduce((sum, row) => sum + Number(row.sale_amount || 0), 0);
+    return send(res, 200, {
+      client: { id: clientId, ...jsonObject(clientResult.rows[0].payload) },
+      stats: { purchases: purchased.length, total, averageCheck: purchased.length ? Math.round(total / purchased.length) : null },
+      deals: dealsResult.rows.map(row => ({
+        id: row.id, stage: row.stage, destination: row.destination, dateFrom: row.date_from, dateTo: row.date_to,
+        saleAmount: row.sale_amount == null ? null : Number(row.sale_amount), managerId: row.manager_id, createdAt: row.created_at
+      })),
+      collections: sharesResult.rows.map(row => ({
+        shareId: row.id, collectionId: row.collection_id, title: row.title || row.title_snapshot || "Подборка",
+        offers: row.offers == null ? null : Number(row.offers), sentAt: row.sent_at || row.created_at,
+        views: Number(row.views || 0), ledToPurchase: row.led_to_purchase === true
+      }))
+    });
   }
 
   async function clientProfile(req, res, clientId, method) {
@@ -441,6 +502,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
           operator: row.operator, bookingNumber: row.booking_number, lossReason: row.loss_reason,
           source: row.source, version: row.version, createdAt: row.created_at, updatedAt: row.updated_at,
           tour: tour.rows[0] ? { snapshot: tour.rows[0].snapshot, copiedAt: tour.rows[0].copied_at } : null,
+          hasFlight: tour.rows[0] ? tourHasFlight(jsonObject(tour.rows[0].snapshot)) : null,
           collections: collections.rows, tasks: tasks.rows, events: events.rows
         });
       }
@@ -621,8 +683,12 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       const refusal = targetStage === "refused";
       const tourResult = await dbClient.query("SELECT snapshot FROM crm_deal_tour WHERE deal_id=$1 AND organization_id=$2", [dealId, auth.organizationId]);
       const tourSnapshot = jsonObject(tourResult.rows[0]?.snapshot);
-      const hasFlight = !!(tourSnapshot.flight || tourSnapshot.departure || tourSnapshot.departureDate);
-      const flightlessCompletion = targetStage === "completed" && deal.stage === "payment" && !hasFlight;
+      const hasFlight = tourHasFlight(tourSnapshot);
+      const flightlessCompletion = targetStage === "completed" && ["booking", "payment"].includes(deal.stage) && !hasFlight;
+      if (targetStage === "awaiting_departure" && tourResult.rowCount && !hasFlight) {
+        await dbClient.query("ROLLBACK");
+        return send(res, 422, { error: "Тур без перелёта не проходит этап «Ожидает вылета»: после полной оплаты сделка завершается.", code: "TOUR_WITHOUT_FLIGHT" });
+      }
       const backward = !refusal && to >= 0 && to < from;
       if (backward && (!confirmed || !reason)) {
         await dbClient.query("ROLLBACK");
@@ -805,15 +871,23 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
   }
 
   async function recalculateCustomerStage(db, deal, auth, totals, reason) {
-    if (["completed","refused"].includes(deal.stage) || deal.sale_amount == null) return null;
-    const targetDue = deal.stage === "refused" && deal.retention_amount != null ? Number(deal.retention_amount) : Number(deal.sale_amount);
+    if (deal.stage === "refused" || deal.sale_amount == null) return null;
+    const tour = await db.query("SELECT snapshot FROM crm_deal_tour WHERE deal_id=$1 AND organization_id=$2", [deal.id, auth.organizationId]);
+    const withoutFlight = tour.rowCount > 0 && !tourHasFlight(jsonObject(tour.rows[0].snapshot));
+    const today = new Date().toISOString().slice(0, 10);
+    const tripOver = !!deal.date_to && String(deal.date_to instanceof Date ? deal.date_to.toISOString() : deal.date_to).slice(0, 10) < today;
+    // A completed flightless deal reopens only while the trip is not over (e.g. a voided payment).
+    if (deal.stage === "completed" && (!withoutFlight || tripOver)) return null;
+    const targetDue = Number(deal.sale_amount);
     const net = totals.customerReceived - totals.customerRefunded;
     const balance = targetDue - net;
     let next = deal.stage;
     const hasTourDates = !!(deal.date_from && deal.date_to);
-    if (balance > 0 && deal.stage === "awaiting_departure") next = net <= 0 ? "booking" : "payment";
-    else if (deal.stage === "booking" && net > 0) next = balance <= 0 && hasTourDates ? "awaiting_departure" : "payment";
-    else if (balance <= 0 && deal.stage === "payment" && hasTourDates) next = "awaiting_departure";
+    const paidStage = withoutFlight ? "completed" : "awaiting_departure";
+    const canFinish = withoutFlight || hasTourDates;
+    if (balance > 0 && (deal.stage === "awaiting_departure" || deal.stage === "completed")) next = net <= 0 ? "booking" : "payment";
+    else if (deal.stage === "booking" && net > 0) next = balance <= 0 && canFinish ? paidStage : "payment";
+    else if (balance <= 0 && deal.stage === "payment" && canFinish) next = paidStage;
     if (next === deal.stage) return null;
     const updated = await db.query(
       "UPDATE crm_deals SET stage=$1,version=version+1,updated_at=NOW() WHERE id=$2 AND organization_id=$3 RETURNING version",
@@ -1128,6 +1202,8 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       if (extendedHandled !== false) return extendedHandled;
       if (req.method === "GET" && u.pathname === "/api/crm/clients") return await listClients(req, res, u);
       if (req.method === "POST" && u.pathname === "/api/crm/clients") return await createClient(req, res);
+      const overviewMatch = u.pathname.match(/^\/api\/crm\/clients\/([^/]+)\/overview$/);
+      if (overviewMatch && req.method === "GET") return await clientOverview(req, res, decodeURIComponent(overviewMatch[1]));
       const profileMatch = u.pathname.match(/^\/api\/crm\/clients\/([^/]+)\/profile$/);
       if (profileMatch && ["GET", "PUT"].includes(req.method)) {
         return await clientProfile(req, res, decodeURIComponent(profileMatch[1]), req.method);

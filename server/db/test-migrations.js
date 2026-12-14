@@ -350,7 +350,7 @@ async function main() {
     assert.equal(dealForBooking.statusCode, 200);
     await bootstrap.query(
       "INSERT INTO crm_deal_tour(id,organization_id,deal_id,snapshot) VALUES($1,$2,$3,$4::jsonb)",
-      ["ci-crm-tour-" + process.pid, crmOrg, createdDealId, JSON.stringify({ hotel: "Test hotel" })]
+      ["ci-crm-tour-" + process.pid, crmOrg, createdDealId, JSON.stringify({ hotel: "Test hotel", departure: "Москва" })]
     );
     const booked = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", { stage: "booking", version: 5 });
     assert.equal(booked.statusCode, 200);
@@ -371,6 +371,7 @@ async function main() {
     });
     assert.equal(rollback.statusCode, 200);
     assert.equal(rollback.payload.stage, "payment");
+    await bootstrap.query("UPDATE crm_deal_tour SET snapshot=snapshot||'{\"noFlight\":true}'::jsonb WHERE deal_id=$1", [createdDealId]);
     const flightlessCompleted = await invokeCrm("POST", "/api/crm/deals/" + createdDealId + "/stage", {
       stage: "completed", version: 9, confirm: true
     });
@@ -485,6 +486,36 @@ async function main() {
       direction: "customer_to_agency", amount: 5000, paidAt: "2026-12-13T12:00:00.000Z", method: "cash"
     });
     assert.equal(fullAtOncePayment.payload.stage, "awaiting_departure", "A single full payment on a booked deal must go straight to awaiting departure");
+
+    // A tour without a flight skips «Ожидает вылета»: full payment completes it, a void reopens it.
+    const noFlightDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, destination: "Санаторий без перелёта" });
+    const noFlightDealId = noFlightDeal.payload.id;
+    await bootstrap.query(
+      "UPDATE crm_deals SET stage='booking',sale_amount=8000,date_from='2030-08-01',date_to='2030-08-10' WHERE id=$1 AND organization_id=$2",
+      [noFlightDealId, crmOrg]
+    );
+    await bootstrap.query(
+      "INSERT INTO crm_deal_tour(id,organization_id,deal_id,snapshot) VALUES($1,$2,$3,$4::jsonb)",
+      ["ci-crm-noflight-tour-" + process.pid, crmOrg, noFlightDealId, JSON.stringify({ hotel: "Санаторий", noFlight: true })]
+    );
+    const noFlightFirst = await invokeCrm("POST", "/api/crm/deals/" + noFlightDealId + "/payments", {
+      direction: "customer_to_agency", amount: 3000, paidAt: "2026-12-13T10:00:00.000Z", method: "card"
+    });
+    assert.equal(noFlightFirst.payload.stage, "payment");
+    const noFlightRow = await bootstrap.query("SELECT version FROM crm_deals WHERE id=$1", [noFlightDealId]);
+    const noFlightAwaiting = await invokeCrm("POST", "/api/crm/deals/" + noFlightDealId + "/stage", {
+      stage: "awaiting_departure", version: noFlightRow.rows[0].version
+    });
+    assert.equal(noFlightAwaiting.statusCode, 422, "A tour without a flight must not enter awaiting departure");
+    assert.equal(noFlightAwaiting.payload.code, "TOUR_WITHOUT_FLIGHT");
+    const noFlightFinal = await invokeCrm("POST", "/api/crm/deals/" + noFlightDealId + "/payments", {
+      direction: "customer_to_agency", amount: 5000, paidAt: "2026-12-13T11:00:00.000Z", method: "card"
+    });
+    assert.equal(noFlightFinal.payload.stage, "completed", "Full payment must complete a tour without a flight");
+    const noFlightDetail = await invokeCrm("GET", "/api/crm/deals/" + noFlightDealId);
+    assert.equal(noFlightDetail.payload.hasFlight, false);
+    const noFlightVoid = await invokeCrm("POST", "/api/crm/payments/" + noFlightFinal.payload.id + "/void", { reason: "Ошибочный платёж" });
+    assert.equal(noFlightVoid.payload.stage, "payment", "Voiding a payment must reopen a completed tour without a flight before the trip ends");
 
     // Overdue plans and overpayment are computed from actual payments linked to the plan.
     const overduePlan = await invokeCrm("POST", "/api/crm/deals/" + autoStageDealId + "/payment-plans", {
@@ -804,6 +835,24 @@ async function main() {
     assert.ok(!openedToday.payload.signals.some(signal => signal.type === "share_not_opened" && signal.deal_id === signalDealId));
     const signalTask = openedToday.payload.tasks.find(task => task.deal_id === signalDealId);
     assert.equal(signalTask && signalTask.destination, "Сигнальные Мальдивы", "Today tasks must carry deal context");
+
+    // Client card overview: purchases count only booked and later deals, collections carry client reaction.
+    await bootstrap.query("UPDATE crm_deals SET stage='completed',sale_amount=30000 WHERE id=$1", [signalDealId]);
+    const overview = await invokeCrm("GET", "/api/crm/clients/" + crmClient + "/overview");
+    assert.equal(overview.statusCode, 200);
+    const purchasedDeals = (await bootstrap.query(
+      "SELECT COUNT(*)::int AS n,COALESCE(SUM(sale_amount),0)::bigint AS total FROM crm_deals WHERE organization_id=$1 AND client_id=$2 AND stage IN ('booking','payment','awaiting_departure','completed')",
+      [crmOrg, crmClient]
+    )).rows[0];
+    assert.equal(overview.payload.stats.purchases, purchasedDeals.n);
+    assert.equal(overview.payload.stats.total, Number(purchasedDeals.total));
+    assert.equal(overview.payload.stats.averageCheck, Math.round(Number(purchasedDeals.total) / purchasedDeals.n));
+    assert.ok(overview.payload.deals.some(item => item.id === signalDealId && item.stage === "completed"));
+    const signalCollection = overview.payload.collections.find(item => item.shareId === signalShareId);
+    assert.equal(signalCollection.views, 3, "Client card must count only client opens");
+    assert.equal(signalCollection.ledToPurchase, true, "A collection linked to a purchased deal must be marked as leading to purchase");
+    const missingOverview = await invokeCrm("GET", "/api/crm/clients/missing-client/overview");
+    assert.equal(missingOverview.statusCode, 404);
     const settingsResponse = await invokeCrm("GET", "/api/crm/settings");
     assert.equal(settingsResponse.statusCode, 200);
     const settingsUpdate = await invokeCrm("PUT", "/api/crm/settings", {
