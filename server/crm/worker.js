@@ -5,8 +5,24 @@ const { captureFinancialSnapshots } = require("./financial-snapshots");
 
 function makeId(prefix) { return prefix + "_" + crypto.randomBytes(12).toString("hex"); }
 function object(value) { return value && typeof value === "object" && !Array.isArray(value) ? value : {}; }
-function normalizePhone(value) { return String(value || "").replace(/\D/g, ""); }
+// Last 10 digits, so +7 900..., 8 900... and 900... are the same number (as in the CRM duplicate check).
+function normalizePhone(value) { return String(value || "").replace(/\D/g, "").slice(-10); }
 function normalizeEmail(value) { return String(value || "").trim().toLowerCase(); }
+
+// Start date of the chosen offer (ISO yyyy-mm-dd), from "2027-01-15" or "15.01.2027".
+function offerStartDate(offer) {
+  const raw = String(offer?.dateFrom || offer?.departureDate || offer?.date || "").trim();
+  let m = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  let iso = null;
+  if (m) iso = m[1] + "-" + m[2] + "-" + m[3];
+  else {
+    m = raw.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+    if (m) iso = m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0");
+  }
+  if (!iso) return null;
+  const parsed = new Date(iso + "T00:00:00Z");
+  return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== iso ? null : iso;
+}
 
 async function processInboxItem(pool, item) {
   const db = await pool.connect();
@@ -43,7 +59,7 @@ async function processInboxItem(pool, item) {
     if (phoneDigits || emailNormalized) {
       const matches = await db.query(
         `SELECT id FROM clients WHERE organization_id=$1 AND (
-          ($2<>'' AND regexp_replace(coalesce(payload->>'phone',''),'[^0-9]','','g')=$2)
+          ($2<>'' AND right(regexp_replace(coalesce(payload->>'phone',''),'[^0-9]','','g'),10)=$2)
           OR ($3<>'' AND lower(coalesce(payload->>'email',''))=$3)
         ) ORDER BY id LIMIT 3`,
         [row.organization_id, phoneDigits, emailNormalized]
@@ -86,13 +102,23 @@ async function processInboxItem(pool, item) {
       );
       deal = existing.rows[0] || null;
     }
+    if (!deal) {
+      // A repeated request from a client with any open deal does not create a second deal.
+      const open = await db.query(
+        "SELECT id,stage,manager_id FROM crm_deals WHERE organization_id=$1 AND client_id=$2 AND stage NOT IN ('completed','refused') ORDER BY updated_at DESC LIMIT 1 FOR UPDATE",
+        [row.organization_id, clientId]
+      );
+      deal = open.rows[0] || null;
+    }
     const existingDeal = !!deal;
+    const offerForTask = object(payload.offer);
+    const offerTitle = String(offerForTask.hotel || offerForTask.name || payload.collectionTitle || "").trim().slice(0, 150);
     if (!deal) {
       const dealId = makeId("crm_deal");
       const offer = object(payload.offer);
       await db.query(
-        "INSERT INTO crm_deals(id,organization_id,client_id,manager_id,stage,destination,source) VALUES($1,$2,$3,$4,'new_lead',$5,$6)",
-        [dealId, row.organization_id, clientId, managerId, String(offer.destination || offer.hotel || payload.collectionTitle || "").trim().slice(0, 200) || null, linkForwarded ? "forwarded_share_request" : "website_request"]
+        "INSERT INTO crm_deals(id,organization_id,client_id,manager_id,stage,destination,source,date_from) VALUES($1,$2,$3,$4,'new_lead',$5,$6,$7)",
+        [dealId, row.organization_id, clientId, managerId, String(offer.destination || offer.hotel || payload.collectionTitle || "").trim().slice(0, 200) || null, linkForwarded ? "forwarded_share_request" : "website_request", offerStartDate(offer)]
       );
       deal = { id: dealId, stage: "new_lead", manager_id: managerId };
       if (Object.keys(offer).length) {
@@ -106,7 +132,18 @@ async function processInboxItem(pool, item) {
       );
     } else {
       await db.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,share_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,$5,'request_repeated',NULL,'inbox',$6::jsonb)",
-        [makeId("crm_event"), row.organization_id, deal.id, clientId, shareId, JSON.stringify({ requestId: row.request_id, dedupeKey: row.dedupe_key })]);
+        [makeId("crm_event"), row.organization_id, deal.id, clientId, shareId, JSON.stringify({ requestId: row.request_id, dedupeKey: row.dedupe_key, offer: offerTitle || null })]);
+      await db.query(
+        "INSERT INTO crm_tasks(id,organization_id,deal_id,client_id,assignee_id,type,text,due_at,source,dedupe_key) VALUES($1,$2,$3,$4,$5,'call',$6,NOW()+INTERVAL '1 hour','inbox',$7) ON CONFLICT (organization_id,dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING",
+        [makeId("crm_task"), row.organization_id, deal.id, clientId, deal.manager_id || null, ("Клиент хочет забронировать" + (offerTitle ? ": " + offerTitle : "") + ". Связаться").slice(0, 300), "inbox-repeat:" + row.dedupe_key]
+      );
+      if (Object.keys(offerForTask).length) {
+        const hasTour = await db.query("SELECT 1 FROM crm_deal_tour WHERE deal_id=$1 AND organization_id=$2", [deal.id, row.organization_id]);
+        if (!hasTour.rowCount) {
+          await db.query("INSERT INTO crm_deal_tour(id,organization_id,deal_id,snapshot,copied_at) VALUES($1,$2,$3,$4::jsonb,NOW())",
+            [makeId("crm_tour"), row.organization_id, deal.id, JSON.stringify(offerForTask)]);
+        }
+      }
     }
 
     if (shareId) {
@@ -131,6 +168,9 @@ async function processInboxItem(pool, item) {
     await db.query("UPDATE crm_inbox SET status='processed',processed_at=NOW(),last_error=NULL,locked_at=NULL,version=version+1,updated_at=NOW() WHERE id=$1 AND organization_id=$2",
       [row.id, row.organization_id]);
     await db.query("COMMIT");
+    await notifyOrganization(pool, row.organization_id, "crm_booking_request", "Запрос на бронирование",
+      [name || "Клиент", offerTitle].filter(Boolean).join(" · ") + (existingDeal ? " · по открытой заявке" : " · новая заявка"),
+      { dealId: deal.id, clientId, managerId: deal.manager_id || null });
   } catch (error) {
     await db.query("ROLLBACK").catch(() => {});
     const attempts = Number(item.attempts || 1);

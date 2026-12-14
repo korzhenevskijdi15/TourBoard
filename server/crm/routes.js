@@ -755,7 +755,10 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       const today = new Date().toISOString().slice(0,10);
       const returned = !!deal.date_to && String(deal.date_to).slice(0,10) <= today;
       if (targetStage === "collection_sent" && !String(input.channel || "").trim()) {
-        await dbClient.query("ROLLBACK"); return send(res, 422, { error: "Укажите подборку или канал отправки." });
+        // A collection already linked to the deal is enough: no need to name it again.
+        const linked = await dbClient.query("SELECT title_snapshot,channel FROM crm_deal_collections WHERE deal_id=$1 AND organization_id=$2 ORDER BY sent_at DESC NULLS LAST LIMIT 1", [dealId, auth.organizationId]);
+        if (!linked.rowCount) { await dbClient.query("ROLLBACK"); return send(res, 422, { error: "Укажите подборку или канал отправки." }); }
+        input.channel = String(linked.rows[0].channel || linked.rows[0].title_snapshot || "collection");
       }
       if (targetStage === "booking") {
         const tour = await dbClient.query("SELECT 1 FROM crm_deal_tour WHERE deal_id=$1 AND organization_id=$2", [dealId, auth.organizationId]);

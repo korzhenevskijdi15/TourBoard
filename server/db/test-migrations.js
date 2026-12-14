@@ -560,6 +560,25 @@ async function main() {
     });
     assert.equal(repeatEmail.stageChanged, false, "A repeated email must not change the stage again");
 
+    // Sending a collection to a client without an open deal creates a new lead with the collection linked.
+    const freshClient = "ci-crm-fresh-client-" + process.pid;
+    await bootstrap.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,'{\"name\":\"Новый клиент\"}'::jsonb)", [freshClient, crmOrg]);
+    const linkShareId = "ci-crm-link-share-" + process.pid;
+    await bootstrap.query("INSERT INTO analytics_shares(id,organization_id,client_id,payload) VALUES($1,$2,$3,'{}'::jsonb)", [linkShareId, crmOrg, freshClient]);
+    const createdBySend = await recordCollectionSent(bootstrap, {
+      organizationId: crmOrg, clientId: freshClient, shareId: linkShareId, collectionId: null,
+      title: "Подборка в Telegram", actorId: crmUser, channel: "telegram", managerId: "not-a-manager"
+    });
+    assert.equal(createdBySend.created, true, "A sent collection must create a deal when the client has none open");
+    const createdDealRow = await bootstrap.query("SELECT stage,manager_id,destination,source FROM crm_deals WHERE id=$1", [createdBySend.dealId]);
+    assert.equal(createdDealRow.rows[0].stage, "new_lead", "An auto-created deal starts as a new lead");
+    assert.equal(createdDealRow.rows[0].manager_id, null, "An unknown manager is not assigned");
+    assert.equal(createdDealRow.rows[0].source, "collection");
+    const createdLink = await bootstrap.query("SELECT channel FROM crm_deal_collections WHERE deal_id=$1 AND share_id=$2", [createdBySend.dealId, linkShareId]);
+    assert.equal(createdLink.rows[0].channel, "telegram", "The sent collection is linked to the new deal");
+    const stageWithLinkedCollection = await invokeCrm("POST", "/api/crm/deals/" + createdBySend.dealId + "/stage", { stage: "collection_sent", version: 1 });
+    assert.equal(stageWithLinkedCollection.statusCode, 200, "A linked collection replaces the channel prompt");
+
     const operatorPlan = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payment-plans", {
       direction: "agency_to_operator", amount: 3000, dueAt: "2027-01-18T12:00:00.000Z"
     });
@@ -680,6 +699,23 @@ async function main() {
     await processInboxItem(store.pool, { id: crmInboxId, organization_id: crmOrg, attempts: 2 });
     const inboxDealsAfterRepeat = await bootstrap.query("SELECT COUNT(*)::int AS count FROM crm_deals WHERE organization_id=$1 AND source='website_request'", [crmOrg]);
     assert.equal(inboxDealsAfterRepeat.rows[0].count, 1, "Reprocessing a completed inbox item must not create duplicate deals");
+    const inboxDealDate = await bootstrap.query("SELECT date_from::text AS date_from FROM crm_deals WHERE organization_id=$1 AND source='website_request'", [crmOrg]);
+    assert.equal(inboxDealDate.rows[0].date_from, "2027-01-10", "The offer start date becomes the deal departure date");
+    const requestNotices = await bootstrap.query("SELECT COUNT(*)::int AS count FROM organization_notifications WHERE organization_id=$1 AND notification_type='crm_booking_request'", [crmOrg]);
+    assert.equal(requestNotices.rows[0].count, 1, "A booking request must notify the organization");
+    const repeatInboxId = "ci-crm-inbox-repeat-" + process.pid;
+    await bootstrap.query(
+      "INSERT INTO crm_inbox(id,organization_id,request_id,dedupe_key,payload,status,next_attempt_at) VALUES($1,$2,$3,$4,$5::jsonb,'processing',NOW())",
+      [repeatInboxId, crmOrg, "ci-request-repeat-" + process.pid, "ci-dedupe-inbox-repeat-" + process.pid,
+        JSON.stringify({ client: { name: "Inbox client", phone: "8 900 000-00-01" }, offer: { hotel: "Second hotel" } })]
+    );
+    await processInboxItem(store.pool, { id: repeatInboxId, organization_id: crmOrg, attempts: 1 });
+    const dealsAfterSecondRequest = await bootstrap.query("SELECT COUNT(*)::int AS count FROM crm_deals WHERE organization_id=$1 AND source='website_request'", [crmOrg]);
+    assert.equal(dealsAfterSecondRequest.rows[0].count, 1, "A request from a client with an open deal must not create a second deal");
+    const repeatTask = await bootstrap.query("SELECT text FROM crm_tasks WHERE organization_id=$1 AND dedupe_key=$2", [crmOrg, "inbox-repeat:ci-dedupe-inbox-repeat-" + process.pid]);
+    assert.match(repeatTask.rows[0].text, /Second hotel/, "A repeated request sets the next step on the open deal");
+    const noticesAfterRepeat = await bootstrap.query("SELECT COUNT(*)::int AS count FROM organization_notifications WHERE organization_id=$1 AND notification_type='crm_booking_request'", [crmOrg]);
+    assert.equal(noticesAfterRepeat.rows[0].count, 2, "A repeated request must also notify the organization");
 
     const shareClientColumn = await bootstrap.query(
       "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='analytics_shares' AND column_name='client_id'"

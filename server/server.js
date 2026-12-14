@@ -1719,6 +1719,16 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
    const token=crypto.randomBytes(24).toString("hex"),owner=db.users?.[item.ownerId],shareId="share_"+crypto.randomBytes(12).toString("hex");
    const share={id:shareId,tokenHash:analyticsTokenHash(token),collectionId,clientId:item.clientId,managerId:owner?.role==="manager"?owner.id:(item.managerId||null),ownerId:item.ownerId,actorUserId:user.id,adminId:item.adminId,organizationId:collectionOrganizationId(db,item),source,createdAt:new Date().toISOString()};
    db.analyticsShares=db.analyticsShares||{};db.analyticsShares[shareId]=share;recordAnalyticsEvent(db,share,"share_created");write(db);
+   if(share.clientId&&share.organizationId){
+    try{
+     await pendingDbWrite;
+     const shareAdmin=Object.values(db.users||{}).find(x=>x.role==="admin"&&orgIdFor(x)===share.organizationId);
+     const crmAccess=shareAdmin?crmAccessState(read(),shareAdmin,{hasCrmData:true}):null;
+     if(crmAccess?.allowed&&crmAccess.canWrite){
+      await recordCollectionSent(pgStore.pool,{organizationId:share.organizationId,clientId:share.clientId,shareId,collectionId,title:item.title,actorId:user.id,channel:source,managerId:owner?.role==="manager"?owner.id:null});
+     }
+    }catch(crmError){console.error("CRM collection link event error:",crmError.message);}
+   }
    return send(res,201,{id:shareId,source,trackingUrl:`${PUBLIC_URL}/s/${token}`,createdAt:share.createdAt});
   }catch(e){return send(res,400,{error:e.message||"Не удалось создать отслеживаемую ссылку"})}
  }
@@ -1790,7 +1800,7 @@ if(req.method==="POST"&&u.pathname==="/api/managers"){
       );
       const crmAccess=crmAccessState(read(),admin,{hasCrmData:crmData.rows[0]?.present===true});
       if(crmAccess.allowed&&crmAccess.canWrite){
-       await recordCollectionSent(pgStore.pool,{organizationId:pendingShare.organizationId,clientId:pendingShare.clientId,shareId,collectionId:id,title:item.title,actorId:user.id,recipient:to});
+       await recordCollectionSent(pgStore.pool,{organizationId:pendingShare.organizationId,clientId:pendingShare.clientId,shareId,collectionId:id,title:item.title,actorId:user.id,recipient:to,channel:"email",managerId:db.users?.[item.ownerId]?.role==="manager"?item.ownerId:null});
       }
      }catch(crmError){console.error("CRM collection sent event error:",crmError.message);}
     }
