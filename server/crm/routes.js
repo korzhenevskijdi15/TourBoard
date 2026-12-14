@@ -521,11 +521,12 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
         return send(res, 404, { error: "Сделка не найдена" });
       }
       if (method === "GET") {
-        const [tour, collections, tasks, events] = await Promise.all([
+        const [tour, collections, tasks, events, crmSettingsRow] = await Promise.all([
           dbClient.query("SELECT snapshot,copied_at FROM crm_deal_tour WHERE deal_id=$1 AND organization_id=$2", [dealId, auth.organizationId]),
           dbClient.query("SELECT id,share_id,collection_id,title_snapshot,sent_at,channel FROM crm_deal_collections WHERE deal_id=$1 AND organization_id=$2 ORDER BY sent_at DESC NULLS LAST", [dealId, auth.organizationId]),
           dbClient.query("SELECT id,type,text,due_at,completed_at,assignee_id,source,dedupe_key,suppressed_at,version FROM crm_tasks WHERE deal_id=$1 AND organization_id=$2 ORDER BY due_at NULLS LAST", [dealId, auth.organizationId]),
-          dbClient.query("SELECT id,type,actor_id,source,payload,created_at FROM crm_events WHERE deal_id=$1 AND organization_id=$2 ORDER BY created_at DESC,id DESC LIMIT 100", [dealId, auth.organizationId])
+          dbClient.query("SELECT id,type,actor_id,source,payload,created_at FROM crm_events WHERE deal_id=$1 AND organization_id=$2 ORDER BY created_at DESC,id DESC LIMIT 100", [dealId, auth.organizationId]),
+          dbClient.query("SELECT loss_reasons FROM crm_settings WHERE organization_id=$1", [auth.organizationId])
         ]);
         await dbClient.query("COMMIT");
         return send(res, 200, {
@@ -539,7 +540,8 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
           source: row.source, version: row.version, createdAt: row.created_at, updatedAt: row.updated_at,
           tour: tour.rows[0] ? { snapshot: tour.rows[0].snapshot, copiedAt: tour.rows[0].copied_at } : null,
           hasFlight: tour.rows[0] ? tourHasFlight(jsonObject(tour.rows[0].snapshot)) : null,
-          collections: collections.rows, tasks: tasks.rows, events: events.rows
+          collections: collections.rows, tasks: tasks.rows, events: events.rows,
+          lossReasons: Array.isArray(crmSettingsRow.rows[0]?.loss_reasons) ? crmSettingsRow.rows[0].loss_reasons : []
         });
       }
 
