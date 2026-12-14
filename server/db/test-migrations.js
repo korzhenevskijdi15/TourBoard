@@ -291,6 +291,7 @@ async function main() {
     const crmHandler = createCrmHandler({
       pool: bootstrap,
       read: () => ({ organizations: { [crmOrg]: { id: crmOrg, tariffId: "ci-crm-team", accessType: "paid" } }, tariffs: { "ci-crm-team": { id: "ci-crm-team", name: "Команда", analyticsLevel: "basic" } } }),
+      write: async () => {},
       requireCrmUser: (_req, _res, options = {}) => ({
         user: activeCrmUser,
         organizationId: crmOrg,
@@ -853,6 +854,21 @@ async function main() {
     assert.equal(signalCollection.ledToPurchase, true, "A collection linked to a purchased deal must be marked as leading to purchase");
     const missingOverview = await invokeCrm("GET", "/api/crm/clients/missing-client/overview");
     assert.equal(missingOverview.statusCode, 404);
+
+    // Duplicate clients: "8 900…" and "+7 900…" are the same phone; soft hints while typing, hard block on create.
+    const dupCreated = await invokeCrm("POST", "/api/crm/clients", { name: "Дубль Тестовый", phone: "+7 (911) 555-44-33", email: "dup@example.test" });
+    assert.equal(dupCreated.statusCode, 201);
+    const dupByEightPrefix = await invokeCrm("POST", "/api/crm/clients", { name: "Другое имя", phone: "8 911 555 44 33" });
+    assert.equal(dupByEightPrefix.statusCode, 409, "A phone with 8 instead of +7 must be treated as the same client");
+    assert.equal(dupByEightPrefix.payload.clientId, dupCreated.payload.id, "The duplicate error must point to the existing client");
+    const dupHints = await invokeCrm("GET", "/api/crm/clients/duplicates?phone=" + encodeURIComponent("8-911-555-44-33"));
+    assert.deepEqual(dupHints.payload.items.map(item => [item.id, item.match]), [[dupCreated.payload.id, "phone"]]);
+    const nameHints = await invokeCrm("GET", "/api/crm/clients/duplicates?name=" + encodeURIComponent("дубль тестовый"));
+    assert.ok(nameHints.payload.items.some(item => item.id === dupCreated.payload.id && item.match === "name"));
+    const shortHints = await invokeCrm("GET", "/api/crm/clients/duplicates?phone=12");
+    assert.deepEqual(shortHints.payload.items, [], "Too short input must not return hints");
+    const nameSearch = await invokeCrm("GET", "/api/crm/clients?q=" + encodeURIComponent("дубль"));
+    assert.deepEqual(nameSearch.payload.items.map(item => item.id), [dupCreated.payload.id], "A name search must not match every phone");
     const settingsResponse = await invokeCrm("GET", "/api/crm/settings");
     assert.equal(settingsResponse.statusCode, 200);
     const settingsUpdate = await invokeCrm("PUT", "/api/crm/settings", {
