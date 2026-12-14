@@ -846,4 +846,8 @@ $("organizationCreateForm").addEventListener("submit",async e=>{
  try{const r=await fetch("/api/organizations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось создать организацию");result.textContent=payload.trialPeriod?"Организация создана. Пробный период — 7 дней.":"Организация и учётная запись администратора созданы.";e.currentTarget.reset();const trialToggle=e.currentTarget.elements.trialPeriod;if(trialToggle){trialToggle.checked=true;trialToggle.dispatchEvent(new Event("change"))}await loadOrganizations()}
  catch(err){result.textContent="Ошибка: "+err.message}
 });
+if(["admin","manager"].includes(currentUser.role)){
+ fetch("/api/crm/access").then(r=>r.ok?r.json():null).then(access=>{if(!access||!access.allowed)return;["crmTodayTab","crmDealsTab"].forEach(id=>{const el=$(id);if(el){el.hidden=false;el.style.display=""}})}).catch(()=>{});
+}
+{const requestedTab=location.hash.slice(1);if(requestedTab&&cabinetTabSections.includes(requestedTab)){const tab=document.querySelector('.cabinet-tab[data-tab="'+requestedTab+'"]');if(tab&&!tab.hidden&&tab.style.display!=="none")tab.click()}}
 })();
