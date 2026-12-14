@@ -197,3 +197,5 @@ header.tbh .bell-menu{top:50px}
  header.tbh .bell-menu{position:fixed;left:10px;right:10px;top:70px;width:auto}
 }
 .notice-inline{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--amber);color:#7a4a00;font-weight:600}
+
+html{scrollbar-gutter:stable}
