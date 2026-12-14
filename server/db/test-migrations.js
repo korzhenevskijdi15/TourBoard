@@ -42,7 +42,8 @@ async function main() {
     "020_refunded_order_history_status.sql",
     "021_crm_foundation.sql",
     "022_crm_operations.sql",
-    "023_crm_financial_snapshots.sql"
+    "023_crm_financial_snapshots.sql",
+    "024_crm_signal_indexes.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });
@@ -976,6 +977,21 @@ async function main() {
       [deferredInboxId, crmOrg, "ci-deferred-request-" + process.pid, "ci-deferred-dedupe-" + process.pid,
         JSON.stringify({ client: { name: "Отложенная заявка", phone: "+7 900 000 00 77" } })]
     );
+    // Collection signals: first open and contact click create one CRM event and one bell notification each.
+    const notifyDeal = await invokeCrm("POST", "/api/crm/deals", { clientId: crmClient, destination: "Уведомления", managerId: crmManagerId });
+    assert.equal(notifyDeal.statusCode, 201);
+    const notifyShare = "ci-crm-notify-share-" + process.pid;
+    await bootstrap.query("INSERT INTO analytics_shares(id,organization_id,client_id,payload) VALUES($1,$2,$3,'{}'::jsonb)", [notifyShare, crmOrg, crmClient]);
+    await bootstrap.query(
+      "INSERT INTO crm_deal_collections(id,organization_id,deal_id,client_id,share_id,title_snapshot,channel,sent_at) VALUES($1,$2,$3,$4,$5,'Уведомления','email',NOW()-INTERVAL '1 day')",
+      ["ci-crm-notify-link-" + process.pid, crmOrg, notifyDeal.payload.id, crmClient, notifyShare]
+    );
+    for (let index = 0; index < 3; index += 1) {
+      await bootstrap.query("INSERT INTO analytics_events(id,share_id,organization_id,event_type,created_at,payload) VALUES($1,$2,$3,'page_view',NOW()-($4||' minutes')::interval,'{}'::jsonb)",
+        ["ci-crm-notify-view-" + process.pid + "-" + index, notifyShare, crmOrg, String(10 + index)]);
+    }
+    await bootstrap.query("INSERT INTO analytics_events(id,share_id,organization_id,event_type,created_at,payload) VALUES($1,$2,$3,'contact_click',NOW(),'{}'::jsonb)",
+      ["ci-crm-notify-click-" + process.pid, notifyShare, crmOrg]);
     const workerRun = await runCrmWorker({
       pool: store.pool,
       read: () => ({ users: { [crmOrg]: { id: crmOrg, role: "admin" } } }),
@@ -986,6 +1002,26 @@ async function main() {
     const resumedInbox = await bootstrap.query("SELECT status FROM crm_inbox WHERE id=$1", [deferredInboxId]);
     assert.equal(resumedInbox.rows[0].status, "processed");
     assert.ok(!workerRun.automations.error, "CRM automation SQL must execute successfully");
+    const notifyCounts = async () => (await bootstrap.query(
+      `SELECT
+         (SELECT COUNT(*)::int FROM crm_events WHERE organization_id=$1 AND share_id=$2 AND type='share_first_opened') AS first_events,
+         (SELECT COUNT(*)::int FROM crm_events WHERE organization_id=$1 AND share_id=$2 AND type='contact_clicked') AS click_events,
+         (SELECT COUNT(*)::int FROM organization_notifications WHERE organization_id=$1 AND payload->>'shareId'=$2 AND notification_type='crm_share_first_opened') AS first_notices,
+         (SELECT COUNT(*)::int FROM organization_notifications WHERE organization_id=$1 AND payload->>'shareId'=$2 AND notification_type='crm_contact_clicked') AS click_notices,
+         (SELECT COUNT(*)::int FROM crm_tasks WHERE organization_id=$1 AND deal_id=$3 AND dedupe_key LIKE 'share-open-call:%') AS call_tasks`,
+      [crmOrg, notifyShare, notifyDeal.payload.id]
+    )).rows[0];
+    assert.deepEqual(await notifyCounts(), { first_events: 1, click_events: 1, first_notices: 1, click_notices: 1, call_tasks: 1 });
+    const notice = await bootstrap.query("SELECT payload FROM organization_notifications WHERE organization_id=$1 AND payload->>'shareId'=$2 AND notification_type='crm_share_first_opened'", [crmOrg, notifyShare]);
+    assert.equal(notice.rows[0].payload.managerId, crmManagerId, "The notification must name the responsible manager");
+    assert.equal(notice.rows[0].payload.dealId, notifyDeal.payload.id);
+    await runCrmWorker({
+      pool: store.pool,
+      read: () => ({ users: { [crmOrg]: { id: crmOrg, role: "admin" } } }),
+      crmAccessState: () => ({ allowed: true, canWrite: true })
+    });
+    assert.deepEqual(await notifyCounts(), { first_events: 1, click_events: 1, first_notices: 1, click_notices: 1, call_tasks: 1 },
+      "A repeated worker run must not duplicate events, notifications or tasks");
 
     const snapshotBeforePersist = await store.load();
     // Simulate a CRM worker creating a client after the app-state snapshot was loaded.
