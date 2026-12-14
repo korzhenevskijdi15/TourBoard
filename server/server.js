@@ -624,7 +624,7 @@ const app=http.createServer(async(req,res)=>{
     count=Number(result.rows[0]?.count||0);
    }else if(["admin","manager"].includes(user.role)){
     const organizationId=user.role==="admin"?user.id:user.adminId;
-    const result=await pgStore.pool.query("SELECT COUNT(*)::int AS count FROM organization_notifications WHERE organization_id=$1 AND read_at IS NULL",[organizationId]);
+    const result=await pgStore.pool.query("SELECT COUNT(*)::int AS count FROM organization_notifications WHERE organization_id=$1 AND read_at IS NULL AND ($2::text IS NULL OR notification_type NOT LIKE 'crm\\_%' OR COALESCE(payload->>'managerId','')='' OR payload->>'managerId'=$2)",[organizationId,user.role==="manager"?user.id:null]);
     count=Number(result.rows[0]?.count||0);
    }else return send(res,403,{error:"Уведомления недоступны для этой роли"});
    return send(res,200,{count});
@@ -633,7 +633,8 @@ const app=http.createServer(async(req,res)=>{
  if(req.method==="GET"&&u.pathname==="/api/organization/notifications"){
   const user=requireUser(req,res);if(!user)return;if(!["admin","manager"].includes(user.role))return send(res,403,{error:"Раздел доступен Администратору и Менеджеру"});
   const orgId=user.role==="admin"?user.id:user.adminId;
-  try{const result=await pgStore.pool.query("SELECT id,notification_type,title,body,payload,created_at,read_at FROM organization_notifications WHERE organization_id=$1 ORDER BY created_at DESC LIMIT 30",[orgId]);return send(res,200,result.rows)}
+  // A manager sees CRM notifications of their own and unassigned deals only.
+  try{const result=await pgStore.pool.query("SELECT id,notification_type,title,body,payload,created_at,read_at FROM organization_notifications WHERE organization_id=$1 AND ($2::text IS NULL OR notification_type NOT LIKE 'crm\\_%' OR COALESCE(payload->>'managerId','')='' OR payload->>'managerId'=$2) ORDER BY created_at DESC LIMIT 30",[orgId,user.role==="manager"?user.id:null]);return send(res,200,result.rows)}
   catch(error){console.error("Organization notifications error:",error.message);return send(res,503,{error:"Не удалось загрузить уведомления организации"})}
  }
  const orgNotificationReadMatch=u.pathname.match(/^\/api\/organization\/notifications\/([^/]+)\/read$/);

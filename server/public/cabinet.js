@@ -81,7 +81,7 @@ async function loadOrganizationNotifications(){
   const unread=items.filter(item=>!item.read_at);
   if(!unread.length){panel.hidden=true;panel.replaceChildren();return}
   panel.hidden=false;
-  panel.innerHTML='<strong>Уведомления организации</strong>'+unread.map(item=>'<div class="organization-in-app-notification"><span>'+esc(item.title)+' · '+esc(item.body)+'</span><button type="button" class="secondary" data-organization-notification-read="'+esc(item.id)+'">Отметить прочитанным</button></div>').join("");
+  panel.innerHTML='<strong>Уведомления организации</strong>'+unread.map(item=>'<div class="organization-in-app-notification"><span>'+esc(item.title)+(item.body?' · '+esc(item.body):'')+'</span>'+(item.payload&&/^\/crm#[a-z]+$/.test(item.payload.url||"")?'<a class="secondary" href="'+esc(item.payload.url)+'">Открыть в CRM</a>':'')+'<button type="button" class="secondary" data-organization-notification-read="'+esc(item.id)+'">Отметить прочитанным</button></div>').join("");
  }catch(error){panel.hidden=false;panel.textContent="Не удалось загрузить уведомления организации: "+error.message}
 }
 $("organizationNotificationsNotice")?.addEventListener("click",async event=>{

@@ -157,6 +157,16 @@ async function createTask(pool, organizationId, dealId, clientId, assigneeId, ty
   } catch (error) { console.error("CRM signal task creation failed:", dedupeKey, error.message); }
 }
 
+// In-app notification for the organization bell (ТЗ: notify about first open and contact click).
+async function notifyOrganization(pool, organizationId, type, title, body, payload) {
+  try {
+    await pool.query(
+      "INSERT INTO organization_notifications(id,organization_id,notification_type,title,body,payload) VALUES($1,$2,$3,$4,$5,$6::jsonb)",
+      [makeId("org_notification"), organizationId, type, title, String(body || "").slice(0, 300), JSON.stringify({ ...payload, url: payload.dealId ? "/crm#deals" : "/crm#today" })]
+    );
+  } catch (error) { console.error("CRM notification failed:", type, error.message); }
+}
+
 async function runAutomations(pool, writableOrgIds = null) {
   const orgs = await pool.query(
     `SELECT DISTINCT orgs.organization_id,
@@ -172,41 +182,45 @@ async function runAutomations(pool, writableOrgIds = null) {
     const orgId = org.organization_id;
     if (writableOrgIds && !writableOrgIds.has(orgId)) continue;
     try {
+    // Only collections linked to open deals are scanned, so the per-minute cost does not grow with old history.
     const opens = await pool.query(
-      `SELECT e.share_id,MIN(e.created_at) AS first_open,
-         COUNT(*) FILTER (WHERE e.created_at>=NOW()-INTERVAL '24 hours')::int AS views_24h
-       FROM analytics_events e
-       WHERE e.organization_id=$1 AND e.share_id IS NOT NULL AND e.event_type='page_view'
-         AND COALESCE(e.payload->>'viewerUserId','')=''
-       GROUP BY e.share_id`, [orgId]
+      `SELECT dc.share_id,dc.deal_id,dc.client_id,d.manager_id,d.destination,c.payload->>'name' AS client_name,
+         stats.first_open,stats.views_24h,
+         EXISTS (SELECT 1 FROM crm_events ce WHERE ce.organization_id=dc.organization_id AND ce.share_id=dc.share_id
+           AND ce.type='share_first_opened') AS first_recorded
+       FROM crm_deal_collections dc
+       JOIN crm_deals d ON d.id=dc.deal_id AND d.organization_id=dc.organization_id
+       LEFT JOIN clients c ON c.id=dc.client_id AND c.organization_id=dc.organization_id
+       CROSS JOIN LATERAL (
+         SELECT MIN(e.created_at) AS first_open,
+           COUNT(*) FILTER (WHERE e.created_at>=NOW()-INTERVAL '24 hours')::int AS views_24h
+         FROM analytics_events e
+         WHERE e.organization_id=dc.organization_id AND e.share_id=dc.share_id AND e.event_type='page_view'
+           AND COALESCE(e.payload->>'viewerUserId','')=''
+       ) stats
+       WHERE dc.organization_id=$1 AND d.stage NOT IN ('completed','refused') AND stats.first_open IS NOT NULL
+       LIMIT 500`, [orgId]
     );
     for (const open of opens.rows) {
-      const links = await pool.query(
-        "SELECT deal_id,client_id FROM crm_deal_collections WHERE organization_id=$1 AND share_id=$2",
-        [orgId, open.share_id]
-      );
-      for (const link of links.rows) {
-        const first = await pool.query(
-          "SELECT 1 FROM crm_events WHERE organization_id=$1 AND share_id=$2 AND type='share_first_opened' LIMIT 1",
-          [orgId, open.share_id]
-        );
-        if (!first.rowCount) {
-          await pool.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,share_id,type,source,payload) VALUES($1,$2,$3,$4,$5,'share_first_opened','signal',$6::jsonb)",
-            [makeId("crm_event"), orgId, link.deal_id, link.client_id, open.share_id, JSON.stringify({ shareId: open.share_id, firstOpenedAt: open.first_open })]);
-        }
-        if (Number(open.views_24h) >= 3) {
-          const deal = await pool.query("SELECT manager_id FROM crm_deals WHERE id=$1 AND organization_id=$2", [link.deal_id, orgId]);
-          await createTask(pool, orgId, link.deal_id, link.client_id, deal.rows[0]?.manager_id, "call", "Позвонить: клиент несколько раз открыл подборку", null,
-            "share-open-call:" + link.deal_id + ":" + new Date().toISOString().slice(0, 10));
-        }
+      if (!open.first_recorded) {
+        await pool.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,share_id,type,source,payload) VALUES($1,$2,$3,$4,$5,'share_first_opened','signal',$6::jsonb)",
+          [makeId("crm_event"), orgId, open.deal_id, open.client_id, open.share_id, JSON.stringify({ shareId: open.share_id, firstOpenedAt: open.first_open })]);
+        await notifyOrganization(pool, orgId, "crm_share_first_opened", "Клиент открыл подборку",
+          [open.client_name, open.destination].filter(Boolean).join(" · "), { dealId: open.deal_id, clientId: open.client_id, managerId: open.manager_id, shareId: open.share_id });
+      }
+      if (Number(open.views_24h) >= 3) {
+        await createTask(pool, orgId, open.deal_id, open.client_id, open.manager_id, "call", "Позвонить: клиент несколько раз открыл подборку", null,
+          "share-open-call:" + open.deal_id + ":" + new Date().toISOString().slice(0, 10));
       }
     }
 
     const contacts = await pool.query(
-      `SELECT e.id,e.share_id,e.created_at,dc.deal_id,dc.client_id
+      `SELECT e.id,e.share_id,e.created_at,dc.deal_id,dc.client_id,d.manager_id,d.destination,c.payload->>'name' AS client_name
        FROM analytics_events e JOIN crm_deal_collections dc
          ON dc.share_id=e.share_id AND dc.organization_id=e.organization_id
-       WHERE e.organization_id=$1 AND e.event_type='contact_click'
+       JOIN crm_deals d ON d.id=dc.deal_id AND d.organization_id=dc.organization_id
+       LEFT JOIN clients c ON c.id=dc.client_id AND c.organization_id=dc.organization_id
+       WHERE e.organization_id=$1 AND e.event_type='contact_click' AND e.created_at>=NOW()-INTERVAL '7 days'
          AND COALESCE(e.payload->>'viewerUserId','')=''
          AND NOT EXISTS (SELECT 1 FROM crm_events ce WHERE ce.organization_id=e.organization_id
            AND ce.type='contact_clicked' AND ce.payload->>'analyticsEventId'=e.id)
@@ -215,6 +229,8 @@ async function runAutomations(pool, writableOrgIds = null) {
     for (const event of contacts.rows) {
       await pool.query("INSERT INTO crm_events(id,organization_id,deal_id,client_id,share_id,type,source,payload) VALUES($1,$2,$3,$4,$5,'contact_clicked','signal',$6::jsonb)",
         [makeId("crm_event"), orgId, event.deal_id, event.client_id, event.share_id, JSON.stringify({ analyticsEventId: event.id, clickedAt: event.created_at })]);
+      await notifyOrganization(pool, orgId, "crm_contact_clicked", "Клиент нажал на контакт в подборке",
+        [event.client_name, event.destination].filter(Boolean).join(" · "), { dealId: event.deal_id, clientId: event.client_id, managerId: event.manager_id, shareId: event.share_id, analyticsEventId: event.id });
     }
 
     const noOpen = await pool.query(
