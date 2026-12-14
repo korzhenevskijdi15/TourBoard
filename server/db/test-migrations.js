@@ -804,6 +804,24 @@ async function main() {
     assert.ok(!openedToday.payload.signals.some(signal => signal.type === "share_not_opened" && signal.deal_id === signalDealId));
     const signalTask = openedToday.payload.tasks.find(task => task.deal_id === signalDealId);
     assert.equal(signalTask && signalTask.destination, "Сигнальные Мальдивы", "Today tasks must carry deal context");
+
+    // Client card overview: purchases count only booked and later deals, collections carry client reaction.
+    await bootstrap.query("UPDATE crm_deals SET stage='completed',sale_amount=30000 WHERE id=$1", [signalDealId]);
+    const overview = await invokeCrm("GET", "/api/crm/clients/" + crmClient + "/overview");
+    assert.equal(overview.statusCode, 200);
+    const purchasedDeals = (await bootstrap.query(
+      "SELECT COUNT(*)::int AS n,COALESCE(SUM(sale_amount),0)::bigint AS total FROM crm_deals WHERE organization_id=$1 AND client_id=$2 AND stage IN ('booking','payment','awaiting_departure','completed')",
+      [crmOrg, crmClient]
+    )).rows[0];
+    assert.equal(overview.payload.stats.purchases, purchasedDeals.n);
+    assert.equal(overview.payload.stats.total, Number(purchasedDeals.total));
+    assert.equal(overview.payload.stats.averageCheck, Math.round(Number(purchasedDeals.total) / purchasedDeals.n));
+    assert.ok(overview.payload.deals.some(item => item.id === signalDealId && item.stage === "completed"));
+    const signalCollection = overview.payload.collections.find(item => item.shareId === signalShareId);
+    assert.equal(signalCollection.views, 3, "Client card must count only client opens");
+    assert.equal(signalCollection.ledToPurchase, true, "A collection linked to a purchased deal must be marked as leading to purchase");
+    const missingOverview = await invokeCrm("GET", "/api/crm/clients/missing-client/overview");
+    assert.equal(missingOverview.statusCode, 404);
     const settingsResponse = await invokeCrm("GET", "/api/crm/settings");
     assert.equal(settingsResponse.statusCode, 200);
     const settingsUpdate = await invokeCrm("PUT", "/api/crm/settings", {

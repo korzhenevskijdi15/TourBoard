@@ -69,3 +69,58 @@
 .kanban{grid-template-columns:repeat(6,minmax(175px,1fr));overflow-x:auto}
 .deal-filters select,.deal-filters input{min-width:120px}
 @media(max-width:700px){.kanban{grid-template-columns:1fr}}
+/* PR 3: deal and client cards per mockups */
+.deal-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap}
+.deal-head h1{margin:6px 0 14px;font-size:28px}
+.deal-steps{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.deal-step{padding:7px 14px;border-radius:99px;background:#ece9f2;color:var(--muted);font-size:13px;font-weight:600}
+.deal-step.done{background:#e9e2fb;color:#5a37a6}
+.deal-step.active{background:var(--purple);color:#fff}
+.deal-step.refused{background:#fde2e2;color:#a12b2b}
+.deal-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(280px,1fr);gap:18px;align-items:start}
+.deal-main,.deal-side{display:grid;gap:18px}
+.deal-block h2{margin:0 0 12px;font-size:17px}
+.deal-block .panelhead h2{margin:0}
+.tour-main{font-weight:700;margin:4px 0}
+.small{font-size:12px}
+.pay-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
+.pay-tile{border-radius:14px;padding:12px 14px;background:#f3f1f7}
+.pay-tile small{display:block;color:var(--muted);font-size:12px}
+.pay-tile strong{font-size:22px}
+.pay-tile.green{background:var(--green)}.pay-tile.green small{color:#2f7a4a}
+.pay-tile.amber{background:var(--amber)}.pay-tile.amber small{color:#a4630e}
+.pay-row{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.green-text{color:#2f7a4a;font-weight:600}.amber-text{color:#a4630e;font-weight:600}.red-text{color:#b42318;font-weight:600}.danger-text{color:#b42318}
+#togglePaymentForm{margin:12px 0}
+.sub-h{font-size:14px;margin:16px 0 8px}
+.pay-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.pay-item small{display:block;color:var(--muted)}
+.pay-item.voided{opacity:.55}.pay-item.voided b{text-decoration:line-through}
+details.more{margin-top:14px}
+details.more>summary{cursor:pointer;font-weight:600;color:var(--purple)}
+details.panel.more{margin-top:18px}
+.soft{background:var(--pale);color:#4b2c95;border:1px solid #ddd3f5}
+.wide{display:block;width:100%;text-align:center;margin:8px 0}
+.history .hist{padding:5px 0;font-size:14px}
+#managerSlot{margin-top:12px}
+.client-grid{display:grid;grid-template-columns:minmax(260px,.9fr) minmax(0,1.6fr);gap:18px;align-items:start;margin-top:8px}
+.client-card h1{margin:0 0 8px;font-size:26px}
+.client-card h3{font-size:15px;margin:18px 0 8px}
+.pref-chips{display:flex;flex-wrap:wrap;gap:8px}
+.client-card a.primary{border-radius:99px;padding:12px;text-decoration:none;margin-top:18px}
+.client-main{display:grid;gap:18px}
+.client-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.client-stats .stat{padding:14px 16px}
+.client-stats small{display:block;color:var(--muted);font-size:12px}
+.client-stats strong{font-size:24px}
+.client-deal{display:flex;justify-content:space-between;gap:12px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:10px;cursor:pointer}
+.client-deal:hover{border-color:#cbbdf0}
+.client-coll{display:flex;justify-content:space-between;gap:12px;padding:7px 0;font-size:14px}
+#clientsView.client-open>.pagehead,#clientsView.client-open>.panel,#clientsView.client-open>#clientCreateSlot{display:none}
+@media(max-width:900px){.deal-grid,.client-grid{grid-template-columns:1fr}}
+@media(max-width:700px){.pay-tiles,.client-stats{grid-template-columns:1fr}.pay-tile strong{font-size:20px}}
+.soft.wide{padding:11px 14px;border-radius:99px;font-weight:600;cursor:pointer}
+.stage-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.stage-actions select,#managerSlot select{padding:9px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff;color:var(--ink)}
+.stage-actions .inline-field{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.client-main details.panel.more{margin-top:0}

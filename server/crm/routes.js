@@ -3,6 +3,7 @@
 const crypto = require("crypto");
 const { createCrmExtendedHandler } = require("./extended-routes");
 
+const PURCHASE_STAGES = new Set(["booking", "payment", "awaiting_departure", "completed"]);
 const STAGES = new Set([
   "new_lead", "collection_sent", "discussion", "booking",
   "payment", "awaiting_departure", "completed", "refused"
@@ -104,6 +105,58 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       };
     });
     return send(res, 200, { items, page, limit, total: count.rows[0].total, role: auth.user.role });
+  }
+
+  // Client card per mockups: purchases, totals, deals, and how the client reacted to collections.
+  async function clientOverview(req, res, clientId) {
+    const preliminary = requireCrmUser(req, res, { hasCrmData: true });
+    if (!preliminary) return true;
+    const present = await hasCrmData(preliminary.organizationId);
+    const auth = requireCrmUser(req, res, { hasCrmData: present });
+    if (!auth) return true;
+    const clientResult = await pool.query("SELECT id,payload FROM clients WHERE id=$1 AND organization_id=$2", [clientId, auth.organizationId]);
+    if (!clientResult.rowCount) return send(res, 404, { error: "Клиент не найден" });
+    const managerId = auth.user.role === "manager" && !jsonObject((await pool.query("SELECT managers_can_view_all_deals FROM crm_settings WHERE organization_id=$1", [auth.organizationId])).rows[0]).managers_can_view_all_deals
+      ? auth.user.id : null;
+    const [dealsResult, sharesResult] = await Promise.all([
+      pool.query(
+        `SELECT id,stage,destination,date_from,date_to,sale_amount,manager_id,created_at FROM crm_deals
+         WHERE organization_id=$1 AND client_id=$2 AND ($3::text IS NULL OR manager_id=$3 OR manager_id IS NULL)
+         ORDER BY COALESCE(date_from,created_at::date) DESC,id`,
+        [auth.organizationId, clientId, managerId]
+      ),
+      pool.query(
+        `SELECT s.id,s.collection_id,s.created_at,col.payload->>'title' AS title,
+                CASE WHEN jsonb_typeof(col.payload->'offers')='array' THEN jsonb_array_length(col.payload->'offers') ELSE NULL END AS offers,
+                (SELECT MAX(dc.title_snapshot) FROM crm_deal_collections dc WHERE dc.organization_id=s.organization_id AND dc.share_id=s.id) AS title_snapshot,
+                (SELECT MAX(dc.sent_at) FROM crm_deal_collections dc WHERE dc.organization_id=s.organization_id AND dc.share_id=s.id) AS sent_at,
+                (SELECT COUNT(*) FROM analytics_events e WHERE e.organization_id=s.organization_id AND e.share_id=s.id
+                   AND e.event_type='page_view' AND COALESCE(e.payload->>'viewerUserId','')='')::int AS views,
+                EXISTS(SELECT 1 FROM crm_deal_collections dc JOIN crm_deals d ON d.id=dc.deal_id AND d.organization_id=dc.organization_id
+                   WHERE dc.organization_id=s.organization_id AND dc.share_id=s.id
+                     AND d.stage IN ('booking','payment','awaiting_departure','completed')) AS led_to_purchase
+         FROM analytics_shares s LEFT JOIN collections col ON col.id=s.collection_id AND col.organization_id=s.organization_id
+         WHERE s.organization_id=$1 AND s.client_id=$2
+         ORDER BY COALESCE((SELECT MAX(dc.sent_at) FROM crm_deal_collections dc WHERE dc.organization_id=s.organization_id AND dc.share_id=s.id),s.created_at) DESC
+         LIMIT 50`,
+        [auth.organizationId, clientId]
+      )
+    ]);
+    const purchased = dealsResult.rows.filter(row => PURCHASE_STAGES.has(row.stage));
+    const total = purchased.reduce((sum, row) => sum + Number(row.sale_amount || 0), 0);
+    return send(res, 200, {
+      client: { id: clientId, ...jsonObject(clientResult.rows[0].payload) },
+      stats: { purchases: purchased.length, total, averageCheck: purchased.length ? Math.round(total / purchased.length) : null },
+      deals: dealsResult.rows.map(row => ({
+        id: row.id, stage: row.stage, destination: row.destination, dateFrom: row.date_from, dateTo: row.date_to,
+        saleAmount: row.sale_amount == null ? null : Number(row.sale_amount), managerId: row.manager_id, createdAt: row.created_at
+      })),
+      collections: sharesResult.rows.map(row => ({
+        shareId: row.id, collectionId: row.collection_id, title: row.title || row.title_snapshot || "Подборка",
+        offers: row.offers == null ? null : Number(row.offers), sentAt: row.sent_at || row.created_at,
+        views: Number(row.views || 0), ledToPurchase: row.led_to_purchase === true
+      }))
+    });
   }
 
   async function clientProfile(req, res, clientId, method) {
@@ -1128,6 +1181,8 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       if (extendedHandled !== false) return extendedHandled;
       if (req.method === "GET" && u.pathname === "/api/crm/clients") return await listClients(req, res, u);
       if (req.method === "POST" && u.pathname === "/api/crm/clients") return await createClient(req, res);
+      const overviewMatch = u.pathname.match(/^\/api\/crm\/clients\/([^/]+)\/overview$/);
+      if (overviewMatch && req.method === "GET") return await clientOverview(req, res, decodeURIComponent(overviewMatch[1]));
       const profileMatch = u.pathname.match(/^\/api\/crm\/clients\/([^/]+)\/profile$/);
       if (profileMatch && ["GET", "PUT"].includes(req.method)) {
         return await clientProfile(req, res, decodeURIComponent(profileMatch[1]), req.method);
