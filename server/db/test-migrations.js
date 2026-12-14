@@ -44,7 +44,8 @@ async function main() {
     "022_crm_operations.sql",
     "023_crm_financial_snapshots.sql",
     "024_crm_signal_indexes.sql",
-    "025_tariff_crm_enabled.sql"
+    "025_tariff_crm_enabled.sql",
+    "026_crm_collection_saved_link.sql"
   ], "The expected ordered subscription migrations must be present");
 
   const bootstrap = new Pool({ connectionString, max: 1 });
@@ -572,13 +573,48 @@ async function main() {
     });
     assert.equal(createdBySend.created, true, "A sent collection must create a deal when the client has none open");
     const createdDealRow = await bootstrap.query("SELECT stage,manager_id,destination,source FROM crm_deals WHERE id=$1", [createdBySend.dealId]);
-    assert.equal(createdDealRow.rows[0].stage, "new_lead", "An auto-created deal starts as a new lead");
+    assert.equal(createdDealRow.rows[0].stage, "collection_sent", "A deal created by a send is already at collection sent");
     assert.equal(createdDealRow.rows[0].manager_id, null, "An unknown manager is not assigned");
     assert.equal(createdDealRow.rows[0].source, "collection");
     const createdLink = await bootstrap.query("SELECT channel FROM crm_deal_collections WHERE deal_id=$1 AND share_id=$2", [createdBySend.dealId, linkShareId]);
     assert.equal(createdLink.rows[0].channel, "telegram", "The sent collection is linked to the new deal");
-    const stageWithLinkedCollection = await invokeCrm("POST", "/api/crm/deals/" + createdBySend.dealId + "/stage", { stage: "collection_sent", version: 1 });
+
+    // Saving a collection with a client starts a deal right away; saving again or sending reuses it.
+    const { recordCollectionSaved } = require("../crm/collection-sent");
+    const savedClient = "ci-crm-saved-client-" + process.pid;
+    await bootstrap.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,'{\"name\":\"Клиент из расширения\"}'::jsonb)", [savedClient, crmOrg]);
+    const savedCollection = "ci-crm-saved-collection-" + process.pid;
+    await bootstrap.query("INSERT INTO collections(id,organization_id,owner_id,client_id,created_at,payload) VALUES($1,$2,$3,$4,NOW(),'{}'::jsonb)", [savedCollection, crmOrg, crmUser, savedClient]);
+    const firstSave = await recordCollectionSaved(bootstrap, { organizationId: crmOrg, clientId: savedClient, collectionId: savedCollection, title: "Крым летом", actorId: crmUser });
+    assert.equal(firstSave.created, true, "Saving a collection for a client without an open deal creates one");
+    const savedDealRow = await bootstrap.query("SELECT stage,source,destination FROM crm_deals WHERE id=$1", [firstSave.dealId]);
+    assert.equal(savedDealRow.rows[0].stage, "new_lead", "A deal created on save starts as a new lead");
+    assert.equal(savedDealRow.rows[0].source, "collection");
+    const secondSave = await recordCollectionSaved(bootstrap, { organizationId: crmOrg, clientId: savedClient, collectionId: savedCollection, title: "Крым летом 2027", actorId: crmUser });
+    assert.equal(secondSave.dealId, firstSave.dealId, "Saving again keeps the same deal");
+    assert.equal(secondSave.created, false);
+    assert.equal(secondSave.attached, false, "Saving again does not add a second link");
+    const savedLinks = await bootstrap.query("SELECT share_id,sent_at,title_snapshot FROM crm_deal_collections WHERE deal_id=$1", [firstSave.dealId]);
+    assert.equal(savedLinks.rowCount, 1);
+    assert.equal(savedLinks.rows[0].share_id, null, "An unsent collection is linked without a share");
+    assert.equal(savedLinks.rows[0].title_snapshot, "Крым летом 2027");
+    const otherCollection = "ci-crm-saved-collection-2-" + process.pid;
+    await bootstrap.query("INSERT INTO collections(id,organization_id,owner_id,client_id,created_at,payload) VALUES($1,$2,$3,$4,NOW(),'{}'::jsonb)", [otherCollection, crmOrg, crmUser, savedClient]);
+    const otherSave = await recordCollectionSaved(bootstrap, { organizationId: crmOrg, clientId: savedClient, collectionId: otherCollection, title: "Сочи", actorId: crmUser });
+    assert.equal(otherSave.dealId, firstSave.dealId, "A second collection joins the open deal of the client");
+    assert.equal(otherSave.attached, true);
+    const stageWithLinkedCollection = await invokeCrm("POST", "/api/crm/deals/" + firstSave.dealId + "/stage", { stage: "collection_sent", version: 1 });
     assert.equal(stageWithLinkedCollection.statusCode, 200, "A linked collection replaces the channel prompt");
+    await bootstrap.query("UPDATE crm_deals SET stage='new_lead' WHERE id=$1", [firstSave.dealId]);
+    const savedShareId = "ci-crm-saved-share-" + process.pid;
+    await bootstrap.query("INSERT INTO analytics_shares(id,organization_id,client_id,payload) VALUES($1,$2,$3,'{}'::jsonb)", [savedShareId, crmOrg, savedClient]);
+    const sentSaved = await recordCollectionSent(bootstrap, { organizationId: crmOrg, clientId: savedClient, shareId: savedShareId, collectionId: savedCollection, title: "Крым летом 2027", actorId: crmUser, channel: "whatsapp" });
+    assert.equal(sentSaved.dealId, firstSave.dealId);
+    assert.equal(sentSaved.stageChanged, true, "Sending the saved collection moves the deal to collection sent");
+    const sentLinks = await bootstrap.query("SELECT share_id,channel FROM crm_deal_collections WHERE deal_id=$1 AND collection_id=$2", [firstSave.dealId, savedCollection]);
+    assert.equal(sentLinks.rowCount, 1, "Sending fills the saved link instead of adding one");
+    assert.equal(sentLinks.rows[0].share_id, savedShareId);
+    assert.equal(sentLinks.rows[0].channel, "whatsapp");
 
     const operatorPlan = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payment-plans", {
       direction: "agency_to_operator", amount: 3000, dueAt: "2027-01-18T12:00:00.000Z"
