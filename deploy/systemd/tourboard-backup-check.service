@@ -5,15 +5,13 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-User=tourboard
-Group=tourboard
-EnvironmentFile=/etc/tourboard/backup.env
-Environment=RCLONE_CACHE_DIR=/var/tmp/tourboard-rclone-cache
-ExecStart=/usr/bin/env bash /opt/tourboard/scripts/check-backups.sh
+User=root
+Group=root
 UMask=0077
+ExecStart=/opt/tourboard/scripts/check-backups.sh
 NoNewPrivileges=true
 PrivateTmp=true
-ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/tmp
+ProtectSystem=strict
+ReadOnlyPaths=/etc/tourboard/rclone
 TimeoutStartSec=10min

@@ -1,106 +1,99 @@
-# TourBoard PostgreSQL backup and restore runbook
+# TourBoard: резервное копирование PostgreSQL
 
-## Launch gate
+Это единственная поддерживаемая схема бэкапов. Она повторяет рабочую схему VPS (локальный дамп и копия на Google Диск через `gdrive-crypt:`) и добавляет хранение на Диске 30 дней, ежедневную проверку свежести и ежемесячную проверку восстановления.
 
-CRM must not be enabled for real organizations until a daily encrypted PostgreSQL backup has been uploaded outside the VPS and a restore has been verified against a separate database. A green GitHub build does not prove that the offsite destination or restore procedure is configured.
+## Как устроено
 
-## Backup design
+| Что | Файл | Когда |
+|---|---|---|
+| Бэкап: `pg_dump` (custom), проверка архива, SHA-256, загрузка в `gdrive-crypt:TourBoard_PostgreSQL`, сверка размера, удаление локальных копий старше 14 дней и копий на Диске старше 30 дней | `scripts/backup-postgres.sh`, `tourboard-backup.service/.timer` | ежедневно 03:20 UTC (06:20 МСК) + до 10 мин |
+| Проверка свежести: ошибка, если новой копии на Диске больше 26 часов | `scripts/check-backups.sh`, `tourboard-backup-check.service/.timer` | ежедневно 06:00 UTC |
+| Проверка восстановления: скачать новейшую копию с Диска, сверить SHA-256, восстановить в новую базу `tourboard_restore_verify_*`, проверить таблицы, удалить проверочную базу | `scripts/restore-postgres.sh --latest --drop`, `tourboard-restore-check.service/.timer` | 1-го числа, 04:30 UTC |
 
-- `pg_dump` custom-format dump of the complete PostgreSQL database.
-- Local encryption with `age` using a public recipient. The VPS does not need the private identity.
-- Upload with `rclone` to a restricted offsite remote (for example, Google Drive).
-- Remote object size is checked after upload.
-- Default retention is 30 days.
-- systemd runs the backup daily at 02:30 UTC with persistence after missed runs.
-- Logs are available in the systemd journal.
+- Локальные копии лежат в `/opt/tourboard/backups/postgresql` (root, 0700). Удаление старых копий запускается только после проверенной загрузки, поэтому при сбое загрузки старые копии не пропадут.
+- Шифрование выполняет rclone crypt. Пароль и salt хранятся в `/etc/tourboard/rclone/rclone.conf`.
+- Восстановление никогда не трогает рабочую базу: скрипт создаёт новую базу и отказывается работать, если `DATABASE_URL` указывает не на локальный PostgreSQL.
+- Результаты смотрите в `journalctl -u <сервис>`.
 
-## VPS prerequisites
+## Обязательно: копия ключей шифрования вне VPS
 
-Install and verify `postgresql-client`, `age` and `rclone`. Create a dedicated service account and ensure it can read the application database but cannot administer the VPS. Configure an rclone remote that can write only to the dedicated backup folder.
+Без пароля и salt из секции `gdrive-crypt` в `rclone.conf` копии на Google Диске невозможно расшифровать. Если VPS пропадёт, вместе с ним пропадут и бэкапы. Сохраните файл `rclone.conf` (или хотя бы секцию `gdrive-crypt`) в менеджере паролей или на другом защищённом носителе. Не кладите его в Git.
 
-Create `/etc/tourboard/backup.env` with mode `0640` and ownership `root:tourboard`:
+## Переход на VPS (один раз)
 
-```bash
-DATABASE_URL='postgresql://...'
-RCLONE_CONFIG=/etc/tourboard/rclone.conf
-BACKUP_REMOTE='gdrive:tourboard-postgres'
-AGE_RECIPIENT='age1...'
-BACKUP_KEEP_DAYS=30
-```
+Выполнять от root. Ни одна команда не перезапускает приложение и не трогает рабочую базу.
 
-Do not commit this file, the rclone configuration, database credentials, or an age private identity to Git. Keep the age private identity in a separate secure location outside the VPS and restrict access to it.
-
-## Install and activate the timer
-
-After deploying the repository to `/opt/tourboard`:
+1. Скачать скрипты и unit-файлы:
 
 ```bash
-sudo install -o root -g tourboard -m 0750 scripts/backup-postgres.sh /opt/tourboard/scripts/backup-postgres.sh
-sudo install -o root -g root -m 0644 deploy/systemd/tourboard-backup.service /etc/systemd/system/
-sudo install -o root -g root -m 0644 deploy/systemd/tourboard-backup.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now tourboard-backup.timer
-sudo systemctl start tourboard-backup.service
-sudo systemctl status tourboard-backup.service
-sudo journalctl -u tourboard-backup.service --since today
+BASE=https://raw.githubusercontent.com/korzhenevskijdi15/TourBoard/feature/crm-foundation
+install -d -o root -g root -m 0700 /opt/tourboard/scripts
+for f in postgres-env.sh backup-postgres.sh check-backups.sh restore-postgres.sh; do
+  curl -fsSL "$BASE/scripts/$f" -o "/opt/tourboard/scripts/$f"
+done
+chmod 0700 /opt/tourboard/scripts/*.sh
+for u in tourboard-backup.service tourboard-backup.timer tourboard-backup-check.service tourboard-backup-check.timer tourboard-restore-check.service tourboard-restore-check.timer; do
+  curl -fsSL "$BASE/deploy/systemd/$u" -o "/etc/systemd/system/$u"
+done
+chmod 0644 /etc/systemd/system/tourboard-backup*.{service,timer} /etc/systemd/system/tourboard-restore-check.{service,timer}
+systemctl daemon-reload
 ```
 
-Confirm that a new `.dump.age` object exists in the offsite destination and that the service reports success. Confirm the configured retention path contains only TourBoard backup files before the first retention run.
-
-## Daily freshness check
-
-`scripts/check-backups.sh` lists the offsite folder and fails when the newest `.dump.age` is older than `BACKUP_MAX_AGE_HOURS` (default 26) or fewer than `BACKUP_MIN_COUNT` copies exist. The failure shows in `journalctl -u tourboard-backup-check.service`.
+2. Запустить новый бэкап вручную и посмотреть результат. В конце журнала должны быть строки `Remote copy verified` и `Backup completed`:
 
 ```bash
-sudo install -o root -g tourboard -m 0750 scripts/check-backups.sh /opt/tourboard/scripts/check-backups.sh
-sudo install -o root -g root -m 0644 deploy/systemd/tourboard-backup-check.service /etc/systemd/system/
-sudo install -o root -g root -m 0644 deploy/systemd/tourboard-backup-check.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now tourboard-backup-check.timer
-sudo systemctl start tourboard-backup-check.service
+systemctl start tourboard-backup.service
+journalctl -u tourboard-backup.service -n 30 --no-pager
 ```
 
-## Switching from the old local backup (`ops/`)
-
-This script is the only supported backup. The older `ops/postgres-backup.sh` (local unencrypted dumps, 14 days, timer `tourboard-postgres-backup.timer`) and any separate job that copies those dumps to Google Drive are replaced by it.
-
-1. Install and run the new backup as described above and confirm a `.dump.age` object in the offsite folder.
-2. Run the freshness check once and confirm `OK`.
-3. Disable the old timer: `sudo systemctl disable --now tourboard-postgres-backup.timer`.
-4. Disable the old Google Drive copy job (cron entry or timer) so unencrypted dumps are no longer uploaded.
-5. Keep the existing local dumps in `/opt/tourboard/backups/postgresql` and the old unencrypted copies on Google Drive until the first monthly restore check of an encrypted backup succeeds, then delete them.
-6. Remove the old files: `/opt/tourboard/ops/`, `/etc/systemd/system/tourboard-postgres-backup.{service,timer}`, then `sudo systemctl daemon-reload`.
-
-The new timer runs at 02:30 UTC (05:30 Moscow time). To change it, use `sudo systemctl edit tourboard-backup.timer`.
-
-## Restore verification (required before release and monthly)
-
-1. Download one encrypted backup to a separate trusted workstation or restore host.
-2. Create an empty, isolated PostgreSQL test database. Never point the restore command at production.
-3. Set `BACKUP_FILE`, `AGE_IDENTITY_FILE` and `RESTORE_DATABASE_URL` in the restore environment.
-4. Run `RESTORE_CONFIRM=RESTORE_TO_TEST_DATABASE bash scripts/restore-postgres.sh`.
-5. Verify the restored schema, organization/client/deal counts, CRM tables, migration versions, and a representative application read.
-6. Record the backup timestamp, destination, restore duration, database tested, result, operator and any corrective action.
-
-Example restore environment:
+3. Проверить свежесть и восстановление. Ожидаемый результат: `OK: ...` и `PASS: ...`:
 
 ```bash
-BACKUP_FILE=/secure/restore/tourboard-postgres-YYYYMMDDTHHMMSSZ.dump.age
-AGE_IDENTITY_FILE=/secure/keys/tourboard-backup.agekey
-RESTORE_DATABASE_URL='postgresql://.../tourboard_restore_test'
-RESTORE_CONFIRM=RESTORE_TO_TEST_DATABASE
+systemctl start tourboard-backup-check.service; journalctl -u tourboard-backup-check.service -n 5 --no-pager
+systemctl start tourboard-restore-check.service; journalctl -u tourboard-restore-check.service -n 30 --no-pager
 ```
 
-The private age identity must remain outside the VPS. The restore script refuses to run unless the explicit test-database confirmation is supplied.
+4. Переключить таймеры: выключить старый, включить новые.
 
-## Operational checks
+```bash
+systemctl disable --now tourboard-postgres-backup.timer
+systemctl enable --now tourboard-backup.timer tourboard-backup-check.timer tourboard-restore-check.timer
+systemctl list-timers --all | grep -E "tourboard"
+```
 
-- Daily: `systemctl list-timers tourboard-backup.timer` and `journalctl -u tourboard-backup.service`.
-- After every backup: confirm successful upload and matching remote byte count.
-- Monthly: perform a full restore to a separate database and record the result.
-- Before a CRM release or migration: run a backup manually and verify the resulting encrypted object.
-- Owner: assign a named operational owner in the deployment checklist; this repository cannot verify a remote account, private key custody, or VPS timer state.
+5. Удалить старые файлы. Копии на Диске и в `/opt/tourboard/backups/postgresql` не трогаются: у них то же имя `tourboard_*.dump`, и они удалятся сами по сроку хранения.
 
-## Limitations
+```bash
+rm -f /etc/systemd/system/tourboard-postgres-backup.service /etc/systemd/system/tourboard-postgres-backup.timer
+rm -rf /etc/systemd/system/tourboard-postgres-backup.service.d /opt/tourboard/ops
+systemctl daemon-reload
+```
 
-These files define the backup procedure but do not install software, create the rclone remote, provision the age key, enable the timer on the VPS, or perform a restore. Those operational steps must be completed and evidenced before the CRM launch gate is cleared.
+## Google Drive client_id
+
+rclone сообщает, что remote `gdrive` использует общий client_id rclone, а с 1 апреля 2027 года на него будут сильно ограничены запросы. До этой даты создайте свой client_id в Google Cloud ([инструкция rclone](https://rclone.org/drive/#making-your-own-client-id)) и пропишите его через `rclone config --config /etc/tourboard/rclone/rclone.conf`, отредактировав remote `gdrive`. Секцию `gdrive-crypt` при этом менять не нужно. После правки выполните `systemctl start tourboard-backup.service` и убедитесь, что загрузка проходит.
+
+## Настройки
+
+Значения по умолчанию меняются через `systemctl edit tourboard-backup.service` (секция `[Service]`, строки `Environment=`):
+
+- `TOURBOARD_BACKUP_RETENTION_DAYS` — сколько дней хранить локальные копии, по умолчанию 14;
+- `TOURBOARD_REMOTE_RETENTION_DAYS` — сколько дней хранить копии на Диске, по умолчанию 30, не меньше 30;
+- `TOURBOARD_BACKUP_REMOTE` — папка на Диске, по умолчанию `gdrive-crypt:TourBoard_PostgreSQL`;
+- `RCLONE_CONFIG` — путь к конфигу rclone, по умолчанию `/etc/tourboard/rclone/rclone.conf`.
+
+Время запуска меняется через `systemctl edit tourboard-backup.timer`.
+
+## Ручное восстановление в проверочную базу
+
+```bash
+/opt/tourboard/scripts/restore-postgres.sh /opt/tourboard/backups/postgresql/tourboard_YYYYMMDDTHHMMSSZ.dump
+/opt/tourboard/scripts/restore-postgres.sh --latest          # новейшая копия с Диска, база остаётся для осмотра
+```
+
+Скрипт печатает команду удаления проверочной базы. Восстановление поверх рабочей базы этим скриптом не выполняется. Если когда-нибудь понадобится именно оно, сначала остановите приложение, сделайте свежий бэкап и действуйте по отдельному согласованному плану.
+
+## Ежемесячно
+
+- Посмотреть `journalctl -u tourboard-restore-check.service --since "-35 days"`: должна быть строка `PASS`.
+- Записать дату, имя копии, время восстановления и результат.

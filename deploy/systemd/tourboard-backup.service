@@ -1,19 +1,25 @@
 [Unit]
-Description=TourBoard encrypted offsite PostgreSQL backup
+Description=TourBoard PostgreSQL backup (local dump + encrypted Google Drive copy)
 Wants=network-online.target
 After=network-online.target postgresql.service
 
 [Service]
 Type=oneshot
-User=tourboard
-Group=tourboard
-EnvironmentFile=/etc/tourboard/backup.env
-Environment=RCLONE_CACHE_DIR=/var/tmp/tourboard-rclone-cache
-ExecStart=/usr/bin/env bash /opt/tourboard/scripts/backup-postgres.sh
+User=root
+Group=root
 UMask=0077
+ExecStart=/opt/tourboard/scripts/backup-postgres.sh
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
 NoNewPrivileges=true
 PrivateTmp=true
-ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/tmp
-TimeoutStartSec=30min
+ProtectSystem=strict
+ReadWritePaths=/opt/tourboard/backups/postgresql /run/lock
+ReadOnlyPaths=/etc/tourboard/rclone
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+TimeoutStartSec=60min
