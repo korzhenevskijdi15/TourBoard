@@ -277,7 +277,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
     const result = await pool.query(
       `SELECT d.*, c.payload AS client_payload,
          task.text AS next_task_text, task.due_at AS next_task_due_at,
-         share_stats.sent_at AS last_sent_at, COALESCE(share_stats.views,0)::int AS share_views,
+         share_stats.sent_at AS last_sent_at, COALESCE(share_stats.linked,0)::int AS linked_collections, COALESCE(share_stats.views,0)::int AS share_views,
          COALESCE(share_stats.views_24h,0)::int AS share_views_24h,
          plan.due_at AS next_customer_plan_due_at,
          COALESCE(paid.net,0)::bigint AS customer_net_paid
@@ -289,7 +289,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
          ORDER BY t.due_at NULLS LAST,t.created_at LIMIT 1
        ) task ON TRUE
        LEFT JOIN LATERAL (
-         SELECT MAX(dc.sent_at) AS sent_at,
+         SELECT MAX(dc.sent_at) AS sent_at, COUNT(dc.id) AS linked,
            (SELECT COUNT(*) FROM analytics_events e WHERE e.organization_id=d.organization_id AND e.event_type='page_view'
               AND e.share_id IN (SELECT share_id FROM crm_deal_collections x WHERE x.organization_id=d.organization_id AND x.deal_id=d.id)
               AND COALESCE(e.payload->>'viewerUserId','')='') AS views,
@@ -331,6 +331,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       signals: {
         nextTask: row.next_task_text ? { text: row.next_task_text, dueAt: row.next_task_due_at } : null,
         lastSentAt: row.last_sent_at || null,
+        linkedCollections: Number(row.linked_collections || 0),
         shareViews: Number(row.share_views || 0),
         shareViews24h: Number(row.share_views_24h || 0),
         nextCustomerPlanDueAt: row.next_customer_plan_due_at || null,

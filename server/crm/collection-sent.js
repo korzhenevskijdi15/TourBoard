@@ -40,17 +40,24 @@ async function recordCollectionSent(pool, { organizationId, clientId, shareId, c
       created = true;
     }
     const row = deal.rows[0];
-    await db.query(
-      "INSERT INTO crm_deal_collections(id,organization_id,deal_id,client_id,share_id,collection_id,title_snapshot,sent_at,channel) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(deal_id,share_id) DO UPDATE SET sent_at=EXCLUDED.sent_at,channel=EXCLUDED.channel,title_snapshot=EXCLUDED.title_snapshot,updated_at=NOW()",
-      [makeId("crm_collection"), organizationId, row.id, clientId, shareId, collectionId, collectionTitle, sentAtIso, sendChannel]
-    );
+    // The link made when the collection was saved gets its share; otherwise a new link is added.
+    const savedLink = collectionId ? await db.query(
+      "UPDATE crm_deal_collections SET share_id=$1,sent_at=$2,channel=$3,title_snapshot=$4,updated_at=NOW() WHERE deal_id=$5 AND organization_id=$6 AND collection_id=$7 AND share_id IS NULL RETURNING id",
+      [shareId, sentAtIso, sendChannel, collectionTitle, row.id, organizationId, collectionId]
+    ) : { rowCount: 0 };
+    if (!savedLink.rowCount) {
+      await db.query(
+        "INSERT INTO crm_deal_collections(id,organization_id,deal_id,client_id,share_id,collection_id,title_snapshot,sent_at,channel) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(deal_id,share_id) DO UPDATE SET sent_at=EXCLUDED.sent_at,channel=EXCLUDED.channel,title_snapshot=EXCLUDED.title_snapshot,updated_at=NOW()",
+        [makeId("crm_collection"), organizationId, row.id, clientId, shareId, collectionId, collectionTitle, sentAtIso, sendChannel]
+      );
+    }
     await db.query(
       "INSERT INTO crm_events(id,organization_id,deal_id,client_id,share_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,$5,'collection_sent',$6,$7,$8::jsonb)",
       [makeId("crm_event"), organizationId, row.id, clientId, shareId, actorId, sendChannel, JSON.stringify(eventPayload)]
     );
     let stageChanged = false;
-    // A deal created by this send stays a new lead: the manager moves it on (the collection is already linked).
-    if (row.stage === "new_lead" && !created) {
+    // Sending a collection moves a new lead to "collection_sent".
+    if (row.stage === "new_lead") {
       const updated = await db.query(
         "UPDATE crm_deals SET stage='collection_sent',version=version+1,updated_at=NOW() WHERE id=$1 AND organization_id=$2 AND stage='new_lead' RETURNING version",
         [row.id, organizationId]
@@ -78,4 +85,66 @@ async function recordCollectionSent(pool, { organizationId, clientId, shareId, c
   }
 }
 
-module.exports = { recordCollectionSent };
+// A saved collection belongs to a client, so it starts a deal right away: the newest open deal
+// of the client gets the collection, otherwise a new deal ("new_lead") is created with the author
+// of the collection as the responsible manager. Saving again never creates a second deal or link.
+async function recordCollectionSaved(pool, { organizationId, clientId, collectionId, title, actorId, managerId }) {
+  const collectionTitle = String(title || "Подборка").slice(0, 300);
+  const db = await pool.connect();
+  try {
+    await db.query("BEGIN");
+    // One deal per client at a time: serialize saves of the same client.
+    await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", ["crm-client-deal:" + organizationId + ":" + clientId]);
+    const open = await db.query(
+      "SELECT id FROM crm_deals WHERE organization_id=$1 AND client_id=$2 AND stage NOT IN ('completed','refused') ORDER BY updated_at DESC LIMIT 1 FOR UPDATE",
+      [organizationId, clientId]
+    );
+    let dealId = open.rows[0]?.id || null;
+    let created = false;
+    if (!dealId) {
+      let responsible = managerId ? String(managerId) : null;
+      if (responsible) {
+        const manager = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE", [responsible, organizationId]);
+        if (!manager.rowCount) responsible = null;
+      }
+      dealId = makeId("crm_deal");
+      await db.query(
+        "INSERT INTO crm_deals(id,organization_id,client_id,manager_id,stage,destination,source) VALUES($1,$2,$3,$4,'new_lead',$5,'collection')",
+        [dealId, organizationId, clientId, responsible, collectionTitle.slice(0, 200)]
+      );
+      await db.query(
+        "INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'deal_created',$5,'system',$6::jsonb)",
+        [makeId("crm_event"), organizationId, dealId, clientId, actorId || null, JSON.stringify({ trigger: "collection_saved", collectionId, title: collectionTitle, managerId: responsible })]
+      );
+      created = true;
+    }
+    const linked = await db.query(
+      "SELECT 1 FROM crm_deal_collections WHERE deal_id=$1 AND organization_id=$2 AND collection_id=$3 LIMIT 1",
+      [dealId, organizationId, collectionId]
+    );
+    let attached = false;
+    if (!linked.rowCount) {
+      await db.query(
+        "INSERT INTO crm_deal_collections(id,organization_id,deal_id,client_id,share_id,collection_id,title_snapshot) VALUES($1,$2,$3,$4,NULL,$5,$6)",
+        [makeId("crm_collection"), organizationId, dealId, clientId, collectionId, collectionTitle]
+      );
+      await db.query(
+        "INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'collection_saved',$5,'system',$6::jsonb)",
+        [makeId("crm_event"), organizationId, dealId, clientId, actorId || null, JSON.stringify({ collectionId, title: collectionTitle })]
+      );
+      attached = true;
+    } else {
+      await db.query("UPDATE crm_deal_collections SET title_snapshot=$1,updated_at=NOW() WHERE deal_id=$2 AND organization_id=$3 AND collection_id=$4",
+        [collectionTitle, dealId, organizationId, collectionId]);
+    }
+    await db.query("COMMIT");
+    return { dealId, created, attached };
+  } catch (error) {
+    await db.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    db.release();
+  }
+}
+
+module.exports = { recordCollectionSent, recordCollectionSaved };
