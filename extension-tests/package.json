@@ -1,0 +1,11 @@
+{
+  "name": "tourboard-extension",
+  "private": true,
+  "description": "Расширение TourBoard для Chrome: автотесты парсеров",
+  "scripts": {
+    "test": "node run-parsers.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.1"
+  }
+}

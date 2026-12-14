@@ -152,8 +152,8 @@ function runSearchParser(){
   const rawMeal=labeled(node,"Питание")||fieldFromLines(node,"Питание");
   // "info Условия отмены" is a separate hint/link that may be rendered
   // inline on the same visual line as the meal. Do not save it as meal text.
-  const meal=norm(rawMeal.replace(/\\s*info\\s+Условия(?: оплаты и)? отмены.*$/i,""));
-  const conditions=(node.innerText||"").split(/\\n+/).map(norm).find(x=>/^(Условия оплаты и отмены|Условия отмены|Условия)\\s*:/i.test(x))||"";
+  const meal=norm(rawMeal.replace(/\s*info\s+Условия(?: оплаты и)? отмены.*$/i,""));
+  const conditions=(node.innerText||"").split(/\n+/).map(norm).find(x=>/^(Условия оплаты и отмены|Условия отмены|Условия)\s*:/i.test(x))||"";
   return {tariff,room,meal,cancellation:conditions};
  }
  function imageOf(card){
@@ -469,7 +469,8 @@ function runBagtravelsParser(){
   images.sort((a,b)=>b.naturalWidth*b.naturalHeight-a.naturalWidth*a.naturalHeight);
   const preferredImage=primaryGalleryImage&&primaryGalleryImage.naturalWidth>=100&&primaryGalleryImage.naturalHeight>=60?primaryGalleryImage:images[0];
   const image=httpsImageUrl(preferredImage?.currentSrc||preferredImage?.src||"");
-  const mealMatch=tariff.match(/(?:\d[\s-]*х?\s*)?разов\w*\s+питан\w*|завтрак\w*|полупансион\w*|полный пансион\w*|всё включено|все включено/i);
+  // \w в JS без флага u не захватывает кириллицу, поэтому окончания — через [а-яё].
+  const mealMatch=tariff.match(/(?:\d[\s-]*х?\s*|[а-яё]+)?разов[а-яё]*\s+питани[а-яё]*|завтрак[а-яё]*|полупансион[а-яё]*|полный пансион[а-яё]*|всё включено|все включено/i);
   const meal=mealMatch?mealMatch[0]:"";
   return {source:"Рюкзак путешествий",sourceUrl:location.href,hotel:hotel||"Объект размещения",location:locationText,
    price,
@@ -783,10 +784,10 @@ function hotelImage(container){
 }
 function extractHotelDescription(container){
  if(!container)return "";
- const normDescription=s=>norm(s).replace(/\\s+/g," ").trim();
+ const normDescription=s=>norm(s).replace(/\s+/g," ").trim();
  const isNoise=t=>/график проведения|профилактическ|в период проведения|плановых работ|заявка для групп|отзывы пока нет|цены и бронирование|номерной фонд|инфраструктура и услуги|лечени[ея]|трансферы|похожие отели/i.test(t);
  const isDescription=t=>t.length>=90&&t.length<=1600&&!isNoise(t)&&
-  !/Тариф\\s*:|Номер\\s*:|Питание\\s*:|Забронировать|Комиссия по туру|₽|условия оплаты и отмены/i.test(t);
+  !/Тариф\s*:|Номер\s*:|Питание\s*:|Забронировать|Комиссия по туру|₽|условия оплаты и отмены/i.test(t);
  // On hotel detail pages Delfin's introductory description is the first
  // editorial paragraph below the gallery (often italic). Prioritize it over
  // later service notices and operational schedules.

@@ -1,0 +1,40 @@
+name: Extension parser tests
+
+on:
+  pull_request:
+    paths:
+      - "extension/**"
+      - "extension-tests/**"
+      - ".github/workflows/extension-tests.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "extension/**"
+      - "extension-tests/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parsers:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: extension-tests
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate extension JavaScript
+        run: for f in ../extension/*.js; do node --check "$f"; done
+      - name: Install Playwright
+        run: |
+          npm install --no-package-lock
+          npx playwright install --with-deps chromium
+      - name: Run parser tests
+        run: npm test

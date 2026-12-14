@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>Гамма Отель — Алеан</title></head>
+<body>
+<div class="product">
+ <div class="productGallery"><a data-full-src="//alean.ru/upload/hotels/gamma/1.jpg"></a><a data-full-src="//alean.ru/upload/hotels/gamma/2.jpg"></a></div>
+ <h1 class="product-title stars-4star">Гамма Отель</h1>
+ <div class="product-address">Калининградская область, Зеленоградск</div>
+ <div class="productSection"><i class="aleanIcons-hotel-ta"></i><div class="productSection-content">Отель в пяти минутах от моря и променада.</div></div>
+</div>
+<div class="iPassengersPicker"><div class="iPassengersPicker-view"><span class="iPassengersPicker-pluralAdults">2 взрослых</span>, <span class="iPassengersPicker-pluralChildren">1 ребёнок</span></div>
+ <div class="iPassengersPicker-childText">Ребёнок: 8 лет</div></div>
+<input id="iDrPicker-input-1" value="08.07.2027 - 15.07.2027">
+<div class="resultProductOffers-offer">
+ <div class="resultProductRoomsExpanded">
+  <div class="resultProductRoomsExpanded-imgArea" style="background-image:url('https://alean.ru/upload/rooms/standard.jpg')"></div>
+  <div class="resultProductRoomsExpanded-name">Стандарт двухместный</div>
+  <div class="ksbOfferPacket"><span class="ksbOfferPacket-serviceItem">Завтрак</span><span class="ksbOfferPacket-serviceItem">Перелёт</span></div>
+  <a ng-click="vm.showTicket()">Перелёт</a>
+  <div class="resultProductRoomsExpanded-offers">
+   <div class="resultProductRoomsExpanded-offer">
+    <div class="resultProductRoomsExpanded-offerDurationItem">08.07 - 15.07</div>
+    <div class="resultProductRoomsExpanded-offerDurationItem">7 ночей</div>
+    <div class="resultProductRoomsExpanded-offerCostCol"><result-cost><div class="resultCost-finalArea"><div class="resultCost-final" data-currency="RUB">142300</div></div></result-cost></div>
+   </div>
+  </div>
+ </div>
+</div>
+<script>
+document.querySelector('[ng-click*="howTicket"]').addEventListener("click", () => {
+ const c = document.createElement("div");
+ c.className = "opentip-container";
+ c.innerHTML = '<div class="resultTicket">' +
+  '<div class="resultTicket-block"><div class="resultTicketInfoTrip-way">Туда 08.07.2027</div>' +
+   '<div class="resultTicket-line">Из аэропорта: Шереметьево (Москва)</div><div class="resultTicket-line">В аэропорт: Храброво (Калининград)</div>' +
+   '<div class="resultTicket-line">Вылет в 09:15</div><div class="resultTicket-line">Прилет в 10:45</div><div class="resultTicket-line">Рейсом SU 1006</div></div>' +
+  '<div class="resultTicket-block"><div class="resultTicketInfoTrip-way">Обратно 15.07.2027</div>' +
+   '<div class="resultTicket-line">Из аэропорта: Храброво (Калининград)</div><div class="resultTicket-line">В аэропорт: Шереметьево (Москва)</div>' +
+   '<div class="resultTicket-line">Вылет в 18:30</div><div class="resultTicket-line">Прилет в 20:05</div><div class="resultTicket-line">Рейсом SU 1007</div></div>' +
+  '</div><a class="ot-close">×</a>';
+ c.querySelector(".ot-close").addEventListener("click", () => c.remove());
+ setTimeout(() => document.body.append(c), 150);
+});
+</script>
+</body></html>

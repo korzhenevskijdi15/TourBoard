@@ -1,0 +1,211 @@
+"use strict";
+// Случаи для run-parsers.js. Поля:
+//   name     — название (по нему можно запускать выборочно)
+//   url      — настоящий адрес страницы: по нему выбираются content-скрипты из manifest.json
+//   fixture  — файл из extension-tests/fixtures, который отдаётся вместо сайта
+//   buttons  — сколько кнопок «+ В подборку» должно появиться (необязательно)
+//   offers   — какие кнопки нажать ({button: номер с 0}) и какие поля ждать в предложении
+//   before   — необязательная функция (page) => {...}, выполняется после подключения скриптов
+module.exports = [
+ {
+  name: "ostrovok: страница отеля, два тарифа",
+  url: "https://ostrovok.ru/hotel/russia/sochi/mid123/morskaya_zvezda/?dates=20.06.2027-27.06.2027&guests=2and5",
+  fixture: "ostrovok-hotel.html",
+  buttons: 2,
+  offers: [
+   { button: 0, expect: {
+    source: "Островок!", hotel: "Отель Морская Звезда", location: "Россия, Сочи, Курортный проспект, 75",
+    description: "Отель на первой линии с собственным пляжем и бассейном.",
+    date: "20.06.2027", endDate: "27.06.2027", nights: "7", adults: "2", children: "1", childAges: ["5 лет"],
+    room: "Стандартный двухместный номер", meal: "Завтрак включён", cancellation: "Бесплатная отмена до 18 июня",
+    price: "84 700 ₽", currency: "RUB", image: "https://cdn.ostrovok.ru/t/1024x768/content/star/main.jpg",
+   } },
+   { button: 1, expect: { meal: "Без питания", cancellation: "Невозвратный тариф", price: "71 200 ₽", currency: "RUB" } },
+  ],
+ },
+ {
+  name: "anextour: страница отеля с перелётом",
+  url: "https://anextour.ru/hotels/turkey/delphin-imperial?ADULT=2&CHILD=1&AGES=7",
+  fixture: "anextour-hotel.html",
+  buttons: 2,
+  offers: [
+   { button: 0, expect: {
+    source: "Anex Tour", hotel: "Delphin Imperial", location: "Lara, Antalya, Турция",
+    description: "Отель расположен на песчаном пляже Лары, в 15 км от аэропорта Анталии.",
+    adults: "2", children: "1", childAges: ["7 лет"],
+    date: "15.06.2027", endDate: "22.06.2027", nights: "7",
+    room: "Standard Room Land View", meal: "Ultra All Inclusive", tariff: "Charter",
+    price: "245 300 ₽", currency: "RUB", departureCity: "Москва", flightIncluded: "С перелётом",
+    image: "https://files.anextour.ru/hotel/hotels/123/main.jpg",
+   } },
+   { button: 1, expect: { room: "Family Room", nights: "10", endDate: "25.06.2027", price: "398 900 ₽", tariff: "" } },
+  ],
+ },
+ {
+  name: "coral: страница отеля, номера с перелётом",
+  url: "https://www.coral.ru/hotels/turkey/rixos-sungate/",
+  fixture: "coral-hotel.html",
+  buttons: 2,
+  offers: [
+   { button: 0, expect: {
+    source: "Coral Travel", hotel: "Rixos Sungate", location: "Кемер",
+    description: "Rixos Sungate — отель в Бельдиби с аквапарком и собственным пляжем.",
+    adults: "2", children: "1", childAges: ["4 года"],
+    date: "12.06.2027", endDate: "19.06.2027", nights: "7",
+    departureCity: "Санкт-Петербург", flightIncluded: "yes",
+    room: "Deluxe Room Sea View", meal: "Ультра всё включено", tariff: "Раннее бронирование",
+    price: "512 400 ₽", currency: "RUB", image: "https://cdn.coral.ru/content/hotels/rixos-sungate/main.jpg",
+   } },
+   { button: 1, expect: { room: "Family Suite", tariff: "", price: "689 000 ₽" } },
+  ],
+ },
+ {
+  name: "pegast: результаты поиска",
+  url: "https://pegast.ru/search/tours?from=kazan",
+  fixture: "pegast-search.html",
+  buttons: 2,
+  offers: [
+   { button: 0, expect: {
+    source: "Pegas Touristik", hotel: "Alva Donna Exclusive Hotel", location: "Турция, Белек",
+    adults: "2", children: "1", childAges: ["10 лет"],
+    date: "05.07.2027", endDate: "15.07.2027", nights: "10",
+    departureCity: "Казань", flightIncluded: "yes",
+    room: "Superior Corridor", meal: "Ультра все включено",
+    price: "356 800 ₽", currency: "RUB", image: "https://pegast.ru/media/hotels/alva-donna.jpg",
+   } },
+   { button: 1, expect: { hotel: "Sherwood Breezes", room: "Standard Room", meal: "Всё включено", nights: "10", price: "249 100 ₽", image: "" } },
+  ],
+ },
+ {
+  name: "tuionline: результаты поиска",
+  url: "https://www.tuionline.ru/search/?s_adults=2&s_children=1&date_from=10.08.2027",
+  fixture: "tuionline-search.html",
+  buttons: 2,
+  offers: [
+   { button: 0, expect: {
+    source: "TUI Online", hotel: "Kaya Palazzo Golf Resort", location: "Турция, Белек",
+    description: "Гольф-курорт с собственным пляжем и спа-центром.",
+    adults: "2", children: "1", childAges: ["6 лет"],
+    date: "14.08.2027", endDate: "21.08.2027", nights: "7",
+    departureCity: "Москва", flightIncluded: "yes",
+    room: "Deluxe Room", meal: "UAI", tariff: "", price: "431 500", currency: "RUB",
+    image: "https://tuionline.ru/hotels/kaya-palazzo.jpg",
+   } },
+   { button: 1, expect: { date: "16.08.2027", endDate: "25.08.2027", nights: "9", room: "Family Room", tariff: "Раннее бронирование", price: "567 200" } },
+  ],
+ },
+ {
+  name: "tourvisor: туры с перелётом, переход через Новый год",
+  url: "https://tourvisor.ru/search?s_j_date_from=28.12.2026",
+  fixture: "tourvisor-search.html",
+  buttons: 1,
+  offers: [
+   { expect: {
+    source: "Турвизор", hotel: "Titanic Beach Lara", location: "Турция, Анталья",
+    description: "Отель в форме лайнера на пляже Лара.",
+    adults: "2", children: "2", childAges: ["3 года", "11 лет"],
+    date: "28.12.2026", endDate: "04.01.2027", nights: "7",
+    departureCity: "Екатеринбург", flightIncluded: "yes", operator: "Anex Tour",
+    room: "Standard Room", meal: "UAI", price: "612 000", currency: "RUB",
+    image: "https://static.tourvisor.ru/hotel_pics/main400/12/titanic.jpg",
+   } },
+  ],
+ },
+ {
+  name: "tourvisor: поиск отелей без перелёта",
+  url: "https://tourvisor.ru/poisk-otelej?s_adults=2",
+  fixture: "tourvisor-hotels.html",
+  buttons: 1,
+  offers: [
+   { expect: {
+    hotel: "Гранд Отель Родина", location: "Россия, Сочи", adults: "2", children: "", childAges: [],
+    date: "10.05.2027", nights: "5", departureCity: "", flightIncluded: "no",
+    room: "Делюкс", meal: "Завтрак", price: "215 000", currency: "RUB",
+    image: "https://static.tourvisor.ru/hotel_pics/main400/77/rodina.jpg",
+   } },
+  ],
+ },
+ {
+  name: "delfin: результаты поиска",
+  url: "https://delfin-tour.ru/search/?date=20.06.2027&nights=7&adults=2&kids%5B0%5D=6",
+  fixture: "delfin-search.html",
+  buttons: 2,
+  offers: [
+   { button: 0, expect: {
+    source: "Дельфин", hotel: "Семейный курорт АкваЛоо", location: "Краснодарский край, Сочи, Лоо, ул. Разина, 1",
+    date: "20.06.2027", nights: "7", adults: "2", children: "1", childAges: ["6 лет"],
+    tariff: "Базовый", room: "Стандарт 2-местный", meal: "Завтрак",
+    cancellation: "Условия отмены: бесплатно за 3 дня до заезда",
+    price: "96 450 ₽", currency: "RUB", image: "https://delfin-tour.ru/images/hotels/aquaLoo.jpg",
+   } },
+   { button: 1, expect: { tariff: "Всё включено", room: "Семейный 4-местный", meal: "Полный пансион", cancellation: "", price: "141 300 ₽" } },
+  ],
+ },
+ {
+  name: "delfin: страница отеля",
+  url: "https://www.delfin-tour.ru/hotels/anapa/rus?date=01.07.2027&nights=10&adults=2",
+  fixture: "delfin-hotel.html",
+  buttons: 1,
+  offers: [
+   { expect: {
+    source: "Дельфин", hotel: "Санаторий Русь", location: "Россия, Краснодарский край, Анапа",
+    description: "Санаторий расположен в курортной зоне Анапы, в 50 метрах от песчаного пляжа. На территории парк, бассейн и лечебный корпус.",
+    date: "01.07.2027", nights: "10", adults: "2", children: "", childAges: [],
+    tariff: "Санаторно-курортный", room: "Стандарт 2-местный", meal: "Трёхразовое",
+    price: "118 900 ₽", currency: "RUB", image: "https://delfin-tour.ru/images/hotels/rus/1.jpg",
+   } },
+  ],
+ },
+ {
+  name: "alean: тур с перелётом",
+  url: "https://www.alean.ru/hotels/gamma/?adults=2",
+  fixture: "alean-hotel.html",
+  buttons: 1,
+  offers: [
+   { expect: {
+    source: "Алеан", hotel: "Гамма Отель 4*", location: "Калининградская область, Зеленоградск",
+    description: "Отель в пяти минутах от моря и променада.",
+    date: "08.07.2027", nights: "7", adults: "2", children: "1", childAges: ["8 лет"],
+    room: "Стандарт двухместный", meal: "Завтрак, Перелёт", price: "142 300", currency: "RUB",
+    image: "https://alean.ru/upload/hotels/gamma/1.jpg", flightIncluded: "yes",
+    flight: { sectors: [
+     { segments: [{ departureTime: "09:15", departureCity: "Москва", departureAirport: "Шереметьево", departureDate: "08.07.2027",
+       arrivalTime: "10:45", arrivalCity: "Калининград", arrivalAirport: "Храброво", arrivalDate: "08.07.2027", flightNumber: "SU 1006" }] },
+     { segments: [{ departureTime: "18:30", departureCity: "Калининград", departureAirport: "Храброво", departureDate: "15.07.2027",
+       arrivalTime: "20:05", arrivalCity: "Москва", arrivalAirport: "Шереметьево", arrivalDate: "15.07.2027", flightNumber: "SU 1007" }] },
+    ] },
+   } },
+  ],
+ },
+ {
+  name: "bagtravels: санаторий",
+  url: "https://bagtravels.ru/hotel/belokurikha?adults=2",
+  fixture: "bagtravels-hotel.html",
+  buttons: 2,
+  offers: [
+   { expect: {
+    source: "Рюкзак путешествий", hotel: "Санаторий «Белокуриха»", location: "Алтайский край, Белокуриха, ул. Славского, 39",
+    description: "Санаторий расположен у подножия гор, рядом с источниками радоновых вод.",
+    date: "12.09.2027 — 22.09.2027", checkOutDate: "22.09.2027", nights: "10", adults: "2", children: "1", childAges: ["9 лет"],
+    room: "Стандарт двухместный", tariff: "Санаторно-курортная путёвка, 3-х разовое питание", meal: "3-х разовое питание",
+    price: "88400", currency: "RUB", image: "https://bagtravels.ru/upload/hotels/belokurikha/1.jpg",
+   } },
+   { button: 1, expect: { room: "Люкс", meal: "Трёхразовое питание", price: "131200" } },
+  ],
+ },
+ {
+  name: "multitour: страница отеля",
+  url: "https://www.multitour.ru/hotels/yalta-inturist/?dates%5B%5D=14.06.2027&days%5B%5D=7&adult=2&ages%5B%5D=5",
+  fixture: "multitour-hotel.html",
+  buttons: 1,
+  offers: [
+   { expect: {
+    source: "Мультитур", hotel: "Ялта-Интурист",
+    description: "Крупный курортный комплекс на берегу Чёрного моря с собственным пляжем.",
+    date: "14.06.2027", nights: "7", adults: "2", children: "1", childAges: ["5 лет"],
+    room: "Стандарт с видом на море", tariff: "Раннее бронирование", meal: "Завтрак",
+    price: "156 700", currency: "RUB", image: "https://www.multitour.ru/files/imgs/hotel_15/1.jpg",
+   } },
+  ],
+ },
+];
