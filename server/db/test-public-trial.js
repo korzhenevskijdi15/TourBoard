@@ -1,5 +1,5 @@
 "use strict";
-const { compactSource } = require("./source-text");
+const { compactSource, compactServerSource } = require("./source-text");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -22,7 +22,7 @@ assert.doesNotThrow(() => new vm.Script(site), "Public website script must remai
 assert.match(site, /href="\/trial-request"/, "Homepage and pricing page should link to the trial form");
 assert.match(site, /7 дней бесплатно на тарифе/);
 
-const server = compactSource(path.join(root, "../server.js"));
+const server = compactServerSource();
 assert.match(server, /u\.pathname==="\/api\/public\/trial"/);
 assert.match(
   server,
