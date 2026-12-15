@@ -320,7 +320,7 @@ const emailStyleProperties=new Set([
  "color","font","font-family","font-size","font-weight","font-style","line-height",
  "text-align","text-decoration","vertical-align","border","border-top","border-bottom",
  "border-collapse","table-layout","border-radius","white-space","overflow-wrap"
-]);;
+]);
 function compactEmailHtmlStyles(html){
  return String(html).replace(/\sstyle\s*=\s*(["'])[\s\S]*?\1/gi,(match,quote)=>{
   const raw=match.slice(match.indexOf(quote)+1,-1),kept=[];
