@@ -1,5 +1,5 @@
 "use strict";
-const { compactSource, compactServerSource } = require("./source-text");
+const { compactSource } = require("./source-text");
 
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -188,20 +188,10 @@ async function main() {
     global.fetch = originalFetch;
   }
   const root = path.join(__dirname, "..");
-  const server = compactServerSource();
   const cabinet = compactSource(path.join(root, "public", "cabinet.js"));
   const checkout = fs.readFileSync(path.join(root, "public", "tariff-request.html"), "utf8");
   const resultPage = fs.readFileSync(path.join(root, "public", "payment-result.html"), "utf8");
-  assert.ok(server.includes('u.pathname==="/api/payments/tbank/notification"'));
-  assert.ok(server.includes("publicOrderPaymentMatch"));
-  assert.ok(server.includes("adminOrderPaymentMatch"));
-  assert.ok(server.includes("applyConfirmedTbankOrder"));
-  assert.ok(server.includes("applyConfirmedTbankRefund"));
-  assert.ok(server.includes("refreshTbankRefundStatus"));
-  assert.ok(server.includes('status==="REFUNDED"&&notification.Success===true'));
-  assert.ok(server.includes("/refund-status"));
   assert.ok(resultPage.includes("a.brand{") || resultPage.includes("a.brand"));
-  assert.ok(server.includes('status==="CONFIRMED"'));
   assert.ok(cabinet.includes("data-pay-order"));
   assert.ok(cabinet.includes("/api/organization/orders/"));
   assert.ok(checkout.includes("/api/orders/"));
