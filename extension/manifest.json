@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TourBoard",
-  "version": "0.20.0",
+  "version": "0.20.1",
   "description": "Собирайте туристические предложения и создавайте клиентские подборки в TourBoard.",
   "permissions": [
     "storage"
@@ -40,7 +40,8 @@
         "https://tourvisor.ru/*",
         "https://www.tourvisor.ru/*",
         "http://tourvisor.ru/*",
-        "http://www.tourvisor.ru/*"
+        "http://www.tourvisor.ru/*",
+        "https://pro.tourvisor.ru/*"
       ],
       "js": [
         "shared.js",

@@ -222,6 +222,35 @@ module.exports = [
     ]
   },
   {
+    name: "tourvisor pro: кабинет агента pro.tourvisor.ru, туры с перелётом",
+    url: "https://pro.tourvisor.ru/search",
+    fixture: "tourvisor-pro-search.html",
+    buttons: 2,
+    offers: [
+      {
+        button: 1,
+        expect: {
+          source: "Турвизор",
+          hotel: "New Badawia Sharm Resort 3*",
+          location: "Хадаба, Шарм-эль-Шейх",
+          adults: "2",
+          children: "1",
+          date: "17.01.2027",
+          endDate: "24.01.2027",
+          nights: "7",
+          departureCity: "Сочи",
+          flightIncluded: "yes",
+          operator: "Lets Fly",
+          room: "standard",
+          meal: "HB - Завтрак, Ужин",
+          price: "142 991",
+          currency: "RUB",
+          image: "https://static.tourvisor.ru/hotel_pics/main400/169.jpg"
+        }
+      }
+    ]
+  },
+  {
     name: "tourvisor: поиск отелей без перелёта",
     url: "https://tourvisor.ru/poisk-otelej?s_adults=2",
     fixture: "tourvisor-hotels.html",
