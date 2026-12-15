@@ -1,8 +1,10 @@
 "use strict";
 
-// Proves that a formatting change did not change behaviour: every JavaScript file that
+// Proves that a formatting change did not change behaviour: every JavaScript and CSS file that
 // differs from the base revision must compile to exactly the same code once whitespace,
 // comments and quote style are normalized by esbuild. Any real code change fails the check.
+// For CSS, spaces that CSS ignores are also removed: after a custom property's colon, after commas,
+// inside parentheses and around "/". HTML is checked by scripts/screenshots.js instead.
 //
 // Usage: node scripts/check-format-equivalence.js [base-ref]   (default: origin/main)
 
@@ -15,6 +17,13 @@ const base = process.argv[2] || "origin/main";
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
 function compact(source, file) {
+  if (file.endsWith(".css"))
+    return transformSync(source, { loader: "css", minify: true, legalComments: "none", sourcefile: file })
+      .code.replace(/(--[\w-]+):\s+/g, "$1:")
+      .replace(/,\s+/g, ",")
+      .replace(/\(\s+/g, "(")
+      .replace(/\s+\)/g, ")")
+      .replace(/\s*\/\s*/g, "/");
   return transformSync(source, {
     minifyWhitespace: true,
     loader: "js",
@@ -24,7 +33,7 @@ function compact(source, file) {
   }).code;
 }
 
-const changed = git("diff", "--name-only", "--diff-filter=M", base, "--", "*.js").split("\n").filter(Boolean);
+const changed = git("diff", "--name-only", "--diff-filter=M", base, "--", "*.js", "*.css").split("\n").filter(Boolean);
 const differing = [];
 for (const file of changed) {
   const before = git("show", `${base}:${file}`);
@@ -47,5 +56,5 @@ if (differing.length) {
   process.exit(1);
 }
 console.log(
-  `Formatting-only change confirmed: ${changed.length} modified JS file(s) compile to identical code as ${base}.`
+  `Formatting-only change confirmed: ${changed.length} modified JS/CSS file(s) compile to identical code as ${base}.`
 );

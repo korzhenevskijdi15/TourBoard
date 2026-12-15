@@ -98,11 +98,13 @@ function sendPage(res, file, routePath = "/", pageData = {}) {
         String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       html = html.replace(/<title>[^<]*<\/title>/i, "<title>" + safe(meta.title) + "</title>");
       const canonical = '<link rel="canonical" href="https://tourboard.online' + routePath + '">';
-      if (/<link rel="canonical"[^>]*>/i.test(html)) html = html.replace(/<link rel="canonical"[^>]*>/i, canonical);
+      // Attributes may be split across lines in the page source, so the tags are matched by \s+.
+      const canonicalTag = /<link\s+rel="canonical"[^>]*>/i,
+        descriptionTag = /<meta\s+name="description"[^>]*>/i;
+      if (canonicalTag.test(html)) html = html.replace(canonicalTag, canonical);
       else html = html.replace("</head>", canonical + "\n</head>");
       const description = '<meta name="description" content="' + safe(meta.description) + '">';
-      if (/<meta name="description"[^>]*>/i.test(html))
-        html = html.replace(/<meta name="description"[^>]*>/i, description);
+      if (descriptionTag.test(html)) html = html.replace(descriptionTag, description);
       else html = html.replace("</head>", description + "\n</head>");
       const tags = [
         ["property", "og:description", meta.description],
