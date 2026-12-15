@@ -515,11 +515,6 @@ footer {
   background: var(--md-sys-color-primary-container);
   border-color: var(--md-sys-color-primary);
 }
-.footer-actions {
-  display: flex;
-  gap: 8px;
-  margin: 0 0 8px;
-}
 .offer-photo {
   display: block;
   width: 100%;
@@ -528,44 +523,7 @@ footer {
   border-radius: var(--md-shape-small);
   margin: 8px 0;
 }
-.photo-placeholder {
-  height: 74px;
-  display: grid;
-  place-items: center;
-  background: var(--md-sys-color-surface-container);
-  border: 1px dashed var(--md-sys-color-outline-variant);
-  border-radius: var(--md-shape-small);
-  color: var(--md-sys-color-on-surface-variant);
-  font-size: 12px;
-  margin: 8px 0;
-}
-.photo-label {
-  display: block;
-  margin-top: 10px;
-  color: var(--md-sys-color-on-surface-variant);
-  font-size: 12px;
-  font-weight: 600;
-}
-.photo-url {
-  display: block;
-  width: 100%;
-  padding: 10px 12px;
-  margin-top: 5px;
-  border: 1px solid var(--md-sys-color-outline);
-  border-radius: var(--md-shape-small);
-  background: var(--md-sys-color-surface);
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface);
-}
-.photo-help {
-  display: block;
-  margin-top: 5px;
-  color: var(--md-sys-color-on-surface-variant);
-  font-size: 10px;
-  line-height: 1.4;
-}
-.offer-photo,
-.photo-placeholder {
+.offer-photo {
   display: none !important;
 }
 .publish {
@@ -822,12 +780,6 @@ button {
   }
   .edit-field {
     font-size: 12px;
-  }
-  .footer-actions {
-    flex-wrap: wrap;
-  }
-  .footer-actions button {
-    flex: 1 1 100%;
   }
   .client-modal,
   .login-modal {
