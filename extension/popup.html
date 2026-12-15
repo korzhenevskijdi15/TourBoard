@@ -79,33 +79,50 @@
     </div>
     <div id="clientModal" class="client-modal" hidden>
       <div class="client-modal-card" role="dialog" aria-modal="true" aria-labelledby="clientModalTitle">
-        <h2 id="clientModalTitle">Выберите клиента</h2>
-        <p class="client-modal-hint">Подборка будет связана с выбранным клиентом.</p>
-        <label class="client-modal-label"
-          >Клиент<select id="saveClientSelect">
-            <option value="">Загружаем клиентов…</option>
-          </select></label
-        >
-        <div class="client-modal-actions">
-          <button type="button" id="showCreateClient" class="secondary">+ Создать клиента</button
-          ><button type="button" id="confirmSaveCollection" class="primary" disabled>Сохранить подборку</button>
+        <h2 id="clientModalTitle">Сохранить подборку</h2>
+        <div class="save-mode" role="tablist" aria-label="Куда сохранить туры">
+          <button type="button" id="modeNewCollection" role="tab" aria-selected="true" class="active">
+            Новая подборка</button
+          ><button type="button" id="modeExistingCollection" role="tab" aria-selected="false">В существующую</button>
         </div>
-        <form id="popupCreateClientForm" hidden>
-          <label>Имя клиента<input name="name" maxlength="150" placeholder="Имя клиента" /></label
-          ><label>Телефон<input name="phone" type="tel" maxlength="80" placeholder="+7 …" /></label
-          ><label>Email<input name="email" type="email" maxlength="150" placeholder="client@example.ru" /></label>
+        <div id="newCollectionSection">
+          <p class="client-modal-hint">Подборка будет связана с выбранным клиентом.</p>
+          <label class="client-modal-label"
+            >Клиент<select id="saveClientSelect">
+              <option value="">Загружаем клиентов…</option>
+            </select></label
+          >
           <div class="client-modal-actions">
-            <button type="submit" class="secondary">Сохранить клиента</button
-            ><button type="button" id="cancelPopupCreateClient" class="secondary">Отмена</button>
+            <button type="button" id="showCreateClient" class="secondary">+ Создать клиента</button
+            ><button type="button" id="confirmSaveCollection" class="primary" disabled>Сохранить подборку</button>
           </div>
-        </form>
+          <form id="popupCreateClientForm" hidden>
+            <label>Имя клиента<input name="name" maxlength="150" placeholder="Имя клиента" /></label
+            ><label>Телефон<input name="phone" type="tel" maxlength="80" placeholder="+7 …" /></label
+            ><label>Email<input name="email" type="email" maxlength="150" placeholder="client@example.ru" /></label>
+            <div class="client-modal-actions">
+              <button type="submit" class="secondary">Сохранить клиента</button
+              ><button type="button" id="cancelPopupCreateClient" class="secondary">Отмена</button>
+            </div>
+          </form>
+        </div>
+        <div id="existingCollectionSection" hidden>
+          <p class="client-modal-hint">Туры добавятся в конец выбранной подборки. Те, что в ней уже есть, пропустим.</p>
+          <label class="client-modal-label"
+            >Поиск<input id="collectionSearch" type="search" placeholder="Название подборки или клиент"
+          /></label>
+          <div id="collectionList" class="collection-list" role="listbox" aria-label="Подборки"></div>
+          <div class="client-modal-actions">
+            <button type="button" id="confirmAddToCollection" class="primary" disabled>Добавить туры</button>
+          </div>
+        </div>
         <button type="button" id="cancelClientModal" class="text client-modal-cancel">Отмена сохранения</button>
         <div id="clientModalStatus" role="status"></div>
       </div>
     </div>
     <footer>
       <button id="save" class="primary">Сохранить</button>
-      <small id="saveStatus">Версия 0.19.0 · подборка привязывается к клиенту</small>
+      <small id="saveStatus">Версия 0.20.0 · подборка привязывается к клиенту</small>
     </footer>
     <script src="popup.js"></script>
   </body>

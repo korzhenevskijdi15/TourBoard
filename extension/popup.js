@@ -423,8 +423,9 @@ async function openClientModal() {
     const { savedCollection } = await chrome.storage.local.get({ savedCollection: null });
     if (savedCollection?.clientId) clientSelect.value = savedCollection.clientId;
     confirmSave.disabled = !clientSelect.value;
+    setSaveMode(false);
     clientModal.hidden = false;
-    saveStatus.textContent = "Выберите клиента для подборки.";
+    saveStatus.textContent = "Выберите клиента или подборку.";
   } catch (e) {
     saveStatus.textContent = "Не удалось открыть выбор клиента: " + e.message;
   } finally {
@@ -502,6 +503,142 @@ confirmSave.addEventListener("click", async () => {
     clientModalStatus.textContent = "Не удалось сохранить подборку: " + e.message;
   } finally {
     confirmSave.disabled = !clientSelect.value;
+    saveButton.disabled = false;
+  }
+});
+// «Добавить в существующую»: туры дописываются в конец выбранной подборки на сервере,
+// название, клиент и шаблон подборки не меняются, повторы сервер пропускает.
+const modeNew = document.getElementById("modeNewCollection"),
+  modeExisting = document.getElementById("modeExistingCollection"),
+  newSection = document.getElementById("newCollectionSection"),
+  existingSection = document.getElementById("existingCollectionSection"),
+  collectionSearch = document.getElementById("collectionSearch"),
+  collectionList = document.getElementById("collectionList"),
+  confirmAdd = document.getElementById("confirmAddToCollection");
+let existingCollections = null,
+  chosenCollectionId = "";
+function plural(n, one, few, many) {
+  const a = Math.abs(n) % 100,
+    b = a % 10;
+  if (a > 10 && a < 20) return many;
+  if (b === 1) return one;
+  if (b >= 2 && b <= 4) return few;
+  return many;
+}
+const toursWord = (n) => n + " " + plural(n, "тур", "тура", "туров");
+function setSaveMode(existing) {
+  modeNew.classList.toggle("active", !existing);
+  modeExisting.classList.toggle("active", existing);
+  modeNew.setAttribute("aria-selected", String(!existing));
+  modeExisting.setAttribute("aria-selected", String(existing));
+  newSection.hidden = existing;
+  existingSection.hidden = !existing;
+  clientModalStatus.textContent = "";
+  if (existing) loadExistingCollections();
+}
+async function loadExistingCollections() {
+  if (existingCollections) return renderCollectionList();
+  collectionList.innerHTML = '<div class="collection-list-empty">Загружаем подборки…</div>';
+  try {
+    const r = await fetch(API_BASE + "/api/collections", { credentials: "include" }),
+      data = await r.json();
+    if (!r.ok) throw Error(data.error || "Не удалось загрузить подборки. Войдите в личный кабинет.");
+    existingCollections = (Array.isArray(data) ? data : []).filter((c) => !c.archivedAt);
+    renderCollectionList();
+    collectionSearch.focus();
+  } catch (e) {
+    collectionList.innerHTML = '<div class="collection-list-empty">' + esc(e.message) + "</div>";
+  }
+}
+function collectionDate(c) {
+  const d = new Date(c.updatedAt || c.createdAt || 0);
+  return isNaN(d) ? "" : d.toLocaleDateString("ru-RU");
+}
+function renderCollectionList() {
+  const q = collectionSearch.value.trim().toLowerCase(),
+    items = existingCollections.filter(
+      (c) =>
+        !q ||
+        [c.title, c.client?.name, c.client?.phone, c.client?.email].some((v) =>
+          String(v || "")
+            .toLowerCase()
+            .includes(q)
+        )
+    );
+  if (!items.some((c) => c.id === chosenCollectionId)) chosenCollectionId = "";
+  confirmAdd.disabled = !chosenCollectionId;
+  if (!items.length) {
+    collectionList.innerHTML =
+      '<div class="collection-list-empty">' +
+      (existingCollections.length ? "Ничего не нашлось." : "Сохранённых подборок пока нет.") +
+      "</div>";
+    return;
+  }
+  collectionList.innerHTML = items
+    .slice(0, 100)
+    .map(
+      (c) =>
+        `<button type="button" class="collection-option" role="option" data-id="${esc(c.id)}" aria-selected="${c.id === chosenCollectionId}"><b>${esc(c.title || "Подборка")}</b><small>${esc(c.client?.name || "Клиент без имени")} · ${esc(collectionDate(c))} · ${esc(toursWord(Number(c.offerCount) || 0))} · ${c.sent ? '<span class="sent">отправлена</span>' : "не отправлена"}</small></button>`
+    )
+    .join("");
+}
+modeNew.addEventListener("click", () => setSaveMode(false));
+modeExisting.addEventListener("click", () => setSaveMode(true));
+collectionSearch.addEventListener("input", renderCollectionList);
+collectionList.addEventListener("click", (e) => {
+  const option = e.target.closest(".collection-option");
+  if (!option) return;
+  chosenCollectionId = option.dataset.id;
+  for (const el of collectionList.querySelectorAll(".collection-option"))
+    el.setAttribute("aria-selected", String(el === option));
+  confirmAdd.disabled = false;
+});
+confirmAdd.addEventListener("click", async () => {
+  if (!chosenCollectionId) {
+    clientModalStatus.textContent = "Выберите подборку.";
+    return;
+  }
+  const { offers = [] } = await chrome.storage.local.get({ offers: [] });
+  if (!offers.length) {
+    clientModalStatus.textContent = "Добавьте хотя бы одно предложение.";
+    return;
+  }
+  confirmAdd.disabled = true;
+  saveButton.disabled = true;
+  clientModalStatus.textContent = "Добавляем туры…";
+  try {
+    const r = await fetch(`${API_BASE}/api/collections/${encodeURIComponent(chosenCollectionId)}/offers`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ offers })
+      }),
+      data = await r.json();
+    if (!r.ok) throw Error(data.error || "Ошибка сервера");
+    clientModal.hidden = true;
+    existingCollections = null;
+    await chrome.storage.local.set({ offers: [], serverCollectionId: null, collectionTitle: "Моя подборка" });
+    titleInput.value = "Моя подборка";
+    const title = "«" + (data.title || "Подборка") + "»",
+      added = Number(data.added) || 0,
+      skipped = Number(data.skipped) || 0,
+      total = Number(data.total) || 0;
+    const text = added
+      ? `В ${title} ${plural(added, "добавлен", "добавлено", "добавлено")} ${toursWord(added)}, теперь их ${total}.` +
+        (skipped ? ` Уже были в подборке: ${skipped}.` : "")
+      : `Все туры уже есть в ${title}, ничего не добавлено.`;
+    saveStatus.textContent = text + " Открываем подборку…";
+    await chrome.storage.local.set({ lastSaveNotice: { text, at: Date.now() } });
+    await render();
+    try {
+      await chrome.tabs.create({ url: data.url || `${API_BASE}/c/${encodeURIComponent(chosenCollectionId)}` });
+    } catch (tabError) {
+      saveStatus.textContent = text + " Подборка не открылась, откройте её из веб-кабинета.";
+    }
+  } catch (e) {
+    clientModalStatus.textContent = "Не удалось добавить туры: " + e.message;
+  } finally {
+    confirmAdd.disabled = !chosenCollectionId;
     saveButton.disabled = false;
   }
 });
