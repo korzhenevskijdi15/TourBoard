@@ -34,6 +34,7 @@
 - `node scripts/check-format-equivalence.js origin/main` доказывает, что изменённые JS-файлы компилируются в тот же код, что и в `main`. Запускайте её для PR, где должно меняться только форматирование.
 - `cd server && DATABASE_URL=… npm test` запускает все серверные тесты на **пустой** тестовой базе, последним идёт smoke-тест: настоящий сервер поднимается, а страницы и основные API отвечают.
 - `cd extension-tests && npm install && npm test` запускает тесты парсеров расширения.
+- `DATABASE_URL=… node scripts/screenshots.js --before-ref origin/main --out shots` снимает все страницы и вкладки кабинета для гостя, Создателя, администратора и менеджера, на компьютере и телефоне, для `origin/main` и для текущих файлов, и сравнивает снимки попиксельно. Итог в `shots/report.html`. Обе версии работают на копиях одной базы с тестовыми данными и с остановленными часами, поэтому любое расхождение идёт от кода. Без `--before-ref` скрипт просто снимает текущую версию. Нужен Playwright с Chromium: `npm install --no-save playwright && npx playwright install chromium`.
 
 ## Деплой
 

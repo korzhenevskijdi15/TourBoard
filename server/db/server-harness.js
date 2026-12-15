@@ -32,11 +32,11 @@ function freePort() {
   });
 }
 
-function copyServer(target) {
-  fs.cpSync(SERVER_DIR, target, {
+function copyServer(serverDir, target) {
+  fs.cpSync(serverDir, target, {
     recursive: true,
     filter: (source) => {
-      const relative = path.relative(SERVER_DIR, source);
+      const relative = path.relative(serverDir, source);
       return !/^(node_modules|data\.json|\.env)(\/|$)/.test(relative);
     }
   });
@@ -86,13 +86,24 @@ async function waitForServer(baseUrl, child, output) {
 }
 
 // Starts the server on a free port with a new database. `env` adds environment variables.
-async function startTestServer({ env = {}, name = "test" } = {}) {
+// Options for tools such as scripts/screenshots.js:
+// - serverDir: run another copy of server/ (for example an older version from a git worktree);
+// - database: use this existing database and keep it on stop instead of creating a new one;
+// - port and creatorPassword: fixed values instead of random ones.
+async function startTestServer({
+  env = {},
+  name = "test",
+  serverDir = SERVER_DIR,
+  database = null,
+  port: fixedPort = null,
+  creatorPassword: fixedCreatorPassword = null
+} = {}) {
   if (!BASE_URL) throw new Error("DATABASE_URL is required for server tests");
-  const dbName = "tourboard_" + name + "_" + crypto.randomBytes(4).toString("hex");
+  const dbName = database || "tourboard_" + name + "_" + crypto.randomBytes(4).toString("hex");
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "tourboard-" + name + "-"));
-  const port = await freePort();
+  const port = fixedPort || (await freePort());
   const baseUrl = "http://127.0.0.1:" + port;
-  const creatorPassword = "test-creator-" + crypto.randomBytes(6).toString("hex");
+  const creatorPassword = fixedCreatorPassword || "test-creator-" + crypto.randomBytes(6).toString("hex");
   const output = [];
   let child = null;
 
@@ -102,12 +113,12 @@ async function startTestServer({ env = {}, name = "test" } = {}) {
       await new Promise((resolve) => child.once("exit", resolve));
     }
     fs.rmSync(workDir, { recursive: true, force: true });
-    await dropDatabase(dbName);
+    if (!database) await dropDatabase(dbName);
   }
 
-  await createDatabase(dbName);
+  if (!database) await createDatabase(dbName);
   try {
-    copyServer(workDir);
+    copyServer(serverDir, workDir);
     child = spawn(process.execPath, ["server.js"], {
       cwd: workDir,
       env: {
@@ -187,4 +198,4 @@ async function expectStatus(request, method, pathname, expected, payload, extraH
   return result;
 }
 
-module.exports = { startTestServer, session, expectStatus };
+module.exports = { startTestServer, session, expectStatus, createDatabase, dropDatabase, databaseUrl };
