@@ -10,6 +10,7 @@ try {
 } catch {}
 
 const { runtime } = require("./services/runtime");
+const { sendStaticFile, sendNotFound } = require("./services/static-files");
 const {
   PASSWORD_RESET_CODE_TTL,
   PASSWORD_RESET_TOKEN_TTL,
@@ -213,7 +214,7 @@ const routeHandlers = [
 async function handleRequest(req, res) {
   const requestHost = String(req.headers.host || "")
     .toLowerCase()
-    .replace(/:\\d+$/, "");
+    .replace(/:\d+$/, "");
   if (requestHost === "www.tourboard.online" && (req.method === "GET" || req.method === "HEAD")) {
     res.writeHead(301, {
       "Location": "https://tourboard.online" + (req.url || "/"),
@@ -241,37 +242,8 @@ async function handleRequest(req, res) {
   for (const handleRoute of routeHandlers) {
     if ((await handleRoute(req, res, u, db)) !== NOT_HANDLED) return;
   }
-  if (req.method === "GET" && u.pathname === "/404-page")
-    return fs.readFile(path.join(__dirname, "public", "404.html"), (err, page) => {
-      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-      if (err) return res.end("404 — Страница не найдена");
-      return res.end(page);
-    });
-  let file = u.pathname.replace(/^\/+/, "");
-  const full = path.resolve(__dirname, "public", file);
-  if (!full.startsWith(path.resolve(__dirname, "public") + path.sep)) {
-    res.writeHead(403);
-    return res.end("Forbidden");
-  }
-  fs.readFile(full, (err, data) => {
-    if (err) {
-      return fs.readFile(path.join(__dirname, "public", "404.html"), (pageError, page) => {
-        res.writeHead(404, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-        if (pageError) return res.end("404 — Страница не найдена");
-        return res.end(page);
-      });
-    }
-    res.writeHead(200, {
-      "Content-Type":
-        {
-          ".html": "text/html; charset=utf-8",
-          ".css": "text/css; charset=utf-8",
-          ".js": "text/javascript; charset=utf-8",
-          ".json": "application/json; charset=utf-8"
-        }[path.extname(full)] || "application/octet-stream"
-    });
-    res.end(data);
-  });
+  if (req.method === "GET" && u.pathname === "/404-page") return sendNotFound(res);
+  return sendStaticFile(req, res, u.pathname);
 }
 
 // A failing route must not stop the whole server: the client gets an error answer,
