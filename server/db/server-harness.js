@@ -156,8 +156,8 @@ async function startTestServer({ env = {}, name = "test" } = {}) {
 // A cookie-keeping HTTP client that sends the Origin header the CSRF check expects.
 function session(baseUrl) {
   let cookie = "";
-  return async function request(method, pathname, payload) {
-    const headers = { Origin: baseUrl };
+  return async function request(method, pathname, payload, extraHeaders = {}) {
+    const headers = { ...extraHeaders, Origin: baseUrl };
     if (cookie) headers.Cookie = cookie;
     if (payload !== undefined) headers["Content-Type"] = "application/json";
     const response = await fetch(baseUrl + pathname, {
@@ -177,18 +177,8 @@ function session(baseUrl) {
   };
 }
 
-async function expectStatus(request, method, pathname, expected, payload) {
-  const result = await request(method, pathname, payload);
-  const allowed = Array.isArray(expected) ? expected : [expected];
-  assert.ok(
-    allowed.includes(result.status),
-    `${method} ${pathname}: expected ${allowed.join("/")}, got ${result.status} ${result.text.slice(0, 200)}`
-  );
-  return result;
-}
-
-async function expectStatus(request, method, pathname, expected, payload) {
-  const result = await request(method, pathname, payload);
+async function expectStatus(request, method, pathname, expected, payload, extraHeaders) {
+  const result = await request(method, pathname, payload, extraHeaders);
   const allowed = Array.isArray(expected) ? expected : [expected];
   assert.ok(
     allowed.includes(result.status),
