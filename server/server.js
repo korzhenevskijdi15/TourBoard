@@ -1589,7 +1589,7 @@ const routeHandlers = [
   createPagesRoutes
 ].map((createRoutes) => createRoutes(routeContext));
 
-const app = http.createServer(async (req, res) => {
+async function handleRequest(req, res) {
   const requestHost = String(req.headers.host || "")
     .toLowerCase()
     .replace(/:\\d+$/, "");
@@ -1651,7 +1651,27 @@ const app = http.createServer(async (req, res) => {
     });
     res.end(data);
   });
+}
+
+// A failing route must not stop the whole server: the client gets an error answer,
+// the error goes to the log and the other requests keep working.
+function respondWithRequestError(req, res, error) {
+  const badAddress = error instanceof URIError;
+  const pathname = String(req.url || "").split("?")[0];
+  if (!badAddress) console.error("Request handling error:", req.method, pathname, error);
+  if (res.writableEnded) return;
+  if (res.headersSent) return res.end();
+  res.writeHead(badAddress ? 400 : 500, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store"
+  });
+  res.end(JSON.stringify({ error: badAddress ? "Некорректный адрес запроса" : "Внутренняя ошибка сервера" }));
+}
+const app = http.createServer((req, res) => {
+  handleRequest(req, res).catch((error) => respondWithRequestError(req, res, error));
 });
+// Background work (timers, notifications) logs a stray failure instead of stopping the server.
+process.on("unhandledRejection", (reason) => console.error("Unhandled promise rejection:", reason));
 async function provisionCreator() {
   const db = read();
   db.users = db.users || {};
