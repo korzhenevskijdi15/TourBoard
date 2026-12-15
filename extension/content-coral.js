@@ -397,36 +397,19 @@
     add.addEventListener("click", async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      add.disabled = true;
-      add.textContent = "Добавляем…";
+      TourBoard.busy(add);
       try {
         const o = offerData(btn);
         if (!o.hotel || o.hotel === "Отель") throw Error("Не удалось определить название отеля.");
         if (!o.room) throw Error("Не удалось определить категорию номера.");
         if (!o.price) throw Error("Не удалось определить цену предложения.");
-        if (!globalThis.chrome?.storage?.local)
-          throw Error("Chrome Storage API недоступен. Перезагрузите расширение и страницу.");
-        const { offers = [] } = await chrome.storage.local.get({ offers: [] });
-        if (!offers.some((x) => x.fingerprint === o.fingerprint)) {
-          offers.push(o);
-          await chrome.storage.local.set({ offers });
-        }
-        add.textContent = "✓ Добавлено";
-        add.classList.add("is-added");
+        await TourBoard.saveOffer(o, { parser: "coral" });
+        TourBoard.done(add);
       } catch (err) {
-        console.error("[TourBoard] Coral Travel save failed", err);
-        add.textContent = "Ошибка сохранения";
-        add.title = String(err?.message || err);
-        add.classList.add("tsp-error");
-      } finally {
-        add.disabled = false;
-        setTimeout(() => {
-          add.textContent = "＋ В подборку";
-          add.classList.remove("is-added", "tsp-error");
-          add.title = "";
-        }, 3500);
+        TourBoard.failed(add, err, "coral");
       }
     });
+    TourBoard.track(add, () => offerData(btn).fingerprint);
     const anchor = btn.closest(".btn-child-wrapper") || btn;
     anchor.insertAdjacentElement("afterend", add);
   }

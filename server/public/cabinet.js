@@ -124,6 +124,10 @@
     $("creatorEventsTab").style.display = "none";
     $("creatorEventsPanel").hidden = true;
     $("creatorEventsPanel").style.display = "none";
+    $("parserReportsTab").hidden = true;
+    $("parserReportsTab").style.display = "none";
+    $("parserReportsPanel").hidden = true;
+    $("parserReportsPanel").style.display = "none";
   } else if (currentUser.role === "creator") {
     ["adminTariffTab", "adminSettingsTab"].forEach((id) => {
       $(id).hidden = true;
@@ -143,6 +147,8 @@
     $("tariffsTab").style.display = "";
     $("creatorEventsTab").hidden = false;
     $("creatorEventsTab").style.display = "";
+    $("parserReportsTab").hidden = false;
+    $("parserReportsTab").style.display = "";
     $("databaseControlTab").hidden = false;
     $("databaseControlTab").style.display = "";
     $("userCreationTab").hidden = false;
@@ -156,6 +162,7 @@
       $("creatorOrdersTab"),
       $("tariffsTab"),
       $("creatorEventsTab"),
+      $("parserReportsTab"),
       $("databaseControlTab"),
       $("userCreationTab"),
       document.querySelector('[data-tab="managerSettings"]')
@@ -188,7 +195,8 @@
       "tariffsTab",
       "databaseControlTab",
       "userCreationTab",
-      "creatorEventsTab"
+      "creatorEventsTab",
+      "parserReportsTab"
     ].forEach((id) => {
       $(id).hidden = true;
       $(id).style.display = "none";
@@ -200,7 +208,8 @@
       "creatorOrdersPanel",
       "tariffsPanel",
       "userCreationPanel",
-      "creatorEventsPanel"
+      "creatorEventsPanel",
+      "parserReportsPanel"
     ].forEach((id) => {
       $(id).hidden = true;
       $(id).style.display = "none";
@@ -861,6 +870,7 @@
     "creatorOrderDetailPanel",
     "tariffsPanel",
     "creatorEventsPanel",
+    "parserReportsPanel",
     "databaseControlPanel",
     "notificationReviewPanel",
     "userCreationPanel",
@@ -868,6 +878,7 @@
   ];
   function activateCabinetTab(id) {
     if (id === "creatorEventsPanel" && currentUser.role !== "creator") return;
+    if (id === "parserReportsPanel" && currentUser.role !== "creator") return;
     cabinetTabSections.forEach((sectionId) => {
       const el = $(sectionId);
       if (el) el.hidden = sectionId !== id;
@@ -907,6 +918,7 @@
       if (tab.dataset.tab === "creatorOrdersPanel" && currentUser.role === "creator") loadCreatorOrders(1);
       if (tab.dataset.tab === "tariffsPanel" && currentUser.role === "creator") loadTariffs();
       if (tab.dataset.tab === "creatorEventsPanel" && currentUser.role === "creator") loadCreatorEvents(1);
+      if (tab.dataset.tab === "parserReportsPanel" && currentUser.role === "creator") loadParserReports();
       if (tab.dataset.tab === "databaseControlPanel" && currentUser.role === "creator") loadDatabaseControl();
       if (tab.dataset.tab === "notificationReviewPanel" && currentUser.role === "creator") loadNotificationReview();
       if (tab.dataset.tab === "userCreationPanel" && currentUser.role === "creator") loadUsers();
@@ -1961,6 +1973,87 @@
   $("exportCreatorEvents")?.addEventListener("click", () => {
     const params = creatorEventFilterParams();
     location.href = "/api/creator/events/export.xlsx" + (params.toString() ? "?" + params.toString() : "");
+  });
+  // Сбои парсеров расширения Chrome: расширение само сообщает, если на сайте оператора не нашлось поле.
+  const parserFieldLabels = {
+    hotel: "отель",
+    price: "цена",
+    room: "номер",
+    date: "дата",
+    nights: "ночи",
+    meal: "питание"
+  };
+  async function loadParserReports() {
+    const box = $("parserReportsList");
+    if (!box) return;
+    box.innerHTML = '<div class="empty">Загружаем сбои…</div>';
+    try {
+      const response = await fetch(
+          "/api/creator/parser-reports" + ($("parserReportsShowResolved").checked ? "?all=1" : "")
+        ),
+        data = await response.json();
+      if (!response.ok) throw Error(data.error || "Не удалось загрузить сбои");
+      const items = data.reports || [];
+      if (!items.length) {
+        box.innerHTML = '<div class="empty">Сбоев нет: расширение собирает туры без ошибок.</div>';
+        return;
+      }
+      box.innerHTML = items
+        .map((item) => {
+          const what =
+            item.kind === "error"
+              ? "Ошибка сохранения: " + (item.message || "без описания")
+              : "Не нашлись поля: " + (item.fields || []).map((f) => parserFieldLabels[f] || f).join(", ");
+          const seen = new Date(item.last_seen_at).toLocaleString("ru-RU"),
+            first = new Date(item.first_seen_at).toLocaleString("ru-RU");
+          const meta = [
+            "Версия " + (item.extension_version || "—"),
+            "Повторов: " + item.occurrences,
+            "Организаций: " + item.organizations,
+            "Впервые: " + first,
+            "Последний раз: " + seen
+          ].join(" · ");
+          const action = item.resolved_at
+            ? '<span class="meta">Исправлено ' + esc(new Date(item.resolved_at).toLocaleDateString("ru-RU")) + "</span>"
+            : '<button type="button" class="secondary" data-resolve-parser-report="' +
+              esc(item.id) +
+              '">Исправлено</button>';
+          return (
+            '<article class="collection-row"><div class="collection-row-main"><div class="collection-row-heading"><h4>' +
+            esc(item.site) +
+            "</h4></div><p>" +
+            esc(what) +
+            '</p><div class="meta">' +
+            esc(meta) +
+            "</div>" +
+            (item.last_page ? '<div class="meta">Страница: ' + esc(item.last_page) + "</div>" : "") +
+            '</div><div class="actions">' +
+            action +
+            "</div></article>"
+          );
+        })
+        .join("");
+    } catch (error) {
+      box.innerHTML = '<div class="empty">Не удалось загрузить сбои: ' + esc(error.message) + "</div>";
+    }
+  }
+  $("refreshParserReports")?.addEventListener("click", loadParserReports);
+  $("parserReportsShowResolved")?.addEventListener("change", loadParserReports);
+  $("parserReportsList")?.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-resolve-parser-report]");
+    if (!button) return;
+    button.disabled = true;
+    try {
+      const response = await fetch(
+        "/api/creator/parser-reports/" + encodeURIComponent(button.dataset.resolveParserReport) + "/resolve",
+        { method: "POST" }
+      );
+      if (!response.ok) throw Error((await response.json().catch(() => ({}))).error || "Не удалось отметить");
+      await loadParserReports();
+    } catch (error) {
+      button.disabled = false;
+      alert(error.message);
+    }
   });
   let creatorOrdersPage = 1,
     creatorOrdersTotal = 0,

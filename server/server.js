@@ -84,6 +84,23 @@ const {
 } = require("./tbank-acquiring");
 const { createZip } = require("./organization-archive");
 const { createCreatorEventsXlsx } = require("./creator-event-export");
+const { recordParserReport, listParserReports, resolveParserReport } = require("./extension-reports");
+// Не больше 60 отчётов расширения о сбоях в час с одного IP: эндпоинт открыт без входа.
+const parserReportHits = new Map();
+function parserReportAllowed(ip) {
+  const now = Date.now(),
+    hour = 3600000;
+  const hits = (parserReportHits.get(ip) || []).filter((t) => now - t < hour);
+  if (hits.length >= 60) {
+    parserReportHits.set(ip, hits);
+    return false;
+  }
+  hits.push(now);
+  parserReportHits.set(ip, hits);
+  if (parserReportHits.size > 5000)
+    for (const [k, v] of parserReportHits) if (!v.some((t) => now - t < hour)) parserReportHits.delete(k);
+  return true;
+}
 const { organizationAccessState, blocksSubscriptionWrite } = require("./subscription-access");
 const { allowedOrigin, validateRequestOrigin } = require("./csrf");
 const { crmAccessState } = require("./crm/access");
@@ -4030,6 +4047,47 @@ const app = http.createServer(async (req, res) => {
       return send(res, 201, { user: safeUser(manager) });
     } catch (e) {
       return send(res, 400, { error: e.message });
+    }
+  }
+  if (req.method === "POST" && u.pathname === "/api/extension/parser-reports") {
+    const ip = String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "")
+      .split(",")[0]
+      .trim();
+    if (!parserReportAllowed(ip)) return send(res, 429, { error: "Слишком много отчётов" });
+    try {
+      const input = await body(req),
+        user = currentUser(req);
+      const organizationId = user?.role === "manager" ? user.adminId : user?.role === "admin" ? user.id : null;
+      const saved = await recordParserReport(pgStore.pool, input, organizationId);
+      return send(res, saved ? 201 : 400, saved ? { ok: true } : { error: "Некорректный отчёт" });
+    } catch (error) {
+      console.error("Extension parser report error:", error.message);
+      return send(res, 400, { error: "Не удалось принять отчёт" });
+    }
+  }
+  if (req.method === "GET" && u.pathname === "/api/creator/parser-reports") {
+    const user = requireUser(req, res);
+    if (!user) return;
+    if (user.role !== "creator") return send(res, 403, { error: "Доступно только Создателю" });
+    try {
+      return send(res, 200, {
+        reports: await listParserReports(pgStore.pool, { includeResolved: u.searchParams.get("all") === "1" })
+      });
+    } catch (error) {
+      console.error("Creator parser reports error:", error.message);
+      return send(res, 503, { error: "Не удалось загрузить сбои расширения" });
+    }
+  }
+  if (req.method === "POST" && /^\/api\/creator\/parser-reports\/[^/]+\/resolve$/.test(u.pathname)) {
+    const user = requireUser(req, res);
+    if (!user) return;
+    if (user.role !== "creator") return send(res, 403, { error: "Доступно только Создателю" });
+    try {
+      const ok = await resolveParserReport(pgStore.pool, decodeURIComponent(u.pathname.split("/")[4]));
+      return send(res, ok ? 200 : 404, ok ? { ok: true } : { error: "Сбой не найден или уже отмечен" });
+    } catch (error) {
+      console.error("Creator parser report resolve error:", error.message);
+      return send(res, 503, { error: "Не удалось отметить сбой" });
     }
   }
   if (req.method === "GET" && u.pathname === "/api/extension/branding") {

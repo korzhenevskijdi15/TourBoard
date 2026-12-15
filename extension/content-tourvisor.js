@@ -353,32 +353,17 @@
     btn.addEventListener("click", async (event) => {
       event.preventDefault();
       event.stopPropagation();
-      btn.disabled = true;
-      btn.textContent = "Добавляем…";
+      TourBoard.busy(btn);
       try {
         const offer = offerData(row);
-        if (!globalThis.chrome?.storage?.local)
-          throw new Error("Chrome Storage API недоступен. Перезагрузите расширение и страницу.");
-        const { offers = [] } = await chrome.storage.local.get({ offers: [] });
-        if (!offers.some((item) => item.fingerprint === offer.fingerprint)) {
-          offers.push(offer);
-          await chrome.storage.local.set({ offers });
-        }
-        btn.textContent = "✓ Добавлено";
-        btn.classList.add("is-added");
+        if (!offer.price) throw new Error("Не удалось определить цену выбранного предложения.");
+        await TourBoard.saveOffer(offer, { parser: "tourvisor" });
+        TourBoard.done(btn);
       } catch (error) {
-        console.error("[TourBoard] Tourvisor save failed", error);
-        btn.textContent = "Ошибка сохранения";
-        btn.title = String(error?.message || error);
-      } finally {
-        btn.disabled = false;
-        setTimeout(() => {
-          btn.textContent = "＋ В подборку";
-          btn.classList.remove("is-added", "tsp-error");
-          btn.title = "";
-        }, 3500);
+        TourBoard.failed(btn, error, "tourvisor");
       }
     });
+    TourBoard.track(btn, () => offerData(row).fingerprint);
     priceWrap.insertAdjacentElement("afterend", btn);
   }
   function scan() {

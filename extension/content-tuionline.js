@@ -381,34 +381,18 @@
     btn.addEventListener("click", async (event) => {
       event.preventDefault();
       event.stopPropagation();
-      btn.disabled = true;
-      btn.textContent = "Добавляем…";
+      TourBoard.busy(btn);
       try {
         const offer = offerData(row);
-        if (!globalThis.chrome?.storage?.local)
-          throw new Error("Chrome Storage API недоступен. Перезагрузите расширение и страницу.");
         if (!offer.hotel || offer.hotel === "Отель") throw new Error("Не удалось определить название отеля.");
         if (!offer.price) throw new Error("Не удалось определить цену выбранного предложения.");
-        const { offers = [] } = await chrome.storage.local.get({ offers: [] });
-        if (!offers.some((item) => item.fingerprint === offer.fingerprint)) {
-          offers.push(offer);
-          await chrome.storage.local.set({ offers });
-        }
-        btn.textContent = "✓ Добавлено";
-        btn.classList.add("is-added");
+        await TourBoard.saveOffer(offer, { parser: "tuionline" });
+        TourBoard.done(btn);
       } catch (error) {
-        console.error("[TourBoard] TUI Online save failed", error);
-        btn.textContent = "Ошибка сохранения";
-        btn.title = String(error?.message || error);
-      } finally {
-        btn.disabled = false;
-        setTimeout(() => {
-          btn.textContent = "＋ В подборку";
-          btn.classList.remove("is-added", "tsp-error");
-          btn.title = "";
-        }, 3500);
+        TourBoard.failed(btn, error, "tuionline");
       }
     });
+    TourBoard.track(btn, () => offerData(row).fingerprint);
     // Price column is a flex row: insert the action immediately before the price button.
     priceButton.parentElement.insertBefore(btn, priceButton);
   }

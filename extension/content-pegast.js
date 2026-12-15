@@ -281,36 +281,19 @@
     btn.addEventListener("click", async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      btn.disabled = true;
-      btn.textContent = "Добавляем…";
+      TourBoard.busy(btn);
       try {
         const offer = offerData(row);
         if (!offer.hotel || offer.hotel === "Отель")
           throw new Error("Не удалось определить отель в выбранном предложении.");
         if (!offer.price) throw new Error("Не удалось определить цену выбранного предложения.");
-        if (!globalThis.chrome?.storage?.local)
-          throw new Error("Chrome Storage API недоступен. Перезагрузите расширение и страницу.");
-        const { offers = [] } = await chrome.storage.local.get({ offers: [] });
-        if (!offers.some((x) => x.fingerprint === offer.fingerprint)) {
-          offers.push(offer);
-          await chrome.storage.local.set({ offers });
-        }
-        btn.textContent = "✓ Добавлено";
-        btn.classList.add("is-added");
+        await TourBoard.saveOffer(offer, { parser: "pegast" });
+        TourBoard.done(btn);
       } catch (err) {
-        console.error("[TourBoard] Pegas save failed", err);
-        btn.textContent = "Ошибка сохранения";
-        btn.title = String(err?.message || err);
-        btn.classList.add("tsp-error");
-      } finally {
-        btn.disabled = false;
-        setTimeout(() => {
-          btn.textContent = "＋ В подборку";
-          btn.classList.remove("is-added", "tsp-error");
-          btn.title = "";
-        }, 3500);
+        TourBoard.failed(btn, err, "pegast");
       }
     });
+    TourBoard.track(btn, () => offerData(row).fingerprint);
     // Place directly above the price CTA in each distinct result card.
     btn.classList.add("tsp-pegast-button");
     priceButton.insertAdjacentElement("beforebegin", btn);

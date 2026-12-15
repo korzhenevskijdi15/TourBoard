@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TourBoard",
-  "version": "0.18.68",
+  "version": "0.19.0",
   "description": "Собирайте туристические предложения и создавайте клиентские подборки в TourBoard.",
   "permissions": [
     "storage"
@@ -27,6 +27,7 @@
         "https://www.multitour.ru/*"
       ],
       "js": [
+        "shared.js",
         "content.js"
       ],
       "css": [
@@ -42,6 +43,7 @@
         "http://www.tourvisor.ru/*"
       ],
       "js": [
+        "shared.js",
         "content-tourvisor.js"
       ],
       "css": [
@@ -55,6 +57,7 @@
         "https://www.ostrovok.ru/*"
       ],
       "js": [
+        "shared.js",
         "content-ostrovok.js"
       ],
       "css": [
@@ -68,6 +71,7 @@
         "https://www.anextour.ru/*"
       ],
       "js": [
+        "shared.js",
         "content-anextour.js"
       ],
       "css": [
@@ -83,6 +87,7 @@
         "http://www.tuionline.ru/*"
       ],
       "js": [
+        "shared.js",
         "content-tuionline.js"
       ],
       "css": [
@@ -98,6 +103,7 @@
         "http://www.coral.ru/*"
       ],
       "js": [
+        "shared.js",
         "content-coral.js"
       ],
       "css": [
@@ -111,6 +117,7 @@
         "https://www.pegast.ru/*"
       ],
       "js": [
+        "shared.js",
         "content-pegast.js"
       ],
       "css": [

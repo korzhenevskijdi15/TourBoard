@@ -234,35 +234,18 @@
     add.addEventListener("click", async (event) => {
       event.preventDefault();
       event.stopPropagation();
-      add.disabled = true;
-      add.textContent = "Добавляем…";
+      TourBoard.busy(add);
       try {
         const offer = offerData(button);
         if (!offer.price)
           throw new Error("Не удалось определить цену выбранного тарифа. Обновите страницу и попробуйте ещё раз.");
-        if (!globalThis.chrome?.storage?.local)
-          throw new Error("Chrome Storage API недоступен. Перезагрузите расширение и страницу.");
-        const { offers = [] } = await chrome.storage.local.get({ offers: [] });
-        if (!offers.some((item) => item.fingerprint === offer.fingerprint)) {
-          offers.push(offer);
-          await chrome.storage.local.set({ offers });
-        }
-        add.textContent = "✓ Добавлено";
-        add.classList.add("is-added");
+        await TourBoard.saveOffer(offer, { parser: "ostrovok" });
+        TourBoard.done(add);
       } catch (error) {
-        console.error("[TourBoard] Ostrovok save failed", error);
-        add.textContent = "Ошибка сохранения";
-        add.title = String(error?.message || error);
-        add.classList.add("tsp-error");
-      } finally {
-        add.disabled = false;
-        setTimeout(() => {
-          add.textContent = "＋ В подборку";
-          add.classList.remove("is-added", "tsp-error");
-          add.title = "";
-        }, 3500);
+        TourBoard.failed(add, error, "ostrovok");
       }
     });
+    TourBoard.track(add, () => offerData(button).fingerprint);
     button.insertAdjacentElement("afterend", add);
   }
   function scan() {

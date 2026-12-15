@@ -269,9 +269,7 @@
       btn.type = "button";
       btn.className = BUTTON_CLASS;
       btn.textContent = "＋ В подборку";
-      btn.addEventListener("click", async (e) => {
-        e.preventDefault();
-        e.stopPropagation();
+      const offerFor = () => {
         const f = fields(offerNode),
           text = norm(offerNode.innerText || offerNode.textContent),
           hotel = titleOf(card),
@@ -305,25 +303,20 @@
           createdAt: new Date().toISOString()
         };
         offer.fingerprint = [location.href, offer.hotel, offer.price, offer.room, offer.tariff, offer.meal].join("|");
+        return offer;
+      };
+      btn.addEventListener("click", async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        TourBoard.busy(btn);
         try {
-          const { offers = [] } = await chrome.storage.local.get({ offers: [] });
-          if (!offers.some((x) => x.fingerprint === offer.fingerprint)) {
-            offers.push(offer);
-            await chrome.storage.local.set({ offers });
-          }
-          btn.textContent = "✓ Добавлено";
-          btn.classList.add("is-added");
+          await TourBoard.saveOffer(offerFor(), { parser: "delfin-search", optional: ["date", "nights"] });
+          TourBoard.done(btn);
         } catch (err) {
-          console.error("[TourBoard] save failed", err);
-          btn.textContent = "Ошибка сохранения";
-          btn.title = String(err?.message || err);
+          TourBoard.failed(btn, err, "delfin-search");
         }
-        setTimeout(() => {
-          btn.textContent = "＋ В подборку";
-          btn.classList.remove("is-added");
-          btn.title = "";
-        }, 3500);
       });
+      TourBoard.track(btn, () => offerFor().fingerprint);
       priceNode.insertAdjacentElement("afterend", btn); // Button immediately to the right of the price.
     }
     function scan() {
@@ -687,62 +680,51 @@
       btn.type = "button";
       btn.className = BUTTON_CLASS;
       btn.textContent = "＋ В подборку";
+      const offerFor = (data, flight) => {
+        const offer = {
+          source: "Алеан",
+          sourceUrl: location.href,
+          hotel: data.hotel,
+          location: data.location,
+          price: data.price,
+          currency: data.currency,
+          date: data.date,
+          nights: data.nights,
+          adults: data.adults,
+          children: data.children,
+          childAges: data.childAges,
+          room: data.roomType,
+          meal: data.meal,
+          tariff: "",
+          flight: flight,
+          flightIncluded: flight ? "yes" : "",
+          description: data.description,
+          descriptionLink: "",
+          comment: "",
+          image: data.images[0] || "",
+          sourceImage: data.images[0] || "",
+          images: data.images,
+          customImage: "",
+          offerText: data.offerText,
+          createdAt: new Date().toISOString()
+        };
+        offer.fingerprint = [location.href, offer.hotel, offer.price, offer.room, offer.meal].join("|");
+        return offer;
+      };
       btn.addEventListener("click", async (e) => {
         e.preventDefault();
         e.stopPropagation();
-        btn.disabled = true;
-        btn.textContent = "Загрузка...";
+        TourBoard.busy(btn);
         try {
           const data = offerData(target);
           const flight = await retrieveFlight(data.tour);
-          const offer = {
-            source: "Алеан",
-            sourceUrl: location.href,
-            hotel: data.hotel,
-            location: data.location,
-            price: data.price,
-            currency: data.currency,
-            date: data.date,
-            nights: data.nights,
-            adults: data.adults,
-            children: data.children,
-            childAges: data.childAges,
-            room: data.roomType,
-            meal: data.meal,
-            tariff: "",
-            flight: flight,
-            flightIncluded: flight ? "yes" : "",
-            description: data.description,
-            descriptionLink: "",
-            comment: "",
-            image: data.images[0] || "",
-            sourceImage: data.images[0] || "",
-            images: data.images,
-            customImage: "",
-            offerText: data.offerText,
-            createdAt: new Date().toISOString()
-          };
-          offer.fingerprint = [location.href, offer.hotel, offer.price, offer.room, offer.meal].join("|");
-          const { offers = [] } = await chrome.storage.local.get({ offers: [] });
-          if (!offers.some((x) => x.fingerprint === offer.fingerprint)) {
-            offers.push(offer);
-            await chrome.storage.local.set({ offers });
-          }
-          btn.textContent = "✓ Добавлено";
-          btn.classList.add("is-added");
+          await TourBoard.saveOffer(offerFor(data, flight), { parser: "alean" });
+          TourBoard.done(btn);
         } catch (err) {
-          console.error("[TourBoard] Alean save failed", err);
-          btn.textContent = "Ошибка сохранения";
-          btn.title = String(err?.message || err);
-        } finally {
-          btn.disabled = false;
-          setTimeout(() => {
-            btn.textContent = "＋ В подборку";
-            btn.classList.remove("is-added");
-            btn.title = "";
-          }, 3500);
+          TourBoard.failed(btn, err, "alean");
         }
       });
+      TourBoard.track(btn, () => offerFor(offerData(target), null).fingerprint);
       target.append(btn);
     }
     function scan() {
@@ -936,51 +918,40 @@
       btn.type = "button";
       btn.className = BUTTON_CLASS;
       btn.textContent = "＋ В подборку";
+      const offerFor = () => {
+        const offer = offerData(priceNode, block);
+        offer.fingerprint = [
+          offer.sourceUrl,
+          offer.hotel,
+          offer.date,
+          offer.nights,
+          offer.room,
+          offer.tariff,
+          offer.price
+        ].join("|");
+        return offer;
+      };
       btn.addEventListener("click", async (e) => {
         e.preventDefault();
         e.stopPropagation();
-        btn.disabled = true;
-        btn.textContent = "Добавление...";
+        TourBoard.busy(btn);
         try {
-          const offer = offerData(priceNode, block);
-          offer.fingerprint = [
-            offer.sourceUrl,
-            offer.hotel,
-            offer.date,
-            offer.nights,
-            offer.room,
-            offer.tariff,
-            offer.price
-          ].join("|");
-          const { offers = [] } = await chrome.storage.local.get({ offers: [] });
-          if (!offers.some((x) => x.fingerprint === offer.fingerprint)) {
-            offers.push(offer);
-            await chrome.storage.local.set({ offers });
-          }
-          btn.textContent = "✓ Добавлено";
-          btn.classList.add("is-added");
+          await TourBoard.saveOffer(offerFor(), { parser: "bagtravels" });
+          TourBoard.done(btn);
         } catch (err) {
-          console.error("[TourBoard] Bagtravels save failed", err);
           const message = String(err?.message || err);
           if (message.includes("Extension context invalidated") || !globalThis.chrome?.runtime?.id) {
+            console.error("[TourBoard] Bagtravels save failed", err);
+            delete btn.dataset.tspBusy;
             btn.textContent = "Обновите страницу";
             btn.title =
               "Расширение было обновлено или перезапущено. Обновите вкладку (Ctrl+Shift+R) и попробуйте снова.";
             btn.classList.add("tsp-error");
             btn.disabled = true;
-          } else {
-            btn.textContent = "Ошибка сохранения";
-            btn.title = message;
-            btn.classList.add("tsp-error");
-          }
+          } else TourBoard.failed(btn, err, "bagtravels");
         }
-        if (!btn.disabled)
-          setTimeout(() => {
-            btn.textContent = "＋ В подборку";
-            btn.classList.remove("is-added", "tsp-error");
-            btn.title = "";
-          }, 3500);
       });
+      TourBoard.track(btn, () => offerFor().fingerprint);
       // Put the control directly after the price in the tariff row.
       priceNode.insertAdjacentElement("afterend", btn);
       priceNode.dataset.tspBagtravelsBound = "1";
@@ -1180,10 +1151,7 @@
       btn.type = "button";
       btn.className = BUTTON_CLASS;
       btn.textContent = "＋ В подборку";
-      btn.addEventListener("click", async (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        btn.disabled = true;
+      const offerFor = () => {
         const trip = tripData(),
           room = roomName(container),
           tariff = tariffOf(container),
@@ -1235,29 +1203,20 @@
           offer.tariff,
           offer.price
         ].join("|");
+        return offer;
+      };
+      btn.addEventListener("click", async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        TourBoard.busy(btn);
         try {
-          if (!globalThis.chrome?.storage?.local)
-            throw new Error("Chrome Storage API недоступен. Перезагрузите расширение.");
-          const { offers = [] } = await chrome.storage.local.get({ offers: [] });
-          if (!offers.some((x) => x.fingerprint === offer.fingerprint)) {
-            offers.push(offer);
-            await chrome.storage.local.set({ offers });
-          }
-          btn.textContent = "✓ Добавлено";
-          btn.classList.add("is-added");
+          await TourBoard.saveOffer(offerFor(), { parser: "multitour" });
+          TourBoard.done(btn);
         } catch (err) {
-          console.error("[TourBoard] Multitour save failed", err);
-          btn.textContent = "Ошибка сохранения";
-          btn.title = String(err?.message || err);
-        } finally {
-          btn.disabled = false;
-          setTimeout(() => {
-            btn.textContent = "＋ В подборку";
-            btn.classList.remove("is-added", "tsp-error");
-            btn.title = "";
-          }, 3500);
+          TourBoard.failed(btn, err, "multitour");
         }
       });
+      TourBoard.track(btn, () => offerFor().fingerprint);
       const priceLabel = container.querySelector(".avk-hotel-price-item-comment,.avk-turs-list-line-price-ruble");
       if (priceLabel) priceLabel.insertAdjacentElement("afterend", btn);
       else container.append(btn);
@@ -1623,41 +1582,27 @@
     btn.addEventListener("click", async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      const offer = extractOffer(offerNode, priceNode);
+      TourBoard.busy(btn);
       try {
-        if (!globalThis.chrome?.storage?.local)
-          throw new Error(
-            "Chrome Storage API недоступен. Проверьте разрешение «storage» в manifest.json и перезагрузите расширение на chrome://extensions."
-          );
-        const { offers = [] } = await chrome.storage.local.get({ offers: [] });
-        if (!offers.some((x) => x.fingerprint === offer.fingerprint)) {
-          offers.push(offer);
-          await chrome.storage.local.set({ offers });
-        }
-        btn.textContent = "✓ Добавлено";
-        btn.classList.add("is-added");
+        await TourBoard.saveOffer(extractOffer(offerNode, priceNode), {
+          parser: "delfin",
+          optional: ["date", "nights"]
+        });
+        TourBoard.done(btn);
       } catch (err) {
-        console.error("[TourBoard] Не удалось сохранить предложение:", err);
         const message = String(err?.message || err);
         if (message.includes("Extension context invalidated") || !globalThis.chrome?.runtime?.id) {
+          console.error("[TourBoard] Не удалось сохранить предложение:", err);
+          delete btn.dataset.tspBusy;
           btn.textContent = "Обновите страницу";
           btn.title =
             "Расширение было обновлено или перезапущено. Обновите вкладку Дельфина (Ctrl+Shift+R) и попробуйте снова.";
           btn.classList.add("tsp-error");
           btn.disabled = true;
-        } else {
-          btn.textContent = "Ошибка сохранения";
-          btn.title = message;
-          btn.classList.add("tsp-error");
-        }
+        } else TourBoard.failed(btn, err, "delfin");
       }
-      if (!btn.disabled)
-        setTimeout(() => {
-          btn.textContent = "＋ В подборку";
-          btn.classList.remove("is-added", "tsp-error");
-          btn.title = "";
-        }, 3500);
     });
+    TourBoard.track(btn, () => extractOffer(offerNode, priceNode).fingerprint);
     priceNode.insertAdjacentElement("afterend", btn); // Button immediately to the right of the price.
   }
   function scan() {
