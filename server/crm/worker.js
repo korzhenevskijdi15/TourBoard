@@ -114,8 +114,23 @@ async function processInboxItem(pool, item) {
       }
     }
 
-    let clientId = null;
-    if (phoneDigits || emailNormalized) {
+    // The collection was made for a specific client. If that client already has an open deal,
+    // a booking request from this collection belongs to it, even when the contacts typed in the form differ.
+    let anchorDeal = null;
+    const anchorClientId = shareClientId || payload.existingClientId || null;
+    if (anchorClientId) {
+      const anchored = await db.query(
+        `SELECT d.id,d.stage,d.manager_id,d.client_id FROM crm_deals d
+         WHERE d.organization_id=$1 AND d.client_id=$2 AND d.stage NOT IN ('completed','refused')
+         ORDER BY EXISTS(SELECT 1 FROM crm_deal_collections dc WHERE dc.deal_id=d.id AND dc.collection_id=$3) DESC,d.updated_at DESC
+         LIMIT 1 FOR UPDATE OF d`,
+        [row.organization_id, anchorClientId, shareCollectionId]
+      );
+      anchorDeal = anchored.rows[0] || null;
+    }
+
+    let clientId = anchorDeal ? anchorDeal.client_id : null;
+    if (!clientId && (phoneDigits || emailNormalized)) {
       const matches = await db.query(
         `SELECT id FROM clients WHERE organization_id=$1 AND (
           ($2<>'' AND right(regexp_replace(coalesce(payload->>'phone',''),'[^0-9]','','g'),10)=$2)
@@ -167,8 +182,8 @@ async function processInboxItem(pool, item) {
       );
       if (!manager.rowCount) managerId = null;
     }
-    let deal = null;
-    if (shareId) {
+    let deal = anchorDeal ? { id: anchorDeal.id, stage: anchorDeal.stage, manager_id: anchorDeal.manager_id } : null;
+    if (!deal && shareId) {
       const existing = await db.query(
         `SELECT d.id,d.stage,d.manager_id FROM crm_deals d
          JOIN crm_deal_collections dc ON dc.deal_id=d.id AND dc.organization_id=d.organization_id
@@ -233,7 +248,13 @@ async function processInboxItem(pool, item) {
           deal.id,
           clientId,
           shareId,
-          JSON.stringify({ requestId: row.request_id, dedupeKey: row.dedupe_key, offer: offerTitle || null })
+          JSON.stringify({
+            requestId: row.request_id,
+            dedupeKey: row.dedupe_key,
+            offer: offerTitle || null,
+            offerIndex: Number.isInteger(payload.offerIndex) ? payload.offerIndex : null,
+            contact: { name: name || null, phone: phone || null, email: email || null }
+          })
         ]
       );
       await db.query(
@@ -248,29 +269,42 @@ async function processInboxItem(pool, item) {
           "inbox-repeat:" + row.dedupe_key
         ]
       );
+      // The client picked a specific variant: copy it into the deal. Before booking the chosen variant
+      // replaces dates and price; once the tour is booked only empty fields are filled.
       const fillFrom = offerStartDate(offerForTask),
         fillTo = offerEndDate(offerForTask),
-        fillSale = offerPriceKopecks(offerForTask);
-      if (fillFrom || fillTo || fillSale != null) {
-        // Only empty fields are filled: what the manager already entered is kept.
-        await db.query(
-          `UPDATE crm_deals SET date_from=COALESCE(date_from,$3::date),date_to=CASE WHEN date_to IS NULL AND COALESCE(date_from,$3::date)=$3::date THEN $4::date ELSE date_to END,sale_amount=COALESCE(sale_amount,$5::bigint),
-             version=version+1,updated_at=NOW()
-           WHERE id=$1 AND organization_id=$2 AND ((date_from IS NULL AND $3::date IS NOT NULL) OR (date_to IS NULL AND $4::date IS NOT NULL) OR (sale_amount IS NULL AND $5::bigint IS NOT NULL))`,
-          [deal.id, row.organization_id, fillFrom, fillTo, fillSale]
-        );
-      }
-      if (Object.keys(offerForTask).length) {
-        const hasTour = await db.query("SELECT 1 FROM crm_deal_tour WHERE deal_id=$1 AND organization_id=$2", [
-          deal.id,
-          row.organization_id
-        ]);
-        if (!hasTour.rowCount) {
+        fillSale = offerPriceKopecks(offerForTask),
+        fillDestination =
+          String(offerForTask.destination || offerForTask.hotel || "")
+            .trim()
+            .slice(0, 200) || null;
+      const beforeBooking = ["new_lead", "collection_sent", "discussion"].includes(deal.stage);
+      if (fillFrom || fillTo || fillSale != null || fillDestination) {
+        if (beforeBooking) {
           await db.query(
-            "INSERT INTO crm_deal_tour(id,organization_id,deal_id,snapshot,copied_at) VALUES($1,$2,$3,$4::jsonb,NOW())",
-            [makeId("crm_tour"), row.organization_id, deal.id, JSON.stringify(offerForTask)]
+            `UPDATE crm_deals SET date_from=COALESCE($3::date,date_from),
+               date_to=CASE WHEN $3::date IS NOT NULL OR $4::date IS NOT NULL THEN $4::date ELSE date_to END,
+               sale_amount=COALESCE($5::bigint,sale_amount),destination=COALESCE(NULLIF(destination,''),$6),
+               version=version+1,updated_at=NOW()
+             WHERE id=$1 AND organization_id=$2`,
+            [deal.id, row.organization_id, fillFrom, fillTo, fillSale, fillDestination]
+          );
+        } else {
+          await db.query(
+            `UPDATE crm_deals SET date_from=COALESCE(date_from,$3::date),date_to=CASE WHEN date_to IS NULL AND COALESCE(date_from,$3::date)=$3::date THEN $4::date ELSE date_to END,sale_amount=COALESCE(sale_amount,$5::bigint),
+               version=version+1,updated_at=NOW()
+             WHERE id=$1 AND organization_id=$2 AND ((date_from IS NULL AND $3::date IS NOT NULL) OR (date_to IS NULL AND $4::date IS NOT NULL) OR (sale_amount IS NULL AND $5::bigint IS NOT NULL))`,
+            [deal.id, row.organization_id, fillFrom, fillTo, fillSale]
           );
         }
+      }
+      if (Object.keys(offerForTask).length) {
+        await db.query(
+          beforeBooking
+            ? "INSERT INTO crm_deal_tour(id,organization_id,deal_id,snapshot,copied_at) VALUES($1,$2,$3,$4::jsonb,NOW()) ON CONFLICT(deal_id) DO UPDATE SET snapshot=EXCLUDED.snapshot,copied_at=EXCLUDED.copied_at,updated_at=NOW()"
+            : "INSERT INTO crm_deal_tour(id,organization_id,deal_id,snapshot,copied_at) VALUES($1,$2,$3,$4::jsonb,NOW()) ON CONFLICT(deal_id) DO NOTHING",
+          [makeId("crm_tour"), row.organization_id, deal.id, JSON.stringify(offerForTask)]
+        );
       }
     }
 

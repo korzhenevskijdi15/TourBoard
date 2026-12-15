@@ -1292,14 +1292,77 @@ async function main() {
     );
     assert.equal(
       Number(saleAfterRepeat.rows[0].sale_amount),
-      24500000,
-      "A repeated request must not overwrite a sale amount already set"
+      30000000,
+      "Before booking, the variant the client chose becomes the sale amount"
     );
+    const tourAfterRepeat = await bootstrap.query(
+      "SELECT t.snapshot->>'hotel' AS hotel FROM crm_deal_tour t JOIN crm_deals d ON d.id=t.deal_id WHERE d.organization_id=$1 AND d.source='website_request'",
+      [crmOrg]
+    );
+    assert.equal(tourAfterRepeat.rows[0].hotel, "Second hotel", "The chosen variant replaces the deal tour");
     const noticesAfterRepeat = await bootstrap.query(
       "SELECT COUNT(*)::int AS count FROM organization_notifications WHERE organization_id=$1 AND notification_type='crm_booking_request'",
       [crmOrg]
     );
     assert.equal(noticesAfterRepeat.rows[0].count, 2, "A repeated request must also notify the organization");
+
+    // A booking from a collection made for a client with an open deal goes to that deal,
+    // even when the contacts typed in the form match nobody.
+    const anchorClient = "ci-crm-anchor-client-" + process.pid,
+      anchorDeal = "ci-crm-anchor-deal-" + process.pid;
+    await bootstrap.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,$3::jsonb)", [
+      anchorClient,
+      crmOrg,
+      JSON.stringify({ name: "Дмитрий", phone: "+7 901 111-22-33" })
+    ]);
+    await bootstrap.query(
+      "INSERT INTO crm_deals(id,organization_id,client_id,stage,destination,source,sale_amount) VALUES($1,$2,$3,'discussion','Крым','collection',10000000)",
+      [anchorDeal, crmOrg, anchorClient]
+    );
+    const anchorInboxId = "ci-crm-inbox-anchor-" + process.pid;
+    await bootstrap.query(
+      "INSERT INTO crm_inbox(id,organization_id,request_id,dedupe_key,payload,status,next_attempt_at) VALUES($1,$2,$3,$4,$5::jsonb,'processing',NOW())",
+      [
+        anchorInboxId,
+        crmOrg,
+        "ci-request-anchor-" + process.pid,
+        "ci-dedupe-inbox-anchor-" + process.pid,
+        JSON.stringify({
+          existingClientId: anchorClient,
+          offerIndex: 1,
+          client: { name: "Дима", phone: "+7 999 777-66-55" },
+          offer: { hotel: "Золотой берег", price: "226 400 ₽", dateFrom: "2027-07-07", nights: 10 }
+        })
+      ]
+    );
+    await processInboxItem(store.pool, { id: anchorInboxId, organization_id: crmOrg, attempts: 1 });
+    const anchorInbox = await bootstrap.query("SELECT status,last_error FROM crm_inbox WHERE id=$1", [anchorInboxId]);
+    assert.equal(anchorInbox.rows[0].status, "processed", anchorInbox.rows[0].last_error || "Anchor request processed");
+    const anchorDeals = await bootstrap.query(
+      "SELECT id,stage,sale_amount FROM crm_deals WHERE organization_id=$1 AND client_id=$2",
+      [crmOrg, anchorClient]
+    );
+    assert.equal(anchorDeals.rowCount, 1, "A booking for the collection's client must not create a second deal");
+    assert.equal(anchorDeals.rows[0].stage, "discussion", "The open deal keeps its stage");
+    assert.equal(Number(anchorDeals.rows[0].sale_amount), 22640000, "The chosen variant price is copied to the deal");
+    const strayClients = await bootstrap.query(
+      "SELECT COUNT(*)::int AS count FROM clients WHERE organization_id=$1 AND payload->>'phone'=$2",
+      [crmOrg, "+7 999 777-66-55"]
+    );
+    assert.equal(strayClients.rows[0].count, 0, "Different contacts in the form must not create a new client");
+    const anchorTour = await bootstrap.query("SELECT snapshot->>'hotel' AS hotel FROM crm_deal_tour WHERE deal_id=$1", [
+      anchorDeal
+    ]);
+    assert.equal(anchorTour.rows[0]?.hotel, "Золотой берег", "The chosen variant is copied to the deal tour");
+    const anchorEvent = await bootstrap.query(
+      "SELECT payload FROM crm_events WHERE deal_id=$1 AND type='request_repeated'",
+      [anchorDeal]
+    );
+    assert.equal(
+      anchorEvent.rows[0]?.payload?.contact?.phone,
+      "+7 999 777-66-55",
+      "The history keeps the contacts from the form"
+    );
 
     const shareClientColumn = await bootstrap.query(
       "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='analytics_shares' AND column_name='client_id'"
