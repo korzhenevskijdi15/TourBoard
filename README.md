@@ -28,6 +28,8 @@
 ## Проверки
 
 - `node scripts/check-js-syntax.js` проверяет синтаксис всех JS-файлов и inline-скриптов в HTML.
+- `npm install` в корне ставит инструменты разработки. `npm run format` форматирует весь JS по `.prettierrc.json`, `npm run format:check` проверяет форматирование (это же делает CI).
+- `node scripts/check-format-equivalence.js origin/main` доказывает, что изменённые JS-файлы компилируются в тот же код, что и в `main`. Запускайте её для PR, где должно меняться только форматирование.
 - `cd server && DATABASE_URL=… npm test` запускает все серверные тесты на **пустой** тестовой базе, последним идёт smoke-тест: настоящий сервер поднимается, а страницы и основные API отвечают.
 - `cd extension-tests && npm install && npm test` запускает тесты парсеров расширения.
 

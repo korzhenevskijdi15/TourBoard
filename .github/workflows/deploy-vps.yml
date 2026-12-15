@@ -42,6 +42,10 @@ jobs:
           node-version: 22
       - name: Validate JavaScript syntax (all files and inline HTML scripts)
         run: node scripts/check-js-syntax.js
+      - name: Install development tools
+        run: npm install --no-package-lock --no-audit --no-fund
+      - name: Check JavaScript formatting (Prettier)
+        run: npm run format:check
       - name: Install server dependencies
         working-directory: server
         run: npm install --no-package-lock

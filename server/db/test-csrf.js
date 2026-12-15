@@ -12,7 +12,10 @@ assert.equal(allowedOrigin("http://localhost:8787", options), true);
 assert.equal(allowedOrigin("http://localhost:8787", { ...options, allowLocalhost: false }), false);
 assert.equal(allowedOrigin("https://attacker.example", options), false);
 assert.equal(allowedOrigin("null", options), false);
-assert.equal(requestOrigin({ headers: { origin: "https://tourboard.online", referer: "https://attacker.example/x" } }), "https://tourboard.online");
+assert.equal(
+  requestOrigin({ headers: { origin: "https://tourboard.online", referer: "https://attacker.example/x" } }),
+  "https://tourboard.online"
+);
 assert.equal(requestOrigin({ headers: { referer: "https://tourboard.online/path" } }), "https://tourboard.online");
 assert.equal(validateRequestOrigin({ headers: { origin: "https://tourboard.online" } }, options).allowed, true);
 assert.equal(validateRequestOrigin({ headers: { origin: "https://attacker.example" } }, options).allowed, false);

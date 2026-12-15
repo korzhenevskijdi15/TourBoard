@@ -5,8 +5,8 @@
   "scripts": {
     "check:syntax": "node scripts/check-js-syntax.js",
     "check:equivalence": "node scripts/check-format-equivalence.js",
-    "format": "prettier --write",
-    "format:check": "prettier --check"
+    "format": "prettier --write \"**/*.js\"",
+    "format:check": "prettier --check \"**/*.js\""
   },
   "devDependencies": {
     "esbuild": "0.28.2",

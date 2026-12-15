@@ -24,11 +24,21 @@ assert.match(site, /7 дней бесплатно на тарифе/);
 
 const server = compactSource(path.join(root, "../server.js"));
 assert.match(server, /u\.pathname==="\/api\/public\/trial"/);
-assert.match(server, /creatorNotifications\?\.enqueue\("new_organization"/, "Public trial registration should notify the creator");
+assert.match(
+  server,
+  /creatorNotifications\?\.enqueue\("new_organization"/,
+  "Public trial registration should notify the creator"
+);
 assert.match(server, /Агентство \(Тестовый период\)/);
 assert.match(server, /trial_registry/);
-assert.match(server, /const settings=\{\.\.\.defaultOrganization,companyName:"Моя организация",address:"",website:"",phone:"",telegram:"",whatsapp:"",max:"",vk:"",email,timeZone:DEFAULT_TIME_ZONE\}/, "Public trial organizations must start with blank contact and social profile fields");
+assert.match(
+  server,
+  /const settings=\{\.\.\.defaultOrganization,companyName:"Моя организация",address:"",website:"",phone:"",telegram:"",whatsapp:"",max:"",vk:"",email,timeZone:DEFAULT_TIME_ZONE\}/,
+  "Public trial organizations must start with blank contact and social profile fields"
+);
 assert.match(server, /issueAccountSetupToken\(client,null,id\)/);
 assert.match(server, /u\.pathname==="\/api\/public\/trial\/resend-setup-link"/);
 assert.match(server, /u\.pathname==="\/trial-request"/);
-console.log("Public trial registration tests passed: page scripts, email form, retry link, homepage/pricing CTAs, tariff lookup, trial registry, and account setup token.");
+console.log(
+  "Public trial registration tests passed: page scripts, email form, retry link, homepage/pricing CTAs, tariff lookup, trial registry, and account setup token."
+);

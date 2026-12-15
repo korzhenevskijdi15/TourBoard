@@ -151,7 +151,9 @@ function session(baseUrl) {
     if (setCookie) cookie = setCookie.split(";")[0];
     const text = await response.text();
     let json = null;
-    try { json = JSON.parse(text); } catch {}
+    try {
+      json = JSON.parse(text);
+    } catch {}
     return { status: response.status, type: response.headers.get("content-type") || "", text, json };
   };
 }
@@ -159,7 +161,10 @@ function session(baseUrl) {
 async function expectStatus(request, method, pathname, expected, payload) {
   const result = await request(method, pathname, payload);
   const allowed = Array.isArray(expected) ? expected : [expected];
-  assert.ok(allowed.includes(result.status), `${method} ${pathname}: expected ${allowed.join("/")}, got ${result.status} ${result.text.slice(0, 200)}`);
+  assert.ok(
+    allowed.includes(result.status),
+    `${method} ${pathname}: expected ${allowed.join("/")}, got ${result.status} ${result.text.slice(0, 200)}`
+  );
   return result;
 }
 
@@ -168,8 +173,19 @@ async function runChecks(baseUrl, dbUrl) {
 
   // Public pages answer with HTML.
   const pages = [
-    "/", "/login", "/tariffs", "/tariff-request", "/trial-request", "/privacy", "/payment-terms",
-    "/password-recovery", "/create-password", "/payment-result", "/booking", "/social-templates", "/setup"
+    "/",
+    "/login",
+    "/tariffs",
+    "/tariff-request",
+    "/trial-request",
+    "/privacy",
+    "/payment-terms",
+    "/password-recovery",
+    "/create-password",
+    "/payment-result",
+    "/booking",
+    "/social-templates",
+    "/setup"
   ];
   for (const page of pages) {
     const result = await expectStatus(guest, "GET", page, 200);
@@ -179,7 +195,16 @@ async function runChecks(baseUrl, dbUrl) {
   for (const page of ["/cabinet", "/crm", "/edit"]) await expectStatus(guest, "GET", page, [200, 302, 303]);
 
   // Static files from server/public.
-  for (const file of ["/style.css", "/site.css", "/crm.css", "/cabinet.js", "/client.js", "/crm.js", "/site.js", "/robots.txt"]) {
+  for (const file of [
+    "/style.css",
+    "/site.css",
+    "/crm.css",
+    "/cabinet.js",
+    "/client.js",
+    "/crm.js",
+    "/site.js",
+    "/robots.txt"
+  ]) {
     await expectStatus(guest, "GET", file, 200);
   }
   await expectStatus(guest, "GET", "/no-such-page-" + Date.now(), 404);
@@ -196,12 +221,21 @@ async function runChecks(baseUrl, dbUrl) {
   // Creator: sign in and open the main Creator screens.
   const creator = session(baseUrl);
   const creatorUsername = await creatorLogin(dbUrl);
-  await expectStatus(creator, "POST", "/api/auth/login", 200, { username: creatorUsername, password: CREATOR_PASSWORD });
+  await expectStatus(creator, "POST", "/api/auth/login", 200, {
+    username: creatorUsername,
+    password: CREATOR_PASSWORD
+  });
   const me = await expectStatus(creator, "GET", "/api/auth/me", 200);
   assert.equal(me.json.user.role, "creator");
   for (const route of [
-    "/api/tariffs", "/api/organizations", "/api/creator/orders", "/api/creator/events",
-    "/api/creator/notification-settings", "/api/notifications/unread-count", "/api/notification-deliveries", "/api/settings"
+    "/api/tariffs",
+    "/api/organizations",
+    "/api/creator/orders",
+    "/api/creator/events",
+    "/api/creator/notification-settings",
+    "/api/notifications/unread-count",
+    "/api/notification-deliveries",
+    "/api/settings"
   ]) {
     await expectStatus(creator, "GET", route, 200);
   }
@@ -230,8 +264,16 @@ async function runChecks(baseUrl, dbUrl) {
   const admin = session(baseUrl);
   await expectStatus(admin, "POST", "/api/auth/login", 200, { username: ADMIN_USERNAME, password: ADMIN_PASSWORD });
   for (const route of [
-    "/api/auth/me", "/api/collections", "/api/settings", "/api/organization", "/api/managers",
-    "/api/clients", "/api/crm/access", "/api/organization/notifications", "/api/notifications/unread-count", "/api/extension/branding"
+    "/api/auth/me",
+    "/api/collections",
+    "/api/settings",
+    "/api/organization",
+    "/api/managers",
+    "/api/clients",
+    "/api/crm/access",
+    "/api/organization/notifications",
+    "/api/notifications/unread-count",
+    "/api/extension/branding"
   ]) {
     await expectStatus(admin, "GET", route, 200);
   }
@@ -259,7 +301,10 @@ async function runChecks(baseUrl, dbUrl) {
 
   // Saving a collection opens a CRM deal for the client.
   const deals = await expectStatus(admin, "GET", "/api/crm/deals", 200);
-  assert.ok(deals.json.items.some((deal) => deal.clientId === tourist.id), "a CRM deal is opened for the collection client");
+  assert.ok(
+    deals.json.items.some((deal) => deal.clientId === tourist.id),
+    "a CRM deal is opened for the collection client"
+  );
   await expectStatus(admin, "GET", "/api/crm/clients", 200);
 
   await expectStatus(admin, "POST", "/api/auth/logout", 200, {});
@@ -270,7 +315,9 @@ async function creatorLogin(dbUrl) {
   const client = new Client({ connectionString: dbUrl });
   await client.connect();
   try {
-    const result = await client.query("SELECT payload->>'username' AS username FROM users WHERE role='creator' LIMIT 1");
+    const result = await client.query(
+      "SELECT payload->>'username' AS username FROM users WHERE role='creator' LIMIT 1"
+    );
     assert.ok(result.rows[0], "the Creator account is provisioned on start");
     return result.rows[0].username;
   } finally {
@@ -279,7 +326,11 @@ async function creatorLogin(dbUrl) {
 }
 
 main()
-  .then(() => console.log("Smoke test passed: server starts, public pages, static files, Creator, administrator, collections and CRM routes answer."))
+  .then(() =>
+    console.log(
+      "Smoke test passed: server starts, public pages, static files, Creator, administrator, collections and CRM routes answer."
+    )
+  )
   .catch((error) => {
     console.error(error);
     process.exit(1);

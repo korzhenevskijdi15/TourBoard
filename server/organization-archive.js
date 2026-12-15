@@ -6,7 +6,7 @@ const crcTable = (() => {
   const table = new Uint32Array(256);
   for (let n = 0; n < 256; n++) {
     let c = n;
-    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
     table[n] = c >>> 0;
   }
   return table;
@@ -29,13 +29,16 @@ function dosDateTime(date = new Date()) {
 function createZip(entries, options = {}) {
   if (!Array.isArray(entries) || !entries.length) throw new Error("ZIP archive requires at least one file");
   const maxBytes = Number(options.maxBytes || 512 * 1024 * 1024);
-  const localParts = [], centralParts = [];
-  let offset = 0, totalUncompressed = 0;
+  const localParts = [],
+    centralParts = [];
+  let offset = 0,
+    totalUncompressed = 0;
   const stamp = dosDateTime(options.date || new Date());
 
   for (const entry of entries) {
     const name = String(entry.name || "");
-    if (!name || name.includes("..") || name.startsWith("/") || name.includes("\\\\")) throw new Error("Invalid ZIP entry name");
+    if (!name || name.includes("..") || name.startsWith("/") || name.includes("\\\\"))
+      throw new Error("Invalid ZIP entry name");
     const nameBytes = Buffer.from(name, "utf8");
     const data = Buffer.isBuffer(entry.content) ? entry.content : Buffer.from(String(entry.content ?? ""), "utf8");
     totalUncompressed += data.length;

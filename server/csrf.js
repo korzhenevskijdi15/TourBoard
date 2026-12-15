@@ -3,11 +3,17 @@
 function allowedOrigin(origin, options = {}) {
   if (!origin || origin === "null") return false;
   let parsed;
-  try { parsed = new URL(origin); } catch { return false; }
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
   const normalized = parsed.origin;
   const publicUrl = String(options.publicUrl || "").trim();
   if (publicUrl) {
-    try { if (normalized === new URL(publicUrl).origin) return true; } catch {}
+    try {
+      if (normalized === new URL(publicUrl).origin) return true;
+    } catch {}
   }
   if (/^chrome-extension:\/\/[a-p]{32}$/.test(origin)) return true;
   if (options.allowLocalhost === true && /^http:\/\/(?:localhost|127\.0\.0\.1):8787$/.test(origin)) return true;
@@ -19,7 +25,11 @@ function requestOrigin(req) {
   if (origin) return origin;
   const referer = String(req?.headers?.referer || "").trim();
   if (!referer) return "";
-  try { return new URL(referer).origin; } catch { return "invalid"; }
+  try {
+    return new URL(referer).origin;
+  } catch {
+    return "invalid";
+  }
 }
 
 function validateRequestOrigin(req, options = {}) {

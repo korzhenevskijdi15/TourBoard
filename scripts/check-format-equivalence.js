@@ -15,7 +15,13 @@ const base = process.argv[2] || "origin/main";
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
 function compact(source, file) {
-  return transformSync(source, { minifyWhitespace: true, loader: "js", charset: "utf8", legalComments: "none", sourcefile: file }).code;
+  return transformSync(source, {
+    minifyWhitespace: true,
+    loader: "js",
+    charset: "utf8",
+    legalComments: "none",
+    sourcefile: file
+  }).code;
 }
 
 const changed = git("diff", "--name-only", "--diff-filter=M", base, "--", "*.js").split("\n").filter(Boolean);
@@ -28,12 +34,18 @@ for (const file of changed) {
   if (a !== b) {
     let index = 0;
     while (index < a.length && a[index] === b[index]) index += 1;
-    differing.push(`${file}\n  before: …${a.slice(Math.max(0, index - 60), index + 80)}…\n  after:  …${b.slice(Math.max(0, index - 60), index + 80)}…`);
+    differing.push(
+      `${file}\n  before: …${a.slice(Math.max(0, index - 60), index + 80)}…\n  after:  …${b.slice(Math.max(0, index - 60), index + 80)}…`
+    );
   }
 }
 
 if (differing.length) {
-  console.error(`Code differs from ${base} beyond formatting in ${differing.length} file(s):\n\n` + differing.join("\n\n"));
+  console.error(
+    `Code differs from ${base} beyond formatting in ${differing.length} file(s):\n\n` + differing.join("\n\n")
+  );
   process.exit(1);
 }
-console.log(`Formatting-only change confirmed: ${changed.length} modified JS file(s) compile to identical code as ${base}.`);
+console.log(
+  `Formatting-only change confirmed: ${changed.length} modified JS file(s) compile to identical code as ${base}.`
+);

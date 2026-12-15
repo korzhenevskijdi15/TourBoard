@@ -22,14 +22,19 @@ function unzipEntries(buffer) {
   return entries;
 }
 
-const workbook = createCreatorEventsXlsx([{
-  occurred_at: "2026-12-01T10:00:00.000Z",
-  organization_name: "Тур & Отдых",
-  event_type: "organization_access_updated",
-  description: "Изменён тариф",
-  actor_name: "Создатель",
-  payload: { tariffId: "tariff_1", reason: "Проверка & тест" }
-}], new Date("2026-12-01T10:00:00Z"));
+const workbook = createCreatorEventsXlsx(
+  [
+    {
+      occurred_at: "2026-12-01T10:00:00.000Z",
+      organization_name: "Тур & Отдых",
+      event_type: "organization_access_updated",
+      description: "Изменён тариф",
+      actor_name: "Создатель",
+      payload: { tariffId: "tariff_1", reason: "Проверка & тест" }
+    }
+  ],
+  new Date("2026-12-01T10:00:00Z")
+);
 assert.equal(workbook.readUInt32LE(0), 0x04034b50);
 const entries = unzipEntries(workbook);
 assert.ok(entries.has("[Content_Types].xml"));

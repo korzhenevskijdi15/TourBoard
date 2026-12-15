@@ -2,17 +2,28 @@
 
 const crypto = require("crypto");
 
-function makeId(prefix) { return prefix + "_" + crypto.randomBytes(12).toString("hex"); }
+function makeId(prefix) {
+  return prefix + "_" + crypto.randomBytes(12).toString("hex");
+}
 
 // Records a collection sent to a client (by email or by a tracked messenger link) in the CRM.
 // The newest open deal of the recipient gets the collection link and, if it is still a new lead,
 // moves to "collection_sent" (ТЗ v1.5, раздел 6). Without an open deal a new deal is created
 // for the client, with the author of the collection as the responsible manager.
-async function recordCollectionSent(pool, { organizationId, clientId, shareId, collectionId, title, actorId, recipient, sentAt, channel, managerId }) {
+async function recordCollectionSent(
+  pool,
+  { organizationId, clientId, shareId, collectionId, title, actorId, recipient, sentAt, channel, managerId }
+) {
   const sentAtIso = sentAt || new Date().toISOString();
   const collectionTitle = String(title || "Подборка").slice(0, 300);
   const sendChannel = String(channel || "email").slice(0, 40);
-  const eventPayload = { collectionId, title: collectionTitle, sentAt: sentAtIso, channel: sendChannel, recipient: recipient || null };
+  const eventPayload = {
+    collectionId,
+    title: collectionTitle,
+    sentAt: sentAtIso,
+    channel: sendChannel,
+    recipient: recipient || null
+  };
   const db = await pool.connect();
   try {
     await db.query("BEGIN");
@@ -24,7 +35,10 @@ async function recordCollectionSent(pool, { organizationId, clientId, shareId, c
     if (!deal.rowCount) {
       let responsible = managerId ? String(managerId) : null;
       if (responsible) {
-        const manager = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE", [responsible, organizationId]);
+        const manager = await db.query(
+          "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
+          [responsible, organizationId]
+        );
         if (!manager.rowCount) responsible = null;
       }
       const dealId = makeId("crm_deal");
@@ -34,26 +48,55 @@ async function recordCollectionSent(pool, { organizationId, clientId, shareId, c
       );
       await db.query(
         "INSERT INTO crm_events(id,organization_id,deal_id,client_id,share_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,$5,'deal_created',$6,'system',$7::jsonb)",
-        [makeId("crm_event"), organizationId, dealId, clientId, shareId, actorId, JSON.stringify({ trigger: "collection_sent", collectionId, title: collectionTitle, managerId: responsible })]
+        [
+          makeId("crm_event"),
+          organizationId,
+          dealId,
+          clientId,
+          shareId,
+          actorId,
+          JSON.stringify({ trigger: "collection_sent", collectionId, title: collectionTitle, managerId: responsible })
+        ]
       );
       deal.rows = inserted.rows;
       created = true;
     }
     const row = deal.rows[0];
     // The link made when the collection was saved gets its share; otherwise a new link is added.
-    const savedLink = collectionId ? await db.query(
-      "UPDATE crm_deal_collections SET share_id=$1,sent_at=$2,channel=$3,title_snapshot=$4,updated_at=NOW() WHERE deal_id=$5 AND organization_id=$6 AND collection_id=$7 AND share_id IS NULL RETURNING id",
-      [shareId, sentAtIso, sendChannel, collectionTitle, row.id, organizationId, collectionId]
-    ) : { rowCount: 0 };
+    const savedLink = collectionId
+      ? await db.query(
+          "UPDATE crm_deal_collections SET share_id=$1,sent_at=$2,channel=$3,title_snapshot=$4,updated_at=NOW() WHERE deal_id=$5 AND organization_id=$6 AND collection_id=$7 AND share_id IS NULL RETURNING id",
+          [shareId, sentAtIso, sendChannel, collectionTitle, row.id, organizationId, collectionId]
+        )
+      : { rowCount: 0 };
     if (!savedLink.rowCount) {
       await db.query(
         "INSERT INTO crm_deal_collections(id,organization_id,deal_id,client_id,share_id,collection_id,title_snapshot,sent_at,channel) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(deal_id,share_id) DO UPDATE SET sent_at=EXCLUDED.sent_at,channel=EXCLUDED.channel,title_snapshot=EXCLUDED.title_snapshot,updated_at=NOW()",
-        [makeId("crm_collection"), organizationId, row.id, clientId, shareId, collectionId, collectionTitle, sentAtIso, sendChannel]
+        [
+          makeId("crm_collection"),
+          organizationId,
+          row.id,
+          clientId,
+          shareId,
+          collectionId,
+          collectionTitle,
+          sentAtIso,
+          sendChannel
+        ]
       );
     }
     await db.query(
       "INSERT INTO crm_events(id,organization_id,deal_id,client_id,share_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,$5,'collection_sent',$6,$7,$8::jsonb)",
-      [makeId("crm_event"), organizationId, row.id, clientId, shareId, actorId, sendChannel, JSON.stringify(eventPayload)]
+      [
+        makeId("crm_event"),
+        organizationId,
+        row.id,
+        clientId,
+        shareId,
+        actorId,
+        sendChannel,
+        JSON.stringify(eventPayload)
+      ]
     );
     let stageChanged = false;
     // Sending a collection moves a new lead to "collection_sent".
@@ -66,12 +109,26 @@ async function recordCollectionSent(pool, { organizationId, clientId, shareId, c
         stageChanged = true;
         await db.query(
           "INSERT INTO crm_events(id,organization_id,deal_id,client_id,share_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,$5,'deal_stage_changed',$6,'system',$7::jsonb)",
-          [makeId("crm_event"), organizationId, row.id, clientId, shareId, actorId, JSON.stringify({
-            previousStage: "new_lead", newStage: "collection_sent", reason: sendChannel === "email" ? "Подборка отправлена по email" : "Подборка отправлена ссылкой",
-            trigger: "collection_" + sendChannel, channel: sendChannel, version: updated.rows[0].version,
-            saleAmount: row.sale_amount == null ? null : Number(row.sale_amount),
-            managerId: row.manager_id || null, source: row.source || null, destination: row.destination || null
-          })]
+          [
+            makeId("crm_event"),
+            organizationId,
+            row.id,
+            clientId,
+            shareId,
+            actorId,
+            JSON.stringify({
+              previousStage: "new_lead",
+              newStage: "collection_sent",
+              reason: sendChannel === "email" ? "Подборка отправлена по email" : "Подборка отправлена ссылкой",
+              trigger: "collection_" + sendChannel,
+              channel: sendChannel,
+              version: updated.rows[0].version,
+              saleAmount: row.sale_amount == null ? null : Number(row.sale_amount),
+              managerId: row.manager_id || null,
+              source: row.source || null,
+              destination: row.destination || null
+            })
+          ]
         );
       }
     }
@@ -94,7 +151,9 @@ async function recordCollectionSaved(pool, { organizationId, clientId, collectio
   try {
     await db.query("BEGIN");
     // One deal per client at a time: serialize saves of the same client.
-    await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", ["crm-client-deal:" + organizationId + ":" + clientId]);
+    await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+      "crm-client-deal:" + organizationId + ":" + clientId
+    ]);
     const open = await db.query(
       "SELECT id FROM crm_deals WHERE organization_id=$1 AND client_id=$2 AND stage NOT IN ('completed','refused') ORDER BY updated_at DESC LIMIT 1 FOR UPDATE",
       [organizationId, clientId]
@@ -104,7 +163,10 @@ async function recordCollectionSaved(pool, { organizationId, clientId, collectio
     if (!dealId) {
       let responsible = managerId ? String(managerId) : null;
       if (responsible) {
-        const manager = await db.query("SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE", [responsible, organizationId]);
+        const manager = await db.query(
+          "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
+          [responsible, organizationId]
+        );
         if (!manager.rowCount) responsible = null;
       }
       dealId = makeId("crm_deal");
@@ -114,7 +176,14 @@ async function recordCollectionSaved(pool, { organizationId, clientId, collectio
       );
       await db.query(
         "INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'deal_created',$5,'system',$6::jsonb)",
-        [makeId("crm_event"), organizationId, dealId, clientId, actorId || null, JSON.stringify({ trigger: "collection_saved", collectionId, title: collectionTitle, managerId: responsible })]
+        [
+          makeId("crm_event"),
+          organizationId,
+          dealId,
+          clientId,
+          actorId || null,
+          JSON.stringify({ trigger: "collection_saved", collectionId, title: collectionTitle, managerId: responsible })
+        ]
       );
       created = true;
     }
@@ -130,12 +199,21 @@ async function recordCollectionSaved(pool, { organizationId, clientId, collectio
       );
       await db.query(
         "INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'collection_saved',$5,'system',$6::jsonb)",
-        [makeId("crm_event"), organizationId, dealId, clientId, actorId || null, JSON.stringify({ collectionId, title: collectionTitle })]
+        [
+          makeId("crm_event"),
+          organizationId,
+          dealId,
+          clientId,
+          actorId || null,
+          JSON.stringify({ collectionId, title: collectionTitle })
+        ]
       );
       attached = true;
     } else {
-      await db.query("UPDATE crm_deal_collections SET title_snapshot=$1,updated_at=NOW() WHERE deal_id=$2 AND organization_id=$3 AND collection_id=$4",
-        [collectionTitle, dealId, organizationId, collectionId]);
+      await db.query(
+        "UPDATE crm_deal_collections SET title_snapshot=$1,updated_at=NOW() WHERE deal_id=$2 AND organization_id=$3 AND collection_id=$4",
+        [collectionTitle, dealId, organizationId, collectionId]
+      );
     }
     await db.query("COMMIT");
     return { dealId, created, attached };
