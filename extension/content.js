@@ -315,6 +315,9 @@
         priceRoot?.querySelector(".resultCost-finalArea .resultCost-final.ng-binding span.ng-binding") ||
         priceRoot?.querySelector(".resultCost-finalArea .resultCost-final.ng-binding") ||
         priceRoot?.querySelector(".resultCost-finalArea .resultCost-final") ||
+        // Новая вёрстка (декабрь 2026): <div class="resultCost"><span ng-bind="vm.costText">242 280</span> р.</div>
+        priceRoot?.querySelector('.resultCost [ng-bind="vm.costText"]') ||
+        priceRoot?.querySelector(".resultCost") ||
         node.querySelector?.(".resultCost-finalArea .resultCost-final,.ksbDiscountPrice-finalValue");
       return textOf(amount);
     };

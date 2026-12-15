@@ -343,6 +343,33 @@ module.exports = [
     ]
   },
   {
+    name: "alean: кабинет агента, новая вёрстка цены (декабрь 2026)",
+    url: "https://www.alean.ru/agency/hotels/rossiya/respublika_krym/evpatoriya_gorodskoy_okrug/evpatoriya/zolotoy_bereg_sanatoriy/",
+    fixture: "alean-agency-hotel.html",
+    buttons: 1,
+    offers: [
+      {
+        expect: {
+          source: "Алеан",
+          hotel: "«Золотой берег» санаторий",
+          location: "Россия, Республика Крым, г. Евпатория, ул. Маяковского, д. 2",
+          price: "242 280",
+          currency: "RUB",
+          date: "01.08.2027",
+          endDate: "13.08.2027",
+          nights: "12",
+          adults: "2",
+          children: "1",
+          childAges: ["10 лет"],
+          room: "Улучшенный 2-местный 1-комнатный (без балкона)",
+          meal: "Завтрак + Обед + Ужин / Лечение",
+          image:
+            "https://uploads2.stells.info/4As_RH89cRtMjmAi1tTzk-BU85s=/952x600/jpg/b/b2/bb2746d71ef5c264688450f14ab7b29a.jpg"
+        }
+      }
+    ]
+  },
+  {
     name: "alean: тур с перелётом",
     url: "https://www.alean.ru/hotels/gamma/?adults=2",
     fixture: "alean-hotel.html",
