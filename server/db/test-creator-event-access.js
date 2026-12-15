@@ -1,12 +1,12 @@
 "use strict";
-const { compactSource } = require("./source-text");
+const { compactSource, compactServerSource } = require("./source-text");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const root = path.join(__dirname, "..");
 const client = compactSource(path.join(root, "public/cabinet.js"));
-const server = compactSource(path.join(root, "server.js"));
+const server = compactServerSource();
 const html = fs.readFileSync(path.join(root, "public/cabinet.html"), "utf8");
 assert.doesNotThrow(() => new vm.Script(client), "Cabinet client script must parse");
 assert.doesNotThrow(() => new vm.Script(server), "Server script must parse");

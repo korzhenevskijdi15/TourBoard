@@ -1,0 +1,363 @@
+"use strict";
+
+// Вход, выход, первичная настройка, восстановление пароля, создание пароля по ссылке и смена логина и пароля.
+// Маршруты перенесены из server.js без изменений; зависимости приходят из контекста сервера.
+
+const crypto = require("crypto");
+const { hashAccountSetupToken } = require("../order-provisioning");
+const { organizationAccessState } = require("../subscription-access");
+
+const { NOT_HANDLED } = require("./not-handled");
+
+function createAuthRoutes(context) {
+  return async function handleAuthRoute(req, res, u, db) {
+    const {
+      PASSWORD_RESET_CODE_TTL,
+      PASSWORD_RESET_TOKEN_TTL,
+      body,
+      cleanupPasswordResets,
+      clearSession,
+      currentUser,
+      defaultOrganization,
+      mailFrom,
+      migrateLegacy,
+      passwordHash,
+      passwordResetCodes,
+      passwordResetRequests,
+      passwordResetTokens,
+      passwordValid,
+      passwordVerify,
+      personalKeys,
+      pgStore,
+      read,
+      requireUser,
+      resetEmailFor,
+      resetMailTransport,
+      safeUser,
+      send,
+      sessions,
+      setSession,
+      validateUsername,
+      write
+    } = context;
+    if (req.method === "GET" && u.pathname === "/api/auth/status")
+      return send(res, 200, {
+        setupRequired:
+          !Object.values(db.users || {}).some((x) => x.role === "admin") &&
+          !Object.values(db.users || {}).some((x) => x.role === "creator")
+      });
+    if (req.method === "POST" && u.pathname === "/api/auth/setup") {
+      try {
+        const input = await body(req);
+        if (Object.values(db.users || {}).some((x) => x.role === "admin"))
+          return send(res, 409, { error: "Администратор уже создан. Войдите в систему." });
+        if (Object.values(db.users || {}).some((x) => x.role === "creator"))
+          return send(res, 403, {
+            error: "Первого администратора создаёт пользователь «Создатель». Войдите под его учётной записью."
+          });
+        if (!validateUsername(input.username))
+          return send(res, 400, { error: "Логин: 3–40 символов или корректный Email" });
+        if (!passwordValid(input.password))
+          return send(res, 400, { error: "Пароль должен содержать не менее 10 символов" });
+        db.users = db.users || {};
+        const id = "admin";
+        const user = {
+          id,
+          username: input.username.toLowerCase(),
+          passwordHash: await passwordHash(input.password),
+          role: "admin",
+          managerId: null,
+          adminId: null,
+          organizationId: id,
+          name: String(input.name || "Администратор")
+            .trim()
+            .slice(0, 150),
+          settings: {
+            ...Object.fromEntries(personalKeys.map((k) => [k, db.settings?.[k] ?? defaultOrganization[k] ?? ""])),
+            name: String(input.name || db.settings?.name || "").trim()
+          },
+          createdAt: new Date().toISOString()
+        };
+        if (Object.values(db.users).some((x) => x.username === user.username))
+          return send(res, 409, { error: "Такой логин уже существует" });
+        db.users[id] = user;
+        migrateLegacy(db, id);
+        write(db);
+        setSession(res, user);
+        return send(res, 201, { user: safeUser(user) });
+      } catch (e) {
+        return send(res, 400, { error: e.message });
+      }
+    }
+    if (req.method === "POST" && u.pathname === "/api/auth/password-reset/request") {
+      try {
+        cleanupPasswordResets();
+        const input = await body(req),
+          username = String(input.username || "")
+            .trim()
+            .toLowerCase(),
+          email = String(input.email || "")
+            .trim()
+            .toLowerCase();
+        if (!validateUsername(username) || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+          return send(res, 200, {
+            ok: true,
+            message: "Если данные совпадают с настройками учётной записи, код отправлен на указанную почту."
+          });
+        const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "")
+            .split(",")[0]
+            .trim(),
+          requestKey = ip + ":" + username;
+        if ((passwordResetRequests.get(requestKey) || 0) > Date.now())
+          return send(res, 429, { error: "Повторно запросить код можно через минуту." });
+        passwordResetRequests.set(requestKey, Date.now() + 60 * 1000);
+        const user = Object.values(db.users || {}).find((x) => x.username === username && !x.disabled),
+          storedEmail = user ? resetEmailFor(db, user) : "";
+        if (user && storedEmail && storedEmail === email) {
+          const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0"),
+            key = user.id;
+          const resetRecord = {
+            codeHash: crypto.createHash("sha256").update(code).digest("hex"),
+            expiresAt: Date.now() + PASSWORD_RESET_CODE_TTL,
+            attempts: 0
+          };
+          passwordResetCodes.set(key, resetRecord);
+          setTimeout(() => {
+            if (passwordResetCodes.get(key) === resetRecord) passwordResetCodes.delete(key);
+          }, PASSWORD_RESET_CODE_TTL);
+          for (const [token, value] of passwordResetTokens)
+            if (value.userId === user.id) passwordResetTokens.delete(token);
+          const transport = resetMailTransport("info"),
+            from = mailFrom("info");
+          const html =
+            '<div style="font-family:Arial,sans-serif;color:#20344d;max-width:560px;margin:auto"><h2 style="color:#1769b2">Восстановление пароля TourBoard</h2><p>Код для восстановления пароля:</p><div style="font-size:32px;font-weight:700;letter-spacing:8px;padding:16px 20px;background:#f1f6fc;border-radius:10px;text-align:center">' +
+            code +
+            "</div><p>Код действует 3 минуты. Если вы не запрашивали восстановление пароля, просто проигнорируйте это письмо.</p></div>";
+          await transport.sendMail({
+            from,
+            to: storedEmail,
+            subject: "Код восстановления пароля TourBoard",
+            html,
+            text: "Код восстановления пароля TourBoard: " + code + "\nКод действует 3 минуты."
+          });
+        }
+        return send(res, 200, {
+          ok: true,
+          message: "Если данные совпадают с настройками учётной записи, код отправлен на указанную почту."
+        });
+      } catch (e) {
+        console.error("Password reset email error:", e.code || "", e.message);
+        return send(res, 503, {
+          error: "Не удалось отправить письмо. Попробуйте позже или обратитесь к администратору."
+        });
+      }
+    }
+    if (req.method === "POST" && u.pathname === "/api/auth/password-reset/verify") {
+      try {
+        cleanupPasswordResets();
+        const input = await body(req),
+          username = String(input.username || "")
+            .trim()
+            .toLowerCase(),
+          code = String(input.code || "").trim();
+        const user = Object.values(db.users || {}).find((x) => x.username === username && !x.disabled),
+          record = user ? passwordResetCodes.get(user.id) : null;
+        if (!record || record.expiresAt <= Date.now() || !/^[0-9]{6}$/.test(code)) {
+          if (record && record.expiresAt <= Date.now()) passwordResetCodes.delete(user.id);
+          return send(res, 400, { error: "Код неверный или срок его действия истёк. Запросите новый код." });
+        }
+        record.attempts++;
+        const supplied = crypto.createHash("sha256").update(code).digest("hex"),
+          a = Buffer.from(supplied, "hex"),
+          b = Buffer.from(record.codeHash, "hex");
+        if (record.attempts > 5 || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+          if (record.attempts >= 5) passwordResetCodes.delete(user.id);
+          return send(res, 400, { error: "Код неверный или срок его действия истёк. Запросите новый код." });
+        }
+        passwordResetCodes.delete(user.id);
+        const resetToken = crypto.randomBytes(32).toString("hex");
+        const grant = { userId: user.id, expiresAt: Date.now() + PASSWORD_RESET_TOKEN_TTL };
+        passwordResetTokens.set(resetToken, grant);
+        setTimeout(() => {
+          if (passwordResetTokens.get(resetToken) === grant) passwordResetTokens.delete(resetToken);
+        }, PASSWORD_RESET_TOKEN_TTL);
+        return send(res, 200, { ok: true, resetToken });
+      } catch (e) {
+        return send(res, 400, { error: "Не удалось проверить код" });
+      }
+    }
+    if (req.method === "POST" && u.pathname === "/api/auth/password-reset/complete") {
+      try {
+        cleanupPasswordResets();
+        const input = await body(req),
+          token = String(input.resetToken || ""),
+          password = String(input.password || ""),
+          confirmation = String(input.confirmPassword || ""),
+          grant = passwordResetTokens.get(token);
+        if (!grant || grant.expiresAt <= Date.now())
+          return send(res, 400, { error: "Сеанс восстановления истёк. Запросите новый код." });
+        if (!passwordValid(password)) return send(res, 400, { error: "Пароль должен содержать не менее 10 символов" });
+        if (password !== confirmation) return send(res, 400, { error: "Пароли не совпадают" });
+        const user = db.users?.[grant.userId];
+        if (!user || user.disabled) {
+          passwordResetTokens.delete(token);
+          return send(res, 400, { error: "Учётная запись недоступна" });
+        }
+        user.passwordHash = await passwordHash(password);
+        passwordResetTokens.delete(token);
+        passwordResetCodes.delete(user.id);
+        for (const [sessionToken, session] of sessions) if (session.userId === user.id) sessions.delete(sessionToken);
+        write(db);
+        return send(res, 200, { ok: true, message: "Пароль успешно изменён. Теперь можно войти." });
+      } catch (e) {
+        return send(res, 400, { error: e.message || "Не удалось изменить пароль" });
+      }
+    }
+    if (req.method === "POST" && u.pathname === "/api/auth/account-setup/complete") {
+      let client = null,
+        transactionOpen = false;
+      try {
+        const input = await body(req),
+          token = String(input.token || ""),
+          newPassword = String(input.password || ""),
+          confirmPassword = String(input.confirmPassword || ""),
+          tokenHash = hashAccountSetupToken(token);
+        if (!tokenHash) return send(res, 400, { error: "Ссылка недействительна или повреждена." });
+        if (!passwordValid(newPassword))
+          return send(res, 400, { error: "Пароль должен содержать не менее 10 символов" });
+        if (newPassword !== confirmPassword) return send(res, 400, { error: "Пароли не совпадают" });
+        client = await pgStore.pool.connect();
+        await client.query("BEGIN");
+        transactionOpen = true;
+        const found = await client.query(
+          "SELECT id,user_id,expires_at FROM account_setup_tokens WHERE token_hash=$1 AND used_at IS NULL AND expires_at>NOW() FOR UPDATE",
+          [tokenHash]
+        );
+        if (!found.rowCount) {
+          await client.query("ROLLBACK");
+          transactionOpen = false;
+          return send(res, 400, {
+            error: "Ссылка уже использована или срок её действия истёк. Попросите Создателя отправить новую."
+          });
+        }
+        const db = read(),
+          account = db.users?.[found.rows[0].user_id];
+        if (!account || account.disabled) {
+          await client.query("ROLLBACK");
+          transactionOpen = false;
+          return send(res, 400, { error: "Учётная запись недоступна" });
+        }
+        if (account.passwordHash) {
+          await client.query("UPDATE account_setup_tokens SET used_at=NOW() WHERE user_id=$1 AND used_at IS NULL", [
+            account.id
+          ]);
+          await client.query("COMMIT");
+          transactionOpen = false;
+          return send(res, 409, { error: "Пароль для этой учётной записи уже создан. Войдите в TourBoard." });
+        }
+        account.passwordHash = await passwordHash(newPassword);
+        write(db);
+        await context.pendingDbWrite;
+        await client.query("UPDATE account_setup_tokens SET used_at=NOW() WHERE user_id=$1 AND used_at IS NULL", [
+          account.id
+        ]);
+        await client.query("COMMIT");
+        transactionOpen = false;
+        return send(res, 200, { ok: true, message: "Пароль создан. Теперь можно войти в личный кабинет." });
+      } catch (error) {
+        if (client && transactionOpen) await client.query("ROLLBACK").catch(() => {});
+        console.error("Account setup completion error:", error.message);
+        return send(res, 400, { error: error.message || "Не удалось создать пароль" });
+      } finally {
+        if (client) client.release();
+      }
+    }
+    if (req.method === "POST" && u.pathname === "/api/auth/login") {
+      try {
+        const input = await body(req),
+          username = String(input.username || "")
+            .trim()
+            .toLowerCase(),
+          user = Object.values(db.users || {}).find((x) => x.username === username);
+        if (!user || user.disabled || !(await passwordVerify(String(input.password || ""), user.passwordHash)))
+          return send(res, 401, { error: "Неверный логин или пароль" });
+        setSession(res, user);
+        return send(res, 200, { user: safeUser(user) });
+      } catch (e) {
+        return send(res, 400, { error: e.message });
+      }
+    }
+    if (req.method === "POST" && u.pathname === "/api/auth/logout") {
+      clearSession(req, res);
+      return send(res, 200, { ok: true });
+    }
+    if (req.method === "GET" && u.pathname === "/api/auth/me") {
+      const user = currentUser(req);
+      return user
+        ? send(res, 200, { user: safeUser(user), access: organizationAccessState(db, user) })
+        : send(res, 401, { error: "Не авторизован" });
+    }
+    if (req.method === "POST" && u.pathname === "/api/account") {
+      const user = requireUser(req, res);
+      if (!user) return;
+      if (user.role !== "creator") return send(res, 403, { error: "Изменять логин и пароль может только Создатель" });
+      try {
+        const input = await body(req),
+          currentPassword = String(input.currentPassword || ""),
+          username = String(input.username || "")
+            .trim()
+            .toLowerCase(),
+          newPassword = String(input.newPassword || "");
+        if (!(await passwordVerify(currentPassword, user.passwordHash)))
+          return send(res, 401, { error: "Текущий пароль указан неверно" });
+        if (!validateUsername(username)) return send(res, 400, { error: "Логин: 3–40 символов или корректный Email" });
+        if (Object.values(db.users || {}).some((x) => x.id !== user.id && x.username === username))
+          return send(res, 409, { error: "Такой логин уже существует" });
+        if (newPassword && !passwordValid(newPassword))
+          return send(res, 400, { error: "Новый пароль должен содержать не менее 10 символов" });
+        const stored = db.users[user.id];
+        stored.username = username;
+        if (newPassword) stored.passwordHash = await passwordHash(newPassword);
+        write(db);
+        for (const [token, session] of sessions) {
+          if (session.userId === user.id) sessions.delete(token);
+        }
+        setSession(res, stored);
+        return send(res, 200, { ok: true, user: safeUser(stored) });
+      } catch (e) {
+        return send(res, 400, { error: e.message });
+      }
+    }
+    if (req.method === "POST" && u.pathname === "/api/account/password") {
+      const user = requireUser(req, res);
+      if (!user) return;
+      if (user.role === "creator")
+        return send(res, 403, { error: "Для Создателя изменение пароля доступно в настройках учётной записи" });
+      try {
+        const input = await body(req),
+          currentPassword = String(input.currentPassword || ""),
+          newPassword = String(input.newPassword || ""),
+          confirmPassword = String(input.confirmPassword || "");
+        if (!(await passwordVerify(currentPassword, user.passwordHash)))
+          return send(res, 401, { error: "Текущий пароль указан неверно" });
+        if (!passwordValid(newPassword))
+          return send(res, 400, { error: "Новый пароль должен содержать от 10 до 200 символов" });
+        if (newPassword !== confirmPassword) return send(res, 400, { error: "Новые пароли не совпадают" });
+        const stored = db.users?.[user.id];
+        if (!stored) return send(res, 404, { error: "Пользователь не найден" });
+        stored.passwordHash = await passwordHash(newPassword);
+        write(db);
+        for (const [token, session] of sessions) {
+          if (session.userId === user.id) sessions.delete(token);
+        }
+        setSession(res, stored);
+        return send(res, 200, { ok: true });
+      } catch (e) {
+        return send(res, 400, { error: e.message });
+      }
+    }
+    return NOT_HANDLED;
+  };
+}
+
+module.exports = { createAuthRoutes };
