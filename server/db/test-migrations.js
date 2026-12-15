@@ -1358,7 +1358,11 @@ async function main() {
       "SELECT payload FROM crm_events WHERE deal_id=$1 AND type='request_repeated'",
       [anchorDeal]
     );
-    assert.equal(anchorEvent.rows[0]?.payload?.contact?.phone, "+7 999 777-66-55", "The history keeps the contacts from the form");
+    assert.equal(
+      anchorEvent.rows[0]?.payload?.contact?.phone,
+      "+7 999 777-66-55",
+      "The history keeps the contacts from the form"
+    );
 
     const shareClientColumn = await bootstrap.query(
       "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='analytics_shares' AND column_name='client_id'"
