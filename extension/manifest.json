@@ -40,7 +40,8 @@
         "https://tourvisor.ru/*",
         "https://www.tourvisor.ru/*",
         "http://tourvisor.ru/*",
-        "http://www.tourvisor.ru/*"
+        "http://www.tourvisor.ru/*",
+        "https://pro.tourvisor.ru/*"
       ],
       "js": [
         "shared.js",

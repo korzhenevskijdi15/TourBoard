@@ -13,6 +13,7 @@ const SITES = new Set([
   "bagtravels.ru",
   "multitour.ru",
   "tourvisor.ru",
+  "pro.tourvisor.ru",
   "ostrovok.ru",
   "anextour.ru",
   "tuionline.ru",
