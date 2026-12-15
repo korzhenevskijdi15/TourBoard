@@ -2,6 +2,47 @@
 
 const crypto = require("crypto");
 const { createCrmExtendedHandler } = require("./extended-routes");
+const { offerPriceKopecks } = require("./worker");
+
+// Fields of a collection variant that the deal card can copy into the tour.
+const OFFER_FIELDS = [
+  "hotel",
+  "name",
+  "stars",
+  "location",
+  "destination",
+  "date",
+  "dateFrom",
+  "nights",
+  "meal",
+  "room",
+  "tariff",
+  "departureCity",
+  "flightIncluded",
+  "adults",
+  "children",
+  "childAges",
+  "price",
+  "discountPercent",
+  "currency",
+  "cancellation",
+  "sourceUrl",
+  "descriptionLink"
+];
+function collectionOffers(payload) {
+  const offers = Array.isArray(payload?.offers) ? payload.offers : [];
+  return offers.slice(0, 100).map((offer, index) => {
+    const source = offer && typeof offer === "object" ? offer : {};
+    const out = { index };
+    for (const key of OFFER_FIELDS) {
+      const value = source[key];
+      if (value == null || value === "") continue;
+      out[key] = typeof value === "string" ? value.slice(0, 500) : value;
+    }
+    out.priceKopecks = offerPriceKopecks(source);
+    return out;
+  });
+}
 
 const PURCHASE_STAGES = new Set(["booking", "payment", "awaiting_departure", "completed"]);
 // A tour without a flight skips «Ожидает вылета»: full customer payment completes the deal.
@@ -798,7 +839,17 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
           updatedAt: row.updated_at,
           tour: tour.rows[0] ? { snapshot: tour.rows[0].snapshot, copiedAt: tour.rows[0].copied_at } : null,
           hasFlight: tour.rows[0] ? tourHasFlight(jsonObject(tour.rows[0].snapshot)) : null,
-          collections: collections.rows,
+          collections: await (async () => {
+            const ids = [...new Set(collections.rows.map((c) => c.collection_id).filter(Boolean))];
+            const found = ids.length
+              ? await dbClient.query(
+                  "SELECT id,payload FROM collections WHERE organization_id=$1 AND id=ANY($2::text[])",
+                  [auth.organizationId, ids]
+                )
+              : { rows: [] };
+            const offersById = new Map(found.rows.map((r) => [r.id, collectionOffers(jsonObject(r.payload))]));
+            return collections.rows.map((c) => ({ ...c, offers: offersById.get(c.collection_id) || [] }));
+          })(),
           tasks: tasks.rows,
           events: events.rows,
           lossReasons: Array.isArray(crmSettingsRow.rows[0]?.loss_reasons) ? crmSettingsRow.rows[0].loss_reasons : []

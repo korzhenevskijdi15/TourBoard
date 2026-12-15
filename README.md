@@ -6,7 +6,8 @@
 
 | Папка | Что внутри |
 | --- | --- |
-| `server/` | Сервер на Node.js без фреймворка. `server.js` запускает сервер, хранит общие функции (сессии, данные, почта, Т-Банк) и раздаёт статику. Рядом лежат модули подписок, заказов, оплаты, почты, уведомлений и CRM (`server/crm/`). |
+| `server/` | Сервер на Node.js без фреймворка. `server.js` загружает `.env`, собирает модули, обрабатывает запрос (CSRF, CORS, перебор маршрутов, статика) и запускает фоновые задачи. Рядом лежат модули подписок, заказов, оплаты, почты, уведомлений и CRM (`server/crm/`). |
+| `server/services/` | Общая логика сервера по областям: `config`, `runtime` (изменяемое состояние), `data-store`, `http`, `auth`, `organizations`, `collections`, `events`, `email`, `tbank-payments`, `subscriptions`, `system-monitor`. Модули подключают друг друга через `require`, без циклов. |
 | `server/routes/` | Маршруты HTTP по областям: `auth`, `collections`, `clients`, `organizations`, `orders`, `tariffs`, `pages` и другие. Каждый модуль экспортирует `create…Routes(context)` и возвращает `NOT_HANDLED`, если запрос не его. |
 | `server/public/` | Страницы и скрипты сайта, личного кабинета, CRM и клиентской подборки. |
 | `server/db/` | Схема PostgreSQL, миграции (`migrations/`) и автотесты сервера (`test-*.js`). |
@@ -29,10 +30,12 @@
 ## Проверки
 
 - `node scripts/check-js-syntax.js` проверяет синтаксис всех JS-файлов и inline-скриптов в HTML.
-- `npm install` в корне ставит инструменты разработки. `npm run format` форматирует весь JS по `.prettierrc.json`, `npm run format:check` проверяет форматирование (это же делает CI).
-- `node scripts/check-format-equivalence.js origin/main` доказывает, что изменённые JS-файлы компилируются в тот же код, что и в `main`. Запускайте её для PR, где должно меняться только форматирование.
+- `npm install` в корне ставит инструменты разработки. `npm run format` форматирует весь JS, CSS и HTML по `.prettierrc.json`, `npm run format:check` проверяет форматирование (это же делает CI).
+- `node scripts/check-format-equivalence.js origin/main` доказывает, что изменённые JS- и CSS-файлы компилируются в тот же код, что и в `main`. Запускайте её для PR, где должно меняться только форматирование.
 - `cd server && DATABASE_URL=… npm test` запускает все серверные тесты на **пустой** тестовой базе, последним идёт smoke-тест: настоящий сервер поднимается, а страницы и основные API отвечают.
 - `cd extension-tests && npm install && npm test` запускает тесты парсеров расширения.
+- `node scripts/find-unused-css.js` ищет CSS, который не может сработать: селекторы с классами и id, которых нет ни в одном HTML/JS, и правила, повторённые слово в слово ниже в том же файле. Только отчёт, файлы не меняет.
+- `DATABASE_URL=… node scripts/screenshots.js --before-ref origin/main --out shots` снимает все страницы и вкладки кабинета для гостя, Создателя, администратора и менеджера, на компьютере и телефоне, для `origin/main` и для текущих файлов, и сравнивает снимки попиксельно. Итог в `shots/report.html`. Обе версии работают на копиях одной базы с тестовыми данными и с остановленными часами, поэтому любое расхождение идёт от кода. Без `--before-ref` скрипт просто снимает текущую версию. Нужен Playwright с Chromium: `npm install --no-save playwright && npx playwright install chromium`.
 
 ## Деплой
 

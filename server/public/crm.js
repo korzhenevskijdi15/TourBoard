@@ -1282,8 +1282,50 @@
       ' value="' +
       esc(value ?? "") +
       '"></label>';
+    // Variants from the collections linked to the deal: the manager picks one and the form is filled from it.
+    const variants = [];
+    const seen = new Set();
+    for (const c of d.collections || []) {
+      if (!c.collection_id || seen.has(c.collection_id) || !(c.offers || []).length) continue;
+      seen.add(c.collection_id);
+      variants.push(c);
+    }
+    const offerLabel = (o) =>
+      [
+        o.hotel || o.name || "Вариант " + (o.index + 1),
+        o.stars ? o.stars + "★" : "",
+        isoStart(o.date || o.dateFrom) ? shortDate(isoStart(o.date || o.dateFrom)) : "",
+        o.nights ? o.nights + " " + plural(Number(o.nights), "ночь", "ночи", "ночей") : "",
+        o.meal,
+        o.priceKopecks != null ? money(o.priceKopecks) : o.price
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    const picker = variants.length
+      ? '<label>Выбрать вариант из подборки<select id="tourVariantSelect"><option value="">— не выбран —</option>' +
+        variants
+          .map(
+            (c) =>
+              '<optgroup label="' +
+              esc(
+                (c.title_snapshot || "Подборка") + (c.sent_at ? " (" + shortDate(c.sent_at) + ")" : " (не отправлена)")
+              ) +
+              '">' +
+              c.offers
+                .map(
+                  (o) =>
+                    '<option value="' + esc(c.collection_id + ":" + o.index) + '">' + esc(offerLabel(o)) + "</option>"
+                )
+                .join("") +
+              "</optgroup>"
+          )
+          .join("") +
+        "</select></label>"
+      : "";
+    let chosen = null;
     $("#tourSnapshotSlot").innerHTML =
       '<form id="tourSnapshotForm" class="inline-form">' +
+      picker +
       f("hotel", "Отель", s.hotel || s.hotelName || s.name || s.title) +
       '<div class="formrow">' +
       f(
@@ -1308,6 +1350,31 @@
       "> Тур без перелёта (этап «Ожидает вылета» пропускается, сделка завершается после полной оплаты)</label>" +
       f("url", "Ссылка на предложение", s.url, "url") +
       '<p class="muted small">Остальные данные из подборки сохранятся без изменений.</p><button class="secondary">Сохранить тур</button></form>';
+    $("#tourVariantSelect")?.addEventListener("change", (e) => {
+      const [collectionId, index] = String(e.target.value || "").split(":");
+      const c = variants.find((x) => x.collection_id === collectionId);
+      const o = c?.offers?.find((x) => String(x.index) === index);
+      if (!o) {
+        chosen = null;
+        return;
+      }
+      const { index: offerIndex, priceKopecks, ...offer } = o;
+      chosen = { ...offer, collectionId, selectedOfferIndex: offerIndex };
+      const form = $("#tourSnapshotForm");
+      const set = (name, value) => {
+        if (form.elements[name]) form.elements[name].value = value ?? "";
+      };
+      set("hotel", o.hotel || o.name);
+      set("date", isoStart(o.date || o.dateFrom));
+      set("meal", o.meal);
+      set("nights", o.nights);
+      set("departureCity", o.departureCity);
+      set("room", o.room);
+      set("url", o.sourceUrl || o.descriptionLink);
+      if (priceKopecks != null) set("saleAmount", priceKopecks / 100);
+      if (form.elements.noFlight && o.flightIncluded != null && o.flightIncluded !== "")
+        form.elements.noFlight.checked = /нет|без|не вкл|^false$/i.test(String(o.flightIncluded));
+    });
     $("#tourSnapshotForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(e.currentTarget);
@@ -1327,7 +1394,7 @@
       }
       for (const k of ["saleAmount", "operator", "bookingNumber"]) fd.delete(k);
       const v = Object.fromEntries(fd);
-      const next = { ...s, noFlight };
+      const next = { ...(chosen || s), noFlight };
       for (const [k, val] of Object.entries(v)) {
         const t = String(val).trim();
         if (t) next[k] = ["stars", "nights"].includes(k) ? Number(t) : t;
@@ -1339,14 +1406,14 @@
           method: "PUT",
           body: JSON.stringify({ snapshot: next })
         });
-        if (next.date && !d.dateFrom) dealPatch.dateFrom = next.date;
+        const replaceDates = !!chosen;
+        if (next.date && (replaceDates || !d.dateFrom)) dealPatch.dateFrom = next.date;
         const nightsN = Number(next.nights);
         if (
           next.date &&
           Number.isInteger(nightsN) &&
           nightsN > 0 &&
-          !d.dateTo &&
-          (!d.dateFrom || isoDate(d.dateFrom) === next.date)
+          (replaceDates || (!d.dateTo && (!d.dateFrom || isoDate(d.dateFrom) === next.date)))
         ) {
           const end = new Date(next.date + "T00:00:00Z");
           end.setUTCDate(end.getUTCDate() + nightsN);

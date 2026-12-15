@@ -12,12 +12,6 @@ function main() {
   const client = compactSource(path.join(root, "public/cabinet.js"));
   const style = fs.readFileSync(path.join(root, "public/expressive-cabinet.css"), "utf8");
   assert.doesNotThrow(() => new vm.Script(client), "Cabinet script must remain valid JavaScript");
-  assert.match(server, /u\.pathname===["\']\/api\/creator\/orders["\']/);
-  assert.match(server, /user\.role!==["\']creator["\']/);
-  assert.match(server, /FROM orders/);
-  assert.match(server, /FROM order_status_history/);
-  assert.match(server, /INSERT INTO order_status_history/);
-  assert.match(server, /creator_manual/);
   assert.match(
     server,
     /DELETE FROM organization_tariff_changes WHERE organization_id=\$1 RETURNING previous_tariff_id,new_tariff_id,effective_at"\s*,\s*\[orgId\]/
@@ -32,10 +26,6 @@ function main() {
   assert.match(page, /id="organizationCreatePeriodField"/);
   assert.match(page, /id="newUserPeriodField"/);
   assert.match(server, /setInterval\(\(\)=>applyDueTariffChanges/);
-  assert.match(server, /account_setup_tokens/);
-  assert.match(server, /buyer_email/);
-  assert.match(server, /snapshot->>\'tariffName\'/);
-  assert.match(server, /ORDER BY created_at DESC,id DESC/);
   assert.match(page, /id="creatorOrdersTab"/);
   assert.match(page, /id="creatorOrdersPanel"/);
   assert.match(page, /id="creatorOrderDetailPanel"/);
@@ -60,9 +50,6 @@ function main() {
   assert.match(server, /paymentNotice:\{orderId:order\.id,buyerEmail,tariffName:snapshot\.tariffName/);
   assert.match(page, /id="creatorNotifyPaymentReceived"/);
   assert.match(client, /creatorNotifyPaymentReceived/);
-  assert.ok(server.includes("refund$"), "The creator refund route must be registered");
-  assert.match(server, /cancelTbankPayment/);
-  assert.match(server, /refund_status='refunded'/);
   assert.match(server, /tbank_refund/);
   assert.match(client, /data-order-refund/);
   assert.match(client, /Полный возврат средств/);

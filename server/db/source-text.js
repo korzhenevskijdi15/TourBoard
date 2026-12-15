@@ -10,25 +10,27 @@ const { transformSync } = require("esbuild");
 
 const SERVER_DIR = path.join(__dirname, "..");
 
-function compactSource(file) {
-  const source = fs.readFileSync(file, "utf8");
+function compactCode(source) {
   return transformSync(source, { minifyWhitespace: true, loader: "js", charset: "utf8", legalComments: "none" }).code;
 }
 
-// The server code: server.js plus its route modules in server/routes/. Each route module
-// is wrapped in its own function scope so the joined text still parses as one script.
+function compactSource(file) {
+  return compactCode(fs.readFileSync(file, "utf8"));
+}
+
+// The server code: server.js plus its modules in server/services/ and server/routes/.
+// Each module is wrapped in its own function scope so the joined text still parses as one script.
 function compactServerSource() {
-  const routesDir = path.join(SERVER_DIR, "routes");
-  const files = [path.join(SERVER_DIR, "server.js")].concat(
+  const moduleFiles = ["services", "routes"].flatMap((folder) =>
     fs
-      .readdirSync(routesDir)
+      .readdirSync(path.join(SERVER_DIR, folder))
       .filter((name) => name.endsWith(".js"))
       .sort()
-      .map((name) => path.join(routesDir, name))
+      .map((name) => path.join(SERVER_DIR, folder, name))
   );
-  return files
-    .map((file, index) => (index === 0 ? compactSource(file) : "(function(){" + compactSource(file) + "})();"))
+  return [compactSource(path.join(SERVER_DIR, "server.js"))]
+    .concat(moduleFiles.map((file) => "(function(){" + compactSource(file) + "})();"))
     .join("\n");
 }
 
-module.exports = { compactSource, compactServerSource };
+module.exports = { compactCode, compactSource, compactServerSource };

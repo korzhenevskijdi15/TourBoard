@@ -1,15 +1,13 @@
 "use strict";
-const { compactSource, compactServerSource } = require("./source-text");
+const { compactSource } = require("./source-text");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const root = path.join(__dirname, "..");
 const client = compactSource(path.join(root, "public/cabinet.js"));
-const server = compactServerSource();
 const html = fs.readFileSync(path.join(root, "public/cabinet.html"), "utf8");
 assert.doesNotThrow(() => new vm.Script(client), "Cabinet client script must parse");
-assert.doesNotThrow(() => new vm.Script(server), "Server script must parse");
 const adminBranch = client.slice(
   client.indexOf('if(currentUser.role==="admin"){'),
   client.indexOf('}else if(currentUser.role==="creator"){')
@@ -32,10 +30,7 @@ assert.match(
   /id==="creatorEventsPanel"&&currentUser\.role!=="creator"/,
   "Tab activation must reject non-creator roles"
 );
-const route = server.slice(
-  server.indexOf('u.pathname==="/api/creator/events"') - 80,
-  server.indexOf('u.pathname==="/api/creator/events"') + 500
-);
-assert.match(route, /user\.role!=="creator"/, "Event journal API must remain creator-only");
 assert.match(html, /id="creatorEventsTab"/);
-console.log("Creator event access tests passed: creator-only tab, panel, activation guard, and protected API.");
+console.log(
+  "Creator event access tests passed: creator-only tab, panel and activation guard. The API rule is covered by test-creator-access.js."
+);

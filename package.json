@@ -5,11 +5,14 @@
   "scripts": {
     "check:syntax": "node scripts/check-js-syntax.js",
     "check:equivalence": "node scripts/check-format-equivalence.js",
-    "format": "prettier --write \"**/*.js\"",
-    "format:check": "prettier --check \"**/*.js\""
+    "format": "prettier --write \"**/*.{js,css,html}\"",
+    "format:check": "prettier --check \"**/*.{js,css,html}\"",
+    "check:unused-css": "node scripts/find-unused-css.js"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
+    "postcss": "8.5.35",
+    "postcss-selector-parser": "7.2.1",
     "prettier": "3.10.3"
   }
 }
