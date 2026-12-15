@@ -27,7 +27,14 @@ function entries(value) {
 
 function stableEventId(event, index) {
   if (event?.id) return String(event.id);
-  return "legacy-" + crypto.createHash("sha256").update(JSON.stringify(event) + ":" + index).digest("hex").slice(0, 40);
+  return (
+    "legacy-" +
+    crypto
+      .createHash("sha256")
+      .update(JSON.stringify(event) + ":" + index)
+      .digest("hex")
+      .slice(0, 40)
+  );
 }
 
 function validDate(value) {
@@ -79,7 +86,12 @@ async function main() {
     for (const [id, row] of users) {
       await client.query(
         "INSERT INTO users(id, organization_id, role, payload) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT(id) DO UPDATE SET organization_id=EXCLUDED.organization_id,role=EXCLUDED.role,payload=EXCLUDED.payload",
-        [String(row.id || id), row.organizationId || row.adminId || (row.role === "admin" ? row.id || id : null), row.role || null, JSON.stringify(row)]
+        [
+          String(row.id || id),
+          row.organizationId || row.adminId || (row.role === "admin" ? row.id || id : null),
+          row.role || null,
+          JSON.stringify(row)
+        ]
       );
     }
     for (const [id, row] of clients) {
@@ -91,25 +103,47 @@ async function main() {
     for (const [id, row] of collections) {
       await client.query(
         "INSERT INTO collections(id, organization_id, owner_id, client_id, created_at, payload) VALUES($1,$2,$3,$4,$5,$6::jsonb) ON CONFLICT(id) DO UPDATE SET organization_id=EXCLUDED.organization_id,owner_id=EXCLUDED.owner_id,client_id=EXCLUDED.client_id,created_at=EXCLUDED.created_at,payload=EXCLUDED.payload",
-        [String(row.id || id), row.organizationId || row.adminId || null, row.ownerId || null, row.clientId || null, validDate(row.createdAt), JSON.stringify(row)]
+        [
+          String(row.id || id),
+          row.organizationId || row.adminId || null,
+          row.ownerId || null,
+          row.clientId || null,
+          validDate(row.createdAt),
+          JSON.stringify(row)
+        ]
       );
     }
     for (const [id, row] of shares) {
       await client.query(
         "INSERT INTO analytics_shares(id, collection_id, organization_id, created_at, payload) VALUES($1,$2,$3,$4,$5::jsonb) ON CONFLICT(id) DO UPDATE SET collection_id=EXCLUDED.collection_id,organization_id=EXCLUDED.organization_id,created_at=EXCLUDED.created_at,payload=EXCLUDED.payload",
-        [String(row.id || id), row.collectionId || null, row.organizationId || null, validDate(row.createdAt), JSON.stringify(row)]
+        [
+          String(row.id || id),
+          row.collectionId || null,
+          row.organizationId || null,
+          validDate(row.createdAt),
+          JSON.stringify(row)
+        ]
       );
     }
     for (let index = 0; index < events.length; index++) {
       const row = events[index] || {};
       await client.query(
         "INSERT INTO analytics_events(id, share_id, collection_id, organization_id, event_type, created_at, payload) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT(id) DO UPDATE SET share_id=EXCLUDED.share_id,collection_id=EXCLUDED.collection_id,organization_id=EXCLUDED.organization_id,event_type=EXCLUDED.event_type,created_at=EXCLUDED.created_at,payload=EXCLUDED.payload",
-        [stableEventId(row, index), row.shareId || null, row.collectionId || null, row.organizationId || null, row.type || null, validDate(row.createdAt), JSON.stringify(row)]
+        [
+          stableEventId(row, index),
+          row.shareId || null,
+          row.collectionId || null,
+          row.organizationId || null,
+          row.type || null,
+          validDate(row.createdAt),
+          JSON.stringify(row)
+        ]
       );
     }
 
     const state = { ...db };
-    for (const key of ["organizations", "users", "clients", "collections", "analyticsShares", "analyticsEvents"]) delete state[key];
+    for (const key of ["organizations", "users", "clients", "collections", "analyticsShares", "analyticsEvents"])
+      delete state[key];
     await client.query(
       "INSERT INTO app_state(id,payload) VALUES('legacy',$1::jsonb) ON CONFLICT(id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW()",
       [JSON.stringify(state)]
@@ -124,7 +158,7 @@ async function main() {
   }
 }
 
-main().catch(error => {
+main().catch((error) => {
   console.error("Migration failed:", error.message);
   process.exitCode = 1;
 });

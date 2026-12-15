@@ -20,7 +20,9 @@ function main() {
   assert.ok(page.includes("payment.paymentUrl"));
   assert.ok(page.includes("location.assign(payment.paymentUrl)"));
   assert.ok(page.includes("защищённую платёжную форму Т-Банка"));
-  console.log("Public order page tests passed: inline script syntax, tariff/email fields, idempotent order creation and T-Bank payment redirect.");
+  console.log(
+    "Public order page tests passed: inline script syntax, tariff/email fields, idempotent order creation and T-Bank payment redirect."
+  );
 }
 
 main();

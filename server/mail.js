@@ -9,17 +9,22 @@ function channelConfig(channel, env = process.env) {
   }
   const prefix = "SMTP_" + channel.toUpperCase() + "_";
   const legacyOffers = channel === "offers";
-  const user = env[prefix + "USER"] || (legacyOffers ? env.SMTP_USER : "") ||
+  const user =
+    env[prefix + "USER"] ||
+    (legacyOffers ? env.SMTP_USER : "") ||
     (channel === "offers" ? "offers@tourboard.online" : "info@tourboard.online");
   const pass = env[prefix + "PASS"] || (legacyOffers ? env.SMTP_PASS : "") || "";
-  const from = env[prefix + "FROM"] ||
+  const from =
+    env[prefix + "FROM"] ||
     (legacyOffers ? env.SMTP_FROM : "") ||
     (channel === "offers" ? "TourBoard <offers@tourboard.online>" : "TourBoard <info@tourboard.online>");
   return {
     host: env[prefix + "HOST"] || env.SMTP_HOST || DEFAULT_HOST,
     port: Number(env[prefix + "PORT"] || env.SMTP_PORT || DEFAULT_PORT),
     secure: String(env[prefix + "SECURE"] ?? env.SMTP_SECURE ?? "true").toLowerCase() === "true",
-    user, pass, from
+    user,
+    pass,
+    from
   };
 }
 
@@ -35,11 +40,16 @@ function createMailTransportFactory({ env = process.env, loadNodemailer = () => 
   }
   function getTransport(channel = "info") {
     if (transports.has(channel)) return transports.get(channel);
-    const config = getConfig(channel), nodemailer = loadNodemailer();
+    const config = getConfig(channel),
+      nodemailer = loadNodemailer();
     const transport = nodemailer.createTransport({
-      host: config.host, port: config.port, secure: config.secure,
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
       auth: { user: config.user, pass: config.pass },
-      connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 30000
+      connectionTimeout: 15000,
+      greetingTimeout: 15000,
+      socketTimeout: 30000
     });
     transports.set(channel, transport);
     return transport;

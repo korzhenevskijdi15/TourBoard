@@ -21,8 +21,10 @@ function main() {
   assert.equal(hasCrmTariff({ name: "Команда" }), true);
   assert.equal(hasCrmTariff({ name: "Агентство" }), true);
   assert.equal(hasCrmTariff({ name: "Старт" }), false);
-  for (const name of ["Команда 1.0", "Команда 1.5", "Агентство 2.5", "Агентство 5.0", "  агентство  5.0 "]) assert.equal(hasCrmTariff({ name }), true, name);
-  for (const name of ["Старт 0.2", "Старт 0.5", "Командировка", "Агентства", "Мини команда"]) assert.equal(hasCrmTariff({ name }), false, name);
+  for (const name of ["Команда 1.0", "Команда 1.5", "Агентство 2.5", "Агентство 5.0", "  агентство  5.0 "])
+    assert.equal(hasCrmTariff({ name }), true, name);
+  for (const name of ["Старт 0.2", "Старт 0.5", "Командировка", "Агентства", "Мини команда"])
+    assert.equal(hasCrmTariff({ name }), false, name);
   assert.equal(hasCrmTariff({ name: "кома́нда" }), false);
   // An explicit Creator setting wins over the tariff name.
   assert.equal(hasCrmTariff({ name: "Старт 0.5", crmEnabled: true }), true);
@@ -57,7 +59,9 @@ function main() {
 
   db = fixture("Старт");
   db.organizations[orgId].crmPilotAccess = {
-    enabled: true, reason: "Пилотная организация", expiresAt: "2026-12-20T00:00:00.000Z"
+    enabled: true,
+    reason: "Пилотная организация",
+    expiresAt: "2026-12-20T00:00:00.000Z"
   };
   const pilot = crmAccessState(db, admin, { now });
   assert.equal(pilot.mode, "full");
@@ -81,7 +85,9 @@ function main() {
   const snapshot = structuredClone(db);
   crmAccessState(db, admin, { now });
   assert.deepEqual(db, snapshot);
-  console.log("CRM access tests passed: tariff entitlement, trial, pilot expiry, read-only retention, subscription suspension, and role isolation.");
+  console.log(
+    "CRM access tests passed: tariff entitlement, trial, pilot expiry, read-only retention, subscription suspension, and role isolation."
+  );
 }
 
 main();

@@ -14,7 +14,14 @@ function validDate(value) {
 }
 function eventId(event, index) {
   if (event?.id) return String(event.id);
-  return "legacy-" + crypto.createHash("sha256").update(JSON.stringify(event) + ":" + index).digest("hex").slice(0, 40);
+  return (
+    "legacy-" +
+    crypto
+      .createHash("sha256")
+      .update(JSON.stringify(event) + ":" + index)
+      .digest("hex")
+      .slice(0, 40)
+  );
 }
 
 class PostgresStore {
@@ -54,40 +61,108 @@ class PostgresStore {
       await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
       const stateResult = await client.query("SELECT payload FROM app_state WHERE id='legacy'");
       if (!stateResult.rows[0]) {
-        throw new Error("PostgreSQL is not initialized: app_state legacy row is missing. Import the verified JSON snapshot before starting TourBoard.");
+        throw new Error(
+          "PostgreSQL is not initialized: app_state legacy row is missing. Import the verified JSON snapshot before starting TourBoard."
+        );
       }
       const db = stateResult.rows[0].payload || {};
       // Keep all reads on one repeatable-read snapshot, but execute them sequentially.
-      const tariffRows = await client.query("SELECT id,name,publish_on_site,user_limit,available_templates,analytics_level,crm_enabled,status,monthly_price,period_prices,created_at,updated_at FROM tariffs");
+      const tariffRows = await client.query(
+        "SELECT id,name,publish_on_site,user_limit,available_templates,analytics_level,crm_enabled,status,monthly_price,period_prices,created_at,updated_at FROM tariffs"
+      );
       const orgs = await client.query("SELECT id,admin_id,payload FROM organizations");
       const users = await client.query("SELECT id,organization_id,role,payload FROM users");
       const clients = await client.query("SELECT id,organization_id,payload FROM clients");
-      const collections = await client.query("SELECT id,organization_id,owner_id,client_id,created_at,payload FROM collections");
-      const shares = await client.query("SELECT id,collection_id,organization_id,client_id,created_at,payload FROM analytics_shares");
-      const events = await client.query("SELECT id,share_id,collection_id,organization_id,event_type,created_at,payload FROM analytics_events ORDER BY created_at NULLS FIRST,id");
-      db.tariffs = Object.fromEntries(tariffRows.rows.map(row => [row.id, {id:row.id,name:row.name,publishOnSite:row.publish_on_site,userLimit:row.user_limit,availableTemplates:row.available_templates||[],analyticsLevel:row.analytics_level,crmEnabled:row.crm_enabled===true,status:row.status,monthlyPrice:Number(row.monthly_price||0),periodPrices:row.period_prices||{1:Number(row.monthly_price||0)},createdAt:row.created_at,updatedAt:row.updated_at}]));
-      db.organizations = Object.fromEntries(orgs.rows.map(row => [row.id, { ...(row.payload || {}), id: row.id, adminId: row.admin_id || row.payload?.adminId || null }]));
-      db.users = Object.fromEntries(users.rows.map(row => [row.id, {
-        ...(row.payload || {}), id: row.id, role: row.role || row.payload?.role || null,
-        organizationId: row.organization_id || row.payload?.organizationId || null,
-        ...(row.role === "manager" && !row.payload?.adminId ? { adminId: row.organization_id } : {})
-      }]));
-      db.clients = Object.fromEntries(clients.rows.map(row => [row.id, { ...(row.payload || {}), id: row.id, organizationId: row.organization_id || row.payload?.organizationId || null }]));
-      db.collections = Object.fromEntries(collections.rows.map(row => [row.id, {
-        ...(row.payload || {}), id: row.id, organizationId: row.organization_id || row.payload?.organizationId || null,
-        ownerId: row.owner_id, clientId: row.client_id,
-        createdAt: row.created_at
-      }]));
-      db.analyticsShares = Object.fromEntries(shares.rows.map(row => [row.id, {
-        ...(row.payload || {}), id: row.id, collectionId: row.collection_id,
-        organizationId: row.organization_id,
-        clientId: row.client_id, createdAt: row.created_at
-      }]));
-      db.analyticsEvents = events.rows.map(row => ({
-        ...(row.payload || {}), id: row.id, shareId: row.share_id,
+      const collections = await client.query(
+        "SELECT id,organization_id,owner_id,client_id,created_at,payload FROM collections"
+      );
+      const shares = await client.query(
+        "SELECT id,collection_id,organization_id,client_id,created_at,payload FROM analytics_shares"
+      );
+      const events = await client.query(
+        "SELECT id,share_id,collection_id,organization_id,event_type,created_at,payload FROM analytics_events ORDER BY created_at NULLS FIRST,id"
+      );
+      db.tariffs = Object.fromEntries(
+        tariffRows.rows.map((row) => [
+          row.id,
+          {
+            id: row.id,
+            name: row.name,
+            publishOnSite: row.publish_on_site,
+            userLimit: row.user_limit,
+            availableTemplates: row.available_templates || [],
+            analyticsLevel: row.analytics_level,
+            crmEnabled: row.crm_enabled === true,
+            status: row.status,
+            monthlyPrice: Number(row.monthly_price || 0),
+            periodPrices: row.period_prices || { 1: Number(row.monthly_price || 0) },
+            createdAt: row.created_at,
+            updatedAt: row.updated_at
+          }
+        ])
+      );
+      db.organizations = Object.fromEntries(
+        orgs.rows.map((row) => [
+          row.id,
+          { ...(row.payload || {}), id: row.id, adminId: row.admin_id || row.payload?.adminId || null }
+        ])
+      );
+      db.users = Object.fromEntries(
+        users.rows.map((row) => [
+          row.id,
+          {
+            ...(row.payload || {}),
+            id: row.id,
+            role: row.role || row.payload?.role || null,
+            organizationId: row.organization_id || row.payload?.organizationId || null,
+            ...(row.role === "manager" && !row.payload?.adminId ? { adminId: row.organization_id } : {})
+          }
+        ])
+      );
+      db.clients = Object.fromEntries(
+        clients.rows.map((row) => [
+          row.id,
+          {
+            ...(row.payload || {}),
+            id: row.id,
+            organizationId: row.organization_id || row.payload?.organizationId || null
+          }
+        ])
+      );
+      db.collections = Object.fromEntries(
+        collections.rows.map((row) => [
+          row.id,
+          {
+            ...(row.payload || {}),
+            id: row.id,
+            organizationId: row.organization_id || row.payload?.organizationId || null,
+            ownerId: row.owner_id,
+            clientId: row.client_id,
+            createdAt: row.created_at
+          }
+        ])
+      );
+      db.analyticsShares = Object.fromEntries(
+        shares.rows.map((row) => [
+          row.id,
+          {
+            ...(row.payload || {}),
+            id: row.id,
+            collectionId: row.collection_id,
+            organizationId: row.organization_id,
+            clientId: row.client_id,
+            createdAt: row.created_at
+          }
+        ])
+      );
+      db.analyticsEvents = events.rows.map((row) => ({
+        ...(row.payload || {}),
+        id: row.id,
+        shareId: row.share_id,
         collectionId: row.collection_id,
         organizationId: row.organization_id,
-        type: row.event_type, createdAt: row.created_at
+        type: row.event_type,
+        createdAt: row.created_at
       }));
       await client.query("COMMIT");
       return db;
@@ -126,46 +201,103 @@ class PostgresStore {
         await client.query("DELETE FROM collections WHERE organization_id=$1", [organizationId]);
       }
       const state = { ...db };
-      for (const key of ["organizations", "users", "clients", "collections", "analyticsShares", "analyticsEvents", "tariffs"]) delete state[key];
+      for (const key of [
+        "organizations",
+        "users",
+        "clients",
+        "collections",
+        "analyticsShares",
+        "analyticsEvents",
+        "tariffs"
+      ])
+        delete state[key];
 
-      const orgRows = entries(db.organizations).map(([id,row]) => ({id:String(row.id||id),admin_id:row.adminId||null,payload:row}));
-      const userRows = entries(db.users).map(([id,row]) => ({id:String(row.id||id),organization_id:row.organizationId||row.adminId||(row.role==="admin"?row.id||id:null),role:row.role||null,payload:row}));
-      const clientRows = entries(db.clients).map(([id,row]) => ({id:String(row.id||id),organization_id:row.organizationId||row.adminId||null,payload:row}));
-      const collectionRows = entries(db.collections).map(([id,row]) => ({id:String(row.id||id),organization_id:row.organizationId||row.adminId||null,owner_id:row.ownerId||null,client_id:row.clientId||null,created_at:validDate(row.createdAt),payload:row}));
-      const shareRows = entries(db.analyticsShares).map(([id,row]) => ({id:String(row.id||id),collection_id:row.collectionId||null,organization_id:row.organizationId||null,client_id:row.clientId||null,created_at:validDate(row.createdAt),payload:row}));
+      const orgRows = entries(db.organizations).map(([id, row]) => ({
+        id: String(row.id || id),
+        admin_id: row.adminId || null,
+        payload: row
+      }));
+      const userRows = entries(db.users).map(([id, row]) => ({
+        id: String(row.id || id),
+        organization_id: row.organizationId || row.adminId || (row.role === "admin" ? row.id || id : null),
+        role: row.role || null,
+        payload: row
+      }));
+      const clientRows = entries(db.clients).map(([id, row]) => ({
+        id: String(row.id || id),
+        organization_id: row.organizationId || row.adminId || null,
+        payload: row
+      }));
+      const collectionRows = entries(db.collections).map(([id, row]) => ({
+        id: String(row.id || id),
+        organization_id: row.organizationId || row.adminId || null,
+        owner_id: row.ownerId || null,
+        client_id: row.clientId || null,
+        created_at: validDate(row.createdAt),
+        payload: row
+      }));
+      const shareRows = entries(db.analyticsShares).map(([id, row]) => ({
+        id: String(row.id || id),
+        collection_id: row.collectionId || null,
+        organization_id: row.organizationId || null,
+        client_id: row.clientId || null,
+        created_at: validDate(row.createdAt),
+        payload: row
+      }));
       const events = Array.isArray(db.analyticsEvents) ? db.analyticsEvents : [];
-      const eventRows = events.map((row,index) => ({id:eventId(row||{},index),share_id:row?.shareId||null,collection_id:row?.collectionId||null,organization_id:row?.organizationId||null,event_type:row?.type||null,created_at:validDate(row?.createdAt),payload:row||{}}));
+      const eventRows = events.map((row, index) => ({
+        id: eventId(row || {}, index),
+        share_id: row?.shareId || null,
+        collection_id: row?.collectionId || null,
+        organization_id: row?.organizationId || null,
+        event_type: row?.type || null,
+        created_at: validDate(row?.createdAt),
+        payload: row || {}
+      }));
 
       // Upsert only changed records. Unchanged JSONB payloads and indexed columns
       // are left untouched, preserving imported_at and avoiding needless writes.
-      await client.query(`
+      await client.query(
+        `
         INSERT INTO organizations(id,admin_id,payload)
         SELECT id,admin_id,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,admin_id text,payload jsonb)
         ON CONFLICT(id) DO UPDATE SET admin_id=EXCLUDED.admin_id,payload=EXCLUDED.payload
         WHERE (organizations.admin_id,organizations.payload) IS DISTINCT FROM (EXCLUDED.admin_id,EXCLUDED.payload)
-      `, [JSON.stringify(orgRows)]);
-      await client.query(`
+      `,
+        [JSON.stringify(orgRows)]
+      );
+      await client.query(
+        `
         INSERT INTO users(id,organization_id,role,payload)
         SELECT id,organization_id,role,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,organization_id text,role text,payload jsonb)
         ON CONFLICT(id) DO UPDATE SET organization_id=EXCLUDED.organization_id,role=EXCLUDED.role,payload=EXCLUDED.payload
         WHERE (users.organization_id,users.role,users.payload) IS DISTINCT FROM (EXCLUDED.organization_id,EXCLUDED.role,EXCLUDED.payload)
-      `, [JSON.stringify(userRows)]);
-      await client.query(`
+      `,
+        [JSON.stringify(userRows)]
+      );
+      await client.query(
+        `
         INSERT INTO clients(id,organization_id,payload)
         SELECT id,organization_id,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,organization_id text,payload jsonb)
         ON CONFLICT(id) DO UPDATE SET organization_id=EXCLUDED.organization_id,
           payload=CASE WHEN clients.payload ? 'mergedInto' THEN clients.payload ELSE EXCLUDED.payload END
         WHERE clients.organization_id IS DISTINCT FROM EXCLUDED.organization_id
           OR (NOT (clients.payload ? 'mergedInto') AND clients.payload IS DISTINCT FROM EXCLUDED.payload)
-      `, [JSON.stringify(clientRows)]);
-      await client.query(`
+      `,
+        [JSON.stringify(clientRows)]
+      );
+      await client.query(
+        `
         INSERT INTO collections(id,organization_id,owner_id,client_id,created_at,payload)
         SELECT id,organization_id,owner_id,client_id,created_at,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,organization_id text,owner_id text,client_id text,created_at timestamptz,payload jsonb)
         ON CONFLICT(id) DO UPDATE SET organization_id=EXCLUDED.organization_id,owner_id=EXCLUDED.owner_id,client_id=EXCLUDED.client_id,created_at=EXCLUDED.created_at,payload=EXCLUDED.payload
         WHERE (collections.organization_id,collections.owner_id,collections.client_id,collections.created_at,collections.payload)
           IS DISTINCT FROM (EXCLUDED.organization_id,EXCLUDED.owner_id,EXCLUDED.client_id,EXCLUDED.created_at,EXCLUDED.payload)
-      `, [JSON.stringify(collectionRows)]);
-      await client.query(`
+      `,
+        [JSON.stringify(collectionRows)]
+      );
+      await client.query(
+        `
         INSERT INTO analytics_shares(id,collection_id,organization_id,client_id,created_at,payload)
         SELECT id,collection_id,organization_id,client_id,created_at,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,collection_id text,organization_id text,client_id text,created_at timestamptz,payload jsonb)
         ON CONFLICT(id) DO UPDATE SET collection_id=EXCLUDED.collection_id,organization_id=EXCLUDED.organization_id,
@@ -176,19 +308,24 @@ class PostgresStore {
           IS DISTINCT FROM (EXCLUDED.collection_id,EXCLUDED.organization_id,EXCLUDED.created_at,EXCLUDED.payload)
           OR (NOT EXISTS (SELECT 1 FROM crm_deal_collections dc WHERE dc.share_id=analytics_shares.id AND dc.organization_id=analytics_shares.organization_id)
             AND analytics_shares.client_id IS DISTINCT FROM EXCLUDED.client_id)
-      `, [JSON.stringify(shareRows)]);
-      await client.query(`
+      `,
+        [JSON.stringify(shareRows)]
+      );
+      await client.query(
+        `
         INSERT INTO analytics_events(id,share_id,collection_id,organization_id,event_type,created_at,payload)
         SELECT id,share_id,collection_id,organization_id,event_type,created_at,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,share_id text,collection_id text,organization_id text,event_type text,created_at timestamptz,payload jsonb)
         ON CONFLICT(id) DO UPDATE SET share_id=EXCLUDED.share_id,collection_id=EXCLUDED.collection_id,organization_id=EXCLUDED.organization_id,event_type=EXCLUDED.event_type,created_at=EXCLUDED.created_at,payload=EXCLUDED.payload
         WHERE (analytics_events.share_id,analytics_events.collection_id,analytics_events.organization_id,analytics_events.event_type,analytics_events.created_at,analytics_events.payload)
           IS DISTINCT FROM (EXCLUDED.share_id,EXCLUDED.collection_id,EXCLUDED.organization_id,EXCLUDED.event_type,EXCLUDED.created_at,EXCLUDED.payload)
-      `, [JSON.stringify(eventRows)]);
+      `,
+        [JSON.stringify(eventRows)]
+      );
 
       // Remove only rows whose IDs disappeared from the in-memory snapshot.
       // Empty ID arrays intentionally delete all rows in that specific table.
-      await client.query("DELETE FROM organizations WHERE NOT (id = ANY($1::text[]))", [orgRows.map(row => row.id)]);
-      await client.query("DELETE FROM users WHERE NOT (id = ANY($1::text[]))", [userRows.map(row => row.id)]);
+      await client.query("DELETE FROM organizations WHERE NOT (id = ANY($1::text[]))", [orgRows.map((row) => row.id)]);
+      await client.query("DELETE FROM users WHERE NOT (id = ANY($1::text[]))", [userRows.map((row) => row.id)]);
       await client.query(
         `DELETE FROM clients c
          WHERE NOT (c.id = ANY($1::text[])) AND NOT (c.payload ? 'mergedInto')
@@ -198,28 +335,46 @@ class PostgresStore {
            AND NOT EXISTS (SELECT 1 FROM crm_events e WHERE e.client_id=c.id AND e.organization_id=c.organization_id)
            AND NOT EXISTS (SELECT 1 FROM crm_deal_collections dc WHERE dc.client_id=c.id AND dc.organization_id=c.organization_id)
            AND NOT EXISTS (SELECT 1 FROM analytics_shares s WHERE s.client_id=c.id AND s.organization_id=c.organization_id)`,
-        [clientRows.map(row => row.id)]
+        [clientRows.map((row) => row.id)]
       );
-      await client.query("DELETE FROM collections WHERE NOT (id = ANY($1::text[]))", [collectionRows.map(row => row.id)]);
+      await client.query("DELETE FROM collections WHERE NOT (id = ANY($1::text[]))", [
+        collectionRows.map((row) => row.id)
+      ]);
       await client.query(
         "DELETE FROM analytics_shares s WHERE NOT (s.id = ANY($1::text[])) AND NOT EXISTS (SELECT 1 FROM crm_deal_collections dc WHERE dc.share_id=s.id AND dc.organization_id=s.organization_id) AND NOT EXISTS (SELECT 1 FROM crm_events e WHERE e.share_id=s.id AND e.organization_id=s.organization_id)",
-        [shareRows.map(row => row.id)]
+        [shareRows.map((row) => row.id)]
       );
-      await client.query("DELETE FROM analytics_events WHERE NOT (id = ANY($1::text[]))", [eventRows.map(row => row.id)]);
+      await client.query("DELETE FROM analytics_events WHERE NOT (id = ANY($1::text[]))", [
+        eventRows.map((row) => row.id)
+      ]);
 
       if (options.organizationDeletion) {
         const deletion = options.organizationDeletion;
-        await client.query("DELETE FROM organization_notifications WHERE organization_id=$1", [deletion.organizationId]);
+        await client.query("DELETE FROM organization_notifications WHERE organization_id=$1", [
+          deletion.organizationId
+        ]);
         await client.query("DELETE FROM notification_deliveries WHERE organization_id=$1", [deletion.organizationId]);
         // Keep trial eligibility after deletion so the same customer cannot reset the trial.
-        await client.query("UPDATE trial_registry SET organization_id=NULL WHERE organization_id=$1", [deletion.organizationId]);
+        await client.query("UPDATE trial_registry SET organization_id=NULL WHERE organization_id=$1", [
+          deletion.organizationId
+        ]);
         await client.query(
           "INSERT INTO system_events(id,organization_id,event_type,description,actor_user_id,payload,event_key) VALUES($1,$2,'organization_deleted',$3,$4,$5::jsonb,$6) ON CONFLICT(event_key) DO NOTHING",
-          [deletion.eventId, deletion.organizationId, "Создатель удалил организацию «" + deletion.organizationName + "»", deletion.actorUserId, JSON.stringify(deletion), "organization-deleted:" + deletion.organizationId + ":" + deletion.deletedAt]
+          [
+            deletion.eventId,
+            deletion.organizationId,
+            "Создатель удалил организацию «" + deletion.organizationName + "»",
+            deletion.actorUserId,
+            JSON.stringify(deletion),
+            "organization-deleted:" + deletion.organizationId + ":" + deletion.deletedAt
+          ]
         );
       }
 
-      await client.query("INSERT INTO app_state(id,payload,updated_at) VALUES('legacy',$1::jsonb,NOW()) ON CONFLICT(id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW() WHERE app_state.payload IS DISTINCT FROM EXCLUDED.payload", [JSON.stringify(state)]);
+      await client.query(
+        "INSERT INTO app_state(id,payload,updated_at) VALUES('legacy',$1::jsonb,NOW()) ON CONFLICT(id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW() WHERE app_state.payload IS DISTINCT FROM EXCLUDED.payload",
+        [JSON.stringify(state)]
+      );
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK").catch(() => {});
@@ -228,6 +383,8 @@ class PostgresStore {
       client.release();
     }
   }
-  async close() { await this.pool.end(); }
+  async close() {
+    await this.pool.end();
+  }
 }
 module.exports = { PostgresStore };

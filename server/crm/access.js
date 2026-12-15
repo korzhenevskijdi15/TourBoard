@@ -12,7 +12,10 @@ function hasCrmTariff(tariff) {
   // The Creator switches CRM on per tariff («CRM включена в тариф»).
   if (typeof tariff.crmEnabled === "boolean") return tariff.crmEnabled;
   // Fallback for records without the flag (before migration 025): decide by tariff family.
-  const name = String(tariff.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
+  const name = String(tariff.name || "")
+    .trim()
+    .toLocaleLowerCase("ru-RU")
+    .replace(/ё/g, "е");
   // Tariffs are named by family plus a size, e.g. «Команда 1.5» or «Агентство 5.0».
   const family = name.split(/\s+/)[0];
   return family === "команда" || family === "агентство";
@@ -31,8 +34,12 @@ function crmAccessState(db, user, options = {}) {
   const hasCrmData = options.hasCrmData === true;
   const organizationId = organizationIdForCrm(user);
   const denied = (reason) => ({
-    allowed: false, mode: "hidden", canRead: false, canWrite: false,
-    reason, organizationId
+    allowed: false,
+    mode: "hidden",
+    canRead: false,
+    canWrite: false,
+    reason,
+    organizationId
   });
   if (!user || !["admin", "manager"].includes(user.role) || !organizationId) {
     return denied("role_not_allowed");
@@ -48,9 +55,17 @@ function crmAccessState(db, user, options = {}) {
 
   if (fullEntitlement) {
     return {
-      allowed: true, mode: "full", canRead: true,
+      allowed: true,
+      mode: "full",
+      canRead: true,
       canWrite: !subscription.restricted,
-      reason: subscription.restricted ? "subscription_suspended" : pilot ? "pilot" : organization.accessType === "trial" ? "trial" : "tariff",
+      reason: subscription.restricted
+        ? "subscription_suspended"
+        : pilot
+          ? "pilot"
+          : organization.accessType === "trial"
+            ? "trial"
+            : "tariff",
       organizationId,
       pilotExpiresAt: pilot?.expiresAt || null
     };
@@ -58,7 +73,10 @@ function crmAccessState(db, user, options = {}) {
 
   if (hasCrmData) {
     return {
-      allowed: true, mode: "read_only", canRead: true, canWrite: false,
+      allowed: true,
+      mode: "read_only",
+      canRead: true,
+      canWrite: false,
       reason: subscription.restricted ? "subscription_suspended" : "tariff_without_crm",
       organizationId
     };

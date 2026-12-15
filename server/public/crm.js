@@ -1,203 +1,2720 @@
-(()=>{'use strict';
-const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-const stages=[['new_lead','Новая заявка'],['collection_sent','Подборка отправлена'],['discussion','Обсуждение'],['booking','Бронь'],['payment','Оплата'],['awaiting_departure','Ожидает вылета'],['completed','Завершено'],['refused','Отказ']];
-const stageName=k=>stages.find(x=>x[0]===k)?.[1]||k;
-const money=v=>v==null?'—':new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(Number(v)/100)+' ₽';
-const date=v=>v?new Date(v).toLocaleDateString('ru-RU',{day:'2-digit',month:'short',year:'numeric'}):'—';
-const isoDate=v=>v?String(v).slice(0,10):'';
-const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function api(url,opts={}){const r=await fetch(url,{credentials:'same-origin',...opts,headers:{'Content-Type':'application/json',...(opts.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok){const e=Error(d.error||'Не удалось выполнить запрос');e.data=d;e.status=r.status;throw e}return d}
-// Server-side drafts (ТЗ 11.1): forms autosave to /api/crm/drafts; nothing personal goes to local storage.
-const draftLabels={deal:'Новая заявка',client:'Новый клиент'};
-function newDraftKey(){return crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16))}
-function formPayload(form){const out={};for(const el of form.elements){if(!el.name||el.type==='password')continue;out[el.name]=el.type==='checkbox'?el.checked:el.value}return out}
-function fillForm(form,payload){for(const [k,v] of Object.entries(payload||{})){const el=form.elements[k];if(!el||el.type==='password')continue;if(el.type==='checkbox')el.checked=v===true||v==='on';else el.value=v??''}}
-function draftStatus(form,text){let s=form.querySelector('.draft-status');if(!s){s=document.createElement('p');s.className='draft-status muted small';form.appendChild(s)}s.textContent=text}
-function attachDraft(form,entityType,entityId,existing){if(document.body.classList.contains('crm-readonly'))return;form._draft={key:existing?.draft_key||newDraftKey(),version:existing?.version||0,id:existing?.id||null,entityId:entityId||null,timer:null,saving:false,again:false};if(form._draftWired)return;form._draftWired=true;const sched=()=>{const st=form._draft;if(!st)return;clearTimeout(st.timer);st.timer=setTimeout(()=>saveDraft(form,entityType),1200)};form.addEventListener('input',sched);form.addEventListener('change',sched)}
-async function saveDraft(form,entityType,retry){const st=form._draft;if(!st)return;if(st.saving){st.again=true;return}const payload=formPayload(form);if(!Object.values(payload).some(v=>typeof v==='string'&&v.trim()))return;st.saving=true;try{const r=await api('/api/crm/drafts',{method:'PUT',body:JSON.stringify({entityType,draftKey:st.key,entityId:st.entityId,version:st.version,payload})});if(form._draft!==st)return;st.version=r.version;st.id=r.id;draftStatus(form,'Черновик сохранён в '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}))}catch(e){if(!retry&&/изменился/i.test(e.message)){try{const q=st.entityId?'entity_type='+entityType+'&entity_id='+encodeURIComponent(st.entityId):'draft_key='+st.key;const cur=await api('/api/crm/drafts?'+q);st.version=cur?.version||0;st.id=cur?.id||st.id;st.saving=false;return saveDraft(form,entityType,true)}catch{}}draftStatus(form,'Черновик не сохранён: '+e.message)}finally{st.saving=false;if(st.again){st.again=false;saveDraft(form,entityType)}}}
-async function dropDraft(form){const st=form&&form._draft;if(!st)return;clearTimeout(st.timer);form._draft=null;let id=st.id;if(!id&&st.version===0)return;if(!id){try{const cur=await api('/api/crm/drafts?draft_key='+st.key);id=cur?.id}catch{}}if(id)await api('/api/crm/drafts/'+encodeURIComponent(id),{method:'DELETE'}).catch(()=>{})}
-function draftTitle(x){const p=x.draft_payload||{};if(x.entity_type==='deal'&&x.entity_id){const d=deals.find(y=>y.id===x.entity_id);return 'Изменения сделки'+(d?' · '+(d.client?.name||'')+' · '+(d.destination||''):'')}if(x.entity_type==='client'&&x.entity_id){const c=clients.find(y=>y.id===x.entity_id);return 'Изменения клиента'+(c?' · '+(c.name||''):'')}const who=p.newClientName||p.name||(clients.find(c=>c.id===p.clientId)?.name)||'';return (draftLabels[x.entity_type]||'Черновик')+[who,p.destination].filter(Boolean).map(v=>' · '+v).join('')}
-async function loadDrafts(){const slot=$('#draftsPanel');if(!slot)return;try{const r=await api('/api/crm/drafts');const items=(r.items||[]).filter(x=>['deal','client'].includes(x.entity_type));slot.hidden=!items.length;slot.innerHTML=items.length?'<div class="panelhead"><h2>Незавершённые черновики</h2><span class="muted small">хранятся 30 дней</span></div>'+items.map(x=>'<div class="draft-row"><div><b>'+esc(draftTitle(x))+'</b><small>изменён '+shortDate(x.updated_at)+' в '+new Date(x.updated_at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'</small></div><div class="draft-actions"><button class="soft" data-draft-open="'+esc(x.id)+'">Продолжить</button><button class="quiet" data-draft-delete="'+esc(x.id)+'">Удалить</button></div></div>').join(''):'';slot._items=items}catch{slot.hidden=true}}
-async function openDraft(x){if(x.entity_type==='deal'&&!x.entity_id)return newDeal(x);if(x.entity_type==='client'&&!x.entity_id){view('clients');return openClientCreateForm(x)}if(x.entity_type==='deal'){await openDeal(x.entity_id);return editDealForm(currentDeal,x)}if(x.entity_type==='client'){await openClient(x.entity_id);const det=$('#clientProfileForm')?.closest('details');if(det)det.open=true}}
-// Passport data is not allowed in CRM (ТЗ): warn as soon as something like a passport number is typed.
-const PII_RE=/паспорт|\b\d{2}\s?\d{2}\s?№?\s?\d{6}\b|\b\d{2}\s?№\s?\d{7}\b/i;
-function piiNote(){return '<p class="pii-note muted small">Не вносите паспортные данные: CRM не предназначена для их хранения.</p>'}
-document.addEventListener('input',e=>{const el=e.target;if(!el.matches||!el.matches('[data-pii-check]'))return;let w=el.parentElement.querySelector('.pii-warning');const bad=PII_RE.test(el.value);if(bad&&!w){w=document.createElement('p');w.className='pii-warning';w.textContent='Похоже на паспортные данные. Удалите их: хранить паспортные данные в CRM нельзя.';el.insertAdjacentElement('afterend',w)}else if(!bad&&w)w.remove()});
-// Soft duplicate hints for a client being typed in.
-let dupTimer=null;
-function watchDuplicates(form,slot,onUse,excludeId){const run=async()=>{const v=formPayload(form);const phone=v.newClientPhone??v.phone??'',email=v.newClientEmail??v.email??'',name=v.newClientName??v.name??'';if(!phone&&!email&&!name){slot.innerHTML='';return}try{const r=await api('/api/crm/clients/duplicates?'+new URLSearchParams({phone,email,name}));const items=(r.items||[]).filter(c=>c.id!==excludeId);slot.innerHTML=items.length?'<div class="dup-hint"><b>Похоже, такой клиент уже есть:</b>'+items.map(c=>'<div class="dup-row"><span>'+esc(c.name||'Без имени')+' · '+esc(c.phone||c.email||'')+' <small>('+({phone:'тот же телефон',email:'тот же email',name:'то же имя'})[c.match]+')</small></span><button type="button" class="quiet" data-use-client="'+esc(c.id)+'">'+(onUse?'Выбрать':'Открыть')+'</button></div>').join('')+'</div>':'';slot.querySelectorAll('[data-use-client]').forEach(b=>b.addEventListener('click',()=>onUse?onUse(b.dataset.useClient):openClient(b.dataset.useClient)))}catch{}};form.addEventListener('input',e=>{if(!/phone|email|name/i.test(e.target.name||''))return;clearTimeout(dupTimer);dupTimer=setTimeout(run,500)})}
-let deals=[],clients=[],tasks=[],currentDeal=null,finance=null,clientProfile=null,crmRole=null;
-function notice(t){const n=$('#notice');n.textContent=t;n.hidden=false;n.scrollIntoView({block:'nearest'})}
-function view(name){if(name==='settings'){location.href='/cabinet#settingsPanel';return}if(!$('#'+name+'View'))name='today';$$('.view').forEach(x=>x.hidden=true);$('#'+name+'View').hidden=false;$$('nav button').forEach(x=>x.classList.toggle('active',x.dataset.view===name||(name==='detail'&&x.dataset.view==='deals')));if(name!=='detail'&&location.hash!=='#'+name)history.replaceState(null,'','#'+name);if(name==='today')loadToday();if(name==='deals')renderDeals();if(name==='clients')renderClients();if(name==='tasks')renderTasks();if(name==='inbox')loadInbox();if(name==='reports')loadReports();if(name==='settings')loadSettings()}
-function plural(n,one,few,many){const a=Math.abs(n)%100,b=a%10;return a>10&&a<20?many:b>1&&b<5?few:b===1?one:many}
-function shortDate(v){return v?new Date(v).toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'}):''}
-function monthName(v){return v?new Date(v).toLocaleDateString('ru-RU',{month:'long'}):''}
-function travellers(d){if(!d.adults&&!d.children)return '';return (d.adults??0)+(d.children?'+'+d.children:' взр')}
-function isoStart(v){const t=String(v||'').trim();let m=t.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[1]+'-'+m[2]+'-'+m[3];m=t.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);return m?m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):''}
-function dayStart(v){const x=new Date(v);x.setHours(0,0,0,0);return x.getTime()}
-function dealChip(d){const s=d.signals||{},now=Date.now();
- if(s.customerBalance>0&&s.nextCustomerPlanDueAt&&['booking','payment','awaiting_departure'].includes(d.stage))return ['amber','Доплата до '+shortDate(s.nextCustomerPlanDueAt)];
- if(s.shareViews24h>=3)return ['green','Открыл'+' '+s.shareViews24h+' '+plural(s.shareViews24h,'раз','раза','раз')];
- if(s.lastSentAt&&!s.shareViews&&now-new Date(s.lastSentAt).getTime()>=48*3600e3){const days=Math.floor((now-new Date(s.lastSentAt).getTime())/864e5);return ['amber','Не открыта '+days+' '+plural(days,'день','дня','дней')]}
- if(s.nextTask){const due=s.nextTask.dueAt?dayStart(s.nextTask.dueAt):null,today=dayStart(now);const when=due==null?'':due<today?' · просрочено':due===today?' · сегодня':' · '+shortDate(s.nextTask.dueAt);const text=s.nextTask.text.length>30?s.nextTask.text.slice(0,29).trim()+'…':s.nextTask.text;return [due!=null&&due<today?'red':'purple',text+when]}
- if(d.stage==='new_lead'&&!s.lastSentAt)return s.linkedCollections>0?['purple','Отправить подборку']:['purple','Нужна подборка'];
- if(s.shareViews>0)return ['green','Открыта '+s.shareViews+' '+plural(s.shareViews,'раз','раза','раз')];
- return null}
-function dealMeta(d){const parts=[d.destination||'Направление не указано'];if(d.dateFrom&&d.dateTo)parts.push(shortDate(d.dateFrom)+'–'+shortDate(d.dateTo));else if(d.dateFrom)parts.push(monthName(d.dateFrom));parts.push(travellers(d));return parts.join(' · ')}
-function dealCard(d){const chip=dealChip(d);return '<article class="deal-card" data-deal="'+esc(d.id)+'" tabindex="0"><div class="deal-name">'+esc(d.client?.name||'Клиент')+'</div><div class="deal-meta">'+esc(dealMeta(d))+'</div><div class="deal-price">'+money(d.saleAmount??d.budget)+'</div>'+(chip?'<span class="chip chip-'+chip[0]+'">'+esc(chip[1])+'</span>':'')+'</article>'}
-let dealMode='kanban',dealFilterValues={},managerNames={};
-function dealQuery(){const q=new URLSearchParams({limit:'100'});const f=dealFilterValues;if(f.stage)q.set('stage',f.stage);else q.set('scope','active');for(const k of ['manager','departureFrom','departureTo','destination','source'])if(f[k])q.set(k,f[k]);return q.toString()}
-async function reloadDeals(){try{const d=await api('/api/crm/deals?'+dealQuery());deals=d.items||[];renderDeals()}catch(e){notice(e.message)}}
-function renderDeals(){const sum=list=>list.reduce((s,d)=>s+Number(d.saleAmount??d.budget??0),0);const active=deals.filter(d=>!['completed','refused'].includes(d.stage));const managerLabel=dealFilterValues.manager==='none'?'без ответственного':dealFilterValues.manager?'выбранный менеджер':(crmRole==='admin'?'все менеджеры':'мои и неназначенные');$('#dealSummary').textContent=(dealFilterValues.stage?deals.length+' '+plural(deals.length,'сделка','сделки','сделок'):active.length+' '+plural(active.length,'активная','активных','активных'))+' · '+money(sum(dealFilterValues.stage?deals:active))+' · '+managerLabel;
- const columns=dealFilterValues.stage?stages.filter(s=>s[0]===dealFilterValues.stage):stages.filter(s=>!['completed','refused'].includes(s[0]));
- $('#kanban').innerHTML=columns.map(([key,label])=>{const list=deals.filter(d=>d.stage===key);return '<section class="kanban-col"><div class="colhead"><strong>'+label+'</strong><small>'+list.length+' · '+money(sum(list))+'</small></div>'+(list.map(dealCard).join('')||'<div class="kanban-empty">Нет сделок</div>')+'</section>'}).join('');
- $('#dealTable').innerHTML=deals.length?'<table class="deal-table"><thead><tr><th>Клиент</th><th>Этап</th><th>Направление</th><th>Вылет</th><th>Туристы</th><th>Сумма</th><th>Источник</th><th>Ответственный</th><th>Следующий шаг</th></tr></thead><tbody>'+deals.map(d=>{const chip=dealChip(d);return '<tr data-deal="'+esc(d.id)+'"><td><b>'+esc(d.client?.name||'Клиент')+'</b></td><td>'+esc(stageName(d.stage))+'</td><td>'+esc(d.destination||'—')+'</td><td>'+(d.dateFrom?shortDate(d.dateFrom)+(d.dateTo?'–'+shortDate(d.dateTo):''):'—')+'</td><td>'+esc(travellers(d))+'</td><td>'+money(d.saleAmount??d.budget)+'</td><td>'+esc(d.source||'—')+'</td><td>'+(d.managerId?esc(managerNames[d.managerId]||'Назначен'):'<span class="chip chip-muted">Без ответственного</span>')+'</td><td>'+(chip?'<span class="chip chip-'+chip[0]+'">'+esc(chip[1])+'</span>':'—')+'</td></tr>'}).join('')+'</tbody></table>':'<div class="empty">Сделок по выбранным фильтрам нет</div>';
- $('#kanban').hidden=dealMode!=='kanban';$('#dealTable').hidden=dealMode!=='table';$$('[data-deal-mode]').forEach(b=>b.classList.toggle('active',b.dataset.dealMode===dealMode))}
-function populateDealFilters(){const f=$('#dealFilters');if(!f)return;const stageSel=f.elements.stage;if(stageSel.options.length<2)stageSel.insertAdjacentHTML('beforeend',stages.map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join(''));const sources=[...new Set(deals.map(d=>d.source).filter(Boolean))].sort();const srcSel=f.elements.source,cur=srcSel.value;srcSel.innerHTML='<option value="">Все источники</option>'+sources.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('');srcSel.value=cur}
-function taskRow(t){return '<div class="task-row"><label><input type="checkbox" data-task="'+esc(t.id)+'" '+(t.completed_at?'checked':'')+'><span><span class="task-title">'+esc(t.text)+'</span><br><span class="task-sub">'+esc(t.client_name||'')+' '+(t.due_at?'· '+date(t.due_at):'')+'</span></span></label></div>'}
-function renderTasks(){$('#tasksList').innerHTML=tasks.length?tasks.map(t=>t.completed_at?taskRow(t):todayTaskRow(t)).join(''):'<div class="empty">Задач пока нет</div>'}
-let todayData=null;
-function renderToday(){}
-function signalCard(x){const name=x.client_name||'Клиент',dest=x.destination||'',p=x.payload||{};let tone='purple',title=name,sub=dest;
- if(x.type==='share_many_opens'){tone='green';title=name+': '+(p.views24h||p.views)+' '+plural(p.views24h||p.views,'открытие','открытия','открытий')+' подборки за сутки';sub=(dest?dest+' · ':'')+'стоит позвонить сейчас'}
- else if(x.type==='share_not_opened'){tone='amber';const days=Math.max(2,Math.floor((Date.now()-new Date(p.sentAt||x.created_at).getTime())/864e5));title=name+': подборка не открыта';sub=(dest?dest+' · ':'')+'отправлена '+days+' '+plural(days,'день','дня','дней')+' назад'}
- else if(x.type==='share_first_opened'){tone='green';title=name+': первое открытие подборки';sub=(dest?dest+' · ':'')+shortDate(x.created_at)}
- else if(x.type==='contact_clicked'){tone='green';title=name+': переход к контактам агентства';sub=(dest?dest+' · ':'')+shortDate(x.created_at)}
- else if(x.type==='request_received'){tone='purple';title=name+': новая заявка с подборки';sub=(dest?dest+' · ':'')+shortDate(x.created_at)}
- return '<div class="signal signal-'+tone+'"'+(x.deal_id?' data-deal="'+esc(x.deal_id)+'" tabindex="0"':'')+'><b>'+esc(title)+'</b><span>'+esc(sub)+'</span></div>'}
-function todayTaskRow(t){const due=t.due_at?new Date(t.due_at):null,today=dayStart(Date.now());let when='без срока';if(due){const d=dayStart(due);when=d<today?'просрочено · '+shortDate(due):d===today?due.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):shortDate(due)+', '+due.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}
- const ctx=[t.client_name,t.destination].filter(Boolean).join(' · ');const overdue=due&&dayStart(due)<today;return '<div class="task-row'+(overdue?' overdue':'')+'"><label><input type="checkbox" data-task="'+esc(t.id)+'" data-task-version="'+esc(t.version)+'"><span><span class="task-title">'+esc(t.text)+'</span><br><span class="task-sub">'+esc(when)+(ctx?' · '+esc(ctx):'')+(t.deal_id&&!t.deal_manager_id?' · сделка без ответственного':'')+'</span></span></label>'+(t.deal_id?'<button type="button" class="quiet small" data-deal="'+esc(t.deal_id)+'">Сделка →</button>':'')+'</div>'}
-async function loadToday(){loadDrafts();const title=$('#todayTitle');if(title)title.textContent='Сегодня, '+new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'});try{todayData=await api('/api/crm/today');const d=todayData;const endOfToday=new Date();endOfToday.setHours(23,59,59,999);const list=(d.tasks||[]).filter(t=>!t.due_at||new Date(t.due_at)<=endOfToday);const later=(d.tasks||[]).length-list.length;$('#todayTasks').innerHTML=(list.map(todayTaskRow).join('')||'<div class="empty">На сегодня задач нет</div>')+(later>0?'<button type="button" class="quiet" data-view="tasks">Ещё '+later+' '+plural(later,'задача','задачи','задач')+' на ближайшие дни →</button>':'');
- $('#todaySignals').innerHTML=(d.signals||[]).slice(0,12).map(signalCard).join('')||'<div class="empty">Новых сигналов нет</div>';
- $('#todayPayments').innerHTML=(d.upcomingPayments||[]).filter(p=>p.direction==='customer_to_agency').slice(0,6).map(p=>'<div class="compact-row" data-deal="'+esc(p.deal_id)+'"><div><strong>'+money(p.amount)+'</strong><br><small>до '+shortDate(p.due_at)+'</small></div></div>').join('')||'<div class="empty">Ближайших оплат нет</div>';
- $('#todayDepartures').innerHTML=(d.upcomingDepartures||[]).slice(0,6).map(x=>'<div class="compact-row" data-deal="'+esc(x.id)+'"><div><strong>'+esc(x.destination||'Тур')+'</strong><br><small>вылет '+shortDate(x.date_from)+'</small></div><b>'+money(x.sale_amount)+'</b></div>').join('')||'<div class="empty">В ближайшие 14 дней вылетов нет</div>';
- const badge=$('#inboxCount');if(badge){badge.hidden=!d.inboxCount;badge.textContent=d.inboxCount||''}}catch(e){$('#todayTasks').textContent=e.message}}
-function openClientCreateForm(draft){
- const slot=$('#clientCreateSlot');
- slot.innerHTML='<form id="clientCreateForm" class="panel inline-form"><div class="panelhead"><h2>Новый клиент</h2><button type="button" class="quiet" id="cancelClientCreate">Закрыть</button></div><label>Имя<input name="name" maxlength="150" autocomplete="name"></label><div class="formrow"><label>Телефон<input name="phone" maxlength="80" autocomplete="tel"></label><label>Email<input name="email" type="email" maxlength="150" autocomplete="email"></label></div><div id="clientDupHint"></div><label>Источник обращения<input name="source" maxlength="100" placeholder="Сайт, рекомендация, звонок"></label><button class="primary">Создать клиента</button></form>';
- const form=$('#clientCreateForm');if(draft)fillForm(form,draft.draft_payload);attachDraft(form,'client',null,draft);watchDuplicates(form,$('#clientDupHint'));if(draft)form.elements.name.dispatchEvent(new Event('input',{bubbles:true}));
- $('#cancelClientCreate').onclick=()=>{slot.innerHTML='';loadDrafts()};
- form.addEventListener('submit',async e=>{
-  e.preventDefault();const v=Object.fromEntries(new FormData(form));
-  try{const created=await api('/api/crm/clients',{method:'POST',body:JSON.stringify(v)});await dropDraft(form);slot.innerHTML='';await load();await openClient(created.id);notice('Клиент создан.');}
-  catch(err){if(err.data?.clientId){$('#clientDupHint').innerHTML='<div class="dup-hint"><b>'+esc(err.message)+'.</b> <button type="button" class="quiet" id="openDupClient">Открыть карточку</button></div>';$('#openDupClient').onclick=async()=>{await dropDraft(form);slot.innerHTML='';openClient(err.data.clientId)}}else notice(err.message)}
- });
-}
-
-function renderClients(){const q=$('#clientSearch').value.toLowerCase();const list=clients.filter(c=>(c.name+' '+c.phone+' '+c.email).toLowerCase().includes(q));$('#clientsList').innerHTML=list.map(c=>{const archived=!!c.profile?.archivedAt;return '<div class="client-row '+(archived?'client-row-archived':'')+'" data-client="'+esc(c.id)+'"><div><div class="client-name">'+esc(c.name||'Без имени')+'</div><div class="client-sub">'+esc(c.phone||'')+' · '+esc(c.email||'')+'</div></div><span class="tag '+(archived?'tag-archived':'')+'">'+(archived?'В архиве':'Карточка клиента →')+'</span></div>'}).join('')||'<div class="empty">Клиенты не найдены</div>'}
-async function load(){try{const [d,c,t]=await Promise.all([api('/api/crm/deals?'+dealQuery()),api('/api/crm/clients?limit=100'),api('/api/crm/tasks?status=open&limit=100')]);deals=d.items||[];clients=c.items||[];crmRole=c.role||crmRole;tasks=t.items||[];populateDealFilters();renderDeals();renderClients();renderTasks();if(!$('#todayView').hidden)loadToday()}catch(e){notice(e.message)}}
-function stageControl(d){const options=stages.filter(([k])=>!(d.hasFlight===false&&k==='awaiting_departure')).map(([k,n])=>'<option value="'+k+'" '+(k===d.stage?'selected':'')+'>'+n+'</option>').join('');return '<label class="inline-field">Этап сделки<select id="stageSelect">'+options+'</select></label><button class="secondary" id="saveStage">Изменить этап</button>'}
-function paymentDirection(k){return ({customer_to_agency:'Клиент → агентство',agency_to_customer:'Возврат клиенту',agency_to_operator:'Агентство → оператор',operator_to_agency:'Возврат от оператора'})[k]||k}
-function wireFinance(){const pf=$('#planForm');if(pf)pf.addEventListener('submit',async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(pf));v.amount=Math.round(Number(v.amount)*100);v.dueAt=new Date(v.dueAt+'T12:00:00').toISOString();try{await api('/api/crm/deals/'+encodeURIComponent(currentDeal.id)+'/payment-plans',{method:'POST',body:JSON.stringify(v)});await refreshDeal()}catch(err){notice(err.message)}});const pay=$('#paymentForm');if(pay)pay.addEventListener('submit',async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(pay));v.amount=Math.round(Number(v.amount)*100);v.paidAt=new Date(v.paidAt+'T12:00:00').toISOString();try{await api('/api/crm/deals/'+encodeURIComponent(currentDeal.id)+'/payments',{method:'POST',body:JSON.stringify(v)});await refreshDeal()}catch(err){notice(err.message)}});$('#refreshFinance')?.addEventListener('click',()=>refreshDeal());$('#closeSettlement')?.addEventListener('click',async()=>{const amount=prompt('Итоговая сумма расчёта с оператором, ₽');if(amount===null)return;const n=Number(amount);if(!Number.isFinite(n)||n<0)return notice('Введите корректную сумму');const comment=prompt('Комментарий (необязательно)')||'';try{await api('/api/crm/deals/'+encodeURIComponent(currentDeal.id)+'/operator-settlement/close',{method:'POST',body:JSON.stringify({finalAmount:Math.round(n*100),confirm:true,comment})});await refreshDeal()}catch(e){notice(e.message)}});$('#reopenSettlement')?.addEventListener('click',async()=>{const reason=prompt('Причина переоткрытия расчёта');if(!reason)return;try{await api('/api/crm/deals/'+encodeURIComponent(currentDeal.id)+'/operator-settlement/reopen',{method:'POST',body:JSON.stringify({reason})});await refreshDeal()}catch(e){notice(e.message)}})}
-async function refreshDeal(){if(currentDeal)await openDeal(currentDeal.id)}
-const dealSteps=[['Заявка',['new_lead']],['Подборка',['collection_sent']],['Обсуждение',['discussion']],['Бронь',['booking']],['Оплата',['payment']],['Вылет',['awaiting_departure']],['Вернулись',['completed']]];
-function stepsMarkup(stage,noFlight){const steps=noFlight?dealSteps.filter(s=>s[0]!=='Вылет').map(s=>s[0]==='Вернулись'?['Завершено',s[1]]:s):dealSteps;const idx=steps.findIndex(s=>s[1].includes(stage));return '<div class="deal-steps">'+steps.map(([n],i)=>{const cls=stage==='refused'?'':i<idx?'done':i===idx?'active':'';return '<span class="deal-step '+cls+'">'+(cls==='done'?'✓ ':'')+n+'</span>'}).join('')+(stage==='refused'?'<span class="deal-step refused">Отказ</span>':'')+'</div>'}
-function dayMonth(v){return new Date(v).toLocaleDateString('ru-RU',{day:'numeric',month:'long'})}
-function dateRange(a,b){if(!a)return '';const x=new Date(a),y=b?new Date(b):null;if(!y)return dayMonth(a)+' '+x.getFullYear();if(x.getFullYear()===y.getFullYear()&&x.getMonth()===y.getMonth())return x.getDate()+'–'+dayMonth(b)+' '+y.getFullYear();return dayMonth(a)+(x.getFullYear()===y.getFullYear()?'':' '+x.getFullYear())+' – '+dayMonth(b)+' '+y.getFullYear()}
-function dueText(v){if(!v)return 'без срока';const d=new Date(v);return shortDate(v)+(d.getHours()||d.getMinutes()?', '+d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'')}
-function eventText(e){const p=e.payload||{},m=v=>money(v);switch(e.type){case 'deal_created':return e.source==='website'||p.source==='website'?'заявка с сайта':'сделка создана';case 'request_received':return 'заявка с сайта';case 'request_repeated':return 'повторная заявка';case 'collection_sent':return 'подборка отправлена';case 'share_first_opened':return 'клиент открыл подборку';case 'contact_clicked':return 'клиент нажал на контакт в подборке';case 'deal_collection_linked':return 'подборка привязана к сделке';case 'deal_collection_unlinked':return 'подборка отвязана от сделки';case 'deal_tour_snapshot_saved':return 'тур сохранён в сделке';case 'deal_updated':return 'изменены параметры сделки';case 'deal_manager_changed':return p.newManagerId||p.to?'назначен ответственный'+(managerNames[p.newManagerId||p.to]?': '+managerNames[p.newManagerId||p.to]:''):'ответственный снят';case 'deal_stage_changed':{const to=p.newStage||p.stage,from=p.previousStage,back=stages.findIndex(x=>x[0]===to)<stages.findIndex(x=>x[0]===from)&&to!=='refused';if(back)return 'возврат на этап «'+stageName(to)+'»'+(p.reason?': '+p.reason:'');return ({collection_sent:'подборка отправлена',discussion:'обсуждение с клиентом',booking:'тур забронирован',payment:'начата оплата',awaiting_departure:'оплачено полностью, ждём вылета',completed:p.source==='payment_recalculation'?'оплачено полностью, сделка завершена':'туристы вернулись',refused:'отказ'+(p.reason?': '+p.reason:'')})[to]||'этап: '+stageName(to)}case 'payment_recorded':return ({customer_to_agency:'оплата от туриста ',agency_to_operator:'оплата оператору ',agency_to_customer:'возврат туристу ',operator_to_agency:'возврат от оператора '})[p.direction]+m(p.amount);case 'payment_voided':return 'платёж '+m(p.amount)+' аннулирован'+(p.reason?': '+p.reason:'');case 'payment_plan_created':return 'план оплаты '+m(p.amount)+(p.dueAt?' до '+shortDate(p.dueAt):'');case 'payment_plan_updated':return 'план оплаты изменён';case 'payment_plan_cancelled':return 'план оплаты отменён';case 'task_created':return 'создана задача';case 'task_updated':return p.completed?'задача выполнена':'задача обновлена';case 'operator_settlement_closed':return 'расчёт с оператором закрыт';case 'operator_settlement_reopened':return 'расчёт с оператором переоткрыт';case 'clients_merged':return 'карточки клиента объединены';default:return e.type}}
-function tourMarkup(d){const s=d.tour?.snapshot||{};const hotel=s.hotel||s.hotelName||s.name||s.title;const stars=s.stars||s.category;const meal=s.meal||s.food||s.board;const nights=s.nights;const city=s.departureCity||s.cityFrom||s.from;const start=isoStart(s.date||s.dateFrom||s.departureDate)||(d.dateFrom?String(d.dateFrom).slice(0,10):'');const line1=[hotel,stars?stars+'★':'',meal].filter(Boolean).join(' · ');const line2=[start?(s.noFlight===true?'начало ':'вылет ')+shortDate(start):'',nights?nights+' '+plural(Number(nights),'ночь','ночи','ночей'):'',s.noFlight===true?'без перелёта':(city&&d.destination?city+' → '+d.destination:(city||'')),travellers(d)+(d.children?'':'')].filter(Boolean).join(' · ');return '<section class="panel deal-block"><div class="panelhead"><h2>Тур из подборки</h2><button class="quiet" id="editTourSnapshot">'+(d.tour?'Изменить':'Добавить тур')+'</button></div>'+(d.tour?'<p class="tour-main">'+esc(line1||'Тур сохранён')+'</p><p class="muted">'+esc(line2)+'</p>':'<p class="muted">Тур ещё не выбран. Он понадобится для перехода на этап «Бронь».</p>')+'<p class="muted">Туроператор: '+esc(d.operator||'не указан')+' · номер брони: '+esc(d.bookingNumber||'—')+'</p>'+((d.collections||[]).length?'<p class="muted small deal-collections">Подборки: '+d.collections.map(c=>(c.collection_id?'<a href="/c/'+encodeURIComponent(c.collection_id)+'" target="_blank" rel="noopener">'+esc(c.title_snapshot||'Подборка')+'</a>':esc(c.title_snapshot||'Подборка'))+(c.sent_at?' ('+shortDate(c.sent_at)+')':' (не отправлена)')).join(', ')+'</p>':'')+'<div id="tourSnapshotSlot"></div></section>'}
-function paymentMethod(m){return ({card:'карта',bank:'перевод',transfer:'перевод',cash:'наличные'})[m]||m||'способ не указан'}
-function nearestPlan(f,dir){return (f.plans||[]).filter(p=>p.direction===dir&&p.balance>0&&['expected','partial'].includes(p.status)).sort((a,b)=>new Date(a.dueAt)-new Date(b.dueAt))[0]}
-function paymentsMarkup(d,f){const c=f.customer||{},o=f.operator||{},cm=f.commission||{};const cp=nearestPlan(f,'customer_to_agency'),op=nearestPlan(f,'agency_to_operator');const isAdmin=crmRole==='admin';return '<section class="panel deal-block"><div class="panelhead"><h2>Оплаты</h2><button class="quiet" id="refreshFinance">Обновить</button></div><div class="pay-tiles"><div class="pay-tile"><small>Стоимость</small><strong>'+money(d.saleAmount??c.amountDue)+'</strong></div><div class="pay-tile green"><small>Внесено туристом</small><strong>'+money(c.netPaid)+'</strong></div><div class="pay-tile '+(Number(c.balance)>0?'amber':'green')+'"><small>'+(Number(c.balance)>0?'Остаток'+(cp?' до '+shortDate(cp.dueAt):''):'Оплачено полностью')+'</small><strong>'+money(Math.max(0,Number(c.balance||0)))+'</strong></div></div><div class="pay-row"><span>Оператору'+(op?' до '+shortDate(op.dueAt):'')+'</span><b>'+money(o.balance??o.amountDue)+'</b></div><div class="pay-row"><span>'+(cm.actualConfirmed?'Комиссия агентства':'Ожидаемая комиссия')+'</span><b class="green-text">'+money(cm.actual??cm.expected)+'</b></div><button class="primary" id="togglePaymentForm">＋ Внести оплату</button><div id="paymentFormSlot" hidden><form id="paymentForm" class="inline-form"><label>Операция<select name="direction"><option value="customer_to_agency">Оплата от туриста</option><option value="agency_to_operator">Оплата оператору</option><option value="agency_to_customer">Возврат туристу</option><option value="operator_to_agency">Возврат от оператора</option></select></label><div class="formrow"><label>Сумма, ₽<input name="amount" type="number" min="1" step="1" required></label><label>Дата<input name="paidAt" type="date" required value="'+new Date().toISOString().slice(0,10)+'"></label></div><label>Способ оплаты<input name="method" placeholder="Перевод, карта, наличные"></label><label>Причина (для возврата)<input name="reason"></label><button class="primary">Сохранить платёж</button></form></div><h3 class="sub-h">Платежи</h3><div id="paymentHistory">'+((f.payments||[]).map(p=>'<div class="pay-item'+(p.voided_at?' voided':'')+'"><div><b>'+money(p.amount)+'</b> · '+shortDate(p.paid_at)+'<small>'+esc(paymentDirection(p.direction))+' · '+esc(paymentMethod(p.method))+(p.voided_at?' · аннулирован'+(p.void_reason?': '+esc(p.void_reason):''):'')+'</small></div>'+(isAdmin&&!p.voided_at?'<button class="quiet danger-text" data-void-payment="'+esc(p.id)+'">Аннулировать</button>':'')+'</div>').join('')||'<p class="muted">Платежей пока нет</p>')+'</div><details class="more"><summary>План платежей и расчёт с оператором</summary><div id="paymentPlans">'+(f.plans||[]).map(p=>'<div class="event"><b>'+(p.direction==='customer_to_agency'?'Турист → агентство':'Агентство → оператор')+'</b> · '+money(p.amount)+' до '+shortDate(p.dueAt)+'<small>Оплачено '+money(p.paid)+' · остаток '+money(p.balance)+'</small></div>').join('')+'</div><form id="planForm" class="inline-form"><h3>Добавить план</h3><label>Направление<select name="direction"><option value="customer_to_agency">Турист → агентство</option><option value="agency_to_operator">Агентство → оператор</option></select></label><div class="formrow"><label>Сумма, ₽<input name="amount" type="number" min="1" step="1" required></label><label>Срок оплаты<input name="dueAt" type="date" required></label></div><button class="secondary">Добавить план</button></form><div class="settlement"><div><b>Расчёт с оператором</b><small>'+(f.operatorSettlement?.closed?'Закрыт':'Открыт')+' · итоговая сумма: '+money(f.operatorSettlement?.finalAmount)+'</small></div>'+(f.operatorSettlement?.closed?'<button class="secondary" id="reopenSettlement">Переоткрыть</button>':'<button class="secondary" id="closeSettlement">Закрыть расчёт</button>')+'</div></details></section>'}
-function nextStepMarkup(d){const open=(d.tasks||[]).filter(t=>!t.completed_at&&!t.suppressed_at).sort((a,b)=>(a.due_at?new Date(a.due_at):Infinity)-(b.due_at?new Date(b.due_at):Infinity));const t=open[0];const hint=({new_lead:'Собрать и отправить подборку',collection_sent:'Узнать реакцию на подборку',discussion:'Согласовать тур и забронировать',booking:'Получить оплату от туриста',payment:'Получить доплату',awaiting_departure:'Отправить документы перед вылетом',completed:'Спросить отзыв о поездке'})[d.stage];return '<section class="panel deal-block"><h2>Следующий шаг</h2>'+(t?'<p>'+esc(t.text)+' · <span class="'+(t.due_at&&new Date(t.due_at)<new Date()?'red-text':'muted')+'">'+dueText(t.due_at)+'</span></p><button class="soft wide" data-complete-task="'+esc(t.id)+'" data-task-version="'+esc(t.version)+'">Отметить выполненным</button>'+(open.length>1?'<p class="muted small">Ещё '+(open.length-1)+' '+plural(open.length-1,'задача','задачи','задач')+'</p>':''):'<p class="muted">'+(hint?'Подсказка: '+esc(hint.toLowerCase()):'Открытых задач нет')+'</p>')+'<button class="quiet" id="addDealTask">＋ Добавить задачу</button><div id="taskFormSlot"></div></section>'}
-async function openDeal(id){try{const d=await api('/api/crm/deals/'+encodeURIComponent(id));currentDeal=d;view('detail');const title=esc(d.client?.name||'Клиент')+' · '+esc(d.destination||'Тур')+(d.dateFrom?', '+esc(dateRange(d.dateFrom,d.dateTo)):'');$('#dealDetail').innerHTML='<div class="deal-head"><h1>'+title+'</h1>'+(d.clientId?'<button class="quiet" id="openDealClient">Карточка клиента →</button>':'')+'</div>'+stepsMarkup(d.stage,d.hasFlight===false)+'<div class="deal-grid"><div class="deal-main">'+tourMarkup(d)+'<div id="financeSlot"><div class="panel">Загружаем оплаты…</div></div></div><aside class="deal-side">'+nextStepMarkup(d)+'<section class="panel deal-block"><h2>История</h2><div class="history">'+((d.events||[]).filter(e=>e.type!=='task_updated'||(e.payload||{}).completed).slice(0,30).map(e=>'<div class="hist"><b>'+shortDate(e.created_at)+'</b> · '+esc(eventText(e))+'</div>').join('')||'<p class="muted">Событий пока нет</p>')+'</div></section><section class="panel deal-block"><h2>Этап и ответственный</h2><div class="stage-actions">'+stageControl(d)+'</div><div id="managerSlot"><div class="muted">Загружаем ответственного…</div></div></section></aside></div><details class="panel more"><summary>Параметры сделки и все задачи</summary><div class="metric-grid"><div class="metric"><small>Бюджет</small><strong>'+money(d.budget)+'</strong></div><div class="metric"><small>Стоимость продажи</small><strong>'+money(d.saleAmount)+'</strong></div><div class="metric"><small>Удержание</small><strong>'+money(d.retentionAmount)+'</strong></div></div><button class="quiet" id="editDeal">Изменить параметры</button><div id="dealEditSlot"></div><h3 class="sub-h">Задачи по сделке</h3><div id="dealTasks">'+((d.tasks||[]).map(t=>'<div class="event">'+esc(t.text)+'<small>'+dueText(t.due_at)+' · '+(t.completed_at?'выполнена':'открыта')+'</small></div>').join('')||'<p class="muted">Задач нет</p>')+'</div></details>';$('#saveStage').addEventListener('click',saveStage);renderManagerControl(d);$('#editDeal').addEventListener('click',()=>editDealForm(d));$('#editTourSnapshot').addEventListener('click',()=>editTourSnapshot(d));$('#addDealTask').addEventListener('click',addTaskForm);$('#openDealClient')?.addEventListener('click',()=>openClient(d.clientId));$('[data-complete-task]')?.addEventListener('click',async e=>{const b=e.currentTarget;b.disabled=true;try{await api('/api/crm/tasks/'+encodeURIComponent(b.dataset.completeTask),{method:'PATCH',body:JSON.stringify({completed:true,version:Number(b.dataset.taskVersion)})});await refreshDeal();load()}catch(err){b.disabled=false;notice(err.message)}});await loadFinance(d.id)}catch(e){notice(e.message)}}
-async function loadFinance(id){finance=await api('/api/crm/deals/'+encodeURIComponent(id)+'/finance');const slot=$('#financeSlot');if(slot)slot.innerHTML=paymentsMarkup(currentDeal||{},finance);wireFinance();$('#togglePaymentForm')?.addEventListener('click',()=>{const s=$('#paymentFormSlot');s.hidden=!s.hidden});$$('[data-void-payment]').forEach(b=>b.addEventListener('click',async()=>{const reason=prompt('Причина аннулирования платежа');if(!reason||!reason.trim())return;try{await api('/api/crm/payments/'+encodeURIComponent(b.dataset.voidPayment)+'/void',{method:'POST',body:JSON.stringify({reason:reason.trim()})});await refreshDeal();load()}catch(e){notice(e.message)}}))}
-function editTourSnapshot(d){const s=d.tour?.snapshot||{};const f=(name,label,value,type)=>'<label>'+label+'<input name="'+name+'"'+(type?' type="'+type+'"':'')+' value="'+esc(value??'')+'"></label>';$('#tourSnapshotSlot').innerHTML='<form id="tourSnapshotForm" class="inline-form">'+f('hotel','Отель',s.hotel||s.hotelName||s.name||s.title)+'<div class="formrow">'+f('date','Дата начала/вылета',isoStart(s.date||s.dateFrom||s.departureDate)||(d.dateFrom?String(d.dateFrom).slice(0,10):''),'date')+f('meal','Питание',s.meal||s.food||s.board)+'</div><div class="formrow">'+f('nights','Ночей',s.nights,'number')+f('departureCity','Город вылета',s.departureCity||s.cityFrom||s.from)+'</div>'+f('room','Номер',s.room)+'<div class="formrow">'+f('saleAmount','Стоимость продажи, ₽',d.saleAmount==null?'':d.saleAmount/100,'number')+f('operator','Туроператор',d.operator)+'</div>'+f('bookingNumber','Номер брони',d.bookingNumber)+'<label class="checkline"><input type="checkbox" name="noFlight" '+(s.noFlight===true||d.hasFlight===false?'checked':'')+'> Тур без перелёта (этап «Ожидает вылета» пропускается, сделка завершается после полной оплаты)</label>'+f('url','Ссылка на предложение',s.url,'url')+'<p class="muted small">Остальные данные из подборки сохранятся без изменений.</p><button class="secondary">Сохранить тур</button></form>';$('#tourSnapshotForm').addEventListener('submit',async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);const noFlight=fd.get('noFlight')==='on';fd.delete('noFlight');const dealPatch={};const saleRaw=String(fd.get('saleAmount')||'').trim().replace(',','.');const sale=saleRaw===''?null:Math.round(Number(saleRaw)*100);if(sale!==null&&(!Number.isFinite(sale)||sale<0))return notice('Стоимость продажи должна быть неотрицательным числом.');if(sale!==(d.saleAmount==null?null:Number(d.saleAmount)))dealPatch.saleAmount=sale;for(const k of ['operator','bookingNumber']){const t=String(fd.get(k)||'').trim()||null;if(t!==(d[k]||null))dealPatch[k]=t}for(const k of ['saleAmount','operator','bookingNumber'])fd.delete(k);const v=Object.fromEntries(fd);const next={...s,noFlight};for(const [k,val] of Object.entries(v)){const t=String(val).trim();if(t)next[k]=['stars','nights'].includes(k)?Number(t):t;else delete next[k]}if(!next.hotel)return notice('Укажите отель.');try{await api('/api/crm/deals/'+encodeURIComponent(d.id)+'/tour',{method:'PUT',body:JSON.stringify({snapshot:next})});if(next.date&&!d.dateFrom)dealPatch.dateFrom=next.date;const nightsN=Number(next.nights);if(next.date&&Number.isInteger(nightsN)&&nightsN>0&&!d.dateTo&&(!d.dateFrom||isoDate(d.dateFrom)===next.date)){const end=new Date(next.date+'T00:00:00Z');end.setUTCDate(end.getUTCDate()+nightsN);dealPatch.dateTo=end.toISOString().slice(0,10)}if(Object.keys(dealPatch).length){const fresh=await api('/api/crm/deals/'+encodeURIComponent(d.id));await api('/api/crm/deals/'+encodeURIComponent(d.id),{method:'PATCH',body:JSON.stringify({version:fresh.version,...dealPatch})})}await refreshDeal()}catch(err){notice(err.message)}})}
-async function stageHint(kind,text){$('#stageSelect').value=currentDeal.stage;let form=null;if(kind==='tour'){editTourSnapshot(currentDeal);form=$('#tourSnapshotForm')}else if(kind==='params'){await editDealForm(currentDeal);form=$('#dealEditForm')}else if(kind==='payment'){const slot=$('#paymentFormSlot');if(slot&&slot.hidden)$('#togglePaymentForm')?.click();form=$('#paymentForm')}if(!form)return notice(text);form.querySelector('.notice-inline')?.remove();const hint=document.createElement('p');hint.className='notice-inline';hint.textContent=text;form.prepend(hint);form.scrollIntoView({behavior:'smooth',block:'center'});const first=[...form.elements].find(el=>el.name&&!el.value&&el.type!=='hidden'&&el.type!=='checkbox');(first||form.elements[0])?.focus()}
-function refusalForm(){const reasons=currentDeal.lossReasons||[];$('#refusalSlot')?.remove();const box=document.createElement('form');box.id='refusalSlot';box.className='inline-form';box.innerHTML='<label>Причина отказа'+(reasons.length?'<select name="reason" required><option value="">Выберите причину</option>'+reasons.map(r=>'<option>'+esc(r)+'</option>').join('')+'</select>':'<input name="reason" required maxlength="300">')+'</label><div class="formrow"><button class="primary">Перевести в отказ</button><button type="button" class="quiet" data-cancel>Отмена</button></div>';$('#saveStage').insertAdjacentElement('afterend',box);box.querySelector('[data-cancel]').addEventListener('click',()=>{box.remove();$('#stageSelect').value=currentDeal.stage});box.addEventListener('submit',e=>{e.preventDefault();const reason=String(new FormData(box).get('reason')||'').trim();if(reason)postStage('refused',{reason})});box.querySelector('[name=reason]').focus()}
-async function postStage(target,{reason='',channel='',confirm=false}={}){try{await api('/api/crm/deals/'+encodeURIComponent(currentDeal.id)+'/stage',{method:'POST',body:JSON.stringify({stage:target,version:currentDeal.version,reason,channel,confirm})});await load();await openDeal(currentDeal.id)}catch(e){const d=currentDeal;if(target==='booking'&&(!d.tour||d.saleAmount==null))return stageHint('tour','Для этапа «Бронь» нужны тур и стоимость продажи. Заполните форму и сохраните, затем смените этап.');if(target==='payment'){if(d.saleAmount==null)return stageHint('tour','Укажите стоимость продажи, затем внесите оплату от туриста.');return stageHint('payment','Этап «Оплата» ставится сам после первой оплаты туриста. Внесите оплату.')}if(target==='awaiting_departure'){if(!d.dateFrom||!d.dateTo)return stageHint('params','Для этапа «Ожидает вылета» укажите даты вылета и возвращения.');if(d.saleAmount==null)return stageHint('tour','Укажите стоимость продажи.');if(e.data?.code==='CUSTOMER_DEBT_REMAINS')return stageHint('payment','Турист оплатил не всю сумму. После полной оплаты этап «Ожидает вылета» поставится сам.')}$('#stageSelect').value=d.stage;notice(e.message)}}
-async function saveStage(){const target=$('#stageSelect').value;if(target===currentDeal.stage)return;let reason='',channel='',confirm=false;if(target==='refused')return refusalForm();if(stages.findIndex(x=>x[0]===target)<stages.findIndex(x=>x[0]===currentDeal.stage)){reason=prompt('Причина возврата на предыдущий этап');if(!reason)return;confirm=true}if(target==='completed'){if(!window.confirm(currentDeal.hasFlight===false?'Завершить сделку? Тур без перелёта завершается после полной оплаты.':'Завершить сделку?'))return;confirm=true}if(target==='booking'&&(!currentDeal.tour||currentDeal.saleAmount==null))return stageHint('tour','Для этапа «Бронь» нужны тур и стоимость продажи. Заполните форму и сохраните, затем смените этап.');if(target==='collection_sent'&&!(currentDeal.collections||[]).length){channel=prompt('Укажите подборку или канал отправки');if(!channel)return}return postStage(target,{reason,channel,confirm})}
-async function editDealForm(d,draft){$('#dealEditSlot').innerHTML='<form id="dealEditForm" class="inline-form"><label>Направление<input name="destination" value="'+esc(d.destination||'')+'"></label><div class="formrow"><label>Дата начала/вылета<input name="dateFrom" type="date" value="'+isoDate(d.dateFrom)+'"></label><label>Дата возвращения<input name="dateTo" type="date" value="'+isoDate(d.dateTo)+'"></label></div><div class="formrow"><label>Взрослые<input name="adults" type="number" min="0" value="'+(d.adults??'')+'"></label><label>Дети<input name="children" type="number" min="0" value="'+(d.children??'')+'"></label></div><label>Бюджет, ₽<input name="budget" type="number" min="0" value="'+(d.budget==null?'':d.budget/100)+'"></label><label>Стоимость продажи, ₽<input name="saleAmount" type="number" min="0" value="'+(d.saleAmount==null?'':d.saleAmount/100)+'"></label><label>Удержание, ₽<input name="retentionAmount" type="number" min="0" value="'+(d.retentionAmount==null?'':d.retentionAmount/100)+'"></label><label>Туроператор<input name="operator" value="'+esc(d.operator||'')+'"></label><label>Номер брони<input name="bookingNumber" value="'+esc(d.bookingNumber||'')+'"></label><button class="primary">Сохранить изменения</button></form>';const form=$('#dealEditForm');if(!draft){try{draft=await api('/api/crm/drafts?entity_type=deal&entity_id='+encodeURIComponent(d.id))}catch{draft=null}}if(draft&&draft.draft_payload){fillForm(form,draft.draft_payload);draftStatus(form,'Восстановлены несохранённые изменения от '+shortDate(draft.updated_at))}attachDraft(form,'deal',d.id,draft&&draft.id?draft:null);$('#dealEditForm').addEventListener('submit',async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.currentTarget));for(const k of ['budget','saleAmount','retentionAmount'])v[k]=v[k]===''?null:Math.round(Number(v[k])*100);for(const k of ['adults','children'])v[k]=v[k]===''?null:Number(v[k]);v.version=d.version;try{await api('/api/crm/deals/'+encodeURIComponent(d.id),{method:'PATCH',body:JSON.stringify(v)});await dropDraft(form);await refreshDeal()}catch(err){notice(err.message)}})}
-function addTaskForm(){$('#taskFormSlot').innerHTML='<form id="dealTaskForm" class="inline-form"><label>Текст задачи<input name="text" required maxlength="2000" placeholder="Позвонить клиенту" data-pii-check></label><div class="formrow"><label>Срок<input name="dueAt" type="date"></label><label>Тип<select name="type"><option value="call">Звонок</option><option value="reminder">Напоминание</option><option value="payment">Оплата</option><option value="other">Другое</option></select></label></div><button class="secondary">Создать задачу</button></form>';$('#dealTaskForm').addEventListener('submit',async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.currentTarget));v.dealId=currentDeal.id;v.clientId=currentDeal.clientId;v.dueAt=v.dueAt?new Date(v.dueAt+'T12:00:00').toISOString():null;try{await api('/api/crm/tasks',{method:'POST',body:JSON.stringify(v)});await refreshDeal();await load()}catch(err){notice(err.message)}})}
-function reactionMarkup(c){if(c.ledToPurchase)return '<span class="green-text">Привела к покупке</span>';if(!c.views)return '<span class="amber-text">Не открыта</span>';return '<span class="'+(c.views>=3?'green-text':'muted')+'">Открыта '+c.views+' '+plural(c.views,'раз','раза','раз')+'</span>'}
-function clientSince(v){return v?new Date(v).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}).replace(/^\d+\s/,'').replace(' г.',''):''}
-function closeClientCard(){$('#clientDetailSlot').innerHTML='';$('#clientsView').classList.remove('client-open');renderClients()}
-async function openClient(id){try{let c=clients.find(x=>x.id===id);const [overview,profile]=await Promise.all([api('/api/crm/clients/'+encodeURIComponent(id)+'/overview'),api('/api/crm/clients/'+encodeURIComponent(id)+'/profile')]);clientProfile=profile;c=c||{id,...overview.client};const archived=!!(c.profile?.archivedAt||profile.archivedAt);view('clients');$('#clientsView').classList.add('client-open');const prefs=[...(profile.tags||[]),...Object.values(profile.preferences||{}).filter(v=>typeof v==='string'||typeof v==='number')].map(String).filter(Boolean);const companions=(profile.companions||[]).map(x=>x.relation?x.name+' ('+x.relation+')':x.name).join(', ');const st=overview.stats||{};const sourceName=({website:'сайт',site:'сайт',instagram:'Instagram',telegram:'Telegram',whatsapp:'WhatsApp',referral:'рекомендация',phone:'звонок'})[profile.source]||profile.source;
-$('#clientDetailSlot').innerHTML='<button class="quiet back" id="clientBack">← Все клиенты</button><div class="client-grid"><aside class="panel client-card"><h1>'+esc(c.name||'Клиент')+'</h1><p>'+esc(c.phone||'')+'<br>'+esc(c.email||'')+'</p><p class="muted">'+[sourceName?'Источник: '+esc(sourceName):'',profile.createdAt||c.createdAt?'клиент с '+esc(clientSince(profile.createdAt||c.createdAt)):''].filter(Boolean).join(' · ')+'</p>'+(archived?'<span class="tag tag-archived">В архиве</span>':'')+'<h3>Предпочтения</h3>'+(prefs.length?'<div class="pref-chips">'+prefs.map(p=>'<span class="chip chip-purple">'+esc(p)+'</span>').join('')+'</div>':'<p class="muted">Пока не указаны</p>')+'<h3>Путешествуют вместе</h3><p>'+(companions?esc(companions):'<span class="muted">Не указано</span>')+'</p>'+(profile.comment?'<h3>Комментарий</h3><p>'+esc(profile.comment)+'</p>':'')+(archived?'':'<a class="primary wide" href="/cabinet#collectionsPanel">＋ Подборка для клиента</a>')+'</aside><div class="client-main"><div class="client-stats"><div class="panel stat"><small>Покупок</small><strong>'+(st.purchases||0)+'</strong></div><div class="panel stat"><small>Сумма туров</small><strong>'+money(st.total||0)+'</strong></div><div class="panel stat"><small>Средний чек</small><strong>'+money(st.averageCheck)+'</strong></div></div><section class="panel"><h2>Сделки</h2>'+((overview.deals||[]).map(d=>'<div class="client-deal" data-deal="'+esc(d.id)+'" tabindex="0"><span><b>'+esc(d.destination||'Направление не указано')+(d.dateFrom?', '+esc(new Date(d.dateFrom).toLocaleDateString('ru-RU',{month:'long',year:'numeric'}).replace(' г.','')):'')+'</b> · '+esc(d.stage==='completed'?'отдохнули':stageName(d.stage).toLowerCase())+'</span><b>'+money(d.saleAmount)+'</b></div>').join('')||'<p class="muted">Сделок пока нет</p>')+'</section><section class="panel"><h2>Подборки и реакция</h2>'+((overview.collections||[]).map(x=>'<div class="client-coll"><span>'+esc(x.title)+(x.offers?', '+x.offers+' '+plural(x.offers,'отель','отеля','отелей'):'')+' · '+shortDate(x.sentAt)+'</span>'+reactionMarkup(x)+'</div>').join('')||'<p class="muted">Подборки клиенту ещё не отправлялись</p>')+'</section>'+(archived?'<p class="muted">Эта запись архивная и доступна только для просмотра.</p>':'<details class="panel more"><summary>Изменить контакты</summary><form id="clientContactsForm" class="inline-form"><label>Имя<input name="name" maxlength="150" value="'+esc(c.name||'')+'"></label><div class="formrow"><label>Телефон<input name="phone" maxlength="80" value="'+esc(c.phone||'')+'"></label><label>Email<input name="email" type="email" maxlength="150" value="'+esc(c.email||'')+'"></label></div><div id="contactsDupHint"></div><button class="primary">Сохранить контакты</button>'+(crmRole==='admin'?'<button type="button" class="quiet danger-text" id="archiveClient">Архивировать клиента</button>':'')+'</form></details><details class="panel more"><summary>Редактировать профиль</summary><form id="clientProfileForm" class="inline-form"><label>Источник<input name="source" value="'+esc(profile.source||'')+'"></label><label>Дата рождения<input type="date" name="birthday" value="'+isoDate(profile.birthday)+'"></label><label>Предпочтения через запятую<input name="tags" value="'+esc((profile.tags||[]).join(', '))+'" placeholder="Песчаный пляж, Отели 5★, Прямой рейс"></label><label>Путешествуют вместе (по одному на строку: имя — кто)<textarea name="companions" rows="3">'+esc((profile.companions||[]).map(x=>x.name+(x.relation?' — '+x.relation:'')).join('\n'))+'</textarea></label><label>Комментарий<textarea name="comment" rows="3" data-pii-check>'+esc(profile.comment||'')+'</textarea></label>'+piiNote()+'<label class="checkline"><input type="checkbox" name="marketingConsent" '+(profile.marketingConsentAt?'checked':'')+'> Есть согласие на маркетинговую рассылку</label><button class="primary">Сохранить профиль</button></form></details>')+(crmRole==='admin'&&!archived?'<details class="panel more"><summary>Объединить дубликат</summary><p class="muted">Перенесёт сделки и историю в выбранную карточку. Исходная запись останется в архиве.</p><form id="clientMergeForm" class="inline-form"><label>Основная карточка<select name="targetClientId" required><option value="">Выберите клиента</option>'+clients.filter(x=>x.id!==id&&!x.profile?.archivedAt).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name||x.phone||x.id)+' · '+esc(x.phone||x.email||'')+'</option>').join('')+'</select></label><label>Причина объединения<input name="reason" required maxlength="1000" placeholder="Например, обнаружен дубликат"></label><button class="secondary" type="submit">Проверить и объединить</button></form></details>':'')+'</div></div>';
-$('#clientBack').addEventListener('click',closeClientCard);const contactsForm=$('#clientContactsForm');if(contactsForm){watchDuplicates(contactsForm,$('#contactsDupHint'),null,id);contactsForm.addEventListener('submit',async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(contactsForm));if(!v.name.trim()&&!v.phone.trim()&&!v.email.trim())return notice('Заполните хотя бы одно поле: имя, телефон или email.');try{await api('/api/clients/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(v)});await load();await openClient(id);notice('Контакты клиента сохранены.')}catch(err){notice(err.message)}});$('#archiveClient')?.addEventListener('click',async()=>{if(!window.confirm('Архивировать клиента «'+(c.name||'Клиент')+'»? Сделки и история сохранятся, карточка станет доступна только для просмотра.'))return;try{await api('/api/clients/'+encodeURIComponent(id),{method:'DELETE'});await load();closeClientCard();notice('Клиент перенесён в архив.')}catch(err){notice(err.message)}})}$$('#clientDetailSlot [data-deal]').forEach(el=>el.addEventListener('click',()=>openDeal(el.dataset.deal)));const profileForm=$('#clientProfileForm');if(profileForm){api('/api/crm/drafts?entity_type=client&entity_id='+encodeURIComponent(id)).then(dr=>{if(dr&&dr.draft_payload){fillForm(profileForm,dr.draft_payload);draftStatus(profileForm,'Восстановлены несохранённые изменения от '+shortDate(dr.updated_at));profileForm.closest('details').open=true}attachDraft(profileForm,'client',id,dr&&dr.id?dr:null)}).catch(()=>attachDraft(profileForm,'client',id,null))}if(profileForm)profileForm.addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const companionsList=String(f.get('companions')||'').split('\n').map(line=>{const [name,...rest]=line.split('—');return{name:name.trim(),relation:rest.join('—').trim()}}).filter(x=>x.name);const v={version:clientProfile.version,source:f.get('source'),birthday:f.get('birthday')||null,preferences:clientProfile.preferences||{},tags:String(f.get('tags')||'').split(',').map(x=>x.trim()).filter(Boolean),companions:companionsList,comment:f.get('comment'),marketingConsentAt:f.get('marketingConsent')?(clientProfile.marketingConsentAt||new Date().toISOString()):null};try{await api('/api/crm/clients/'+encodeURIComponent(id)+'/profile',{method:'PUT',body:JSON.stringify(v)});await dropDraft(profileForm);notice('Профиль клиента сохранён.');await openClient(id)}catch(err){notice(err.message)}});const mergeForm=$('#clientMergeForm');if(mergeForm)mergeForm.addEventListener('submit',async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(mergeForm));if(!v.targetClientId||!v.reason.trim())return notice('Выберите основную карточку и укажите причину.');const target=clients.find(x=>x.id===v.targetClientId);if(!confirm('Объединить «'+(c.name||'Клиент')+'» с «'+(target?.name||'выбранным клиентом')+'»? Сделки и история будут перенесены в основную карточку, исходная запись уйдёт в архив.'))return;try{await api('/api/crm/clients/merge',{method:'POST',body:JSON.stringify({sourceClientId:id,targetClientId:v.targetClientId,reason:v.reason.trim()})});await load();await openClient(v.targetClientId);notice('Клиенты объединены. Исходная запись находится в архиве.')}catch(err){notice(err.message)}})}catch(e){notice(e.message)}}
-function inboxStatusName(s){return ({pending:'В очереди',processing:'Обрабатывается',processed:'Обработана',deferred:'Отложена',manual_review:'Нужна проверка',failed:'Ошибка обработки'})[s]||s||'—'}
-async function loadInbox(status=''){try{const d=await api('/api/crm/inbox'+(status?'?status='+encodeURIComponent(status):'')),items=d.items||[];$('#inboxList').innerHTML='<div class="inbox-toolbar"><label>Статус заявки<select id="inboxStatus"><option value="">Все статусы</option>'+['pending','processing','processed','deferred','manual_review','failed'].map(s=>'<option value="'+s+'" '+(status===s?'selected':'')+'>'+inboxStatusName(s)+'</option>').join('')+'</select></label><span class="muted">Всего: '+esc(d.total??items.length)+'</span></div>'+items.map(x=>'<div class="inbox-row '+(['manual_review','failed'].includes(x.status)?'inbox-row-alert':'')+'" data-inbox="'+esc(x.id)+'"><div><strong>Заявка '+esc(x.request_id||x.id)+'</strong><small>'+date(x.created_at)+' · '+inboxStatusName(x.status)+'</small></div><div class="inbox-row-meta"><span class="tag">'+inboxStatusName(x.status)+'</span><small>Попыток: '+esc(x.attempts)+'</small></div></div>').join('')||'<div class="empty">Заявок с таким статусом нет</div>';$('#inboxStatus').onchange=e=>loadInbox(e.target.value)}catch(e){$('#inboxList').textContent=e.message}}
-async function openInbox(id){try{const x=await api('/api/crm/inbox/'+encodeURIComponent(id)),p=x.payload||{},c=p.client||p.contact||p.customer||p,actionable=!['processed','processing'].includes(x.status);$('#inboxList').innerHTML='<button class="quiet" id="inboxBack">← К входящим</button><div class="inbox-detail-head"><div><p class="eyebrow">ВХОДЯЩЕЕ ОБРАЩЕНИЕ</p><h2>Заявка '+esc(x.request_id||x.id)+'</h2><p class="muted">'+date(x.created_at)+' · '+inboxStatusName(x.status)+'</p></div><span class="tag">'+inboxStatusName(x.status)+'</span></div><section class="inbox-contact"><p class="eyebrow">КОНТАКТЫ</p><h3>'+esc(c.name||c.fullName||'Имя не указано')+'</h3><p>'+esc(c.phone||'Телефон не указан')+' · '+esc(c.email||'Email не указан')+'</p></section><div class="inbox-facts"><div><small>Попыток обработки</small><b>'+esc(x.attempts??0)+'</b></div><div><small>Следующая попытка</small><b>'+date(x.next_attempt_at)+'</b></div><div><small>Обработана</small><b>'+date(x.processed_at)+'</b></div></div>'+(x.last_error?'<div class="inbox-error"><b>Последняя ошибка</b><p>'+esc(x.last_error)+'</p></div>':'')+(x.resolution?'<div class="event"><b>Решение: '+esc(x.resolution.action)+'</b><small>'+esc(x.resolution.reason||'Причина не указана')+'</small></div>':'')+'<details class="payload-details"><summary>Исходные данные заявки</summary><pre class="payload">'+esc(JSON.stringify(p,null,2))+'</pre></details>'+(actionable?'<section class="inbox-resolve"><h3>Ручная обработка</h3><form id="inboxResolveForm" class="inline-form"><label>Действие<select name="action"><option value="create_deal">Создать сделку / продолжить обработку</option><option value="link_client">Привязать к существующему клиенту</option><option value="duplicate">Отметить как дубль</option><option value="spam">Закрыть как спам</option></select></label><label id="inboxClientField" hidden>Существующий клиент<select name="clientId"><option value="">Выберите клиента</option>'+clients.filter(z=>!z.profile?.archivedAt).map(z=>'<option value="'+esc(z.id)+'">'+esc(z.name||z.phone||z.id)+' · '+esc(z.phone||z.email||'')+'</option>').join('')+'</select></label><label id="inboxReasonField" hidden>Причина закрытия<input name="reason" maxlength="1000" placeholder="Укажите причину"></label><button class="primary">Подтвердить обработку</button></form><button class="secondary" id="inboxRetry">Поставить в очередь повторной обработки</button></section>':'');$('#inboxBack').onclick=()=>loadInbox();const form=$('#inboxResolveForm');if(form){const action=form.elements.action;const update=()=>{const link=action.value==='link_client',needsReason=['duplicate','spam'].includes(action.value);$('#inboxClientField').hidden=!link;$('#inboxReasonField').hidden=!needsReason;form.elements.clientId.required=link;form.elements.reason.required=needsReason};action.onchange=update;update();form.onsubmit=async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(form));if(v.action==='link_client'&&!v.clientId)return notice('Выберите клиента.');if(['duplicate','spam'].includes(v.action)&&!v.reason.trim())return notice('Укажите причину.');await resolveInbox(id,x.version,v.action,v.clientId||null,v.reason||'')}}$('#inboxRetry')?.addEventListener('click',async()=>{try{await api('/api/crm/inbox/'+encodeURIComponent(id)+'/retry',{method:'POST',body:JSON.stringify({version:x.version})});notice('Заявка поставлена в очередь повторной обработки.');loadInbox()}catch(e){notice(e.message)}})}catch(e){notice(e.message)}}
-async function resolveInbox(id,version,action,clientId,reason){try{await api('/api/crm/inbox/'+encodeURIComponent(id)+'/resolve',{method:'POST',body:JSON.stringify({version,action,clientId,reason})});notice('Заявка обработана.');await load();await loadInbox()}catch(e){notice(e.message)}}
-async function loadSettings(){
- const panel=$('#settingsPanel');if(!panel)return;
- try{
-  const s=await api('/api/crm/settings');
-  const p=s.managerPermissions||{},t=s.signalThresholds||{},n=s.notifications||{};
-  panel.innerHTML='<form id="settingsForm" class="inline-form"><h2>Доступ менеджеров</h2><label class="checkline"><input type="checkbox" name="managersCanViewAllDeals" '+(s.managersCanViewAllDeals?'checked':'')+'> Менеджеры видят все сделки организации</label><div class="permission-list"><label class="checkline"><input type="checkbox" name="operator_payments" '+(p.operator_payments?'checked':'')+'> Разрешить оплату оператору</label><label class="checkline"><input type="checkbox" name="refunds" '+(p.refunds?'checked':'')+'> Разрешить оформление возвратов</label><label class="checkline"><input type="checkbox" name="close_operator_settlement" '+(p.close_operator_settlement?'checked':'')+'> Разрешить закрытие расчёта с оператором</label><label class="checkline"><input type="checkbox" name="manage_inbox" '+(p.manage_inbox?'checked':'')+'> Разрешить ручную обработку входящих заявок</label></div><h2>Сигналы CRM</h2><label>За сколько дней до вылета сигнализировать о долге<input name="debtDays" type="number" min="0" max="60" step="1" value="'+esc(t.debt_before_departure_days??7)+'"></label><h2>Причины отказа</h2><label>Одна причина на строку<textarea name="lossReasons" rows="5">'+esc((s.lossReasons||[]).join('\n'))+'</textarea></label><h2>Уведомления</h2><label>Настройки уведомлений (JSON-объект)<textarea name="notifications" rows="5">'+esc(JSON.stringify(n,null,2))+'</textarea></label><input type="hidden" name="version" value="'+esc(s.version)+'"><button class="primary">Сохранить настройки</button></form>';
-  $('#settingsForm').addEventListener('submit',async e=>{
-   e.preventDefault();const f=new FormData(e.currentTarget);let notifications={};
-   try{notifications=JSON.parse(f.get('notifications')||'{}');if(!notifications||Array.isArray(notifications)||typeof notifications!=='object')throw Error()}catch{return notice('Уведомления должны быть корректным JSON-объектом.')}
-   const debtDays=Number(f.get('debtDays'));if(!Number.isInteger(debtDays)||debtDays<0||debtDays>60)return notice('Порог долга должен быть от 0 до 60 дней.');
-   const v={version:Number(f.get('version')),managersCanViewAllDeals:f.get('managersCanViewAllDeals')==='on',managerPermissions:{operator_payments:f.get('operator_payments')==='on',refunds:f.get('refunds')==='on',close_operator_settlement:f.get('close_operator_settlement')==='on',manage_inbox:f.get('manage_inbox')==='on'},signalThresholds:{debt_before_departure_days:debtDays},lossReasons:String(f.get('lossReasons')||'').split('\n').map(x=>x.trim()).filter(Boolean),notifications};
-   try{await api('/api/crm/settings',{method:'PUT',body:JSON.stringify(v)});notice('Настройки CRM сохранены.');await loadSettings()}catch(err){notice(err.message);if(err.message.includes('изменились'))await loadSettings()}
-  });
- }catch(e){if(/разреш|доступ/i.test(e.message)){const nav=$('#settingsNav');if(nav)nav.hidden=true;panel.textContent='Настройки доступны только администратору организации.'}else panel.textContent=e.message}
-}
-async function loadReports(from='',to=''){
- try{
-  const q=new URLSearchParams();if(from)q.set('from',from);if(to)q.set('to',to);
-  const d=await api('/api/crm/reports/summary'+(q.size?'?'+q.toString():'')),s=d.sales||{},f=d.finance||{},a=d.activity||{};
-  const stageLabels=Object.fromEntries(stages),rows=d.stages||[],max=Math.max(1,...rows.map(x=>Number(x.deals)||0));
-  const fmt=v=>money(v),count=v=>Number(v||0).toLocaleString('ru-RU');
-  const history=d.financialHistory||[];
-  const historyDate=v=>String(v||'').slice(8,10)+'.'+String(v||'').slice(5,7);
-  const historyChart=(field,title,countField)=>{if(!history.length)return '<section class="report-section"><h3>'+title+'</h3><div class="empty">История начнёт формироваться после первого ежедневного снимка</div></section>';const values=history.map(x=>Number(x[field])||0),maxValue=Math.max(1,...values),coords=values.map((v,i)=>{const x=history.length===1?320:24+i/(history.length-1)*592;const y=104-v/maxValue*78;return {x,y}}),points=coords.map(p=>p.x.toFixed(1)+','+p.y.toFixed(1)).join(' '),last=history[history.length-1];return '<section class="report-section report-history-card"><div class="report-line"><h3>'+title+'</h3><b>'+fmt(last[field])+'</b></div><svg viewBox="0 0 640 125" role="img" aria-label="'+title+'"><line x1="20" y1="105" x2="620" y2="105" stroke="#e8e2ef" stroke-width="1"/><polyline points="'+points+'" fill="none" stroke="#7654bd" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+coords.map(p=>'<circle cx="'+p.x.toFixed(1)+'" cy="'+p.y.toFixed(1)+'" r="3.5" fill="#7654bd"/>').join('')+'</svg><div class="report-history-dates"><small>'+historyDate(history[0].date)+'</small><small>'+historyDate(last.date)+'</small></div><small class="muted">'+count(last[countField])+' сделок с остатком</small></section>'};
-  const historyHtml='<section class="report-history"><div><p class="eyebrow">ИСТОРИЯ БАЛАНСОВ</p><h3>Динамика задолженности</h3><p class="muted">Ежедневные снимки по состоянию на дату фиксации.</p></div><div class="report-history-grid">'+historyChart('customer_debt','Долг туристов','customer_debt_deals')+historyChart('operator_balance','Остаток оператору','operator_debt_deals')+historyChart('customer_refund_due','К возврату туристам','refund_due_deals')+'</div></section>';
-  const metrics=[
-   ['Заявки',count(a.applications)],['Продажи',count(s.deals)],['Сумма продаж',fmt(s.amount)],['Средний чек',fmt(s.average_amount)],
-   ['Завершено',count(a.completed)],['Отказы',count(a.refused)],['Долг туристов',fmt(f.customer_debt)],['Остаток оператору',fmt(f.operator_balance)],
-   ['К возврату туристам',fmt(f.customer_refund_due??f.customer_overpayment)],['Отказы без закрытого расчёта (сейчас)',count(f.unresolved_refusals)],['Ожидаемая комиссия',fmt(f.expected_commission)],['Фактическая комиссия',fmt(f.actual_commission)]
+(() => {
+  "use strict";
+  const $ = (s) => document.querySelector(s),
+    $$ = (s) => [...document.querySelectorAll(s)];
+  const stages = [
+    ["new_lead", "Новая заявка"],
+    ["collection_sent", "Подборка отправлена"],
+    ["discussion", "Обсуждение"],
+    ["booking", "Бронь"],
+    ["payment", "Оплата"],
+    ["awaiting_departure", "Ожидает вылета"],
+    ["completed", "Завершено"],
+    ["refused", "Отказ"]
   ];
-  const lossRows=(d.lossReasons||[]).map(x=>'<div class="report-line"><span>'+esc(x.reason)+'</span><b>'+count(x.deals)+' · '+esc(x.share)+'%</b></div>').join('');
-  const overdueRows=(d.overdue||[]).map(x=>'<tr><td>'+esc(x.direction==='customer_to_agency'?'От туристов':'Оператору')+'</td><td>'+esc(x.age_bucket)+'</td><td>'+count(x.plans)+'</td><td>'+fmt(x.amount)+'</td></tr>').join('');
-  const effectivenessRows=d.effectiveness||[];
-  const effectivenessGroup=(dimension,title)=>{const items=effectivenessRows.filter(x=>x.dimension===dimension);return '<section class="report-section"><h3>'+title+'</h3>'+(items.length?items.map(x=>'<div class="report-line"><span>'+esc(x.label)+' · '+count(x.deals)+' сдел.</span><b>'+fmt(x.sales_amount)+'</b></div>').join(''):'<div class="empty">Нет данных за период</div>')+'</section>'};
-  const effectivenessHtml=d.level==='extended'?'<div class="report-two-col">'+effectivenessGroup('manager','Сравнение менеджеров')+effectivenessGroup('source','Источники заявок')+effectivenessGroup('destination','Направления')+'</div>':'';
-  $('#reports').innerHTML=
-   '<form id="reportFilters" class="report-filters"><div><p class="eyebrow">АНАЛИТИКА TOURBOARD</p><h2>Показатели за период</h2><small class="muted">Даты событий · '+esc(d.period.timeZone||'часовой пояс организации')+'</small></div>'+
-   '<label>С даты<input name="from" type="date" value="'+esc(from)+'"></label><label>По дату<input name="to" type="date" value="'+esc(to)+'"></label><button class="secondary">Применить</button>'+
-   (d.scope==='organization'?'<button type="button" class="primary" id="reportExport">Экспорт CSV</button>':'')+'</form>'+
-   '<div class="metric-grid report-metrics">'+metrics.map(([k,v])=>'<div class="metric"><small>'+k+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>'+
-   historyHtml+
-   '<section class="report-section"><h3>Воронка сделок</h3>'+(rows.some(r=>Number(r.deals)>0)?rows.map(r=>'<div class="report-stage"><div><b>'+esc(stageLabels[r.stage]||r.stage)+'</b><span>'+count(r.deals)+' · '+fmt(r.sales)+'</span></div><div class="report-bar"><i style="width:'+Math.max(0,Number(r.deals)/max*100)+'%"></i></div><small class="muted">'+(r.stage==='refused'?'Доля от заявок':'Конверсия с предыдущего этапа')+': '+(r.conversion_from_previous==null?'—':esc(r.conversion_from_previous)+'%')+'</small></div>').join(''):'<div class="empty">Нет событий за выбранный период</div>')+'</section>'+
-   '<div class="report-two-col"><section class="report-section"><h3>Продажи и активность</h3><div class="report-line"><span>Создано заявок</span><b>'+count(a.applications)+'</b></div><div class="report-line"><span>Перешли в бронь</span><b>'+count(s.deals)+'</b></div><div class="report-line"><span>Завершено поездок</span><b>'+count(a.completed)+'</b></div><div class="report-line"><span>Отказы</span><b>'+count(a.refused)+'</b></div></section>'+
-   '<section class="report-section"><h3>Причины отказов</h3>'+(lossRows||'<div class="empty">Отказов за период нет</div>')+'</section></div>'+
-   '<div class="report-two-col"><section class="report-section"><h3>Комиссия</h3><div class="report-line"><span>Ожидаемая</span><b>'+fmt(f.expected_commission)+'</b></div><div class="report-line"><span>Фактическая, по закрытым расчётам</span><b>'+fmt(f.actual_commission)+'</b></div><p class="muted">Комиссия не является прибылью. Финансовые остатки показаны на текущий момент.</p></section>'+
-   (d.level==='extended'?'<section class="report-section"><h3>Просроченные платежи</h3>'+(overdueRows?'<div class="report-table-wrap"><table class="report-table"><thead><tr><th>Поток</th><th>Срок</th><th>Платежей</th><th>Остаток</th></tr></thead><tbody>'+overdueRows+'</tbody></table></div>':'<div class="empty">Просроченных платежей нет</div>')+'</section>':'')+'</div>'+
-   effectivenessHtml+
-   '<p class="muted report-footnote">'+(d.scope==='own'?'Показаны только ваши сделки.':'Показатели организации.')+' Период событий: '+esc(d.period.from||'без начала')+' — '+esc(d.period.to||'по настоящее время')+'. Остатки и просрочки отражают текущее состояние. Исторические снимки создаются один раз в сутки.</p>';
-  $('#reportFilters').onsubmit=e=>{e.preventDefault();const v=new FormData(e.currentTarget);loadReports(v.get('from'),v.get('to'))};
-  $('#reportExport')?.addEventListener('click',async()=>{try{const params=new URLSearchParams({format:'csv'});if(from)params.set('from',from);if(to)params.set('to',to);const r=await fetch('/api/crm/reports/summary?'+params,{credentials:'same-origin'});if(!r.ok){const er=await r.json().catch(()=>({}));throw Error(er.error||'Не удалось экспортировать отчёт')}const blob=await r.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='tourboard-crm-report.csv';link.click();URL.revokeObjectURL(url)}catch(e){notice(e.message)}});
- }catch(e){$('#reports').textContent=e.message}
-}
-function toggleNewClient(){const isNew=$('#dealClient').value==='__new';$('#newClientFields').hidden=!isNew;$('#newClientFields').querySelectorAll('input').forEach(i=>i.disabled=!isNew)}
-function newDeal(draft){if(draft instanceof Event)draft=null;const form=$('#dealForm');const sel=$('#dealClient');form.reset();sel.innerHTML='<option value="">Выберите клиента</option><option value="__new">＋ Новый клиент</option>'+clients.filter(c=>!c.profile?.archivedAt).map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name||c.phone||c.id)+'</option>').join('');$('#dealFormError').textContent='';$('#dealDupHint').innerHTML='';form.querySelector('.draft-status')?.remove();form.querySelectorAll('.pii-warning').forEach(x=>x.remove());if(draft)fillForm(form,draft.draft_payload);toggleNewClient();if(!form._dealWired){form._dealWired=true;sel.addEventListener('change',toggleNewClient);watchDuplicates(form,$('#dealDupHint'),id=>{sel.value=id;toggleNewClient();$('#dealDupHint').innerHTML='';form.dispatchEvent(new Event('change'))})}attachDraft(form,'deal',null,draft);if(draft&&sel.value==='__new')form.elements.newClientName.dispatchEvent(new Event('input',{bubbles:true}));$('#dealDialog').showModal()}
-$$('nav button').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.view==='clients'&&$('#clientsView').classList.contains('client-open'))closeClientCard();view(b.dataset.view)}));$$('[data-view]').forEach(b=>{if(!b.closest('nav'))b.addEventListener('click',()=>view(b.dataset.view))});$$('[data-action="new-deal"]').forEach(b=>b.addEventListener('click',()=>newDeal()));$$('[data-action="close-dialog"]').forEach(b=>b.addEventListener('click',()=>$('#dealDialog').close()));
-$('#dealForm').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;const v=Object.fromEntries(new FormData(form));let clientId=v.clientId;const err=$('#dealFormError');err.textContent='';if(clientId==='__new'){if(!v.newClientName&&!v.newClientPhone&&!v.newClientEmail){err.textContent='Укажите имя, телефон или email нового клиента.';return}try{const c=await api('/api/crm/clients',{method:'POST',body:JSON.stringify({name:v.newClientName,phone:v.newClientPhone,email:v.newClientEmail,source:v.source||null})});clientId=c.id}catch(x){if(x.data?.clientId){err.textContent=x.message+'. Выберите его в списке или используйте подсказку выше.';const sel=$('#dealClient');if(![...sel.options].some(o=>o.value===x.data.clientId)){await load()}return}err.textContent=x.message;return}}const deal={clientId,destination:v.destination,dateFrom:v.dateFrom,dateTo:v.dateTo,source:v.source||undefined,adults:v.adults===''?null:Number(v.adults),children:v.children===''?null:Number(v.children),budget:v.budget===''?null:Math.round(Number(v.budget)*100)};try{const created=await api('/api/crm/deals',{method:'POST',body:JSON.stringify(deal)});await dropDraft(form);$('#dealDialog').close();form.reset();await load();loadDrafts();if(created?.id)openDeal(created.id);else view('deals')}catch(x){err.textContent=x.message}});
-document.addEventListener('click',e=>{const deal=e.target.closest('[data-deal]');if(deal){openDeal(deal.dataset.deal);return}const client=e.target.closest('[data-client]');if(client){openClient(client.dataset.client);return}const inbox=e.target.closest('[data-inbox]');if(inbox)openInbox(inbox.dataset.inbox)});
-document.addEventListener('change',async e=>{if(e.target.matches('[data-task]')){const task=tasks.find(t=>t.id===e.target.dataset.task)||(e.target.dataset.taskVersion?{id:e.target.dataset.task,version:Number(e.target.dataset.taskVersion)}:null);if(!task)return;try{await api('/api/crm/tasks/'+encodeURIComponent(task.id),{method:'PATCH',body:JSON.stringify({completed:e.target.checked,version:task.version})});await load()}catch(err){notice(err.message);e.target.checked=!e.target.checked}}});
-$('#clientSearch').addEventListener('input',()=>{$('#clientDetailSlot').innerHTML='';renderClients()});$('#newClient').addEventListener('click',openClientCreateForm);load();
+  const stageName = (k) => stages.find((x) => x[0] === k)?.[1] || k;
+  const money = (v) =>
+    v == null ? "—" : new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(Number(v) / 100) + " ₽";
+  const date = (v) =>
+    v ? new Date(v).toLocaleDateString("ru-RU", { day: "2-digit", month: "short", year: "numeric" }) : "—";
+  const isoDate = (v) => (v ? String(v).slice(0, 10) : "");
+  const esc = (v) =>
+    String(v ?? "").replace(
+      /[&<>"']/g,
+      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
+    );
+  async function api(url, opts = {}) {
+    const r = await fetch(url, {
+      credentials: "same-origin",
+      ...opts,
+      headers: { "Content-Type": "application/json", ...(opts.headers || {}) }
+    });
+    let d = {};
+    try {
+      d = await r.json();
+    } catch {}
+    if (!r.ok) {
+      const e = Error(d.error || "Не удалось выполнить запрос");
+      e.data = d;
+      e.status = r.status;
+      throw e;
+    }
+    return d;
+  }
+  // Server-side drafts (ТЗ 11.1): forms autosave to /api/crm/drafts; nothing personal goes to local storage.
+  const draftLabels = { deal: "Новая заявка", client: "Новый клиент" };
+  function newDraftKey() {
+    return crypto.randomUUID
+      ? crypto.randomUUID()
+      : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) =>
+          (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)
+        );
+  }
+  function formPayload(form) {
+    const out = {};
+    for (const el of form.elements) {
+      if (!el.name || el.type === "password") continue;
+      out[el.name] = el.type === "checkbox" ? el.checked : el.value;
+    }
+    return out;
+  }
+  function fillForm(form, payload) {
+    for (const [k, v] of Object.entries(payload || {})) {
+      const el = form.elements[k];
+      if (!el || el.type === "password") continue;
+      if (el.type === "checkbox") el.checked = v === true || v === "on";
+      else el.value = v ?? "";
+    }
+  }
+  function draftStatus(form, text) {
+    let s = form.querySelector(".draft-status");
+    if (!s) {
+      s = document.createElement("p");
+      s.className = "draft-status muted small";
+      form.appendChild(s);
+    }
+    s.textContent = text;
+  }
+  function attachDraft(form, entityType, entityId, existing) {
+    if (document.body.classList.contains("crm-readonly")) return;
+    form._draft = {
+      key: existing?.draft_key || newDraftKey(),
+      version: existing?.version || 0,
+      id: existing?.id || null,
+      entityId: entityId || null,
+      timer: null,
+      saving: false,
+      again: false
+    };
+    if (form._draftWired) return;
+    form._draftWired = true;
+    const sched = () => {
+      const st = form._draft;
+      if (!st) return;
+      clearTimeout(st.timer);
+      st.timer = setTimeout(() => saveDraft(form, entityType), 1200);
+    };
+    form.addEventListener("input", sched);
+    form.addEventListener("change", sched);
+  }
+  async function saveDraft(form, entityType, retry) {
+    const st = form._draft;
+    if (!st) return;
+    if (st.saving) {
+      st.again = true;
+      return;
+    }
+    const payload = formPayload(form);
+    if (!Object.values(payload).some((v) => typeof v === "string" && v.trim())) return;
+    st.saving = true;
+    try {
+      const r = await api("/api/crm/drafts", {
+        method: "PUT",
+        body: JSON.stringify({ entityType, draftKey: st.key, entityId: st.entityId, version: st.version, payload })
+      });
+      if (form._draft !== st) return;
+      st.version = r.version;
+      st.id = r.id;
+      draftStatus(
+        form,
+        "Черновик сохранён в " + new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
+      );
+    } catch (e) {
+      if (!retry && /изменился/i.test(e.message)) {
+        try {
+          const q = st.entityId
+            ? "entity_type=" + entityType + "&entity_id=" + encodeURIComponent(st.entityId)
+            : "draft_key=" + st.key;
+          const cur = await api("/api/crm/drafts?" + q);
+          st.version = cur?.version || 0;
+          st.id = cur?.id || st.id;
+          st.saving = false;
+          return saveDraft(form, entityType, true);
+        } catch {}
+      }
+      draftStatus(form, "Черновик не сохранён: " + e.message);
+    } finally {
+      st.saving = false;
+      if (st.again) {
+        st.again = false;
+        saveDraft(form, entityType);
+      }
+    }
+  }
+  async function dropDraft(form) {
+    const st = form && form._draft;
+    if (!st) return;
+    clearTimeout(st.timer);
+    form._draft = null;
+    let id = st.id;
+    if (!id && st.version === 0) return;
+    if (!id) {
+      try {
+        const cur = await api("/api/crm/drafts?draft_key=" + st.key);
+        id = cur?.id;
+      } catch {}
+    }
+    if (id) await api("/api/crm/drafts/" + encodeURIComponent(id), { method: "DELETE" }).catch(() => {});
+  }
+  function draftTitle(x) {
+    const p = x.draft_payload || {};
+    if (x.entity_type === "deal" && x.entity_id) {
+      const d = deals.find((y) => y.id === x.entity_id);
+      return "Изменения сделки" + (d ? " · " + (d.client?.name || "") + " · " + (d.destination || "") : "");
+    }
+    if (x.entity_type === "client" && x.entity_id) {
+      const c = clients.find((y) => y.id === x.entity_id);
+      return "Изменения клиента" + (c ? " · " + (c.name || "") : "");
+    }
+    const who = p.newClientName || p.name || clients.find((c) => c.id === p.clientId)?.name || "";
+    return (
+      (draftLabels[x.entity_type] || "Черновик") +
+      [who, p.destination]
+        .filter(Boolean)
+        .map((v) => " · " + v)
+        .join("")
+    );
+  }
+  async function loadDrafts() {
+    const slot = $("#draftsPanel");
+    if (!slot) return;
+    try {
+      const r = await api("/api/crm/drafts");
+      const items = (r.items || []).filter((x) => ["deal", "client"].includes(x.entity_type));
+      slot.hidden = !items.length;
+      slot.innerHTML = items.length
+        ? '<div class="panelhead"><h2>Незавершённые черновики</h2><span class="muted small">хранятся 30 дней</span></div>' +
+          items
+            .map(
+              (x) =>
+                '<div class="draft-row"><div><b>' +
+                esc(draftTitle(x)) +
+                "</b><small>изменён " +
+                shortDate(x.updated_at) +
+                " в " +
+                new Date(x.updated_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) +
+                '</small></div><div class="draft-actions"><button class="soft" data-draft-open="' +
+                esc(x.id) +
+                '">Продолжить</button><button class="quiet" data-draft-delete="' +
+                esc(x.id) +
+                '">Удалить</button></div></div>'
+            )
+            .join("")
+        : "";
+      slot._items = items;
+    } catch {
+      slot.hidden = true;
+    }
+  }
+  async function openDraft(x) {
+    if (x.entity_type === "deal" && !x.entity_id) return newDeal(x);
+    if (x.entity_type === "client" && !x.entity_id) {
+      view("clients");
+      return openClientCreateForm(x);
+    }
+    if (x.entity_type === "deal") {
+      await openDeal(x.entity_id);
+      return editDealForm(currentDeal, x);
+    }
+    if (x.entity_type === "client") {
+      await openClient(x.entity_id);
+      const det = $("#clientProfileForm")?.closest("details");
+      if (det) det.open = true;
+    }
+  }
+  // Passport data is not allowed in CRM (ТЗ): warn as soon as something like a passport number is typed.
+  const PII_RE = /паспорт|\b\d{2}\s?\d{2}\s?№?\s?\d{6}\b|\b\d{2}\s?№\s?\d{7}\b/i;
+  function piiNote() {
+    return '<p class="pii-note muted small">Не вносите паспортные данные: CRM не предназначена для их хранения.</p>';
+  }
+  document.addEventListener("input", (e) => {
+    const el = e.target;
+    if (!el.matches || !el.matches("[data-pii-check]")) return;
+    let w = el.parentElement.querySelector(".pii-warning");
+    const bad = PII_RE.test(el.value);
+    if (bad && !w) {
+      w = document.createElement("p");
+      w.className = "pii-warning";
+      w.textContent = "Похоже на паспортные данные. Удалите их: хранить паспортные данные в CRM нельзя.";
+      el.insertAdjacentElement("afterend", w);
+    } else if (!bad && w) w.remove();
+  });
+  // Soft duplicate hints for a client being typed in.
+  let dupTimer = null;
+  function watchDuplicates(form, slot, onUse, excludeId) {
+    const run = async () => {
+      const v = formPayload(form);
+      const phone = v.newClientPhone ?? v.phone ?? "",
+        email = v.newClientEmail ?? v.email ?? "",
+        name = v.newClientName ?? v.name ?? "";
+      if (!phone && !email && !name) {
+        slot.innerHTML = "";
+        return;
+      }
+      try {
+        const r = await api("/api/crm/clients/duplicates?" + new URLSearchParams({ phone, email, name }));
+        const items = (r.items || []).filter((c) => c.id !== excludeId);
+        slot.innerHTML = items.length
+          ? '<div class="dup-hint"><b>Похоже, такой клиент уже есть:</b>' +
+            items
+              .map(
+                (c) =>
+                  '<div class="dup-row"><span>' +
+                  esc(c.name || "Без имени") +
+                  " · " +
+                  esc(c.phone || c.email || "") +
+                  " <small>(" +
+                  { phone: "тот же телефон", email: "тот же email", name: "то же имя" }[c.match] +
+                  ')</small></span><button type="button" class="quiet" data-use-client="' +
+                  esc(c.id) +
+                  '">' +
+                  (onUse ? "Выбрать" : "Открыть") +
+                  "</button></div>"
+              )
+              .join("") +
+            "</div>"
+          : "";
+        slot
+          .querySelectorAll("[data-use-client]")
+          .forEach((b) =>
+            b.addEventListener("click", () => (onUse ? onUse(b.dataset.useClient) : openClient(b.dataset.useClient)))
+          );
+      } catch {}
+    };
+    form.addEventListener("input", (e) => {
+      if (!/phone|email|name/i.test(e.target.name || "")) return;
+      clearTimeout(dupTimer);
+      dupTimer = setTimeout(run, 500);
+    });
+  }
+  let deals = [],
+    clients = [],
+    tasks = [],
+    currentDeal = null,
+    finance = null,
+    clientProfile = null,
+    crmRole = null;
+  function notice(t) {
+    const n = $("#notice");
+    n.textContent = t;
+    n.hidden = false;
+    n.scrollIntoView({ block: "nearest" });
+  }
+  function view(name) {
+    if (name === "settings") {
+      location.href = "/cabinet#settingsPanel";
+      return;
+    }
+    if (!$("#" + name + "View")) name = "today";
+    $$(".view").forEach((x) => (x.hidden = true));
+    $("#" + name + "View").hidden = false;
+    $$("nav button").forEach((x) =>
+      x.classList.toggle("active", x.dataset.view === name || (name === "detail" && x.dataset.view === "deals"))
+    );
+    if (name !== "detail" && location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
+    if (name === "today") loadToday();
+    if (name === "deals") renderDeals();
+    if (name === "clients") renderClients();
+    if (name === "tasks") renderTasks();
+    if (name === "inbox") loadInbox();
+    if (name === "reports") loadReports();
+    if (name === "settings") loadSettings();
+  }
+  function plural(n, one, few, many) {
+    const a = Math.abs(n) % 100,
+      b = a % 10;
+    return a > 10 && a < 20 ? many : b > 1 && b < 5 ? few : b === 1 ? one : many;
+  }
+  function shortDate(v) {
+    return v ? new Date(v).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" }) : "";
+  }
+  function monthName(v) {
+    return v ? new Date(v).toLocaleDateString("ru-RU", { month: "long" }) : "";
+  }
+  function travellers(d) {
+    if (!d.adults && !d.children) return "";
+    return (d.adults ?? 0) + (d.children ? "+" + d.children : " взр");
+  }
+  function isoStart(v) {
+    const t = String(v || "").trim();
+    let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return m[1] + "-" + m[2] + "-" + m[3];
+    m = t.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+    return m ? m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0") : "";
+  }
+  function dayStart(v) {
+    const x = new Date(v);
+    x.setHours(0, 0, 0, 0);
+    return x.getTime();
+  }
+  function dealChip(d) {
+    const s = d.signals || {},
+      now = Date.now();
+    if (
+      s.customerBalance > 0 &&
+      s.nextCustomerPlanDueAt &&
+      ["booking", "payment", "awaiting_departure"].includes(d.stage)
+    )
+      return ["amber", "Доплата до " + shortDate(s.nextCustomerPlanDueAt)];
+    if (s.shareViews24h >= 3)
+      return ["green", "Открыл" + " " + s.shareViews24h + " " + plural(s.shareViews24h, "раз", "раза", "раз")];
+    if (s.lastSentAt && !s.shareViews && now - new Date(s.lastSentAt).getTime() >= 48 * 3600e3) {
+      const days = Math.floor((now - new Date(s.lastSentAt).getTime()) / 864e5);
+      return ["amber", "Не открыта " + days + " " + plural(days, "день", "дня", "дней")];
+    }
+    if (s.nextTask) {
+      const due = s.nextTask.dueAt ? dayStart(s.nextTask.dueAt) : null,
+        today = dayStart(now);
+      const when =
+        due == null
+          ? ""
+          : due < today
+            ? " · просрочено"
+            : due === today
+              ? " · сегодня"
+              : " · " + shortDate(s.nextTask.dueAt);
+      const text = s.nextTask.text.length > 30 ? s.nextTask.text.slice(0, 29).trim() + "…" : s.nextTask.text;
+      return [due != null && due < today ? "red" : "purple", text + when];
+    }
+    if (d.stage === "new_lead" && !s.lastSentAt)
+      return s.linkedCollections > 0 ? ["purple", "Отправить подборку"] : ["purple", "Нужна подборка"];
+    if (s.shareViews > 0)
+      return ["green", "Открыта " + s.shareViews + " " + plural(s.shareViews, "раз", "раза", "раз")];
+    return null;
+  }
+  function dealMeta(d) {
+    const parts = [d.destination || "Направление не указано"];
+    if (d.dateFrom && d.dateTo) parts.push(shortDate(d.dateFrom) + "–" + shortDate(d.dateTo));
+    else if (d.dateFrom) parts.push(monthName(d.dateFrom));
+    parts.push(travellers(d));
+    return parts.join(" · ");
+  }
+  function dealCard(d) {
+    const chip = dealChip(d);
+    return (
+      '<article class="deal-card" data-deal="' +
+      esc(d.id) +
+      '" tabindex="0"><div class="deal-name">' +
+      esc(d.client?.name || "Клиент") +
+      '</div><div class="deal-meta">' +
+      esc(dealMeta(d)) +
+      '</div><div class="deal-price">' +
+      money(d.saleAmount ?? d.budget) +
+      "</div>" +
+      (chip ? '<span class="chip chip-' + chip[0] + '">' + esc(chip[1]) + "</span>" : "") +
+      "</article>"
+    );
+  }
+  let dealMode = "kanban",
+    dealFilterValues = {},
+    managerNames = {};
+  function dealQuery() {
+    const q = new URLSearchParams({ limit: "100" });
+    const f = dealFilterValues;
+    if (f.stage) q.set("stage", f.stage);
+    else q.set("scope", "active");
+    for (const k of ["manager", "departureFrom", "departureTo", "destination", "source"]) if (f[k]) q.set(k, f[k]);
+    return q.toString();
+  }
+  async function reloadDeals() {
+    try {
+      const d = await api("/api/crm/deals?" + dealQuery());
+      deals = d.items || [];
+      renderDeals();
+    } catch (e) {
+      notice(e.message);
+    }
+  }
+  function renderDeals() {
+    const sum = (list) => list.reduce((s, d) => s + Number(d.saleAmount ?? d.budget ?? 0), 0);
+    const active = deals.filter((d) => !["completed", "refused"].includes(d.stage));
+    const managerLabel =
+      dealFilterValues.manager === "none"
+        ? "без ответственного"
+        : dealFilterValues.manager
+          ? "выбранный менеджер"
+          : crmRole === "admin"
+            ? "все менеджеры"
+            : "мои и неназначенные";
+    $("#dealSummary").textContent =
+      (dealFilterValues.stage
+        ? deals.length + " " + plural(deals.length, "сделка", "сделки", "сделок")
+        : active.length + " " + plural(active.length, "активная", "активных", "активных")) +
+      " · " +
+      money(sum(dealFilterValues.stage ? deals : active)) +
+      " · " +
+      managerLabel;
+    const columns = dealFilterValues.stage
+      ? stages.filter((s) => s[0] === dealFilterValues.stage)
+      : stages.filter((s) => !["completed", "refused"].includes(s[0]));
+    $("#kanban").innerHTML = columns
+      .map(([key, label]) => {
+        const list = deals.filter((d) => d.stage === key);
+        return (
+          '<section class="kanban-col"><div class="colhead"><strong>' +
+          label +
+          "</strong><small>" +
+          list.length +
+          " · " +
+          money(sum(list)) +
+          "</small></div>" +
+          (list.map(dealCard).join("") || '<div class="kanban-empty">Нет сделок</div>') +
+          "</section>"
+        );
+      })
+      .join("");
+    $("#dealTable").innerHTML = deals.length
+      ? '<table class="deal-table"><thead><tr><th>Клиент</th><th>Этап</th><th>Направление</th><th>Вылет</th><th>Туристы</th><th>Сумма</th><th>Источник</th><th>Ответственный</th><th>Следующий шаг</th></tr></thead><tbody>' +
+        deals
+          .map((d) => {
+            const chip = dealChip(d);
+            return (
+              '<tr data-deal="' +
+              esc(d.id) +
+              '"><td><b>' +
+              esc(d.client?.name || "Клиент") +
+              "</b></td><td>" +
+              esc(stageName(d.stage)) +
+              "</td><td>" +
+              esc(d.destination || "—") +
+              "</td><td>" +
+              (d.dateFrom ? shortDate(d.dateFrom) + (d.dateTo ? "–" + shortDate(d.dateTo) : "") : "—") +
+              "</td><td>" +
+              esc(travellers(d)) +
+              "</td><td>" +
+              money(d.saleAmount ?? d.budget) +
+              "</td><td>" +
+              esc(d.source || "—") +
+              "</td><td>" +
+              (d.managerId
+                ? esc(managerNames[d.managerId] || "Назначен")
+                : '<span class="chip chip-muted">Без ответственного</span>') +
+              "</td><td>" +
+              (chip ? '<span class="chip chip-' + chip[0] + '">' + esc(chip[1]) + "</span>" : "—") +
+              "</td></tr>"
+            );
+          })
+          .join("") +
+        "</tbody></table>"
+      : '<div class="empty">Сделок по выбранным фильтрам нет</div>';
+    $("#kanban").hidden = dealMode !== "kanban";
+    $("#dealTable").hidden = dealMode !== "table";
+    $$("[data-deal-mode]").forEach((b) => b.classList.toggle("active", b.dataset.dealMode === dealMode));
+  }
+  function populateDealFilters() {
+    const f = $("#dealFilters");
+    if (!f) return;
+    const stageSel = f.elements.stage;
+    if (stageSel.options.length < 2)
+      stageSel.insertAdjacentHTML(
+        "beforeend",
+        stages.map(([k, n]) => '<option value="' + k + '">' + n + "</option>").join("")
+      );
+    const sources = [...new Set(deals.map((d) => d.source).filter(Boolean))].sort();
+    const srcSel = f.elements.source,
+      cur = srcSel.value;
+    srcSel.innerHTML =
+      '<option value="">Все источники</option>' +
+      sources.map((x) => '<option value="' + esc(x) + '">' + esc(x) + "</option>").join("");
+    srcSel.value = cur;
+  }
+  function taskRow(t) {
+    return (
+      '<div class="task-row"><label><input type="checkbox" data-task="' +
+      esc(t.id) +
+      '" ' +
+      (t.completed_at ? "checked" : "") +
+      '><span><span class="task-title">' +
+      esc(t.text) +
+      '</span><br><span class="task-sub">' +
+      esc(t.client_name || "") +
+      " " +
+      (t.due_at ? "· " + date(t.due_at) : "") +
+      "</span></span></label></div>"
+    );
+  }
+  function renderTasks() {
+    $("#tasksList").innerHTML = tasks.length
+      ? tasks.map((t) => (t.completed_at ? taskRow(t) : todayTaskRow(t))).join("")
+      : '<div class="empty">Задач пока нет</div>';
+  }
+  let todayData = null;
+  function renderToday() {}
+  function signalCard(x) {
+    const name = x.client_name || "Клиент",
+      dest = x.destination || "",
+      p = x.payload || {};
+    let tone = "purple",
+      title = name,
+      sub = dest;
+    if (x.type === "share_many_opens") {
+      tone = "green";
+      title =
+        name +
+        ": " +
+        (p.views24h || p.views) +
+        " " +
+        plural(p.views24h || p.views, "открытие", "открытия", "открытий") +
+        " подборки за сутки";
+      sub = (dest ? dest + " · " : "") + "стоит позвонить сейчас";
+    } else if (x.type === "share_not_opened") {
+      tone = "amber";
+      const days = Math.max(2, Math.floor((Date.now() - new Date(p.sentAt || x.created_at).getTime()) / 864e5));
+      title = name + ": подборка не открыта";
+      sub = (dest ? dest + " · " : "") + "отправлена " + days + " " + plural(days, "день", "дня", "дней") + " назад";
+    } else if (x.type === "share_first_opened") {
+      tone = "green";
+      title = name + ": первое открытие подборки";
+      sub = (dest ? dest + " · " : "") + shortDate(x.created_at);
+    } else if (x.type === "contact_clicked") {
+      tone = "green";
+      title = name + ": переход к контактам агентства";
+      sub = (dest ? dest + " · " : "") + shortDate(x.created_at);
+    } else if (x.type === "request_received") {
+      tone = "purple";
+      title = name + ": новая заявка с подборки";
+      sub = (dest ? dest + " · " : "") + shortDate(x.created_at);
+    }
+    return (
+      '<div class="signal signal-' +
+      tone +
+      '"' +
+      (x.deal_id ? ' data-deal="' + esc(x.deal_id) + '" tabindex="0"' : "") +
+      "><b>" +
+      esc(title) +
+      "</b><span>" +
+      esc(sub) +
+      "</span></div>"
+    );
+  }
+  function todayTaskRow(t) {
+    const due = t.due_at ? new Date(t.due_at) : null,
+      today = dayStart(Date.now());
+    let when = "без срока";
+    if (due) {
+      const d = dayStart(due);
+      when =
+        d < today
+          ? "просрочено · " + shortDate(due)
+          : d === today
+            ? due.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
+            : shortDate(due) + ", " + due.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+    }
+    const ctx = [t.client_name, t.destination].filter(Boolean).join(" · ");
+    const overdue = due && dayStart(due) < today;
+    return (
+      '<div class="task-row' +
+      (overdue ? " overdue" : "") +
+      '"><label><input type="checkbox" data-task="' +
+      esc(t.id) +
+      '" data-task-version="' +
+      esc(t.version) +
+      '"><span><span class="task-title">' +
+      esc(t.text) +
+      '</span><br><span class="task-sub">' +
+      esc(when) +
+      (ctx ? " · " + esc(ctx) : "") +
+      (t.deal_id && !t.deal_manager_id ? " · сделка без ответственного" : "") +
+      "</span></span></label>" +
+      (t.deal_id
+        ? '<button type="button" class="quiet small" data-deal="' + esc(t.deal_id) + '">Сделка →</button>'
+        : "") +
+      "</div>"
+    );
+  }
+  async function loadToday() {
+    loadDrafts();
+    const title = $("#todayTitle");
+    if (title)
+      title.textContent = "Сегодня, " + new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+    try {
+      todayData = await api("/api/crm/today");
+      const d = todayData;
+      const endOfToday = new Date();
+      endOfToday.setHours(23, 59, 59, 999);
+      const list = (d.tasks || []).filter((t) => !t.due_at || new Date(t.due_at) <= endOfToday);
+      const later = (d.tasks || []).length - list.length;
+      $("#todayTasks").innerHTML =
+        (list.map(todayTaskRow).join("") || '<div class="empty">На сегодня задач нет</div>') +
+        (later > 0
+          ? '<button type="button" class="quiet" data-view="tasks">Ещё ' +
+            later +
+            " " +
+            plural(later, "задача", "задачи", "задач") +
+            " на ближайшие дни →</button>"
+          : "");
+      $("#todaySignals").innerHTML =
+        (d.signals || []).slice(0, 12).map(signalCard).join("") || '<div class="empty">Новых сигналов нет</div>';
+      $("#todayPayments").innerHTML =
+        (d.upcomingPayments || [])
+          .filter((p) => p.direction === "customer_to_agency")
+          .slice(0, 6)
+          .map(
+            (p) =>
+              '<div class="compact-row" data-deal="' +
+              esc(p.deal_id) +
+              '"><div><strong>' +
+              money(p.amount) +
+              "</strong><br><small>до " +
+              shortDate(p.due_at) +
+              "</small></div></div>"
+          )
+          .join("") || '<div class="empty">Ближайших оплат нет</div>';
+      $("#todayDepartures").innerHTML =
+        (d.upcomingDepartures || [])
+          .slice(0, 6)
+          .map(
+            (x) =>
+              '<div class="compact-row" data-deal="' +
+              esc(x.id) +
+              '"><div><strong>' +
+              esc(x.destination || "Тур") +
+              "</strong><br><small>вылет " +
+              shortDate(x.date_from) +
+              "</small></div><b>" +
+              money(x.sale_amount) +
+              "</b></div>"
+          )
+          .join("") || '<div class="empty">В ближайшие 14 дней вылетов нет</div>';
+      const badge = $("#inboxCount");
+      if (badge) {
+        badge.hidden = !d.inboxCount;
+        badge.textContent = d.inboxCount || "";
+      }
+    } catch (e) {
+      $("#todayTasks").textContent = e.message;
+    }
+  }
+  function openClientCreateForm(draft) {
+    const slot = $("#clientCreateSlot");
+    slot.innerHTML =
+      '<form id="clientCreateForm" class="panel inline-form"><div class="panelhead"><h2>Новый клиент</h2><button type="button" class="quiet" id="cancelClientCreate">Закрыть</button></div><label>Имя<input name="name" maxlength="150" autocomplete="name"></label><div class="formrow"><label>Телефон<input name="phone" maxlength="80" autocomplete="tel"></label><label>Email<input name="email" type="email" maxlength="150" autocomplete="email"></label></div><div id="clientDupHint"></div><label>Источник обращения<input name="source" maxlength="100" placeholder="Сайт, рекомендация, звонок"></label><button class="primary">Создать клиента</button></form>';
+    const form = $("#clientCreateForm");
+    if (draft) fillForm(form, draft.draft_payload);
+    attachDraft(form, "client", null, draft);
+    watchDuplicates(form, $("#clientDupHint"));
+    if (draft) form.elements.name.dispatchEvent(new Event("input", { bubbles: true }));
+    $("#cancelClientCreate").onclick = () => {
+      slot.innerHTML = "";
+      loadDrafts();
+    };
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const v = Object.fromEntries(new FormData(form));
+      try {
+        const created = await api("/api/crm/clients", { method: "POST", body: JSON.stringify(v) });
+        await dropDraft(form);
+        slot.innerHTML = "";
+        await load();
+        await openClient(created.id);
+        notice("Клиент создан.");
+      } catch (err) {
+        if (err.data?.clientId) {
+          $("#clientDupHint").innerHTML =
+            '<div class="dup-hint"><b>' +
+            esc(err.message) +
+            '.</b> <button type="button" class="quiet" id="openDupClient">Открыть карточку</button></div>';
+          $("#openDupClient").onclick = async () => {
+            await dropDraft(form);
+            slot.innerHTML = "";
+            openClient(err.data.clientId);
+          };
+        } else notice(err.message);
+      }
+    });
+  }
 
-let crmMe=null,crmManagers=null;
-async function renderManagerControl(d){const slot=$('#managerSlot');if(!slot)return;try{if(!crmMe)crmMe=(await api('/api/auth/me')).user||null;const role=crmMe?.role||crmRole;if(role==='admin'&&!crmManagers)crmManagers=await api('/api/managers');const list=Array.isArray(crmManagers)?crmManagers:[];const current=d.managerId?(list.find(m=>m.id===d.managerId)||(crmMe&&crmMe.id===d.managerId?crmMe:null)):null;const label=d.managerId?(current?(current.name||current.username):'Назначен'):'Не назначен';let control='';if(role==='admin'){control='<form id="managerForm" class="inline-form"><label>Сменить ответственного<select name="managerId"><option value="">Не назначен</option>'+list.map(m=>'<option value="'+esc(m.id)+'"'+(m.id===d.managerId?' selected':'')+'>'+esc(m.name||m.username)+'</option>').join('')+'</select></label><button class="primary" type="submit">Сохранить</button></form>'}else if(role==='manager'&&!d.managerId){control='<button class="primary" type="button" id="takeDeal">Взять сделку на себя</button>'}slot.innerHTML='<div class="panelhead"><h2>Ответственный</h2><span class="tag">'+esc(label)+'</span></div>'+control+'<p id="managerError" class="error"></p>';const save=async managerId=>{try{await api('/api/crm/deals/'+encodeURIComponent(d.id),{method:'PATCH',body:JSON.stringify({version:d.version,managerId:managerId||null})});await load();openDeal(d.id)}catch(e){$('#managerError').textContent=e.message}};$('#managerForm')?.addEventListener('submit',e=>{e.preventDefault();save(new FormData(e.target).get('managerId'))});$('#takeDeal')?.addEventListener('click',()=>save(crmMe.id))}catch(e){slot.innerHTML='<p class="error">'+esc(e.message)+'</p>'}}
+  function renderClients() {
+    const q = $("#clientSearch").value.toLowerCase();
+    const list = clients.filter((c) => (c.name + " " + c.phone + " " + c.email).toLowerCase().includes(q));
+    $("#clientsList").innerHTML =
+      list
+        .map((c) => {
+          const archived = !!c.profile?.archivedAt;
+          return (
+            '<div class="client-row ' +
+            (archived ? "client-row-archived" : "") +
+            '" data-client="' +
+            esc(c.id) +
+            '"><div><div class="client-name">' +
+            esc(c.name || "Без имени") +
+            '</div><div class="client-sub">' +
+            esc(c.phone || "") +
+            " · " +
+            esc(c.email || "") +
+            '</div></div><span class="tag ' +
+            (archived ? "tag-archived" : "") +
+            '">' +
+            (archived ? "В архиве" : "Карточка клиента →") +
+            "</span></div>"
+          );
+        })
+        .join("") || '<div class="empty">Клиенты не найдены</div>';
+  }
+  async function load() {
+    try {
+      const [d, c, t] = await Promise.all([
+        api("/api/crm/deals?" + dealQuery()),
+        api("/api/crm/clients?limit=100"),
+        api("/api/crm/tasks?status=open&limit=100")
+      ]);
+      deals = d.items || [];
+      clients = c.items || [];
+      crmRole = c.role || crmRole;
+      tasks = t.items || [];
+      populateDealFilters();
+      renderDeals();
+      renderClients();
+      renderTasks();
+      if (!$("#todayView").hidden) loadToday();
+    } catch (e) {
+      notice(e.message);
+    }
+  }
+  function stageControl(d) {
+    const options = stages
+      .filter(([k]) => !(d.hasFlight === false && k === "awaiting_departure"))
+      .map(([k, n]) => '<option value="' + k + '" ' + (k === d.stage ? "selected" : "") + ">" + n + "</option>")
+      .join("");
+    return (
+      '<label class="inline-field">Этап сделки<select id="stageSelect">' +
+      options +
+      '</select></label><button class="secondary" id="saveStage">Изменить этап</button>'
+    );
+  }
+  function paymentDirection(k) {
+    return (
+      {
+        customer_to_agency: "Клиент → агентство",
+        agency_to_customer: "Возврат клиенту",
+        agency_to_operator: "Агентство → оператор",
+        operator_to_agency: "Возврат от оператора"
+      }[k] || k
+    );
+  }
+  function wireFinance() {
+    const pf = $("#planForm");
+    if (pf)
+      pf.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const v = Object.fromEntries(new FormData(pf));
+        v.amount = Math.round(Number(v.amount) * 100);
+        v.dueAt = new Date(v.dueAt + "T12:00:00").toISOString();
+        try {
+          await api("/api/crm/deals/" + encodeURIComponent(currentDeal.id) + "/payment-plans", {
+            method: "POST",
+            body: JSON.stringify(v)
+          });
+          await refreshDeal();
+        } catch (err) {
+          notice(err.message);
+        }
+      });
+    const pay = $("#paymentForm");
+    if (pay)
+      pay.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const v = Object.fromEntries(new FormData(pay));
+        v.amount = Math.round(Number(v.amount) * 100);
+        v.paidAt = new Date(v.paidAt + "T12:00:00").toISOString();
+        try {
+          await api("/api/crm/deals/" + encodeURIComponent(currentDeal.id) + "/payments", {
+            method: "POST",
+            body: JSON.stringify(v)
+          });
+          await refreshDeal();
+        } catch (err) {
+          notice(err.message);
+        }
+      });
+    $("#refreshFinance")?.addEventListener("click", () => refreshDeal());
+    $("#closeSettlement")?.addEventListener("click", async () => {
+      const amount = prompt("Итоговая сумма расчёта с оператором, ₽");
+      if (amount === null) return;
+      const n = Number(amount);
+      if (!Number.isFinite(n) || n < 0) return notice("Введите корректную сумму");
+      const comment = prompt("Комментарий (необязательно)") || "";
+      try {
+        await api("/api/crm/deals/" + encodeURIComponent(currentDeal.id) + "/operator-settlement/close", {
+          method: "POST",
+          body: JSON.stringify({ finalAmount: Math.round(n * 100), confirm: true, comment })
+        });
+        await refreshDeal();
+      } catch (e) {
+        notice(e.message);
+      }
+    });
+    $("#reopenSettlement")?.addEventListener("click", async () => {
+      const reason = prompt("Причина переоткрытия расчёта");
+      if (!reason) return;
+      try {
+        await api("/api/crm/deals/" + encodeURIComponent(currentDeal.id) + "/operator-settlement/reopen", {
+          method: "POST",
+          body: JSON.stringify({ reason })
+        });
+        await refreshDeal();
+      } catch (e) {
+        notice(e.message);
+      }
+    });
+  }
+  async function refreshDeal() {
+    if (currentDeal) await openDeal(currentDeal.id);
+  }
+  const dealSteps = [
+    ["Заявка", ["new_lead"]],
+    ["Подборка", ["collection_sent"]],
+    ["Обсуждение", ["discussion"]],
+    ["Бронь", ["booking"]],
+    ["Оплата", ["payment"]],
+    ["Вылет", ["awaiting_departure"]],
+    ["Вернулись", ["completed"]]
+  ];
+  function stepsMarkup(stage, noFlight) {
+    const steps = noFlight
+      ? dealSteps.filter((s) => s[0] !== "Вылет").map((s) => (s[0] === "Вернулись" ? ["Завершено", s[1]] : s))
+      : dealSteps;
+    const idx = steps.findIndex((s) => s[1].includes(stage));
+    return (
+      '<div class="deal-steps">' +
+      steps
+        .map(([n], i) => {
+          const cls = stage === "refused" ? "" : i < idx ? "done" : i === idx ? "active" : "";
+          return '<span class="deal-step ' + cls + '">' + (cls === "done" ? "✓ " : "") + n + "</span>";
+        })
+        .join("") +
+      (stage === "refused" ? '<span class="deal-step refused">Отказ</span>' : "") +
+      "</div>"
+    );
+  }
+  function dayMonth(v) {
+    return new Date(v).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+  }
+  function dateRange(a, b) {
+    if (!a) return "";
+    const x = new Date(a),
+      y = b ? new Date(b) : null;
+    if (!y) return dayMonth(a) + " " + x.getFullYear();
+    if (x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth())
+      return x.getDate() + "–" + dayMonth(b) + " " + y.getFullYear();
+    return (
+      dayMonth(a) +
+      (x.getFullYear() === y.getFullYear() ? "" : " " + x.getFullYear()) +
+      " – " +
+      dayMonth(b) +
+      " " +
+      y.getFullYear()
+    );
+  }
+  function dueText(v) {
+    if (!v) return "без срока";
+    const d = new Date(v);
+    return (
+      shortDate(v) +
+      (d.getHours() || d.getMinutes()
+        ? ", " + d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
+        : "")
+    );
+  }
+  function eventText(e) {
+    const p = e.payload || {},
+      m = (v) => money(v);
+    switch (e.type) {
+      case "deal_created":
+        return e.source === "website" || p.source === "website" ? "заявка с сайта" : "сделка создана";
+      case "request_received":
+        return "заявка с сайта";
+      case "request_repeated":
+        return "повторная заявка";
+      case "collection_sent":
+        return "подборка отправлена";
+      case "share_first_opened":
+        return "клиент открыл подборку";
+      case "contact_clicked":
+        return "клиент нажал на контакт в подборке";
+      case "deal_collection_linked":
+        return "подборка привязана к сделке";
+      case "deal_collection_unlinked":
+        return "подборка отвязана от сделки";
+      case "deal_tour_snapshot_saved":
+        return "тур сохранён в сделке";
+      case "deal_updated":
+        return "изменены параметры сделки";
+      case "deal_manager_changed":
+        return p.newManagerId || p.to
+          ? "назначен ответственный" +
+              (managerNames[p.newManagerId || p.to] ? ": " + managerNames[p.newManagerId || p.to] : "")
+          : "ответственный снят";
+      case "deal_stage_changed": {
+        const to = p.newStage || p.stage,
+          from = p.previousStage,
+          back = stages.findIndex((x) => x[0] === to) < stages.findIndex((x) => x[0] === from) && to !== "refused";
+        if (back) return "возврат на этап «" + stageName(to) + "»" + (p.reason ? ": " + p.reason : "");
+        return (
+          {
+            collection_sent: "подборка отправлена",
+            discussion: "обсуждение с клиентом",
+            booking: "тур забронирован",
+            payment: "начата оплата",
+            awaiting_departure: "оплачено полностью, ждём вылета",
+            completed:
+              p.source === "payment_recalculation" ? "оплачено полностью, сделка завершена" : "туристы вернулись",
+            refused: "отказ" + (p.reason ? ": " + p.reason : "")
+          }[to] || "этап: " + stageName(to)
+        );
+      }
+      case "payment_recorded":
+        return (
+          {
+            customer_to_agency: "оплата от туриста ",
+            agency_to_operator: "оплата оператору ",
+            agency_to_customer: "возврат туристу ",
+            operator_to_agency: "возврат от оператора "
+          }[p.direction] + m(p.amount)
+        );
+      case "payment_voided":
+        return "платёж " + m(p.amount) + " аннулирован" + (p.reason ? ": " + p.reason : "");
+      case "payment_plan_created":
+        return "план оплаты " + m(p.amount) + (p.dueAt ? " до " + shortDate(p.dueAt) : "");
+      case "payment_plan_updated":
+        return "план оплаты изменён";
+      case "payment_plan_cancelled":
+        return "план оплаты отменён";
+      case "task_created":
+        return "создана задача";
+      case "task_updated":
+        return p.completed ? "задача выполнена" : "задача обновлена";
+      case "operator_settlement_closed":
+        return "расчёт с оператором закрыт";
+      case "operator_settlement_reopened":
+        return "расчёт с оператором переоткрыт";
+      case "clients_merged":
+        return "карточки клиента объединены";
+      default:
+        return e.type;
+    }
+  }
+  function tourMarkup(d) {
+    const s = d.tour?.snapshot || {};
+    const hotel = s.hotel || s.hotelName || s.name || s.title;
+    const stars = s.stars || s.category;
+    const meal = s.meal || s.food || s.board;
+    const nights = s.nights;
+    const city = s.departureCity || s.cityFrom || s.from;
+    const start =
+      isoStart(s.date || s.dateFrom || s.departureDate) || (d.dateFrom ? String(d.dateFrom).slice(0, 10) : "");
+    const line1 = [hotel, stars ? stars + "★" : "", meal].filter(Boolean).join(" · ");
+    const line2 = [
+      start ? (s.noFlight === true ? "начало " : "вылет ") + shortDate(start) : "",
+      nights ? nights + " " + plural(Number(nights), "ночь", "ночи", "ночей") : "",
+      s.noFlight === true ? "без перелёта" : city && d.destination ? city + " → " + d.destination : city || "",
+      travellers(d) + (d.children ? "" : "")
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return (
+      '<section class="panel deal-block"><div class="panelhead"><h2>Тур из подборки</h2><button class="quiet" id="editTourSnapshot">' +
+      (d.tour ? "Изменить" : "Добавить тур") +
+      "</button></div>" +
+      (d.tour
+        ? '<p class="tour-main">' + esc(line1 || "Тур сохранён") + '</p><p class="muted">' + esc(line2) + "</p>"
+        : '<p class="muted">Тур ещё не выбран. Он понадобится для перехода на этап «Бронь».</p>') +
+      '<p class="muted">Туроператор: ' +
+      esc(d.operator || "не указан") +
+      " · номер брони: " +
+      esc(d.bookingNumber || "—") +
+      "</p>" +
+      ((d.collections || []).length
+        ? '<p class="muted small deal-collections">Подборки: ' +
+          d.collections
+            .map(
+              (c) =>
+                (c.collection_id
+                  ? '<a href="/c/' +
+                    encodeURIComponent(c.collection_id) +
+                    '" target="_blank" rel="noopener">' +
+                    esc(c.title_snapshot || "Подборка") +
+                    "</a>"
+                  : esc(c.title_snapshot || "Подборка")) +
+                (c.sent_at ? " (" + shortDate(c.sent_at) + ")" : " (не отправлена)")
+            )
+            .join(", ") +
+          "</p>"
+        : "") +
+      '<div id="tourSnapshotSlot"></div></section>'
+    );
+  }
+  function paymentMethod(m) {
+    return { card: "карта", bank: "перевод", transfer: "перевод", cash: "наличные" }[m] || m || "способ не указан";
+  }
+  function nearestPlan(f, dir) {
+    return (f.plans || [])
+      .filter((p) => p.direction === dir && p.balance > 0 && ["expected", "partial"].includes(p.status))
+      .sort((a, b) => new Date(a.dueAt) - new Date(b.dueAt))[0];
+  }
+  function paymentsMarkup(d, f) {
+    const c = f.customer || {},
+      o = f.operator || {},
+      cm = f.commission || {};
+    const cp = nearestPlan(f, "customer_to_agency"),
+      op = nearestPlan(f, "agency_to_operator");
+    const isAdmin = crmRole === "admin";
+    return (
+      '<section class="panel deal-block"><div class="panelhead"><h2>Оплаты</h2><button class="quiet" id="refreshFinance">Обновить</button></div><div class="pay-tiles"><div class="pay-tile"><small>Стоимость</small><strong>' +
+      money(d.saleAmount ?? c.amountDue) +
+      '</strong></div><div class="pay-tile green"><small>Внесено туристом</small><strong>' +
+      money(c.netPaid) +
+      '</strong></div><div class="pay-tile ' +
+      (Number(c.balance) > 0 ? "amber" : "green") +
+      '"><small>' +
+      (Number(c.balance) > 0 ? "Остаток" + (cp ? " до " + shortDate(cp.dueAt) : "") : "Оплачено полностью") +
+      "</small><strong>" +
+      money(Math.max(0, Number(c.balance || 0))) +
+      '</strong></div></div><div class="pay-row"><span>Оператору' +
+      (op ? " до " + shortDate(op.dueAt) : "") +
+      "</span><b>" +
+      money(o.balance ?? o.amountDue) +
+      '</b></div><div class="pay-row"><span>' +
+      (cm.actualConfirmed ? "Комиссия агентства" : "Ожидаемая комиссия") +
+      '</span><b class="green-text">' +
+      money(cm.actual ?? cm.expected) +
+      '</b></div><button class="primary" id="togglePaymentForm">＋ Внести оплату</button><div id="paymentFormSlot" hidden><form id="paymentForm" class="inline-form"><label>Операция<select name="direction"><option value="customer_to_agency">Оплата от туриста</option><option value="agency_to_operator">Оплата оператору</option><option value="agency_to_customer">Возврат туристу</option><option value="operator_to_agency">Возврат от оператора</option></select></label><div class="formrow"><label>Сумма, ₽<input name="amount" type="number" min="1" step="1" required></label><label>Дата<input name="paidAt" type="date" required value="' +
+      new Date().toISOString().slice(0, 10) +
+      '"></label></div><label>Способ оплаты<input name="method" placeholder="Перевод, карта, наличные"></label><label>Причина (для возврата)<input name="reason"></label><button class="primary">Сохранить платёж</button></form></div><h3 class="sub-h">Платежи</h3><div id="paymentHistory">' +
+      ((f.payments || [])
+        .map(
+          (p) =>
+            '<div class="pay-item' +
+            (p.voided_at ? " voided" : "") +
+            '"><div><b>' +
+            money(p.amount) +
+            "</b> · " +
+            shortDate(p.paid_at) +
+            "<small>" +
+            esc(paymentDirection(p.direction)) +
+            " · " +
+            esc(paymentMethod(p.method)) +
+            (p.voided_at ? " · аннулирован" + (p.void_reason ? ": " + esc(p.void_reason) : "") : "") +
+            "</small></div>" +
+            (isAdmin && !p.voided_at
+              ? '<button class="quiet danger-text" data-void-payment="' + esc(p.id) + '">Аннулировать</button>'
+              : "") +
+            "</div>"
+        )
+        .join("") || '<p class="muted">Платежей пока нет</p>') +
+      '</div><details class="more"><summary>План платежей и расчёт с оператором</summary><div id="paymentPlans">' +
+      (f.plans || [])
+        .map(
+          (p) =>
+            '<div class="event"><b>' +
+            (p.direction === "customer_to_agency" ? "Турист → агентство" : "Агентство → оператор") +
+            "</b> · " +
+            money(p.amount) +
+            " до " +
+            shortDate(p.dueAt) +
+            "<small>Оплачено " +
+            money(p.paid) +
+            " · остаток " +
+            money(p.balance) +
+            "</small></div>"
+        )
+        .join("") +
+      '</div><form id="planForm" class="inline-form"><h3>Добавить план</h3><label>Направление<select name="direction"><option value="customer_to_agency">Турист → агентство</option><option value="agency_to_operator">Агентство → оператор</option></select></label><div class="formrow"><label>Сумма, ₽<input name="amount" type="number" min="1" step="1" required></label><label>Срок оплаты<input name="dueAt" type="date" required></label></div><button class="secondary">Добавить план</button></form><div class="settlement"><div><b>Расчёт с оператором</b><small>' +
+      (f.operatorSettlement?.closed ? "Закрыт" : "Открыт") +
+      " · итоговая сумма: " +
+      money(f.operatorSettlement?.finalAmount) +
+      "</small></div>" +
+      (f.operatorSettlement?.closed
+        ? '<button class="secondary" id="reopenSettlement">Переоткрыть</button>'
+        : '<button class="secondary" id="closeSettlement">Закрыть расчёт</button>') +
+      "</div></details></section>"
+    );
+  }
+  function nextStepMarkup(d) {
+    const open = (d.tasks || [])
+      .filter((t) => !t.completed_at && !t.suppressed_at)
+      .sort((a, b) => (a.due_at ? new Date(a.due_at) : Infinity) - (b.due_at ? new Date(b.due_at) : Infinity));
+    const t = open[0];
+    const hint = {
+      new_lead: "Собрать и отправить подборку",
+      collection_sent: "Узнать реакцию на подборку",
+      discussion: "Согласовать тур и забронировать",
+      booking: "Получить оплату от туриста",
+      payment: "Получить доплату",
+      awaiting_departure: "Отправить документы перед вылетом",
+      completed: "Спросить отзыв о поездке"
+    }[d.stage];
+    return (
+      '<section class="panel deal-block"><h2>Следующий шаг</h2>' +
+      (t
+        ? "<p>" +
+          esc(t.text) +
+          ' · <span class="' +
+          (t.due_at && new Date(t.due_at) < new Date() ? "red-text" : "muted") +
+          '">' +
+          dueText(t.due_at) +
+          '</span></p><button class="soft wide" data-complete-task="' +
+          esc(t.id) +
+          '" data-task-version="' +
+          esc(t.version) +
+          '">Отметить выполненным</button>' +
+          (open.length > 1
+            ? '<p class="muted small">Ещё ' +
+              (open.length - 1) +
+              " " +
+              plural(open.length - 1, "задача", "задачи", "задач") +
+              "</p>"
+            : "")
+        : '<p class="muted">' + (hint ? "Подсказка: " + esc(hint.toLowerCase()) : "Открытых задач нет") + "</p>") +
+      '<button class="quiet" id="addDealTask">＋ Добавить задачу</button><div id="taskFormSlot"></div></section>'
+    );
+  }
+  async function openDeal(id) {
+    try {
+      const d = await api("/api/crm/deals/" + encodeURIComponent(id));
+      currentDeal = d;
+      view("detail");
+      const title =
+        esc(d.client?.name || "Клиент") +
+        " · " +
+        esc(d.destination || "Тур") +
+        (d.dateFrom ? ", " + esc(dateRange(d.dateFrom, d.dateTo)) : "");
+      $("#dealDetail").innerHTML =
+        '<div class="deal-head"><h1>' +
+        title +
+        "</h1>" +
+        (d.clientId ? '<button class="quiet" id="openDealClient">Карточка клиента →</button>' : "") +
+        "</div>" +
+        stepsMarkup(d.stage, d.hasFlight === false) +
+        '<div class="deal-grid"><div class="deal-main">' +
+        tourMarkup(d) +
+        '<div id="financeSlot"><div class="panel">Загружаем оплаты…</div></div></div><aside class="deal-side">' +
+        nextStepMarkup(d) +
+        '<section class="panel deal-block"><h2>История</h2><div class="history">' +
+        ((d.events || [])
+          .filter((e) => e.type !== "task_updated" || (e.payload || {}).completed)
+          .slice(0, 30)
+          .map((e) => '<div class="hist"><b>' + shortDate(e.created_at) + "</b> · " + esc(eventText(e)) + "</div>")
+          .join("") || '<p class="muted">Событий пока нет</p>') +
+        '</div></section><section class="panel deal-block"><h2>Этап и ответственный</h2><div class="stage-actions">' +
+        stageControl(d) +
+        '</div><div id="managerSlot"><div class="muted">Загружаем ответственного…</div></div></section></aside></div><details class="panel more"><summary>Параметры сделки и все задачи</summary><div class="metric-grid"><div class="metric"><small>Бюджет</small><strong>' +
+        money(d.budget) +
+        '</strong></div><div class="metric"><small>Стоимость продажи</small><strong>' +
+        money(d.saleAmount) +
+        '</strong></div><div class="metric"><small>Удержание</small><strong>' +
+        money(d.retentionAmount) +
+        '</strong></div></div><button class="quiet" id="editDeal">Изменить параметры</button><div id="dealEditSlot"></div><h3 class="sub-h">Задачи по сделке</h3><div id="dealTasks">' +
+        ((d.tasks || [])
+          .map(
+            (t) =>
+              '<div class="event">' +
+              esc(t.text) +
+              "<small>" +
+              dueText(t.due_at) +
+              " · " +
+              (t.completed_at ? "выполнена" : "открыта") +
+              "</small></div>"
+          )
+          .join("") || '<p class="muted">Задач нет</p>') +
+        "</div></details>";
+      $("#saveStage").addEventListener("click", saveStage);
+      renderManagerControl(d);
+      $("#editDeal").addEventListener("click", () => editDealForm(d));
+      $("#editTourSnapshot").addEventListener("click", () => editTourSnapshot(d));
+      $("#addDealTask").addEventListener("click", addTaskForm);
+      $("#openDealClient")?.addEventListener("click", () => openClient(d.clientId));
+      $("[data-complete-task]")?.addEventListener("click", async (e) => {
+        const b = e.currentTarget;
+        b.disabled = true;
+        try {
+          await api("/api/crm/tasks/" + encodeURIComponent(b.dataset.completeTask), {
+            method: "PATCH",
+            body: JSON.stringify({ completed: true, version: Number(b.dataset.taskVersion) })
+          });
+          await refreshDeal();
+          load();
+        } catch (err) {
+          b.disabled = false;
+          notice(err.message);
+        }
+      });
+      await loadFinance(d.id);
+    } catch (e) {
+      notice(e.message);
+    }
+  }
+  async function loadFinance(id) {
+    finance = await api("/api/crm/deals/" + encodeURIComponent(id) + "/finance");
+    const slot = $("#financeSlot");
+    if (slot) slot.innerHTML = paymentsMarkup(currentDeal || {}, finance);
+    wireFinance();
+    $("#togglePaymentForm")?.addEventListener("click", () => {
+      const s = $("#paymentFormSlot");
+      s.hidden = !s.hidden;
+    });
+    $$("[data-void-payment]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const reason = prompt("Причина аннулирования платежа");
+        if (!reason || !reason.trim()) return;
+        try {
+          await api("/api/crm/payments/" + encodeURIComponent(b.dataset.voidPayment) + "/void", {
+            method: "POST",
+            body: JSON.stringify({ reason: reason.trim() })
+          });
+          await refreshDeal();
+          load();
+        } catch (e) {
+          notice(e.message);
+        }
+      })
+    );
+  }
+  function editTourSnapshot(d) {
+    const s = d.tour?.snapshot || {};
+    const f = (name, label, value, type) =>
+      "<label>" +
+      label +
+      '<input name="' +
+      name +
+      '"' +
+      (type ? ' type="' + type + '"' : "") +
+      ' value="' +
+      esc(value ?? "") +
+      '"></label>';
+    $("#tourSnapshotSlot").innerHTML =
+      '<form id="tourSnapshotForm" class="inline-form">' +
+      f("hotel", "Отель", s.hotel || s.hotelName || s.name || s.title) +
+      '<div class="formrow">' +
+      f(
+        "date",
+        "Дата начала/вылета",
+        isoStart(s.date || s.dateFrom || s.departureDate) || (d.dateFrom ? String(d.dateFrom).slice(0, 10) : ""),
+        "date"
+      ) +
+      f("meal", "Питание", s.meal || s.food || s.board) +
+      '</div><div class="formrow">' +
+      f("nights", "Ночей", s.nights, "number") +
+      f("departureCity", "Город вылета", s.departureCity || s.cityFrom || s.from) +
+      "</div>" +
+      f("room", "Номер", s.room) +
+      '<div class="formrow">' +
+      f("saleAmount", "Стоимость продажи, ₽", d.saleAmount == null ? "" : d.saleAmount / 100, "number") +
+      f("operator", "Туроператор", d.operator) +
+      "</div>" +
+      f("bookingNumber", "Номер брони", d.bookingNumber) +
+      '<label class="checkline"><input type="checkbox" name="noFlight" ' +
+      (s.noFlight === true || d.hasFlight === false ? "checked" : "") +
+      "> Тур без перелёта (этап «Ожидает вылета» пропускается, сделка завершается после полной оплаты)</label>" +
+      f("url", "Ссылка на предложение", s.url, "url") +
+      '<p class="muted small">Остальные данные из подборки сохранятся без изменений.</p><button class="secondary">Сохранить тур</button></form>';
+    $("#tourSnapshotForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.currentTarget);
+      const noFlight = fd.get("noFlight") === "on";
+      fd.delete("noFlight");
+      const dealPatch = {};
+      const saleRaw = String(fd.get("saleAmount") || "")
+        .trim()
+        .replace(",", ".");
+      const sale = saleRaw === "" ? null : Math.round(Number(saleRaw) * 100);
+      if (sale !== null && (!Number.isFinite(sale) || sale < 0))
+        return notice("Стоимость продажи должна быть неотрицательным числом.");
+      if (sale !== (d.saleAmount == null ? null : Number(d.saleAmount))) dealPatch.saleAmount = sale;
+      for (const k of ["operator", "bookingNumber"]) {
+        const t = String(fd.get(k) || "").trim() || null;
+        if (t !== (d[k] || null)) dealPatch[k] = t;
+      }
+      for (const k of ["saleAmount", "operator", "bookingNumber"]) fd.delete(k);
+      const v = Object.fromEntries(fd);
+      const next = { ...s, noFlight };
+      for (const [k, val] of Object.entries(v)) {
+        const t = String(val).trim();
+        if (t) next[k] = ["stars", "nights"].includes(k) ? Number(t) : t;
+        else delete next[k];
+      }
+      if (!next.hotel) return notice("Укажите отель.");
+      try {
+        await api("/api/crm/deals/" + encodeURIComponent(d.id) + "/tour", {
+          method: "PUT",
+          body: JSON.stringify({ snapshot: next })
+        });
+        if (next.date && !d.dateFrom) dealPatch.dateFrom = next.date;
+        const nightsN = Number(next.nights);
+        if (
+          next.date &&
+          Number.isInteger(nightsN) &&
+          nightsN > 0 &&
+          !d.dateTo &&
+          (!d.dateFrom || isoDate(d.dateFrom) === next.date)
+        ) {
+          const end = new Date(next.date + "T00:00:00Z");
+          end.setUTCDate(end.getUTCDate() + nightsN);
+          dealPatch.dateTo = end.toISOString().slice(0, 10);
+        }
+        if (Object.keys(dealPatch).length) {
+          const fresh = await api("/api/crm/deals/" + encodeURIComponent(d.id));
+          await api("/api/crm/deals/" + encodeURIComponent(d.id), {
+            method: "PATCH",
+            body: JSON.stringify({ version: fresh.version, ...dealPatch })
+          });
+        }
+        await refreshDeal();
+      } catch (err) {
+        notice(err.message);
+      }
+    });
+  }
+  async function stageHint(kind, text) {
+    $("#stageSelect").value = currentDeal.stage;
+    let form = null;
+    if (kind === "tour") {
+      editTourSnapshot(currentDeal);
+      form = $("#tourSnapshotForm");
+    } else if (kind === "params") {
+      await editDealForm(currentDeal);
+      form = $("#dealEditForm");
+    } else if (kind === "payment") {
+      const slot = $("#paymentFormSlot");
+      if (slot && slot.hidden) $("#togglePaymentForm")?.click();
+      form = $("#paymentForm");
+    }
+    if (!form) return notice(text);
+    form.querySelector(".notice-inline")?.remove();
+    const hint = document.createElement("p");
+    hint.className = "notice-inline";
+    hint.textContent = text;
+    form.prepend(hint);
+    form.scrollIntoView({ behavior: "smooth", block: "center" });
+    const first = [...form.elements].find(
+      (el) => el.name && !el.value && el.type !== "hidden" && el.type !== "checkbox"
+    );
+    (first || form.elements[0])?.focus();
+  }
+  function refusalForm() {
+    const reasons = currentDeal.lossReasons || [];
+    $("#refusalSlot")?.remove();
+    const box = document.createElement("form");
+    box.id = "refusalSlot";
+    box.className = "inline-form";
+    box.innerHTML =
+      "<label>Причина отказа" +
+      (reasons.length
+        ? '<select name="reason" required><option value="">Выберите причину</option>' +
+          reasons.map((r) => "<option>" + esc(r) + "</option>").join("") +
+          "</select>"
+        : '<input name="reason" required maxlength="300">') +
+      '</label><div class="formrow"><button class="primary">Перевести в отказ</button><button type="button" class="quiet" data-cancel>Отмена</button></div>';
+    $("#saveStage").insertAdjacentElement("afterend", box);
+    box.querySelector("[data-cancel]").addEventListener("click", () => {
+      box.remove();
+      $("#stageSelect").value = currentDeal.stage;
+    });
+    box.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const reason = String(new FormData(box).get("reason") || "").trim();
+      if (reason) postStage("refused", { reason });
+    });
+    box.querySelector("[name=reason]").focus();
+  }
+  async function postStage(target, { reason = "", channel = "", confirm = false } = {}) {
+    try {
+      await api("/api/crm/deals/" + encodeURIComponent(currentDeal.id) + "/stage", {
+        method: "POST",
+        body: JSON.stringify({ stage: target, version: currentDeal.version, reason, channel, confirm })
+      });
+      await load();
+      await openDeal(currentDeal.id);
+    } catch (e) {
+      const d = currentDeal;
+      if (target === "booking" && (!d.tour || d.saleAmount == null))
+        return stageHint(
+          "tour",
+          "Для этапа «Бронь» нужны тур и стоимость продажи. Заполните форму и сохраните, затем смените этап."
+        );
+      if (target === "payment") {
+        if (d.saleAmount == null)
+          return stageHint("tour", "Укажите стоимость продажи, затем внесите оплату от туриста.");
+        return stageHint("payment", "Этап «Оплата» ставится сам после первой оплаты туриста. Внесите оплату.");
+      }
+      if (target === "awaiting_departure") {
+        if (!d.dateFrom || !d.dateTo)
+          return stageHint("params", "Для этапа «Ожидает вылета» укажите даты вылета и возвращения.");
+        if (d.saleAmount == null) return stageHint("tour", "Укажите стоимость продажи.");
+        if (e.data?.code === "CUSTOMER_DEBT_REMAINS")
+          return stageHint(
+            "payment",
+            "Турист оплатил не всю сумму. После полной оплаты этап «Ожидает вылета» поставится сам."
+          );
+      }
+      $("#stageSelect").value = d.stage;
+      notice(e.message);
+    }
+  }
+  async function saveStage() {
+    const target = $("#stageSelect").value;
+    if (target === currentDeal.stage) return;
+    let reason = "",
+      channel = "",
+      confirm = false;
+    if (target === "refused") return refusalForm();
+    if (stages.findIndex((x) => x[0] === target) < stages.findIndex((x) => x[0] === currentDeal.stage)) {
+      reason = prompt("Причина возврата на предыдущий этап");
+      if (!reason) return;
+      confirm = true;
+    }
+    if (target === "completed") {
+      if (
+        !window.confirm(
+          currentDeal.hasFlight === false
+            ? "Завершить сделку? Тур без перелёта завершается после полной оплаты."
+            : "Завершить сделку?"
+        )
+      )
+        return;
+      confirm = true;
+    }
+    if (target === "booking" && (!currentDeal.tour || currentDeal.saleAmount == null))
+      return stageHint(
+        "tour",
+        "Для этапа «Бронь» нужны тур и стоимость продажи. Заполните форму и сохраните, затем смените этап."
+      );
+    if (target === "collection_sent" && !(currentDeal.collections || []).length) {
+      channel = prompt("Укажите подборку или канал отправки");
+      if (!channel) return;
+    }
+    return postStage(target, { reason, channel, confirm });
+  }
+  async function editDealForm(d, draft) {
+    $("#dealEditSlot").innerHTML =
+      '<form id="dealEditForm" class="inline-form"><label>Направление<input name="destination" value="' +
+      esc(d.destination || "") +
+      '"></label><div class="formrow"><label>Дата начала/вылета<input name="dateFrom" type="date" value="' +
+      isoDate(d.dateFrom) +
+      '"></label><label>Дата возвращения<input name="dateTo" type="date" value="' +
+      isoDate(d.dateTo) +
+      '"></label></div><div class="formrow"><label>Взрослые<input name="adults" type="number" min="0" value="' +
+      (d.adults ?? "") +
+      '"></label><label>Дети<input name="children" type="number" min="0" value="' +
+      (d.children ?? "") +
+      '"></label></div><label>Бюджет, ₽<input name="budget" type="number" min="0" value="' +
+      (d.budget == null ? "" : d.budget / 100) +
+      '"></label><label>Стоимость продажи, ₽<input name="saleAmount" type="number" min="0" value="' +
+      (d.saleAmount == null ? "" : d.saleAmount / 100) +
+      '"></label><label>Удержание, ₽<input name="retentionAmount" type="number" min="0" value="' +
+      (d.retentionAmount == null ? "" : d.retentionAmount / 100) +
+      '"></label><label>Туроператор<input name="operator" value="' +
+      esc(d.operator || "") +
+      '"></label><label>Номер брони<input name="bookingNumber" value="' +
+      esc(d.bookingNumber || "") +
+      '"></label><button class="primary">Сохранить изменения</button></form>';
+    const form = $("#dealEditForm");
+    if (!draft) {
+      try {
+        draft = await api("/api/crm/drafts?entity_type=deal&entity_id=" + encodeURIComponent(d.id));
+      } catch {
+        draft = null;
+      }
+    }
+    if (draft && draft.draft_payload) {
+      fillForm(form, draft.draft_payload);
+      draftStatus(form, "Восстановлены несохранённые изменения от " + shortDate(draft.updated_at));
+    }
+    attachDraft(form, "deal", d.id, draft && draft.id ? draft : null);
+    $("#dealEditForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const v = Object.fromEntries(new FormData(e.currentTarget));
+      for (const k of ["budget", "saleAmount", "retentionAmount"])
+        v[k] = v[k] === "" ? null : Math.round(Number(v[k]) * 100);
+      for (const k of ["adults", "children"]) v[k] = v[k] === "" ? null : Number(v[k]);
+      v.version = d.version;
+      try {
+        await api("/api/crm/deals/" + encodeURIComponent(d.id), { method: "PATCH", body: JSON.stringify(v) });
+        await dropDraft(form);
+        await refreshDeal();
+      } catch (err) {
+        notice(err.message);
+      }
+    });
+  }
+  function addTaskForm() {
+    $("#taskFormSlot").innerHTML =
+      '<form id="dealTaskForm" class="inline-form"><label>Текст задачи<input name="text" required maxlength="2000" placeholder="Позвонить клиенту" data-pii-check></label><div class="formrow"><label>Срок<input name="dueAt" type="date"></label><label>Тип<select name="type"><option value="call">Звонок</option><option value="reminder">Напоминание</option><option value="payment">Оплата</option><option value="other">Другое</option></select></label></div><button class="secondary">Создать задачу</button></form>';
+    $("#dealTaskForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const v = Object.fromEntries(new FormData(e.currentTarget));
+      v.dealId = currentDeal.id;
+      v.clientId = currentDeal.clientId;
+      v.dueAt = v.dueAt ? new Date(v.dueAt + "T12:00:00").toISOString() : null;
+      try {
+        await api("/api/crm/tasks", { method: "POST", body: JSON.stringify(v) });
+        await refreshDeal();
+        await load();
+      } catch (err) {
+        notice(err.message);
+      }
+    });
+  }
+  function reactionMarkup(c) {
+    if (c.ledToPurchase) return '<span class="green-text">Привела к покупке</span>';
+    if (!c.views) return '<span class="amber-text">Не открыта</span>';
+    return (
+      '<span class="' +
+      (c.views >= 3 ? "green-text" : "muted") +
+      '">Открыта ' +
+      c.views +
+      " " +
+      plural(c.views, "раз", "раза", "раз") +
+      "</span>"
+    );
+  }
+  function clientSince(v) {
+    return v
+      ? new Date(v)
+          .toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" })
+          .replace(/^\d+\s/, "")
+          .replace(" г.", "")
+      : "";
+  }
+  function closeClientCard() {
+    $("#clientDetailSlot").innerHTML = "";
+    $("#clientsView").classList.remove("client-open");
+    renderClients();
+  }
+  async function openClient(id) {
+    try {
+      let c = clients.find((x) => x.id === id);
+      const [overview, profile] = await Promise.all([
+        api("/api/crm/clients/" + encodeURIComponent(id) + "/overview"),
+        api("/api/crm/clients/" + encodeURIComponent(id) + "/profile")
+      ]);
+      clientProfile = profile;
+      c = c || { id, ...overview.client };
+      const archived = !!(c.profile?.archivedAt || profile.archivedAt);
+      view("clients");
+      $("#clientsView").classList.add("client-open");
+      const prefs = [
+        ...(profile.tags || []),
+        ...Object.values(profile.preferences || {}).filter((v) => typeof v === "string" || typeof v === "number")
+      ]
+        .map(String)
+        .filter(Boolean);
+      const companions = (profile.companions || [])
+        .map((x) => (x.relation ? x.name + " (" + x.relation + ")" : x.name))
+        .join(", ");
+      const st = overview.stats || {};
+      const sourceName =
+        {
+          website: "сайт",
+          site: "сайт",
+          instagram: "Instagram",
+          telegram: "Telegram",
+          whatsapp: "WhatsApp",
+          referral: "рекомендация",
+          phone: "звонок"
+        }[profile.source] || profile.source;
+      $("#clientDetailSlot").innerHTML =
+        '<button class="quiet back" id="clientBack">← Все клиенты</button><div class="client-grid"><aside class="panel client-card"><h1>' +
+        esc(c.name || "Клиент") +
+        "</h1><p>" +
+        esc(c.phone || "") +
+        "<br>" +
+        esc(c.email || "") +
+        '</p><p class="muted">' +
+        [
+          sourceName ? "Источник: " + esc(sourceName) : "",
+          profile.createdAt || c.createdAt ? "клиент с " + esc(clientSince(profile.createdAt || c.createdAt)) : ""
+        ]
+          .filter(Boolean)
+          .join(" · ") +
+        "</p>" +
+        (archived ? '<span class="tag tag-archived">В архиве</span>' : "") +
+        "<h3>Предпочтения</h3>" +
+        (prefs.length
+          ? '<div class="pref-chips">' +
+            prefs.map((p) => '<span class="chip chip-purple">' + esc(p) + "</span>").join("") +
+            "</div>"
+          : '<p class="muted">Пока не указаны</p>') +
+        "<h3>Путешествуют вместе</h3><p>" +
+        (companions ? esc(companions) : '<span class="muted">Не указано</span>') +
+        "</p>" +
+        (profile.comment ? "<h3>Комментарий</h3><p>" + esc(profile.comment) + "</p>" : "") +
+        (archived ? "" : '<a class="primary wide" href="/cabinet#collectionsPanel">＋ Подборка для клиента</a>') +
+        '</aside><div class="client-main"><div class="client-stats"><div class="panel stat"><small>Покупок</small><strong>' +
+        (st.purchases || 0) +
+        '</strong></div><div class="panel stat"><small>Сумма туров</small><strong>' +
+        money(st.total || 0) +
+        '</strong></div><div class="panel stat"><small>Средний чек</small><strong>' +
+        money(st.averageCheck) +
+        '</strong></div></div><section class="panel"><h2>Сделки</h2>' +
+        ((overview.deals || [])
+          .map(
+            (d) =>
+              '<div class="client-deal" data-deal="' +
+              esc(d.id) +
+              '" tabindex="0"><span><b>' +
+              esc(d.destination || "Направление не указано") +
+              (d.dateFrom
+                ? ", " +
+                  esc(
+                    new Date(d.dateFrom)
+                      .toLocaleDateString("ru-RU", { month: "long", year: "numeric" })
+                      .replace(" г.", "")
+                  )
+                : "") +
+              "</b> · " +
+              esc(d.stage === "completed" ? "отдохнули" : stageName(d.stage).toLowerCase()) +
+              "</span><b>" +
+              money(d.saleAmount) +
+              "</b></div>"
+          )
+          .join("") || '<p class="muted">Сделок пока нет</p>') +
+        '</section><section class="panel"><h2>Подборки и реакция</h2>' +
+        ((overview.collections || [])
+          .map(
+            (x) =>
+              '<div class="client-coll"><span>' +
+              esc(x.title) +
+              (x.offers ? ", " + x.offers + " " + plural(x.offers, "отель", "отеля", "отелей") : "") +
+              " · " +
+              shortDate(x.sentAt) +
+              "</span>" +
+              reactionMarkup(x) +
+              "</div>"
+          )
+          .join("") || '<p class="muted">Подборки клиенту ещё не отправлялись</p>') +
+        "</section>" +
+        (archived
+          ? '<p class="muted">Эта запись архивная и доступна только для просмотра.</p>'
+          : '<details class="panel more"><summary>Изменить контакты</summary><form id="clientContactsForm" class="inline-form"><label>Имя<input name="name" maxlength="150" value="' +
+            esc(c.name || "") +
+            '"></label><div class="formrow"><label>Телефон<input name="phone" maxlength="80" value="' +
+            esc(c.phone || "") +
+            '"></label><label>Email<input name="email" type="email" maxlength="150" value="' +
+            esc(c.email || "") +
+            '"></label></div><div id="contactsDupHint"></div><button class="primary">Сохранить контакты</button>' +
+            (crmRole === "admin"
+              ? '<button type="button" class="quiet danger-text" id="archiveClient">Архивировать клиента</button>'
+              : "") +
+            '</form></details><details class="panel more"><summary>Редактировать профиль</summary><form id="clientProfileForm" class="inline-form"><label>Источник<input name="source" value="' +
+            esc(profile.source || "") +
+            '"></label><label>Дата рождения<input type="date" name="birthday" value="' +
+            isoDate(profile.birthday) +
+            '"></label><label>Предпочтения через запятую<input name="tags" value="' +
+            esc((profile.tags || []).join(", ")) +
+            '" placeholder="Песчаный пляж, Отели 5★, Прямой рейс"></label><label>Путешествуют вместе (по одному на строку: имя — кто)<textarea name="companions" rows="3">' +
+            esc((profile.companions || []).map((x) => x.name + (x.relation ? " — " + x.relation : "")).join("\n")) +
+            '</textarea></label><label>Комментарий<textarea name="comment" rows="3" data-pii-check>' +
+            esc(profile.comment || "") +
+            "</textarea></label>" +
+            piiNote() +
+            '<label class="checkline"><input type="checkbox" name="marketingConsent" ' +
+            (profile.marketingConsentAt ? "checked" : "") +
+            '> Есть согласие на маркетинговую рассылку</label><button class="primary">Сохранить профиль</button></form></details>') +
+        (crmRole === "admin" && !archived
+          ? '<details class="panel more"><summary>Объединить дубликат</summary><p class="muted">Перенесёт сделки и историю в выбранную карточку. Исходная запись останется в архиве.</p><form id="clientMergeForm" class="inline-form"><label>Основная карточка<select name="targetClientId" required><option value="">Выберите клиента</option>' +
+            clients
+              .filter((x) => x.id !== id && !x.profile?.archivedAt)
+              .map(
+                (x) =>
+                  '<option value="' +
+                  esc(x.id) +
+                  '">' +
+                  esc(x.name || x.phone || x.id) +
+                  " · " +
+                  esc(x.phone || x.email || "") +
+                  "</option>"
+              )
+              .join("") +
+            '</select></label><label>Причина объединения<input name="reason" required maxlength="1000" placeholder="Например, обнаружен дубликат"></label><button class="secondary" type="submit">Проверить и объединить</button></form></details>'
+          : "") +
+        "</div></div>";
+      $("#clientBack").addEventListener("click", closeClientCard);
+      const contactsForm = $("#clientContactsForm");
+      if (contactsForm) {
+        watchDuplicates(contactsForm, $("#contactsDupHint"), null, id);
+        contactsForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const v = Object.fromEntries(new FormData(contactsForm));
+          if (!v.name.trim() && !v.phone.trim() && !v.email.trim())
+            return notice("Заполните хотя бы одно поле: имя, телефон или email.");
+          try {
+            await api("/api/clients/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify(v) });
+            await load();
+            await openClient(id);
+            notice("Контакты клиента сохранены.");
+          } catch (err) {
+            notice(err.message);
+          }
+        });
+        $("#archiveClient")?.addEventListener("click", async () => {
+          if (
+            !window.confirm(
+              "Архивировать клиента «" +
+                (c.name || "Клиент") +
+                "»? Сделки и история сохранятся, карточка станет доступна только для просмотра."
+            )
+          )
+            return;
+          try {
+            await api("/api/clients/" + encodeURIComponent(id), { method: "DELETE" });
+            await load();
+            closeClientCard();
+            notice("Клиент перенесён в архив.");
+          } catch (err) {
+            notice(err.message);
+          }
+        });
+      }
+      $$("#clientDetailSlot [data-deal]").forEach((el) =>
+        el.addEventListener("click", () => openDeal(el.dataset.deal))
+      );
+      const profileForm = $("#clientProfileForm");
+      if (profileForm) {
+        api("/api/crm/drafts?entity_type=client&entity_id=" + encodeURIComponent(id))
+          .then((dr) => {
+            if (dr && dr.draft_payload) {
+              fillForm(profileForm, dr.draft_payload);
+              draftStatus(profileForm, "Восстановлены несохранённые изменения от " + shortDate(dr.updated_at));
+              profileForm.closest("details").open = true;
+            }
+            attachDraft(profileForm, "client", id, dr && dr.id ? dr : null);
+          })
+          .catch(() => attachDraft(profileForm, "client", id, null));
+      }
+      if (profileForm)
+        profileForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          const companionsList = String(f.get("companions") || "")
+            .split("\n")
+            .map((line) => {
+              const [name, ...rest] = line.split("—");
+              return { name: name.trim(), relation: rest.join("—").trim() };
+            })
+            .filter((x) => x.name);
+          const v = {
+            version: clientProfile.version,
+            source: f.get("source"),
+            birthday: f.get("birthday") || null,
+            preferences: clientProfile.preferences || {},
+            tags: String(f.get("tags") || "")
+              .split(",")
+              .map((x) => x.trim())
+              .filter(Boolean),
+            companions: companionsList,
+            comment: f.get("comment"),
+            marketingConsentAt: f.get("marketingConsent")
+              ? clientProfile.marketingConsentAt || new Date().toISOString()
+              : null
+          };
+          try {
+            await api("/api/crm/clients/" + encodeURIComponent(id) + "/profile", {
+              method: "PUT",
+              body: JSON.stringify(v)
+            });
+            await dropDraft(profileForm);
+            notice("Профиль клиента сохранён.");
+            await openClient(id);
+          } catch (err) {
+            notice(err.message);
+          }
+        });
+      const mergeForm = $("#clientMergeForm");
+      if (mergeForm)
+        mergeForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const v = Object.fromEntries(new FormData(mergeForm));
+          if (!v.targetClientId || !v.reason.trim()) return notice("Выберите основную карточку и укажите причину.");
+          const target = clients.find((x) => x.id === v.targetClientId);
+          if (
+            !confirm(
+              "Объединить «" +
+                (c.name || "Клиент") +
+                "» с «" +
+                (target?.name || "выбранным клиентом") +
+                "»? Сделки и история будут перенесены в основную карточку, исходная запись уйдёт в архив."
+            )
+          )
+            return;
+          try {
+            await api("/api/crm/clients/merge", {
+              method: "POST",
+              body: JSON.stringify({ sourceClientId: id, targetClientId: v.targetClientId, reason: v.reason.trim() })
+            });
+            await load();
+            await openClient(v.targetClientId);
+            notice("Клиенты объединены. Исходная запись находится в архиве.");
+          } catch (err) {
+            notice(err.message);
+          }
+        });
+    } catch (e) {
+      notice(e.message);
+    }
+  }
+  function inboxStatusName(s) {
+    return (
+      {
+        pending: "В очереди",
+        processing: "Обрабатывается",
+        processed: "Обработана",
+        deferred: "Отложена",
+        manual_review: "Нужна проверка",
+        failed: "Ошибка обработки"
+      }[s] ||
+      s ||
+      "—"
+    );
+  }
+  async function loadInbox(status = "") {
+    try {
+      const d = await api("/api/crm/inbox" + (status ? "?status=" + encodeURIComponent(status) : "")),
+        items = d.items || [];
+      $("#inboxList").innerHTML =
+        '<div class="inbox-toolbar"><label>Статус заявки<select id="inboxStatus"><option value="">Все статусы</option>' +
+          ["pending", "processing", "processed", "deferred", "manual_review", "failed"]
+            .map(
+              (s) =>
+                '<option value="' + s + '" ' + (status === s ? "selected" : "") + ">" + inboxStatusName(s) + "</option>"
+            )
+            .join("") +
+          '</select></label><span class="muted">Всего: ' +
+          esc(d.total ?? items.length) +
+          "</span></div>" +
+          items
+            .map(
+              (x) =>
+                '<div class="inbox-row ' +
+                (["manual_review", "failed"].includes(x.status) ? "inbox-row-alert" : "") +
+                '" data-inbox="' +
+                esc(x.id) +
+                '"><div><strong>Заявка ' +
+                esc(x.request_id || x.id) +
+                "</strong><small>" +
+                date(x.created_at) +
+                " · " +
+                inboxStatusName(x.status) +
+                '</small></div><div class="inbox-row-meta"><span class="tag">' +
+                inboxStatusName(x.status) +
+                "</span><small>Попыток: " +
+                esc(x.attempts) +
+                "</small></div></div>"
+            )
+            .join("") || '<div class="empty">Заявок с таким статусом нет</div>';
+      $("#inboxStatus").onchange = (e) => loadInbox(e.target.value);
+    } catch (e) {
+      $("#inboxList").textContent = e.message;
+    }
+  }
+  async function openInbox(id) {
+    try {
+      const x = await api("/api/crm/inbox/" + encodeURIComponent(id)),
+        p = x.payload || {},
+        c = p.client || p.contact || p.customer || p,
+        actionable = !["processed", "processing"].includes(x.status);
+      $("#inboxList").innerHTML =
+        '<button class="quiet" id="inboxBack">← К входящим</button><div class="inbox-detail-head"><div><p class="eyebrow">ВХОДЯЩЕЕ ОБРАЩЕНИЕ</p><h2>Заявка ' +
+        esc(x.request_id || x.id) +
+        '</h2><p class="muted">' +
+        date(x.created_at) +
+        " · " +
+        inboxStatusName(x.status) +
+        '</p></div><span class="tag">' +
+        inboxStatusName(x.status) +
+        '</span></div><section class="inbox-contact"><p class="eyebrow">КОНТАКТЫ</p><h3>' +
+        esc(c.name || c.fullName || "Имя не указано") +
+        "</h3><p>" +
+        esc(c.phone || "Телефон не указан") +
+        " · " +
+        esc(c.email || "Email не указан") +
+        '</p></section><div class="inbox-facts"><div><small>Попыток обработки</small><b>' +
+        esc(x.attempts ?? 0) +
+        "</b></div><div><small>Следующая попытка</small><b>" +
+        date(x.next_attempt_at) +
+        "</b></div><div><small>Обработана</small><b>" +
+        date(x.processed_at) +
+        "</b></div></div>" +
+        (x.last_error ? '<div class="inbox-error"><b>Последняя ошибка</b><p>' + esc(x.last_error) + "</p></div>" : "") +
+        (x.resolution
+          ? '<div class="event"><b>Решение: ' +
+            esc(x.resolution.action) +
+            "</b><small>" +
+            esc(x.resolution.reason || "Причина не указана") +
+            "</small></div>"
+          : "") +
+        '<details class="payload-details"><summary>Исходные данные заявки</summary><pre class="payload">' +
+        esc(JSON.stringify(p, null, 2)) +
+        "</pre></details>" +
+        (actionable
+          ? '<section class="inbox-resolve"><h3>Ручная обработка</h3><form id="inboxResolveForm" class="inline-form"><label>Действие<select name="action"><option value="create_deal">Создать сделку / продолжить обработку</option><option value="link_client">Привязать к существующему клиенту</option><option value="duplicate">Отметить как дубль</option><option value="spam">Закрыть как спам</option></select></label><label id="inboxClientField" hidden>Существующий клиент<select name="clientId"><option value="">Выберите клиента</option>' +
+            clients
+              .filter((z) => !z.profile?.archivedAt)
+              .map(
+                (z) =>
+                  '<option value="' +
+                  esc(z.id) +
+                  '">' +
+                  esc(z.name || z.phone || z.id) +
+                  " · " +
+                  esc(z.phone || z.email || "") +
+                  "</option>"
+              )
+              .join("") +
+            '</select></label><label id="inboxReasonField" hidden>Причина закрытия<input name="reason" maxlength="1000" placeholder="Укажите причину"></label><button class="primary">Подтвердить обработку</button></form><button class="secondary" id="inboxRetry">Поставить в очередь повторной обработки</button></section>'
+          : "");
+      $("#inboxBack").onclick = () => loadInbox();
+      const form = $("#inboxResolveForm");
+      if (form) {
+        const action = form.elements.action;
+        const update = () => {
+          const link = action.value === "link_client",
+            needsReason = ["duplicate", "spam"].includes(action.value);
+          $("#inboxClientField").hidden = !link;
+          $("#inboxReasonField").hidden = !needsReason;
+          form.elements.clientId.required = link;
+          form.elements.reason.required = needsReason;
+        };
+        action.onchange = update;
+        update();
+        form.onsubmit = async (e) => {
+          e.preventDefault();
+          const v = Object.fromEntries(new FormData(form));
+          if (v.action === "link_client" && !v.clientId) return notice("Выберите клиента.");
+          if (["duplicate", "spam"].includes(v.action) && !v.reason.trim()) return notice("Укажите причину.");
+          await resolveInbox(id, x.version, v.action, v.clientId || null, v.reason || "");
+        };
+      }
+      $("#inboxRetry")?.addEventListener("click", async () => {
+        try {
+          await api("/api/crm/inbox/" + encodeURIComponent(id) + "/retry", {
+            method: "POST",
+            body: JSON.stringify({ version: x.version })
+          });
+          notice("Заявка поставлена в очередь повторной обработки.");
+          loadInbox();
+        } catch (e) {
+          notice(e.message);
+        }
+      });
+    } catch (e) {
+      notice(e.message);
+    }
+  }
+  async function resolveInbox(id, version, action, clientId, reason) {
+    try {
+      await api("/api/crm/inbox/" + encodeURIComponent(id) + "/resolve", {
+        method: "POST",
+        body: JSON.stringify({ version, action, clientId, reason })
+      });
+      notice("Заявка обработана.");
+      await load();
+      await loadInbox();
+    } catch (e) {
+      notice(e.message);
+    }
+  }
+  async function loadSettings() {
+    const panel = $("#settingsPanel");
+    if (!panel) return;
+    try {
+      const s = await api("/api/crm/settings");
+      const p = s.managerPermissions || {},
+        t = s.signalThresholds || {},
+        n = s.notifications || {};
+      panel.innerHTML =
+        '<form id="settingsForm" class="inline-form"><h2>Доступ менеджеров</h2><label class="checkline"><input type="checkbox" name="managersCanViewAllDeals" ' +
+        (s.managersCanViewAllDeals ? "checked" : "") +
+        '> Менеджеры видят все сделки организации</label><div class="permission-list"><label class="checkline"><input type="checkbox" name="operator_payments" ' +
+        (p.operator_payments ? "checked" : "") +
+        '> Разрешить оплату оператору</label><label class="checkline"><input type="checkbox" name="refunds" ' +
+        (p.refunds ? "checked" : "") +
+        '> Разрешить оформление возвратов</label><label class="checkline"><input type="checkbox" name="close_operator_settlement" ' +
+        (p.close_operator_settlement ? "checked" : "") +
+        '> Разрешить закрытие расчёта с оператором</label><label class="checkline"><input type="checkbox" name="manage_inbox" ' +
+        (p.manage_inbox ? "checked" : "") +
+        '> Разрешить ручную обработку входящих заявок</label></div><h2>Сигналы CRM</h2><label>За сколько дней до вылета сигнализировать о долге<input name="debtDays" type="number" min="0" max="60" step="1" value="' +
+        esc(t.debt_before_departure_days ?? 7) +
+        '"></label><h2>Причины отказа</h2><label>Одна причина на строку<textarea name="lossReasons" rows="5">' +
+        esc((s.lossReasons || []).join("\n")) +
+        '</textarea></label><h2>Уведомления</h2><label>Настройки уведомлений (JSON-объект)<textarea name="notifications" rows="5">' +
+        esc(JSON.stringify(n, null, 2)) +
+        '</textarea></label><input type="hidden" name="version" value="' +
+        esc(s.version) +
+        '"><button class="primary">Сохранить настройки</button></form>';
+      $("#settingsForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        let notifications = {};
+        try {
+          notifications = JSON.parse(f.get("notifications") || "{}");
+          if (!notifications || Array.isArray(notifications) || typeof notifications !== "object") throw Error();
+        } catch {
+          return notice("Уведомления должны быть корректным JSON-объектом.");
+        }
+        const debtDays = Number(f.get("debtDays"));
+        if (!Number.isInteger(debtDays) || debtDays < 0 || debtDays > 60)
+          return notice("Порог долга должен быть от 0 до 60 дней.");
+        const v = {
+          version: Number(f.get("version")),
+          managersCanViewAllDeals: f.get("managersCanViewAllDeals") === "on",
+          managerPermissions: {
+            operator_payments: f.get("operator_payments") === "on",
+            refunds: f.get("refunds") === "on",
+            close_operator_settlement: f.get("close_operator_settlement") === "on",
+            manage_inbox: f.get("manage_inbox") === "on"
+          },
+          signalThresholds: { debt_before_departure_days: debtDays },
+          lossReasons: String(f.get("lossReasons") || "")
+            .split("\n")
+            .map((x) => x.trim())
+            .filter(Boolean),
+          notifications
+        };
+        try {
+          await api("/api/crm/settings", { method: "PUT", body: JSON.stringify(v) });
+          notice("Настройки CRM сохранены.");
+          await loadSettings();
+        } catch (err) {
+          notice(err.message);
+          if (err.message.includes("изменились")) await loadSettings();
+        }
+      });
+    } catch (e) {
+      if (/разреш|доступ/i.test(e.message)) {
+        const nav = $("#settingsNav");
+        if (nav) nav.hidden = true;
+        panel.textContent = "Настройки доступны только администратору организации.";
+      } else panel.textContent = e.message;
+    }
+  }
+  async function loadReports(from = "", to = "") {
+    try {
+      const q = new URLSearchParams();
+      if (from) q.set("from", from);
+      if (to) q.set("to", to);
+      const d = await api("/api/crm/reports/summary" + (q.size ? "?" + q.toString() : "")),
+        s = d.sales || {},
+        f = d.finance || {},
+        a = d.activity || {};
+      const stageLabels = Object.fromEntries(stages),
+        rows = d.stages || [],
+        max = Math.max(1, ...rows.map((x) => Number(x.deals) || 0));
+      const fmt = (v) => money(v),
+        count = (v) => Number(v || 0).toLocaleString("ru-RU");
+      const history = d.financialHistory || [];
+      const historyDate = (v) => String(v || "").slice(8, 10) + "." + String(v || "").slice(5, 7);
+      const historyChart = (field, title, countField) => {
+        if (!history.length)
+          return (
+            '<section class="report-section"><h3>' +
+            title +
+            '</h3><div class="empty">История начнёт формироваться после первого ежедневного снимка</div></section>'
+          );
+        const values = history.map((x) => Number(x[field]) || 0),
+          maxValue = Math.max(1, ...values),
+          coords = values.map((v, i) => {
+            const x = history.length === 1 ? 320 : 24 + (i / (history.length - 1)) * 592;
+            const y = 104 - (v / maxValue) * 78;
+            return { x, y };
+          }),
+          points = coords.map((p) => p.x.toFixed(1) + "," + p.y.toFixed(1)).join(" "),
+          last = history[history.length - 1];
+        return (
+          '<section class="report-section report-history-card"><div class="report-line"><h3>' +
+          title +
+          "</h3><b>" +
+          fmt(last[field]) +
+          '</b></div><svg viewBox="0 0 640 125" role="img" aria-label="' +
+          title +
+          '"><line x1="20" y1="105" x2="620" y2="105" stroke="#e8e2ef" stroke-width="1"/><polyline points="' +
+          points +
+          '" fill="none" stroke="#7654bd" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' +
+          coords
+            .map((p) => '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="3.5" fill="#7654bd"/>')
+            .join("") +
+          '</svg><div class="report-history-dates"><small>' +
+          historyDate(history[0].date) +
+          "</small><small>" +
+          historyDate(last.date) +
+          '</small></div><small class="muted">' +
+          count(last[countField]) +
+          " сделок с остатком</small></section>"
+        );
+      };
+      const historyHtml =
+        '<section class="report-history"><div><p class="eyebrow">ИСТОРИЯ БАЛАНСОВ</p><h3>Динамика задолженности</h3><p class="muted">Ежедневные снимки по состоянию на дату фиксации.</p></div><div class="report-history-grid">' +
+        historyChart("customer_debt", "Долг туристов", "customer_debt_deals") +
+        historyChart("operator_balance", "Остаток оператору", "operator_debt_deals") +
+        historyChart("customer_refund_due", "К возврату туристам", "refund_due_deals") +
+        "</div></section>";
+      const metrics = [
+        ["Заявки", count(a.applications)],
+        ["Продажи", count(s.deals)],
+        ["Сумма продаж", fmt(s.amount)],
+        ["Средний чек", fmt(s.average_amount)],
+        ["Завершено", count(a.completed)],
+        ["Отказы", count(a.refused)],
+        ["Долг туристов", fmt(f.customer_debt)],
+        ["Остаток оператору", fmt(f.operator_balance)],
+        ["К возврату туристам", fmt(f.customer_refund_due ?? f.customer_overpayment)],
+        ["Отказы без закрытого расчёта (сейчас)", count(f.unresolved_refusals)],
+        ["Ожидаемая комиссия", fmt(f.expected_commission)],
+        ["Фактическая комиссия", fmt(f.actual_commission)]
+      ];
+      const lossRows = (d.lossReasons || [])
+        .map(
+          (x) =>
+            '<div class="report-line"><span>' +
+            esc(x.reason) +
+            "</span><b>" +
+            count(x.deals) +
+            " · " +
+            esc(x.share) +
+            "%</b></div>"
+        )
+        .join("");
+      const overdueRows = (d.overdue || [])
+        .map(
+          (x) =>
+            "<tr><td>" +
+            esc(x.direction === "customer_to_agency" ? "От туристов" : "Оператору") +
+            "</td><td>" +
+            esc(x.age_bucket) +
+            "</td><td>" +
+            count(x.plans) +
+            "</td><td>" +
+            fmt(x.amount) +
+            "</td></tr>"
+        )
+        .join("");
+      const effectivenessRows = d.effectiveness || [];
+      const effectivenessGroup = (dimension, title) => {
+        const items = effectivenessRows.filter((x) => x.dimension === dimension);
+        return (
+          '<section class="report-section"><h3>' +
+          title +
+          "</h3>" +
+          (items.length
+            ? items
+                .map(
+                  (x) =>
+                    '<div class="report-line"><span>' +
+                    esc(x.label) +
+                    " · " +
+                    count(x.deals) +
+                    " сдел.</span><b>" +
+                    fmt(x.sales_amount) +
+                    "</b></div>"
+                )
+                .join("")
+            : '<div class="empty">Нет данных за период</div>') +
+          "</section>"
+        );
+      };
+      const effectivenessHtml =
+        d.level === "extended"
+          ? '<div class="report-two-col">' +
+            effectivenessGroup("manager", "Сравнение менеджеров") +
+            effectivenessGroup("source", "Источники заявок") +
+            effectivenessGroup("destination", "Направления") +
+            "</div>"
+          : "";
+      $("#reports").innerHTML =
+        '<form id="reportFilters" class="report-filters"><div><p class="eyebrow">АНАЛИТИКА TOURBOARD</p><h2>Показатели за период</h2><small class="muted">Даты событий · ' +
+        esc(d.period.timeZone || "часовой пояс организации") +
+        "</small></div>" +
+        '<label>С даты<input name="from" type="date" value="' +
+        esc(from) +
+        '"></label><label>По дату<input name="to" type="date" value="' +
+        esc(to) +
+        '"></label><button class="secondary">Применить</button>' +
+        (d.scope === "organization"
+          ? '<button type="button" class="primary" id="reportExport">Экспорт CSV</button>'
+          : "") +
+        "</form>" +
+        '<div class="metric-grid report-metrics">' +
+        metrics
+          .map(([k, v]) => '<div class="metric"><small>' + k + "</small><strong>" + esc(v) + "</strong></div>")
+          .join("") +
+        "</div>" +
+        historyHtml +
+        '<section class="report-section"><h3>Воронка сделок</h3>' +
+        (rows.some((r) => Number(r.deals) > 0)
+          ? rows
+              .map(
+                (r) =>
+                  '<div class="report-stage"><div><b>' +
+                  esc(stageLabels[r.stage] || r.stage) +
+                  "</b><span>" +
+                  count(r.deals) +
+                  " · " +
+                  fmt(r.sales) +
+                  '</span></div><div class="report-bar"><i style="width:' +
+                  Math.max(0, (Number(r.deals) / max) * 100) +
+                  '%"></i></div><small class="muted">' +
+                  (r.stage === "refused" ? "Доля от заявок" : "Конверсия с предыдущего этапа") +
+                  ": " +
+                  (r.conversion_from_previous == null ? "—" : esc(r.conversion_from_previous) + "%") +
+                  "</small></div>"
+              )
+              .join("")
+          : '<div class="empty">Нет событий за выбранный период</div>') +
+        "</section>" +
+        '<div class="report-two-col"><section class="report-section"><h3>Продажи и активность</h3><div class="report-line"><span>Создано заявок</span><b>' +
+        count(a.applications) +
+        '</b></div><div class="report-line"><span>Перешли в бронь</span><b>' +
+        count(s.deals) +
+        '</b></div><div class="report-line"><span>Завершено поездок</span><b>' +
+        count(a.completed) +
+        '</b></div><div class="report-line"><span>Отказы</span><b>' +
+        count(a.refused) +
+        "</b></div></section>" +
+        '<section class="report-section"><h3>Причины отказов</h3>' +
+        (lossRows || '<div class="empty">Отказов за период нет</div>') +
+        "</section></div>" +
+        '<div class="report-two-col"><section class="report-section"><h3>Комиссия</h3><div class="report-line"><span>Ожидаемая</span><b>' +
+        fmt(f.expected_commission) +
+        '</b></div><div class="report-line"><span>Фактическая, по закрытым расчётам</span><b>' +
+        fmt(f.actual_commission) +
+        '</b></div><p class="muted">Комиссия не является прибылью. Финансовые остатки показаны на текущий момент.</p></section>' +
+        (d.level === "extended"
+          ? '<section class="report-section"><h3>Просроченные платежи</h3>' +
+            (overdueRows
+              ? '<div class="report-table-wrap"><table class="report-table"><thead><tr><th>Поток</th><th>Срок</th><th>Платежей</th><th>Остаток</th></tr></thead><tbody>' +
+                overdueRows +
+                "</tbody></table></div>"
+              : '<div class="empty">Просроченных платежей нет</div>') +
+            "</section>"
+          : "") +
+        "</div>" +
+        effectivenessHtml +
+        '<p class="muted report-footnote">' +
+        (d.scope === "own" ? "Показаны только ваши сделки." : "Показатели организации.") +
+        " Период событий: " +
+        esc(d.period.from || "без начала") +
+        " — " +
+        esc(d.period.to || "по настоящее время") +
+        ". Остатки и просрочки отражают текущее состояние. Исторические снимки создаются один раз в сутки.</p>";
+      $("#reportFilters").onsubmit = (e) => {
+        e.preventDefault();
+        const v = new FormData(e.currentTarget);
+        loadReports(v.get("from"), v.get("to"));
+      };
+      $("#reportExport")?.addEventListener("click", async () => {
+        try {
+          const params = new URLSearchParams({ format: "csv" });
+          if (from) params.set("from", from);
+          if (to) params.set("to", to);
+          const r = await fetch("/api/crm/reports/summary?" + params, { credentials: "same-origin" });
+          if (!r.ok) {
+            const er = await r.json().catch(() => ({}));
+            throw Error(er.error || "Не удалось экспортировать отчёт");
+          }
+          const blob = await r.blob(),
+            url = URL.createObjectURL(blob),
+            link = document.createElement("a");
+          link.href = url;
+          link.download = "tourboard-crm-report.csv";
+          link.click();
+          URL.revokeObjectURL(url);
+        } catch (e) {
+          notice(e.message);
+        }
+      });
+    } catch (e) {
+      $("#reports").textContent = e.message;
+    }
+  }
+  function toggleNewClient() {
+    const isNew = $("#dealClient").value === "__new";
+    $("#newClientFields").hidden = !isNew;
+    $("#newClientFields")
+      .querySelectorAll("input")
+      .forEach((i) => (i.disabled = !isNew));
+  }
+  function newDeal(draft) {
+    if (draft instanceof Event) draft = null;
+    const form = $("#dealForm");
+    const sel = $("#dealClient");
+    form.reset();
+    sel.innerHTML =
+      '<option value="">Выберите клиента</option><option value="__new">＋ Новый клиент</option>' +
+      clients
+        .filter((c) => !c.profile?.archivedAt)
+        .map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name || c.phone || c.id) + "</option>")
+        .join("");
+    $("#dealFormError").textContent = "";
+    $("#dealDupHint").innerHTML = "";
+    form.querySelector(".draft-status")?.remove();
+    form.querySelectorAll(".pii-warning").forEach((x) => x.remove());
+    if (draft) fillForm(form, draft.draft_payload);
+    toggleNewClient();
+    if (!form._dealWired) {
+      form._dealWired = true;
+      sel.addEventListener("change", toggleNewClient);
+      watchDuplicates(form, $("#dealDupHint"), (id) => {
+        sel.value = id;
+        toggleNewClient();
+        $("#dealDupHint").innerHTML = "";
+        form.dispatchEvent(new Event("change"));
+      });
+    }
+    attachDraft(form, "deal", null, draft);
+    if (draft && sel.value === "__new")
+      form.elements.newClientName.dispatchEvent(new Event("input", { bubbles: true }));
+    $("#dealDialog").showModal();
+  }
+  $$("nav button").forEach((b) =>
+    b.addEventListener("click", () => {
+      if (b.dataset.view === "clients" && $("#clientsView").classList.contains("client-open")) closeClientCard();
+      view(b.dataset.view);
+    })
+  );
+  $$("[data-view]").forEach((b) => {
+    if (!b.closest("nav")) b.addEventListener("click", () => view(b.dataset.view));
+  });
+  $$('[data-action="new-deal"]').forEach((b) => b.addEventListener("click", () => newDeal()));
+  $$('[data-action="close-dialog"]').forEach((b) => b.addEventListener("click", () => $("#dealDialog").close()));
+  $("#dealForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const v = Object.fromEntries(new FormData(form));
+    let clientId = v.clientId;
+    const err = $("#dealFormError");
+    err.textContent = "";
+    if (clientId === "__new") {
+      if (!v.newClientName && !v.newClientPhone && !v.newClientEmail) {
+        err.textContent = "Укажите имя, телефон или email нового клиента.";
+        return;
+      }
+      try {
+        const c = await api("/api/crm/clients", {
+          method: "POST",
+          body: JSON.stringify({
+            name: v.newClientName,
+            phone: v.newClientPhone,
+            email: v.newClientEmail,
+            source: v.source || null
+          })
+        });
+        clientId = c.id;
+      } catch (x) {
+        if (x.data?.clientId) {
+          err.textContent = x.message + ". Выберите его в списке или используйте подсказку выше.";
+          const sel = $("#dealClient");
+          if (![...sel.options].some((o) => o.value === x.data.clientId)) {
+            await load();
+          }
+          return;
+        }
+        err.textContent = x.message;
+        return;
+      }
+    }
+    const deal = {
+      clientId,
+      destination: v.destination,
+      dateFrom: v.dateFrom,
+      dateTo: v.dateTo,
+      source: v.source || undefined,
+      adults: v.adults === "" ? null : Number(v.adults),
+      children: v.children === "" ? null : Number(v.children),
+      budget: v.budget === "" ? null : Math.round(Number(v.budget) * 100)
+    };
+    try {
+      const created = await api("/api/crm/deals", { method: "POST", body: JSON.stringify(deal) });
+      await dropDraft(form);
+      $("#dealDialog").close();
+      form.reset();
+      await load();
+      loadDrafts();
+      if (created?.id) openDeal(created.id);
+      else view("deals");
+    } catch (x) {
+      err.textContent = x.message;
+    }
+  });
+  document.addEventListener("click", (e) => {
+    const deal = e.target.closest("[data-deal]");
+    if (deal) {
+      openDeal(deal.dataset.deal);
+      return;
+    }
+    const client = e.target.closest("[data-client]");
+    if (client) {
+      openClient(client.dataset.client);
+      return;
+    }
+    const inbox = e.target.closest("[data-inbox]");
+    if (inbox) openInbox(inbox.dataset.inbox);
+  });
+  document.addEventListener("change", async (e) => {
+    if (e.target.matches("[data-task]")) {
+      const task =
+        tasks.find((t) => t.id === e.target.dataset.task) ||
+        (e.target.dataset.taskVersion
+          ? { id: e.target.dataset.task, version: Number(e.target.dataset.taskVersion) }
+          : null);
+      if (!task) return;
+      try {
+        await api("/api/crm/tasks/" + encodeURIComponent(task.id), {
+          method: "PATCH",
+          body: JSON.stringify({ completed: e.target.checked, version: task.version })
+        });
+        await load();
+      } catch (err) {
+        notice(err.message);
+        e.target.checked = !e.target.checked;
+      }
+    }
+  });
+  $("#clientSearch").addEventListener("input", () => {
+    $("#clientDetailSlot").innerHTML = "";
+    renderClients();
+  });
+  $("#newClient").addEventListener("click", openClientCreateForm);
+  load();
 
-async function initShell(){try{const a=await api('/api/crm/access');crmRole=a.role||crmRole;$('#userRole').textContent=a.role==='admin'?'Администратор':'Менеджер';$('#userName').textContent=a.name||'';$$('[data-admin-only]').forEach(x=>x.hidden=a.role!=='admin');const settingsLink=$('#cabinetSettingsLink');if(settingsLink&&a.role!=='admin')settingsLink.href='/cabinet#managerSettings';const sn=$('#settingsNav');if(sn)sn.hidden=a.role!=='admin';$('#readonlyBanner').hidden=a.canWrite!==false;document.body.classList.toggle('crm-readonly',a.canWrite===false);if(a.role==='admin'){$('#managerFilterLabel').hidden=false;try{const ms=await api('/api/managers');const sel=$('#dealFilters').elements.manager;(Array.isArray(ms)?ms:[]).forEach(m=>{managerNames[m.id]=m.name||m.username});sel.insertAdjacentHTML('beforeend',(Array.isArray(ms)?ms:[]).map(m=>'<option value="'+esc(m.id)+'">'+esc(m.name||m.username)+'</option>').join(''))}catch{}}}catch(e){notice(e.message)}}
-$('#logoutButton')?.addEventListener('click',async()=>{try{await fetch('/api/auth/logout',{method:'POST'})}finally{location.replace('/login')}});
-{const f=$('#dealFilters');if(f){const apply=()=>{dealFilterValues=Object.fromEntries(new FormData(f));reloadDeals()};f.addEventListener('change',apply);let timer;f.elements.destination.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(apply,350)});f.addEventListener('submit',e=>{e.preventDefault();apply()});f.addEventListener('reset',()=>setTimeout(apply,0));const tg=$('#dealFiltersToggle');const label=()=>{const n=Object.values(dealFilterValues).filter(Boolean).length;tg.textContent=n?'Фильтры · '+n:'Фильтры'};f.addEventListener('change',label);f.addEventListener('reset',()=>setTimeout(label,0));f.elements.destination.addEventListener('input',()=>setTimeout(label,400));tg.addEventListener('click',()=>{const open=!f.classList.contains('open');f.classList.toggle('open',open);tg.setAttribute('aria-expanded',String(open))})}
-$$('[data-deal-mode]').forEach(b=>b.addEventListener('click',()=>{dealMode=b.dataset.dealMode;renderDeals()}))}
-document.addEventListener('click',e=>{const v=e.target.closest('[data-view]');if(v&&!v.closest('nav')&&v.closest('#todayTasks'))view(v.dataset.view)});
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-deal][tabindex]'))openDeal(e.target.dataset.deal)});
-$('#draftsPanel')?.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const items=$('#draftsPanel')._items||[];if(b.dataset.draftOpen){const x=items.find(i=>i.id===b.dataset.draftOpen);if(x)openDraft(x)}else if(b.dataset.draftDelete){if(!window.confirm('Удалить черновик?'))return;try{await api('/api/crm/drafts/'+encodeURIComponent(b.dataset.draftDelete),{method:'DELETE'});loadDrafts()}catch(err){notice(err.message)}}});$('#dealDialog')?.addEventListener('close',()=>loadDrafts());
-window.addEventListener('hashchange',()=>{const v=(location.hash||'#today').slice(1);if(v==='clients'&&$('#clientsView').classList.contains('client-open'))closeClientCard();view(v)});
-// Notification bell: CRM signals (first open, contact click) and other organization notices.
-async function loadBell(){try{const items=await api('/api/organization/notifications');const unread=(Array.isArray(items)?items:[]).filter(x=>!x.read_at);const c=$('#crmBellCount');c.hidden=!unread.length;c.textContent=unread.length>9?'9+':String(unread.length);$('#crmBellMenu')._items=unread;renderBell(unread)}catch{}}
-function renderBell(items){$('#crmBellMenu').innerHTML='<div class="panelhead"><h2>Уведомления</h2></div>'+(items.length?items.map(x=>'<div class="bell-item"><div><b>'+esc(x.title)+'</b><small>'+esc(x.body||'')+' · '+shortDate(x.created_at)+' '+new Date(x.created_at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'</small></div><div class="bell-actions">'+(x.payload&&x.payload.dealId?'<button class="soft" data-bell-open="'+esc(x.id)+'">Открыть</button>':'')+'<button class="quiet" data-bell-read="'+esc(x.id)+'">Прочитано</button></div></div>').join(''):'<p class="muted">Новых уведомлений нет</p>')}
-async function markBellRead(id){await api('/api/organization/notifications/'+encodeURIComponent(id)+'/read',{method:'POST'}).catch(()=>{});await loadBell()}
-$('#crmBell').addEventListener('click',e=>{e.stopPropagation();const m=$('#crmBellMenu');m.hidden=!m.hidden;if(!m.hidden)loadBell()});
-$('#crmBellMenu').addEventListener('click',async e=>{e.stopPropagation();const b=e.target.closest('button');if(!b)return;const items=$('#crmBellMenu')._items||[];if(b.dataset.bellOpen){const x=items.find(i=>i.id===b.dataset.bellOpen);$('#crmBellMenu').hidden=true;await markBellRead(x.id);if(x?.payload?.dealId)openDeal(x.payload.dealId)}else if(b.dataset.bellRead)markBellRead(b.dataset.bellRead)});
-document.addEventListener('click',()=>{const m=$('#crmBellMenu');if(m)m.hidden=true});
-loadBell();setInterval(loadBell,60000);
-initShell();view((location.hash||'#today').slice(1));
+  let crmMe = null,
+    crmManagers = null;
+  async function renderManagerControl(d) {
+    const slot = $("#managerSlot");
+    if (!slot) return;
+    try {
+      if (!crmMe) crmMe = (await api("/api/auth/me")).user || null;
+      const role = crmMe?.role || crmRole;
+      if (role === "admin" && !crmManagers) crmManagers = await api("/api/managers");
+      const list = Array.isArray(crmManagers) ? crmManagers : [];
+      const current = d.managerId
+        ? list.find((m) => m.id === d.managerId) || (crmMe && crmMe.id === d.managerId ? crmMe : null)
+        : null;
+      const label = d.managerId ? (current ? current.name || current.username : "Назначен") : "Не назначен";
+      let control = "";
+      if (role === "admin") {
+        control =
+          '<form id="managerForm" class="inline-form"><label>Сменить ответственного<select name="managerId"><option value="">Не назначен</option>' +
+          list
+            .map(
+              (m) =>
+                '<option value="' +
+                esc(m.id) +
+                '"' +
+                (m.id === d.managerId ? " selected" : "") +
+                ">" +
+                esc(m.name || m.username) +
+                "</option>"
+            )
+            .join("") +
+          '</select></label><button class="primary" type="submit">Сохранить</button></form>';
+      } else if (role === "manager" && !d.managerId) {
+        control = '<button class="primary" type="button" id="takeDeal">Взять сделку на себя</button>';
+      }
+      slot.innerHTML =
+        '<div class="panelhead"><h2>Ответственный</h2><span class="tag">' +
+        esc(label) +
+        "</span></div>" +
+        control +
+        '<p id="managerError" class="error"></p>';
+      const save = async (managerId) => {
+        try {
+          await api("/api/crm/deals/" + encodeURIComponent(d.id), {
+            method: "PATCH",
+            body: JSON.stringify({ version: d.version, managerId: managerId || null })
+          });
+          await load();
+          openDeal(d.id);
+        } catch (e) {
+          $("#managerError").textContent = e.message;
+        }
+      };
+      $("#managerForm")?.addEventListener("submit", (e) => {
+        e.preventDefault();
+        save(new FormData(e.target).get("managerId"));
+      });
+      $("#takeDeal")?.addEventListener("click", () => save(crmMe.id));
+    } catch (e) {
+      slot.innerHTML = '<p class="error">' + esc(e.message) + "</p>";
+    }
+  }
+
+  async function initShell() {
+    try {
+      const a = await api("/api/crm/access");
+      crmRole = a.role || crmRole;
+      $("#userRole").textContent = a.role === "admin" ? "Администратор" : "Менеджер";
+      $("#userName").textContent = a.name || "";
+      $$("[data-admin-only]").forEach((x) => (x.hidden = a.role !== "admin"));
+      const settingsLink = $("#cabinetSettingsLink");
+      if (settingsLink && a.role !== "admin") settingsLink.href = "/cabinet#managerSettings";
+      const sn = $("#settingsNav");
+      if (sn) sn.hidden = a.role !== "admin";
+      $("#readonlyBanner").hidden = a.canWrite !== false;
+      document.body.classList.toggle("crm-readonly", a.canWrite === false);
+      if (a.role === "admin") {
+        $("#managerFilterLabel").hidden = false;
+        try {
+          const ms = await api("/api/managers");
+          const sel = $("#dealFilters").elements.manager;
+          (Array.isArray(ms) ? ms : []).forEach((m) => {
+            managerNames[m.id] = m.name || m.username;
+          });
+          sel.insertAdjacentHTML(
+            "beforeend",
+            (Array.isArray(ms) ? ms : [])
+              .map((m) => '<option value="' + esc(m.id) + '">' + esc(m.name || m.username) + "</option>")
+              .join("")
+          );
+        } catch {}
+      }
+    } catch (e) {
+      notice(e.message);
+    }
+  }
+  $("#logoutButton")?.addEventListener("click", async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } finally {
+      location.replace("/login");
+    }
+  });
+  {
+    const f = $("#dealFilters");
+    if (f) {
+      const apply = () => {
+        dealFilterValues = Object.fromEntries(new FormData(f));
+        reloadDeals();
+      };
+      f.addEventListener("change", apply);
+      let timer;
+      f.elements.destination.addEventListener("input", () => {
+        clearTimeout(timer);
+        timer = setTimeout(apply, 350);
+      });
+      f.addEventListener("submit", (e) => {
+        e.preventDefault();
+        apply();
+      });
+      f.addEventListener("reset", () => setTimeout(apply, 0));
+      const tg = $("#dealFiltersToggle");
+      const label = () => {
+        const n = Object.values(dealFilterValues).filter(Boolean).length;
+        tg.textContent = n ? "Фильтры · " + n : "Фильтры";
+      };
+      f.addEventListener("change", label);
+      f.addEventListener("reset", () => setTimeout(label, 0));
+      f.elements.destination.addEventListener("input", () => setTimeout(label, 400));
+      tg.addEventListener("click", () => {
+        const open = !f.classList.contains("open");
+        f.classList.toggle("open", open);
+        tg.setAttribute("aria-expanded", String(open));
+      });
+    }
+    $$("[data-deal-mode]").forEach((b) =>
+      b.addEventListener("click", () => {
+        dealMode = b.dataset.dealMode;
+        renderDeals();
+      })
+    );
+  }
+  document.addEventListener("click", (e) => {
+    const v = e.target.closest("[data-view]");
+    if (v && !v.closest("nav") && v.closest("#todayTasks")) view(v.dataset.view);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.matches("[data-deal][tabindex]")) openDeal(e.target.dataset.deal);
+  });
+  $("#draftsPanel")?.addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const items = $("#draftsPanel")._items || [];
+    if (b.dataset.draftOpen) {
+      const x = items.find((i) => i.id === b.dataset.draftOpen);
+      if (x) openDraft(x);
+    } else if (b.dataset.draftDelete) {
+      if (!window.confirm("Удалить черновик?")) return;
+      try {
+        await api("/api/crm/drafts/" + encodeURIComponent(b.dataset.draftDelete), { method: "DELETE" });
+        loadDrafts();
+      } catch (err) {
+        notice(err.message);
+      }
+    }
+  });
+  $("#dealDialog")?.addEventListener("close", () => loadDrafts());
+  window.addEventListener("hashchange", () => {
+    const v = (location.hash || "#today").slice(1);
+    if (v === "clients" && $("#clientsView").classList.contains("client-open")) closeClientCard();
+    view(v);
+  });
+  // Notification bell: CRM signals (first open, contact click) and other organization notices.
+  async function loadBell() {
+    try {
+      const items = await api("/api/organization/notifications");
+      const unread = (Array.isArray(items) ? items : []).filter((x) => !x.read_at);
+      const c = $("#crmBellCount");
+      c.hidden = !unread.length;
+      c.textContent = unread.length > 9 ? "9+" : String(unread.length);
+      $("#crmBellMenu")._items = unread;
+      renderBell(unread);
+    } catch {}
+  }
+  function renderBell(items) {
+    $("#crmBellMenu").innerHTML =
+      '<div class="panelhead"><h2>Уведомления</h2></div>' +
+      (items.length
+        ? items
+            .map(
+              (x) =>
+                '<div class="bell-item"><div><b>' +
+                esc(x.title) +
+                "</b><small>" +
+                esc(x.body || "") +
+                " · " +
+                shortDate(x.created_at) +
+                " " +
+                new Date(x.created_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) +
+                '</small></div><div class="bell-actions">' +
+                (x.payload && x.payload.dealId
+                  ? '<button class="soft" data-bell-open="' + esc(x.id) + '">Открыть</button>'
+                  : "") +
+                '<button class="quiet" data-bell-read="' +
+                esc(x.id) +
+                '">Прочитано</button></div></div>'
+            )
+            .join("")
+        : '<p class="muted">Новых уведомлений нет</p>');
+  }
+  async function markBellRead(id) {
+    await api("/api/organization/notifications/" + encodeURIComponent(id) + "/read", { method: "POST" }).catch(
+      () => {}
+    );
+    await loadBell();
+  }
+  $("#crmBell").addEventListener("click", (e) => {
+    e.stopPropagation();
+    const m = $("#crmBellMenu");
+    m.hidden = !m.hidden;
+    if (!m.hidden) loadBell();
+  });
+  $("#crmBellMenu").addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const b = e.target.closest("button");
+    if (!b) return;
+    const items = $("#crmBellMenu")._items || [];
+    if (b.dataset.bellOpen) {
+      const x = items.find((i) => i.id === b.dataset.bellOpen);
+      $("#crmBellMenu").hidden = true;
+      await markBellRead(x.id);
+      if (x?.payload?.dealId) openDeal(x.payload.dealId);
+    } else if (b.dataset.bellRead) markBellRead(b.dataset.bellRead);
+  });
+  document.addEventListener("click", () => {
+    const m = $("#crmBellMenu");
+    if (m) m.hidden = true;
+  });
+  loadBell();
+  setInterval(loadBell, 60000);
+  initShell();
+  view((location.hash || "#today").slice(1));
 })();

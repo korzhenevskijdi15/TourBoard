@@ -108,7 +108,10 @@ async function captureFinancialSnapshots(pool, capturedAt = new Date()) {
   return { inserted: result.rowCount, rows: result.rows };
 }
 
-async function listFinancialSnapshots(pool, { organizationId, scopeType = "organization", managerId = null, from, to }) {
+async function listFinancialSnapshots(
+  pool,
+  { organizationId, scopeType = "organization", managerId = null, from, to }
+) {
   const result = await pool.query(
     `SELECT snapshot_date::text AS date,
        customer_debt,operator_balance,customer_refund_due,
@@ -121,7 +124,7 @@ async function listFinancialSnapshots(pool, { organizationId, scopeType = "organ
      ORDER BY snapshot_date ASC`,
     [organizationId, scopeType, managerId, from || null, to || null]
   );
-  return result.rows.map(row => ({
+  return result.rows.map((row) => ({
     date: row.date,
     customer_debt: Number(row.customer_debt) || 0,
     operator_balance: Number(row.operator_balance) || 0,

@@ -1,863 +1,3536 @@
-(async()=>{
-const authResponse=await fetch("/api/auth/me");
-if(!authResponse.ok){location.replace("/login");return;}
-const authData=await authResponse.json(),currentUser=authData.user,subscriptionAccess=authData.access||null;
-const $=id=>document.getElementById(id);
-if(currentUser.role==="admin"&&subscriptionAccess?.organizationId){
- const info=$("organizationSubscriptionInfo");if(info){
-  const date=value=>value?new Date(value).toLocaleString("ru-RU",{timeZone:subscriptionAccess.timeZone||"Europe/Moscow"}):"";
-  info.hidden=false;
-  const accessLabel=subscriptionAccess.accessType==="free"?"Бесплатный доступ":subscriptionAccess.accessType==="trial"?"Пробный период":"Оплаченный доступ";info.textContent=accessLabel+" · Тариф «"+(subscriptionAccess.tariffName||"Не назначен")+"» · "+(subscriptionAccess.status==="suspended"?"Доступ приостановлен":subscriptionAccess.status==="grace"?"Льготный период до "+date(subscriptionAccess.graceEndsAt):subscriptionAccess.expiresAt?"Действует до "+date(subscriptionAccess.expiresAt):"без указанного срока окончания");
-  if(subscriptionAccess.status==="grace")info.classList.add("is-grace");
-  if(subscriptionAccess.status==="suspended")info.classList.add("is-suspended");
- }
-}
-let collectionData=[],archivedCollectionData=[],clientData=[];
-const badge=$("currentUserBadge");
-if(badge){
- badge.replaceChildren();
- const roleLine=document.createElement("span"),nameLine=document.createElement("strong");
- roleLine.textContent=currentUser.role==="creator"?"Создатель":currentUser.role==="admin"?"Администратор":"Менеджер";
- nameLine.textContent=currentUser.name||currentUser.username;
- badge.append(roleLine,nameLine);badge.classList.add("role-user-badge");
-}
-
-if(subscriptionAccess?.restricted){
- document.body.classList.add("subscription-readonly");
- const notice=$("subscriptionAccessNotice");
- if(notice){
-  notice.hidden=false;
-  const expiry=subscriptionAccess.expiresAt?new Date(subscriptionAccess.expiresAt).toLocaleDateString("ru-RU",{timeZone:subscriptionAccess.timeZone||"Europe/Moscow"}):"";
-  const strong=document.createElement("strong");strong.textContent=subscriptionAccess.accessType==="free"?"Срок бесплатного доступа истёк.":subscriptionAccess.accessType==="trial"?"Пробный период завершился.":"Срок оплаченного доступа истёк.";notice.append(strong,document.createTextNode(" Кабинет работает в режиме просмотра. Создание и изменение данных временно недоступно. Для продления обратитесь к Создателю TourBoard."+(expiry?" Дата окончания: "+expiry+".":"")));
- }
- document.querySelectorAll("main form input, main form textarea, main form select, main form button[type=submit], #editor input, #editor textarea, #editor select").forEach(control=>{control.disabled=true});
-}
-$("logoutButton").addEventListener("click",async()=>{await fetch("/api/auth/logout",{method:"POST"});location.replace("/login")});
-$("cabinetTabs").classList.toggle("stretch-role-tabs",["admin","manager"].includes(currentUser.role));
-if(currentUser.role==="admin"){
- $("adminTariffTab").hidden=false;$("adminTariffTab").style.display="";
- $("adminSettingsTab").hidden=false;$("adminSettingsTab").style.display="";
- $("managerSettingsTab").hidden=true;$("managerSettingsTab").style.display="none";
- $("clientsTab").hidden=false;$("clientsTab").style.display="";
- $("organizationTab").hidden=true;$("organizationTab").style.display="none";
- $("managersTab").hidden=false;$("managersTab").style.display="";
- $("organizationsTab").hidden=true;$("organizationsTab").style.display="none";$("creatorOrdersTab").hidden=true;$("creatorOrdersTab").style.display="none";
- $("tariffsTab").hidden=true;$("tariffsTab").style.display="none";
- $("tariffsPanel").hidden=true;$("tariffsPanel").style.display="none";
- $("databaseControlTab").hidden=true;$("databaseControlTab").style.display="none";
- $("databaseControlPanel").hidden=true;$("databaseControlPanel").style.display="none";
- $("userCreationTab").hidden=true;$("userCreationTab").style.display="none";
- $("userCreationPanel").hidden=true;$("userCreationPanel").style.display="none";
- $("creatorEventsTab").hidden=true;$("creatorEventsTab").style.display="none";
- $("creatorEventsPanel").hidden=true;$("creatorEventsPanel").style.display="none";
-}else if(currentUser.role==="creator"){
- ["adminTariffTab","adminSettingsTab"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
- ["collectionsTab","clientsTab","organizationTab","managersTab"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
- ["collectionsPanel","organizationSettings","managersPanel","clientsPanel"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
- $("organizationsTab").hidden=false;$("organizationsTab").style.display="";
- $("tariffsTab").hidden=false;$("tariffsTab").style.display="";$("creatorEventsTab").hidden=false;$("creatorEventsTab").style.display="";
- $("databaseControlTab").hidden=false;$("databaseControlTab").style.display="";
- $("userCreationTab").hidden=false;$("userCreationTab").style.display="";
- $("creatorOrdersTab").hidden=false;$("creatorOrdersTab").style.display="";
- loadTariffs();
- const tabs=$("cabinetTabs");tabs.append($("organizationsTab"),$("creatorOrdersTab"),$("tariffsTab"),$("creatorEventsTab"),$("databaseControlTab"),$("userCreationTab"),document.querySelector('[data-tab="managerSettings"]'));
- $("creatorAccountSettings").hidden=false;
-}else{
- ["adminTariffTab","adminSettingsTab"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
- if(currentUser.role==="manager"){document.querySelector('[data-tab="managerSettings"] span').textContent="Настройки";const personalDetails=$("managerSettings").querySelector("details.admin-personal-settings");if(personalDetails){personalDetails.open=true;const summary=personalDetails.querySelector("summary");if(summary){summary.hidden=true;summary.style.display="none";}}}
- $("clientsTab").hidden=false;$("clientsTab").style.display="";
- ["organizationTab","managersTab","organizationsTab","creatorOrdersTab","tariffsTab","databaseControlTab","userCreationTab","creatorEventsTab"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
- ["organizationSettings","managersPanel","organizationsPanel","creatorOrdersPanel","tariffsPanel","userCreationPanel","creatorEventsPanel"].forEach(id=>{$(id).hidden=true;$(id).style.display="none";});
- $("creatorAccountSettings").hidden=true;
-}
-$("passwordChangeSettings").hidden=currentUser.role==="creator";
-const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-
-async function loadOrganizationNotifications(){
- if(!["admin","manager"].includes(currentUser.role))return;
- const panel=$("organizationNotificationsNotice");if(!panel)return;
- try{
-  const r=await fetch("/api/organization/notifications"),items=await r.json();if(!r.ok)throw Error(items.error||"Ошибка загрузки");
-  const unread=items.filter(item=>!item.read_at);
-  if(!unread.length){panel.hidden=true;panel.replaceChildren();return}
-  panel.hidden=false;
-  panel.innerHTML='<strong>Уведомления организации</strong>'+unread.map(item=>'<div class="organization-in-app-notification"><span>'+esc(item.title)+(item.body?' · '+esc(item.body):'')+'</span>'+(item.payload&&/^\/crm#[a-z]+$/.test(item.payload.url||"")?'<a class="secondary" href="'+esc(item.payload.url)+'">Открыть в CRM</a>':'')+'<button type="button" class="secondary" data-organization-notification-read="'+esc(item.id)+'">Отметить прочитанным</button></div>').join("");
- }catch(error){panel.hidden=false;panel.textContent="Не удалось загрузить уведомления организации: "+error.message}
-}
-$("organizationNotificationsNotice")?.addEventListener("click",async event=>{
- const button=event.target.closest("[data-organization-notification-read]");if(!button)return;
- button.disabled=true;
- try{const r=await fetch("/api/organization/notifications/"+encodeURIComponent(button.dataset.organizationNotificationRead)+"/read",{method:"POST"}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось отметить уведомление");await loadOrganizationNotifications();await refreshNotificationBell()}
- catch(error){button.disabled=false;button.textContent="Ошибка: "+error.message}
-});
-if(["admin","manager"].includes(currentUser.role))loadOrganizationNotifications();
-refreshNotificationBell();
-setInterval(()=>{if(!document.hidden)refreshNotificationBell()},60000);
-window.addEventListener("focus",refreshNotificationBell);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshNotificationBell()});
-function offerPriceLabel(o){
- const raw=String(o?.price||"").trim(),code=String(o?.currency||"").trim().toUpperCase();
- if(!raw)return "Цена не указана";
- const adjusted=discountedPriceText(raw,discountPercent(o));
- if(!code||/₽|руб|[$€₸₺₾֏]|\b(?:RUB|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)\b/i.test(adjusted))return adjusted;
- const labels={RUB:"₽",USD:"$",EUR:"€",KZT:"₸",BYN:"Br",TRY:"₺",AED:"د.إ",GEL:"₾",AMD:"֏",UAH:"₴"};
- return adjusted+" "+(labels[code]||code);
-}
-function discountPercent(o){const value=Number(o?.discountPercent||0);return Number.isFinite(value)?Math.min(100,Math.max(0,value)):0;}
-function offerSortPrice(o){
- const raw=discountedPriceText(String(o?.price??""),discountPercent(o));
- const match=raw.match(/\d[\d\s\u00a0\u202f]*(?:[.,]\d{1,2})?/);
- if(!match)return null;
- const amount=Number(match[0].replace(/[\s\u00a0\u202f]/g,"").replace(",","."));
- return Number.isFinite(amount)?amount:null;
-}
-function sortOffersInPlace(items,mode){
- const indexed=items.map((offer,index)=>({offer,index,price:offerSortPrice(offer)}));
- indexed.sort((a,b)=>{
-  if(mode==="name-asc")return String(a.offer.hotel||"").localeCompare(String(b.offer.hotel||""),"ru",{sensitivity:"base"})||a.index-b.index;
-  const aMissing=a.price===null,bMissing=b.price===null;
-  if(aMissing||bMissing)return aMissing===bMissing?a.index-b.index:aMissing?1:-1;
-  return (mode==="price-desc"?b.price-a.price:a.price-b.price)||a.index-b.index;
- });
- items.splice(0,items.length,...indexed.map(item=>item.offer));
-}
-function discountedPriceText(raw,percent){
- const text=String(raw??"").trim(),rate=Number(percent)||0;
- if(!text||rate<=0)return text;
- const match=text.match(/\d[\d\s\u00a0\u202f]*(?:[.,]\d{1,2})?/);
- if(!match)return text;
- const matched=match[0].trimEnd();
- const amount=Number(matched.replace(/[\s\u00a0\u202f]/g,"").replace(",","."));
- if(!Number.isFinite(amount))return text;
- const discounted=Math.round(amount*(1-rate/100));
- const formatted=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2}).format(discounted);
- return text.slice(0,match.index)+formatted+text.slice(match.index+matched.length);
-}
-function offerPriceMarkup(o){
- const percent=discountPercent(o),original=offerPriceLabel({...o,discountPercent:0}),current=offerPriceLabel(o);
- if(!percent||original===current)return esc(current);
- return '<span style="display:inline-flex;align-items:baseline;gap:7px;flex-wrap:wrap"><s style="color:#85818c;font-size:.82em;font-weight:400">'+esc(original)+'</s><strong style="font-weight:750;color:#b3261e">'+esc(current)+'</strong><span style="display:inline-block;padding:2px 7px;border-radius:999px;background:#fce8e6;color:#b3261e;font-size:.72em;font-weight:700;white-space:nowrap">−'+percent+'%</span></span>';
-}
-let editingId=null,offers=[],collectionTemplate="modern",offerSortMode="";
-const fields=[["hotel","Название объекта"],["location","Адрес"],["customImage","URL фото отеля"],["descriptionLink","Ссылка на описание"],["price","Стоимость"],["discountPercent","Скидка, %"],["currency","Валюта (код: RUB, USD, EUR…)"],["tariff","Тариф"],["room","Номер"],["meal","Питание"],["flightIncluded","Перелёт"],["departureCity","Город вылета"],["description","Описание"],["comment","Комментарий для клиента"]];
-const templateOptions=[["detailed","Универсальный"],["simple","Строгий"],["cards-scroll","Карточки с прокруткой"],["modern","Современный"],["travel","Морской бриз"],["journal","Журнал"],["premium","Премиум"]];
-const templateNames=Object.fromEntries(templateOptions);
-const allowedCollectionTemplates=Array.isArray(subscriptionAccess?.availableTemplates)?new Set(subscriptionAccess.availableTemplates):null;
-function configureCollectionTemplateOptions(selectedValue,keepUnavailable=false){
- const select=$("collectionTemplate");if(!select)return;
- const available=allowedCollectionTemplates?templateOptions.filter(([key])=>allowedCollectionTemplates.has(key)):templateOptions;
- const preferred=selectedValue||"modern";
- const selected=available.some(([key])=>key===preferred)||keepUnavailable?preferred:(available[0]?.[0]||"");
- const options=available.map(([key,label])=>new Option(label,key));
- if(selected&&!available.some(([key])=>key===selected)&&keepUnavailable){
-  const legacy=templateOptions.find(([key])=>key===selected);
-  if(legacy){const option=new Option(legacy[1]+" (не входит в текущий тариф)",selected);option.disabled=true;options.unshift(option)}
- }
- if(!options.length)options.push(new Option("Нет доступных шаблонов по текущему тарифу",""));
- select.replaceChildren(...options);select.value=selected;
- select.disabled=available.length===0&&!keepUnavailable;
-}
-function setResult(msg,link){const el=$("result");el.textContent="";el.className="result";el.append(document.createTextNode(msg+" "));if(link){const a=document.createElement("a");a.href=link;a.target="_blank";a.textContent=link;el.append(a)}}
-function syncCount(){$("offerCount").textContent=offers.length}
-function drawOffers(){
- syncCount();const box=$("offerCards");const expandedDetails=[...box.querySelectorAll("details.more-fields")].map(details=>details.open);
- if(!offers.length){box.innerHTML='<div class="empty">Пока нет предложений. Добавьте новое или откройте сохранённую подборку.</div>';return}
- box.innerHTML=offers.map((o,i)=>`<article class="offer-edit-card" data-i="${i}">
- <div class="offer-card-head"><div><span class="offer-number">Предложение ${i+1}</span><h4>${esc(o.hotel||"Отель не указан")}</h4></div><div class="offer-card-actions"><button class="secondary" data-up="${i}" ${i===0?"disabled":""} title="Выше">↑</button><button class="secondary" data-down="${i}" ${i===offers.length-1?"disabled":""} title="Ниже">↓</button><button class="danger" data-remove="${i}">Удалить</button></div></div>
- <div class="offer-preview">${(o.customImage||o.image)?`<img src="${esc(o.customImage||o.image)}" alt="Фото отеля" onerror="this.style.display='none';this.nextElementSibling.style.display='block'"><div class="image-fallback" style="display:none">Не удалось загрузить изображение</div>`:'<div class="image-fallback">Фото отеля не добавлено</div>'}
- <div class="preview-info"><strong>${esc(o.hotel||"Отель")}</strong><span>${esc(o.date||"Дата не указана")} · ${esc(o.nights||"—")} ночей · ${esc(o.adults||"—")} взрослых</span><b>${offerPriceMarkup(o)}</b></div></div>
- <div class="field-grid">${fields.map(([key,label])=>`<label>${label}${key==="discountPercent"?`<input type="number" min="0" max="100" step="1" data-field="${key}" data-i="${i}" value="${esc(o[key]??"0")}" placeholder="0">`:key==="flightIncluded"?`<select data-field="${key}" data-i="${i}"><option value="" ${!o[key]?"selected":""}>Не указано</option><option value="yes" ${o[key]==="yes"?"selected":""}>С перелётом</option><option value="no" ${o[key]==="no"?"selected":""}>Без перелёта</option></select>`:key==="description"||key==="comment"?`<textarea rows="3" data-field="${key}" data-i="${i}" placeholder="${label}">${esc(o[key]||"")}</textarea>`:`<input ${(key==="customImage"||key==="descriptionLink")?'type="url"':''} data-field="${key}" data-i="${i}" value="${esc(o[key]||"")}" placeholder="${key==="customImage"?"https://example.com/hotel.jpg":key==="descriptionLink"?"https://example.com/hotel-description":label}">`}</label>`).join("")}</div>
- <details class="more-fields"><summary>Данные поездки и дополнительные условия</summary><div class="field-grid">${[["date","Дата заезда"],["nights","Ночей"],["adults","Взрослых"],["children","Детей"],["cancellation","Условия отмены"],["sourceUrl","Ссылка на агрегатор"]].map(([k,l])=>k==="children"?`<label>${l}<input type="number" min="0" max="8" step="1" data-field="children" data-i="${i}" value="${Math.min(8,Math.max(0,Number(o.children)||0))}" placeholder="${l}"></label>${Array.from({length:Math.min(8,Math.max(0,Number(o.children)||0))},(_,ageIndex)=>`<label>Возраст ${ageIndex+1} ребенка<input type="text" data-child-age="${ageIndex}" data-i="${i}" value="${esc(Array.isArray(o.childAges)?o.childAges[ageIndex]||"": "")}" placeholder="Например, 7 лет"></label>`).join("")}`:`<label>${l}<input data-field="${k}" data-i="${i}" value="${esc(o[k]||"")}" placeholder="${l}"></label>`).join("")}</div></details></article>`).join("");
- box.querySelectorAll("details.more-fields").forEach((details,index)=>{details.open=expandedDetails[index]??false});
- box.querySelectorAll("[data-field]").forEach(el=>el.addEventListener("change",()=>{const i=+el.dataset.i,key=el.dataset.field,val=el.value.trim();if((key==="customImage"||key==="descriptionLink")&&val&&!/^https?:\/\//i.test(val)){el.setCustomValidity("Укажите URL с http:// или https://");el.reportValidity();return}if(key==="discountPercent"&&val!==""&&(!Number.isFinite(Number(val))||Number(val)<0||Number(val)>100)){el.setCustomValidity("Укажите скидку от 0 до 100%.");el.reportValidity();return}el.setCustomValidity("");if(key==="children"){const count=Math.min(8,Math.max(0,Number.parseInt(val,10)||0));offers[i].children=String(count);offers[i].childAges=Array.isArray(offers[i].childAges)?offers[i].childAges.slice(0,count):[];}else{offers[i][key]=key==="discountPercent"?(val===""?"0":String(Number(val))):val;if(key==="customImage")offers[i].image=val||offers[i].sourceImage||"";}drawOffers()}));
- box.querySelectorAll("[data-child-age]").forEach(el=>el.addEventListener("change",()=>{const i=+el.dataset.i,ageIndex=+el.dataset.childAge;if(!offers[i])return;offers[i].childAges=Array.isArray(offers[i].childAges)?offers[i].childAges:[];offers[i].childAges[ageIndex]=el.value.trim();drawOffers()}));
- box.querySelectorAll("[data-remove]").forEach(b=>b.onclick=()=>{offers.splice(+b.dataset.remove,1);drawOffers()});
- box.querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>{let i=+b.dataset.up;[offers[i-1],offers[i]]=[offers[i],offers[i-1]];drawOffers()});
- box.querySelectorAll("[data-down]").forEach(b=>b.onclick=()=>{let i=+b.dataset.down;[offers[i+1],offers[i]]=[offers[i],offers[i+1]];drawOffers()});
-}
-function blankOffer(){return {hotel:"",price:"",discountPercent:"0",tariff:"",room:"",meal:"",flightIncluded:"",departureCity:"",description:"",descriptionLink:"",comment:"",customImage:"",date:"",nights:"",adults:"2",children:"",childAges:[],cancellation:"",sourceUrl:""}}
-function resetForm(){editingId=null;offers=[];offerSortMode="";if($("offerSort"))$("offerSort").value="";configureCollectionTemplateOptions("modern");collectionTemplate=$("collectionTemplate").value||"";$("title").value="Моя подборка";if($("collectionClientSelect"))$("collectionClientSelect").value="";$("formTitle").textContent="Новая подборка";$("create").hidden=false;$("save").hidden=true;setResult("");drawOffers()}
-let collectionsPage=1;const COLLECTIONS_PER_PAGE=10;
-function renderCollections(){
- const box=$("collections"),from=$("collectionDateFrom").value,to=$("collectionDateTo").value,clientQuery=$("collectionClientSearch").value.trim().toLowerCase(),titleQuery=$("collectionTitleSearch").value.trim().toLowerCase();
- const list=collectionData.filter(c=>{const stamp=new Date(c.createdAt||0).getTime(),start=from?new Date(from+"T00:00:00").getTime():null,end=to?new Date(to+"T23:59:59.999").getTime():null,client=c.client||{},contacts=[client.name,client.phone,client.email].join(" ").toLowerCase();return (!start||stamp>=start)&&(!end||stamp<=end)&&(!clientQuery||contacts.includes(clientQuery))&&(!titleQuery||String(c.title||"").toLowerCase().includes(titleQuery))});
- const pagination=$("collectionPagination");
- if(!list.length){box.innerHTML=collectionData.length?'<div class="empty-state">По заданным фильтрам подборки не найдены.</div>':'<div class="empty-state">Пока нет сохранённых подборок. Создайте её из расширения или добавьте предложения в редакторе.</div>';if(pagination){pagination.hidden=true;pagination.innerHTML=""}return}
- const pageCount=Math.ceil(list.length/COLLECTIONS_PER_PAGE);collectionsPage=Math.max(1,Math.min(collectionsPage,pageCount));
- const pageItems=list.slice((collectionsPage-1)*COLLECTIONS_PER_PAGE,collectionsPage*COLLECTIONS_PER_PAGE);
- box.innerHTML=pageItems.map(c=>{const client=c.client||{},contact=[client.name,client.phone,client.email].filter(Boolean).map(esc).join(", ");return `<div class="collection-row"><div class="collection-row-main"><div class="collection-row-heading"><h4>${esc(c.title)}</h4></div><div class="meta">${c.offerCount} предложений · ${new Date(c.updatedAt||c.createdAt).toLocaleString("ru-RU")}</div><div class="meta">ID: ${esc(c.id)}</div><div class="meta collection-client-line">${contact?`<span class="collection-client">Клиент: ${contact}</span>`:'<span class="collection-client">Клиент не выбран</span>'}</div></div><div class="collection-actions-wrap"><div class="collection-manager">Менеджер: ${esc(c.managerName||"Администратор")}</div><div class="collection-actions"><button class="secondary" data-link="${esc(c.id)}">Открыть подборку</button><button class="secondary" data-stats="${esc(c.id)}">Статистика</button><button data-edit="${esc(c.id)}">Редактировать</button><button class="danger" data-delete="${esc(c.id)}">Удалить</button></div></div></div>`}).join("");
- if(pagination){if(pageCount<=1){pagination.hidden=true;pagination.innerHTML=""}else{pagination.hidden=false;let pages=[];for(let p=1;p<=pageCount;p++){if(p===1||p===pageCount||Math.abs(p-collectionsPage)<=2)pages.push(p)}let sequence=[];let last=0;for(const p of pages){if(p-last>1)sequence.push(`<span class="pagination-ellipsis">…</span>`);sequence.push(`<button type="button" class="pagination-page${p===collectionsPage?' active':''}" data-page="${p}"${p===collectionsPage?' aria-current="page"':''}>${p}</button>`);last=p}pagination.innerHTML=`<button type="button" class="pagination-prev" data-page="${Math.max(1,collectionsPage-1)}" ${collectionsPage===1?'disabled':''}>‹</button>${sequence.join("")}<button type="button" class="pagination-next" data-page="${Math.min(pageCount,collectionsPage+1)}" ${collectionsPage===pageCount?'disabled':''}>›</button><span class="pagination-count">Всего: ${list.length}</span>`;pagination.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>{collectionsPage=Number(b.dataset.page);renderCollections();$("collectionsPanel").scrollIntoView({behavior:"smooth",block:"start"})})}}
- box.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>{location.href="/edit/"+encodeURIComponent(b.dataset.edit)});box.querySelectorAll("[data-link]").forEach(b=>b.onclick=()=>window.open(location.origin+"/c/"+b.dataset.link,"_blank"));box.querySelectorAll("[data-stats]").forEach(b=>b.onclick=()=>{location.href="/analytics/"+encodeURIComponent(b.dataset.stats)});box.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>deleteCollection(b.dataset.delete));
-}
-async function loadList(){const box=$("collections");box.textContent="Загружаем…";try{const r=await fetch("/api/collections");if(!r.ok)throw Error("Не удалось получить список");collectionData=await r.json();renderCollections();loadArchivedList()}catch(e){box.textContent="Ошибка: "+e.message}}
-function renderArchivedCollections(){const box=$("archivedCollections");if(!archivedCollectionData.length){box.innerHTML='<div class="empty-state">Архив пуст.</div>';return}box.innerHTML=archivedCollectionData.map(c=>{const client=c.client||{},contact=[client.name,client.phone,client.email].filter(Boolean).map(esc).join(", ");const archivedAt=c.archivedAt?new Date(c.archivedAt).toLocaleDateString("ru-RU"):"—";return `<div class="collection-row"><div class="collection-row-main"><div class="collection-row-heading"><h4>${esc(c.title)}</h4></div><div class="meta">${c.offerCount} предложений · Архивирована: ${archivedAt}</div><div class="meta">ID: ${esc(c.id)}</div><div class="meta">Клиент: ${contact||"не выбран"}</div></div><div class="collection-actions-wrap"><div class="collection-actions"><button class="secondary" data-archive-open="${esc(c.id)}">Открыть</button><button data-restore="${esc(c.id)}">Восстановить</button></div></div></div>`}).join("");box.querySelectorAll("[data-archive-open]").forEach(b=>b.onclick=()=>window.open(location.origin+"/c/"+b.dataset.archiveOpen,"_blank"));box.querySelectorAll("[data-restore]").forEach(b=>b.onclick=()=>restoreCollection(b.dataset.restore))}
-async function loadArchivedList(){const box=$("archivedCollections");if(!box)return;try{const r=await fetch("/api/collections?status=archived");if(!r.ok)throw Error("Не удалось получить архив");archivedCollectionData=await r.json();renderArchivedCollections()}catch(e){box.textContent="Ошибка: "+e.message}}
-async function restoreCollection(id){if(!confirm("Восстановить подборку в основной список?"))return;try{const r=await fetch("/api/collections/"+encodeURIComponent(id)+"/restore",{method:"POST"}),d=await r.json();if(!r.ok)throw Error(d.error||"Ошибка восстановления");await loadList()}catch(e){alert("Не удалось восстановить подборку: "+e.message)}}
-async function editCollection(id){try{const r=await fetch("/api/collections/"+id),c=await r.json();if(!r.ok)throw Error(c.error);editingId=id;$("title").value=c.title;await loadClientOptions(c.clientId||"");collectionTemplate=c.template||"modern";configureCollectionTemplateOptions(collectionTemplate,true);offerSortMode="";if($("offerSort"))$("offerSort").value="";offers=JSON.parse(JSON.stringify(c.offers||[]));offers.forEach(o=>{if(!o.customImage)o.customImage=o.image||""});$("formTitle").textContent="Редактирование подборки";$("create").hidden=true;$("save").hidden=false;setResult("");drawOffers();$("editor").scrollIntoView({behavior:"smooth",block:"start"})}catch(e){
-  $("editor").hidden=false;
-  $("formTitle").textContent="Не удалось открыть подборку";
-  setResult("Ошибка загрузки подборки: "+e.message);
-  console.error("[TourBoard] editCollection failed",e);
- }}
-async function deleteCollection(id){if(!confirm("Удалить подборку? Клиентская ссылка перестанет работать."))return;try{const r=await fetch("/api/collections/"+id,{method:"DELETE"}),d=await r.json();if(!r.ok)throw Error(d.error);if(editingId===id)resetForm();loadList()}catch(e){alert("Ошибка удаления: "+e.message)}}
-async function submit(isUpdate){if(!offers.length){setResult("Добавьте хотя бы одно предложение.");return}if(["admin","manager"].includes(currentUser.role)&&$("collectionClientSelect")&&!$("collectionClientSelect").value){setResult("Выберите клиента для этой подборки.");return}collectionTemplate=$("collectionTemplate").value||"";if(!collectionTemplate){setResult("По текущему тарифу организации не доступен ни один шаблон подборки.");return}const payload={title:$("title").value.trim()||"Моя подборка",template:collectionTemplate,offers,clientId:$("collectionClientSelect")?.value||""};setResult("Сохраняем…");try{const url=isUpdate?"/api/collections/"+editingId:"/api/collections";const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),d=await r.json();if(!r.ok)throw Error(d.error||"Ошибка сервера");editingId=d.id||editingId;const link=location.origin+"/c/"+editingId;$("formTitle").textContent="Редактирование подборки";$("create").hidden=true;$("save").hidden=false;setResult("Сохранено. Клиентская ссылка:",link);loadList()}catch(e){setResult("Не удалось сохранить: "+e.message)}}
-configureCollectionTemplateOptions("modern");collectionTemplate=$("collectionTemplate").value||"";
-$("create").onclick=()=>submit(false);$("save").onclick=()=>submit(true);$("new").onclick=()=>{resetForm();loadClientOptions();};$("startNewCollection").onclick=()=>{resetForm();loadClientOptions();activateCabinetTab("editor");$("formTitle").textContent="Новая подборка";};$("refresh").onclick=loadList;
-$("archiveToggleButton").onclick=async()=>{await loadArchivedList();$("activeCollectionsContent").hidden=true;$("archivedPanel").hidden=false;$("archiveToggleButton").hidden=true;};
-$("backToActiveCollections").onclick=()=>{$("archivedPanel").hidden=true;$("activeCollectionsContent").hidden=false;$("archiveToggleButton").hidden=false;};["collectionDateFrom","collectionDateTo","collectionClientSearch","collectionTitleSearch"].forEach(id=>$(id).addEventListener("input",()=>{collectionsPage=1;renderCollections()}));$("clearCollectionFilters").onclick=()=>{["collectionDateFrom","collectionDateTo","collectionClientSearch","collectionTitleSearch"].forEach(id=>$(id).value="");collectionsPage=1;renderCollections()};$("offerSort").onchange=()=>{offerSortMode=$("offerSort").value;if(offerSortMode)sortOffersInPlace(offers,offerSortMode);drawOffers()};
-$("addOffer").onclick=()=>{offers.push(blankOffer());drawOffers();document.querySelector(".offer-edit-card:last-child")?.scrollIntoView({behavior:"smooth",block:"start"})};
-const editRoute=location.pathname.match(/^\/edit\/([^/]+)\/?$/);
-const cabinetTabSections=["collectionsPanel","tariffPanel","managerSettings","organizationSettings","managersPanel","clientsPanel","organizationsPanel","creatorOrdersPanel","creatorOrderDetailPanel","tariffsPanel","creatorEventsPanel","databaseControlPanel","notificationReviewPanel","userCreationPanel","editor"];
-function activateCabinetTab(id){if(id==="creatorEventsPanel"&&currentUser.role!=="creator")return;cabinetTabSections.forEach(sectionId=>{const el=$(sectionId);if(el)el.hidden=sectionId!==id;});if(currentUser.role==="admin"){ $("managerSettings").hidden=id!=="settingsPanel";$("organizationSettings").hidden=id!=="settingsPanel";const crmBox=$("crmSettingsSection");if(crmBox)crmBox.hidden=!(id==="settingsPanel"&&window.__tbCrmAdmin);if(id==="settingsPanel"&&window.__tbCrmAdmin&&window.__tbLoadCrmSettings)window.__tbLoadCrmSettings();}document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.classList.toggle("active",tab.dataset.tab===id));}
-document.querySelectorAll(".cabinet-tab").forEach(tab=>tab.addEventListener("click",()=>{if(tab.dataset.tab==="editor"&&!editingId){if(!offers.length)offers.push(blankOffer());drawOffers();}activateCabinetTab(tab.dataset.tab);if(tab.dataset.tab==="managerSettings"||tab.dataset.tab==="settingsPanel")loadManagerSettings();if(tab.dataset.tab==="managerSettings"&&currentUser.role==="creator")loadCreatorNotificationSettings();if((tab.dataset.tab==="organizationSettings"||tab.dataset.tab==="settingsPanel"||tab.dataset.tab==="tariffPanel")&&currentUser.role==="admin")loadOrgSettings();if(tab.dataset.tab==="tariffPanel"&&currentUser.role==="admin"){loadAutoRenewalSettings();loadTariffSwitchOptions();}if(tab.dataset.tab==="managersPanel"&&currentUser.role==="admin")loadManagers();if(tab.dataset.tab==="clientsPanel"&&["admin","manager"].includes(currentUser.role))loadClients();if(tab.dataset.tab==="organizationsPanel"&&currentUser.role==="creator")loadOrganizations();if(tab.dataset.tab==="creatorOrdersPanel"&&currentUser.role==="creator")loadCreatorOrders(1);if(tab.dataset.tab==="tariffsPanel"&&currentUser.role==="creator")loadTariffs();if(tab.dataset.tab==="creatorEventsPanel"&&currentUser.role==="creator")loadCreatorEvents(1);if(tab.dataset.tab==="databaseControlPanel"&&currentUser.role==="creator")loadDatabaseControl();if(tab.dataset.tab==="notificationReviewPanel"&&currentUser.role==="creator")loadNotificationReview();if(tab.dataset.tab==="userCreationPanel"&&currentUser.role==="creator")loadUsers();}));
-if(editRoute){
- const id=decodeURIComponent(editRoute[1]);
- $("editor").hidden=false;
- document.querySelector(".hero").hidden=true;
- $("cabinetTabs").hidden=true;
- $("managerSettings").hidden=true;
- $("collectionsPanel").hidden=true;
- $("backToCabinet").hidden=false;
- $("backToCabinetBottom").hidden=false;
- document.querySelector("header p").textContent="Редактирование подборки";
- $("formTitle").textContent="Загружаем подборку…";
- $("new").hidden=true;
- editCollection(id).then(()=>{}); // load selected collection directly in this tab
- }else if(currentUser.role==="creator"){activateCabinetTab("organizationsPanel");loadOrganizations();}
-else{activateCabinetTab("collectionsPanel");loadList();drawOffers();}
-// Version 0.10: manager contact settings
-const settingKeys=["name","phone","email","telegram","whatsapp","max","vk","welcomeText"];
-let managerPhotoData="";
-function showManagerPhoto(data){
- managerPhotoData=data||"";
- const preview=$("managerPhotoPreview"),img=$("managerPhotoPreviewImg"),remove=$("removeManagerPhoto");
- if(managerPhotoData){img.src=managerPhotoData;preview.hidden=false;remove.hidden=false}
- else{img.removeAttribute("src");preview.hidden=true;remove.hidden=true}
-}
-$("managerPhotoFile").addEventListener("change",async e=>{
- const file=e.target.files?.[0];if(!file)return;
- if(!file.type.startsWith("image/")){$("settingsResult").textContent="Выберите файл изображения.";e.target.value="";return}
- try{
-  const source=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error("Не удалось прочитать файл"));reader.readAsDataURL(file)});
-  const img=await new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(Error("Не удалось открыть изображение"));image.src=source});
-  const max=500,scale=Math.min(1,max/Math.max(img.width,img.height)),canvas=document.createElement("canvas");
-  canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
-  canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
-  showManagerPhoto(canvas.toDataURL("image/jpeg",.82));
-  $("settingsResult").textContent="Фото готово к сохранению. Не забудьте сохранить настройки.";
- }catch(err){$("settingsResult").textContent=err.message}
-});
-$("removeManagerPhoto").addEventListener("click",()=>{showManagerPhoto("");$("managerPhotoFile").value="";$("settingsResult").textContent="Фото удалено. Сохраните настройки, чтобы применить изменение."});
-const settingIds={name:"managerName",phone:"managerPhone",email:"managerEmail",telegram:"managerTelegram",whatsapp:"managerWhatsapp",max:"managerMax",vk:"managerVk",welcomeText:"managerWelcomeText"};
-async function loadManagerSettings(){
- try{
-  const r=await fetch("/api/settings"),s=await r.json();if(!r.ok)throw Error(s.error||"Не удалось загрузить настройки");
-  settingKeys.forEach(k=>$(settingIds[k]).value=s[k]||"");const welcomeField=$("managerWelcomeText").closest(".welcome-text-field");if(welcomeField){const hideWelcomeField=currentUser.role==="manager"&&!s.allowManagerWelcomeText;welcomeField.hidden=hideWelcomeField;welcomeField.style.display=hideWelcomeField?"none":"";}$("managerWelcomeText").disabled=currentUser.role==="manager"&&!s.allowManagerWelcomeText;$("managerWelcomeText").title=$("managerWelcomeText").disabled?"Администратор организации запретил менять приветственный текст":"";if(currentUser.role==="creator")$("creatorAccountUsername").value=currentUser.username;document.querySelectorAll(".manager-social-field").forEach(el=>el.hidden=currentUser.role==="manager"&&!s.allowManagerSocials);showManagerPhoto(s.managerPhoto||"");
- }catch(e){$("settingsResult").textContent="Не удалось загрузить настройки: "+e.message}
-}
-$("settingsForm").addEventListener("submit",async e=>{
- e.preventDefault();const payload={};settingKeys.forEach(k=>payload[k]=$(settingIds[k]).value.trim());payload.managerPhoto=managerPhotoData;
- const result=$("settingsResult");result.textContent="Сохраняем…";
- try{const r=await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),d=await r.json();if(!r.ok)throw Error(d.error||"Ошибка сохранения");result.textContent="Персональные настройки сохранены."; }
- catch(err){result.textContent="Не удалось сохранить: "+err.message}
-});
-
-async function loadCreatorNotificationSettings(){
- const result=$("creatorNotificationSettingsResult");if(result)result.textContent="Загружаем настройки…";
- try{
-  const r=await fetch("/api/creator/notification-settings"),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось загрузить настройки");
-  $("creatorNotificationEmail").value=d.email||"";
-  $("creatorNotifyPaidPeriodEnded").checked=d.paidPeriodEnded!==false;
-  $("creatorNotifyPaymentFailed").checked=d.paymentFailed!==false;
-  $("creatorNotifyNewOrganization").checked=d.newOrganization!==false;
-  $("creatorNotifyNewOrder").checked=d.newOrder!==false;
-  $("creatorNotifyPaymentReceived").checked=d.paymentReceived!==false;
-  if(result)result.textContent="";
- }catch(error){if(result)result.textContent="Не удалось загрузить настройки: "+error.message}
-}
-$("creatorNotificationSettingsForm").addEventListener("submit",async event=>{
- event.preventDefault();const result=$("creatorNotificationSettingsResult");result.textContent="Сохраняем…";
- try{
-  const payload={email:$("creatorNotificationEmail").value.trim(),paidPeriodEnded:$("creatorNotifyPaidPeriodEnded").checked,paymentFailed:$("creatorNotifyPaymentFailed").checked,newOrganization:$("creatorNotifyNewOrganization").checked,newOrder:$("creatorNotifyNewOrder").checked,paymentReceived:$("creatorNotifyPaymentReceived").checked};
-  const r=await fetch("/api/creator/notification-settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),d=await r.json();
-  if(!r.ok)throw Error(d.error||"Не удалось сохранить настройки");
-  result.textContent="Настройки уведомлений сохранены.";
- }catch(error){result.textContent="Ошибка: "+error.message}
-});
-$("creatorAccountForm").addEventListener("submit",async e=>{
- e.preventDefault();const f=new FormData(e.currentTarget),result=$("creatorAccountResult");result.textContent="Сохраняем…";
- try{const r=await fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:f.get("username"),currentPassword:f.get("currentPassword"),newPassword:f.get("newPassword")})}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось изменить учётную запись");currentUser.username=d.user.username;result.textContent="Логин и пароль обновлены.";e.currentTarget.elements.currentPassword.value="";e.currentTarget.elements.newPassword.value="";}
- catch(err){result.textContent="Ошибка: "+err.message}
-});
-$("passwordChangeForm").addEventListener("submit",async e=>{
- e.preventDefault();const form=e.currentTarget,f=new FormData(form),currentPassword=String(f.get("currentPassword")||""),newPassword=String(f.get("newPassword")||""),confirmPassword=String(f.get("confirmPassword")||""),result=$("passwordChangeResult");
- result.textContent="";
- if(newPassword!==confirmPassword){result.textContent="Новые пароли не совпадают.";return}
- if(newPassword.length<10||newPassword.length>200){result.textContent="Новый пароль должен содержать от 10 до 200 символов.";return}
- result.textContent="Изменяем пароль…";
- try{const r=await fetch("/api/account/password",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({currentPassword,newPassword,confirmPassword})}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось изменить пароль");result.textContent="Пароль успешно изменён.";form.reset()}
- catch(err){result.textContent="Ошибка: "+err.message}
-});
-const orgKeys=["companyName","logo","phone","email","telegram","whatsapp","max","vk","address","website","welcomeText","timeZone"];
-const orgIds={companyName:"orgName",logo:"orgLogo",phone:"orgPhone",email:"orgEmail",telegram:"orgTelegram",whatsapp:"orgWhatsapp",max:"orgMax",vk:"orgVk",address:"orgAddress",website:"orgWebsite",welcomeText:"orgWelcomeText",timeZone:"orgTimeZone"};
-function renderOrganizationUserUsage(usage={}){const box=$("orgUserUsage");if(!box)return;const count=Number(usage.userCount)||0,limit=usage.userLimit,unlimited=usage.unlimited===true||limit===null||limit===undefined;const percent=unlimited?0:Math.min(100,limit>0?count/limit*100:100);box.className="organization-user-usage"+(usage.overLimit||(!unlimited&&count>=limit)?" is-limit":"")+(unlimited?" is-unlimited":"");box.innerHTML=unlimited?`<div class="organization-user-usage-heading"><strong>Доступное количество пользователей</strong><span>${count} пользователей · без ограничений</span></div><p>Для организации не установлен лимит пользователей.</p>`:`<div class="organization-user-usage-heading"><strong>Доступное количество пользователей</strong><span><b>${count}</b> из <b>${limit}</b></span></div><div class="organization-user-usage-track"><span style="width:${percent}%"></span></div><p>${usage.overLimit?`Текущее количество пользователей превышает установленный лимит. Новых пользователей добавить нельзя.`:count>=limit?`Лимит достигнут. Для добавления пользователей обратитесь к Создателю.`:percent>=80?`Использовано ${Math.round(percent)}% лимита. Осталось мест: ${limit-count}.`:`Можно добавить ещё ${limit-count} ${limit-count===1?"пользователя":"пользователей"}.`}</p>`}
-async function loadOrgSettings(){try{const r=await fetch("/api/organization"),s=await r.json();if(!r.ok)throw Error(s.error);orgKeys.forEach(k=>$(orgIds[k]).value=s[k]||"");$("allowManagerSocials").checked=!!s.allowManagerSocials;$("emailCollectionBcc").checked=!!s.emailCollectionBcc;$("allowManagerWelcomeText").checked=!!s.allowManagerWelcomeText;renderOrganizationUserUsage(s.userUsage)}catch(e){$("orgResult").textContent="Не удалось загрузить: "+e.message}}
-
-let tariffSwitchData=null,selectedTariffId="";
-function formatTariffPrice(value){return Number(value||0).toLocaleString("ru-RU")+" ₽"}
-function renderTariffSwitchOptions(){
- const box=$("tariffSwitchOptions"),current=$("tariffSwitchCurrent"),button=$("createTariffChangeOrder");if(!box||!tariffSwitchData)return;
- const data=tariffSwitchData,period=Number(data.periodMonths||1),currentTariff=data.currentTariff;
- current.textContent=currentTariff?"Текущий тариф: "+currentTariff.name+" · период оплаты: "+period+" "+(period===1?"месяц":period<5?"месяца":"месяцев"):"Текущий тариф не определён.";
- const options=data.tariffs.filter(t=>t.id!==data.currentTariffId);
- if(!options.length){box.innerHTML='<p class="settings-hint">Других доступных тарифов пока нет.</p>';button.disabled=true;return}
- box.innerHTML=options.map(t=>{
-  const price=Number(t.periodPrices?.[String(period)]||0),limit=Number(t.userLimit)||0,templates=Array.isArray(t.availableTemplates)?t.availableTemplates.length:0;
-  return '<label class="tariff-switch-option'+(selectedTariffId===t.id?' selected':'')+'"><input type="radio" name="organizationTariffChoice" value="'+String(t.id).replace(/["&<>']/g,c=>({"&":"&amp;",'"':"&quot;","<":"&lt;",">":"&gt;","'":"&#39;"}[c]))+'" '+(selectedTariffId===t.id?'checked':'')+'><span class="tariff-switch-option-copy"><strong>'+String(t.name).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</strong><small>'+limit.toLocaleString("ru-RU")+' пользователей · '+templates+' шаблонов · '+(t.analyticsLevel==="advanced"?"расширенная аналитика":"базовая аналитика")+'</small></span><b>'+formatTariffPrice(price)+' <small>/ '+period+' мес.</small></b></label>';
- }).join("");
- box.querySelectorAll('input[name="organizationTariffChoice"]').forEach(input=>input.addEventListener("change",()=>{selectedTariffId=input.value;renderTariffSwitchOptions()}));
- button.disabled=!selectedTariffId||!!data.pendingOrder||!!data.scheduledChange;
- if(data.pendingOrder){button.disabled=true;button.textContent="Заказ уже создан"}
- else if(data.scheduledChange){button.disabled=true;button.textContent="Изменение запланировано"}
- else button.textContent="Создать заказ";
- const pending=$("tariffSwitchPending");
- if(data.pendingOrder){pending.hidden=false;pending.innerHTML='<strong>Заказ №'+String(data.pendingOrder.id).replace(/[&<>"']/g,"")+'</strong><p>Тариф: '+String(data.pendingOrder.tariffName||"Выбранный тариф").replace(/[&<>"']/g,"")+' · '+formatTariffPrice(data.pendingOrder.amount)+' · '+data.pendingOrder.periodMonths+' мес.</p><p>Статус: ожидает оплаты.</p><button type="button" class="secondary" data-pay-order="'+String(data.pendingOrder.id).replace(/[^a-zA-Z0-9_-]/g,"")+'">Оплатить</button>';const payButton=pending.querySelector("[data-pay-order]");payButton?.addEventListener("click",async()=>{payButton.disabled=true;payButton.textContent="Открываем оплату…";try{const response=await fetch("/api/organization/orders/"+encodeURIComponent(data.pendingOrder.id)+"/payment",{method:"POST",headers:{Accept:"application/json"}}),payment=await response.json();if(!response.ok)throw Error(payment.error||"Не удалось начать оплату");location.assign(payment.paymentUrl)}catch(error){payButton.disabled=false;payButton.textContent="Повторить оплату";$("tariffSwitchResult").textContent=error.message}})}else{pending.hidden=true;pending.innerHTML=""}
- if(data.scheduledChange){const scheduled=data.tariffs.find(t=>t.id===data.scheduledChange.tariffId);current.textContent+=" Запланировано изменение на тариф «"+(scheduled?.name||"")+'» с '+new Date(data.scheduledChange.effectiveAt).toLocaleDateString("ru-RU")+'.'}
-}
-async function loadTariffSwitchOptions(){
- const box=$("tariffSwitchOptions");if(!box)return;
- try{const r=await fetch("/api/organization/tariff-change"),data=await r.json();if(!r.ok)throw Error(data.error);tariffSwitchData=data;selectedTariffId="";renderTariffSwitchOptions();if(data.pendingOrder){$("tariffSwitchResult").textContent="У вас есть незавершённый заказ на смену тарифа."}}
- catch(error){box.textContent="Не удалось загрузить тарифы: "+error.message}
-}
-$("createTariffChangeOrder").addEventListener("click",async()=>{
- const result=$("tariffSwitchResult"),button=$("createTariffChangeOrder");if(!selectedTariffId||button.disabled)return;
- button.disabled=true;result.textContent="Создаём заказ…";
- try{const r=await fetch("/api/organization/tariff-change",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tariffId:selectedTariffId})}),data=await r.json();if(!r.ok)throw Error(data.error);
- if(data.mode==="immediate_free"){result.textContent="Тариф изменён на «"+data.tariffName+"».";await loadTariffSwitchOptions();return}
- result.textContent="Заказ №"+data.orderId+" создан на сумму "+formatTariffPrice(data.amount)+". Нажмите «Оплатить», чтобы перейти к форме Т-Банка.";
- await loadTariffSwitchOptions();
- }catch(error){result.textContent="Не удалось создать заказ: "+error.message;button.disabled=false}
-});
-async function loadAutoRenewalSettings(){
- const status=$("autoRenewStatus");if(!status)return;
- try{
-  const period=Number($("autoRenewPeriod").value||1),r=await fetch("/api/organization/auto-renew?periodMonths="+period),data=await r.json();if(!r.ok)throw Error(data.error);
-  $("autoRenewPrice").textContent=Number(data.currentPrice||0).toLocaleString("ru-RU")+" ₽";
-  $("autoRenewDate").textContent=data.nextChargeAt?new Date(data.nextChargeAt).toLocaleString("ru-RU"):"—";
-  $("autoRenewConsent").checked=!!data.enabled;$("autoRenewConsent").disabled=!!data.enabled;$("autoRenewPeriod").disabled=!!data.enabled;
-  $("saveAutoRenew").hidden=!!data.enabled;$("disableAutoRenew").hidden=!data.enabled;
-  status.textContent=data.enabled?(data.status==="awaiting_payment"?"Автопродление включено. Заказ продления подготовлен и ожидает подключения оплаты.":"Автопродление включено. Следующая дата продления: "+(data.nextChargeAt?new Date(data.nextChargeAt).toLocaleString("ru-RU"):"дата окончания доступа")+"."):"Автопродление выключено. Без вашего согласия повторные заказы не создаются.";
- }catch(error){status.textContent="Не удалось загрузить настройки: "+error.message}
-}
-$("autoRenewPeriod").addEventListener("change",loadAutoRenewalSettings);
-$("saveAutoRenew").addEventListener("click",async()=>{
- const result=$("autoRenewResult");if(!$("autoRenewConsent").checked){result.textContent="Для включения необходимо подтвердить согласие.";return}
- result.textContent="Сохраняем согласие…";
- try{const r=await fetch("/api/organization/auto-renew",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled:true,periodMonths:Number($("autoRenewPeriod").value)})}),data=await r.json();if(!r.ok)throw Error(data.error);result.textContent=data.message||"Автопродление включено.";await loadAutoRenewalSettings()}catch(error){result.textContent="Не удалось включить автопродление: "+error.message}
-});
-$("disableAutoRenew").addEventListener("click",async()=>{
- const result=$("autoRenewResult");if(!confirm("Отключить автопродление? Уже оплаченный период сохранится."))return;
- result.textContent="Отключаем…";
- try{const r=await fetch("/api/organization/auto-renew",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled:false})}),data=await r.json();if(!r.ok)throw Error(data.error);result.textContent=data.message||"Автопродление отключено.";await loadAutoRenewalSettings()}catch(error){result.textContent="Не удалось отключить автопродление: "+error.message}
-});
-
-$("orgSettingsForm").addEventListener("submit",async e=>{e.preventDefault();const payload={};orgKeys.forEach(k=>payload[k]=$(orgIds[k]).value.trim());payload.allowManagerSocials=$("allowManagerSocials").checked;payload.emailCollectionBcc=$("emailCollectionBcc").checked;payload.allowManagerWelcomeText=$("allowManagerWelcomeText").checked;const result=$("orgResult");result.textContent="Сохраняем…";try{const r=await fetch("/api/organization",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),d=await r.json();if(!r.ok)throw Error(d.error);result.textContent="Настройки организации сохранены."}catch(err){result.textContent="Не удалось сохранить: "+err.message}});
-
-function renderClients(){const box=$("clientList"),q=$("clientSearch").value.trim().toLowerCase(),list=clientData.filter(c=>[c.name,c.phone,c.email].join(" ").toLowerCase().includes(q));if(!list.length){box.innerHTML=clientData.length?'<div class="empty-state">Клиенты по запросу не найдены.</div>':'<div class="empty-state">Клиентов пока нет. Нажмите «Создать», чтобы добавить первого.</div>';return}box.innerHTML=list.map(c=>`<div class="client-row"><div class="client-row-info"><h4>${esc(c.name||"Клиент без имени")}</h4><div class="client-contacts">${c.phone?`<span>Телефон: ${esc(c.phone)}</span>`:""}${c.email?`<span>Email: ${esc(c.email)}</span>`:""}</div></div><div class="client-row-actions"><small>${new Date(c.createdAt).toLocaleDateString("ru-RU")}</small><button type="button" class="secondary client-edit-button" data-client-edit="${esc(c.id)}">Изменить</button><button type="button" class="danger client-delete-button" data-client-delete="${esc(c.id)}">Удалить</button></div></div>`).join("")}
-async function deleteClient(clientId){const client=clientData.find(c=>c.id===clientId);if(!client)return;const label=client.name||client.phone||client.email||"этого клиента";if(!confirm("Удалить клиента «"+label+"»? Связанные подборки останутся, но будут отвязаны от клиента."))return;try{const r=await fetch("/api/clients/"+encodeURIComponent(clientId),{method:"DELETE"}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось удалить клиента");await loadClients();await loadClientOptions();}catch(e){alert("Ошибка удаления клиента: "+e.message)}}
-function openClientEdit(clientId){const client=clientData.find(c=>c.id===clientId);if(!client)return;const modal=$("clientEditModal"),form=$("clientEditForm");form.elements.clientId.value=client.id;form.elements.name.value=client.name||"";form.elements.email.value=client.email||"";form.elements.phone.value=client.phone||"";$("clientEditResult").textContent="";modal.hidden=false;document.body.classList.add("modal-open");form.elements.name.focus()}
-function closeClientEdit(){ $("clientEditModal").hidden=true;document.body.classList.remove("modal-open");$("clientEditForm").reset();$("clientEditResult").textContent=""}
-$("clientList").addEventListener("click",e=>{const deleteButton=e.target.closest("[data-client-delete]");if(deleteButton){deleteClient(deleteButton.dataset.clientDelete);return}const button=e.target.closest("[data-client-edit]");if(button)openClientEdit(button.dataset.clientEdit)});
-$("clientEditClose").addEventListener("click",closeClientEdit);
-$("clientEditCancel").addEventListener("click",closeClientEdit);
-$("clientEditModal").addEventListener("click",e=>{if(e.target===$("clientEditModal"))closeClientEdit()});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("clientEditModal").hidden)closeClientEdit()});
-$("clientEditForm").addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget,data=new FormData(form),id=String(data.get("clientId")||""),result=$("clientEditResult"),payload={name:data.get("name"),email:data.get("email"),phone:data.get("phone")};if(!Object.values(payload).some(v=>String(v||"").trim())){result.textContent="Заполните хотя бы одно поле.";return}const save=$("clientEditSave");save.disabled=true;result.textContent="Сохраняем…";try{const r=await fetch("/api/clients/"+encodeURIComponent(id),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось сохранить клиента");result.textContent="Изменения сохранены.";await loadClients();await loadClientOptions();setTimeout(closeClientEdit,350)}catch(err){result.textContent=err.message}finally{save.disabled=false}});
-async function loadClientOptions(selected=""){const select=$("collectionClientSelect");if(!select||!['admin','manager'].includes(currentUser.role))return;try{const r=await fetch("/api/clients"),data=await r.json();if(!r.ok)throw Error(data.error||"Не удалось загрузить клиентов");select.innerHTML='<option value="">Клиент не выбран</option>'+data.map(c=>`<option value="${esc(c.id)}">${esc(c.name||"Клиент без имени")}${c.phone?" · "+esc(c.phone):""}${c.email?" · "+esc(c.email):""}</option>`).join("");select.value=selected||""}catch(e){select.innerHTML='<option value="">Не удалось загрузить клиентов</option>'}}
-async function loadClients(){const box=$("clientList");if(!box)return;box.textContent="Загружаем клиентов…";try{const r=await fetch("/api/clients"),data=await r.json();if(!r.ok)throw Error(data.error||"Не удалось загрузить клиентов");clientData=data;renderClients()}catch(e){box.textContent="Ошибка: "+e.message}}
-$("clientSearch").addEventListener("input",renderClients);
-$("createClientButton").addEventListener("click",()=>{$("clientCreateForm").hidden=false;$("clientCreateForm").scrollIntoView({behavior:"smooth",block:"nearest"});$("clientCreateForm").elements.name.focus()});
-$("cancelClientCreate").addEventListener("click",()=>{$("clientCreateForm").reset();$("clientCreateForm").hidden=true;$("clientCreateResult").textContent=""});
-$("clientCreateForm").addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget,data=new FormData(form),result=$("clientCreateResult"),payload={name:data.get("name"),phone:data.get("phone"),email:data.get("email")};if(!Object.values(payload).some(v=>String(v||"").trim())){result.textContent="Заполните хотя бы одно поле.";return}result.textContent="Сохраняем…";try{const r=await fetch("/api/clients",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось сохранить клиента");result.textContent="Клиент сохранён.";form.reset();await loadClients();await loadClientOptions();}catch(err){result.textContent=err.message}});
-
-async function loadManagers(){
- const box=$("managerList");box.textContent="Загружаем список…";
- try{const r=await fetch("/api/managers"),list=await r.json();if(!r.ok)throw Error(list.error||"Ошибка загрузки");
-  if(!list.length){box.innerHTML='<div class="empty">Менеджеры ещё не созданы.</div>';return}
-  box.innerHTML=list.map(m=>`<div class="manager-account-row"><div><strong>${esc(m.name||m.username)}</strong><small>Логин: ${esc(m.username)} · ID менеджера: ${esc(m.managerId)} · ID пользователя: ${esc(m.id)}</small><small>Создан: ${new Date(m.createdAt).toLocaleString("ru-RU")}</small></div><div class="manager-account-actions"><span class="meta">Привязан к администратору</span><button type="button" class="secondary manager-delete-button" data-manager-id="${esc(m.id)}" data-manager-name="${esc(m.name||m.username)}">Удалить</button></div></div>`).join("");
- }catch(e){box.textContent="Не удалось загрузить менеджеров: "+e.message}
-}
-$("managerList").addEventListener("click",async e=>{
- const button=e.target.closest(".manager-delete-button");if(!button)return;
- const managerName=button.dataset.managerName||"этого менеджера";
- if(!confirm(`Удалить менеджера «${managerName}»? Его подборки будут переданы вам и останутся доступными.`))return;
- button.disabled=true;button.textContent="Удаляем…";
- try{const r=await fetch("/api/managers/"+encodeURIComponent(button.dataset.managerId),{method:"DELETE"}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось удалить менеджера");await loadManagers()}
- catch(err){button.disabled=false;button.textContent="Удалить";alert("Ошибка: "+err.message)}
-});
-$("refreshManagers").addEventListener("click",loadManagers);
-$("managerCreateForm").addEventListener("submit",async e=>{
- e.preventDefault();const f=new FormData(e.currentTarget),result=$("managerCreateResult");result.textContent="Создаём менеджера…";
- try{const r=await fetch("/api/managers",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:f.get("name"),username:f.get("username"),password:f.get("password")})}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось создать менеджера");
-  result.textContent=`Менеджер создан. Уникальный ID: ${d.user.managerId}`;e.currentTarget.reset();loadManagers();
- }catch(err){result.textContent="Ошибка: "+err.message}
-});
-
-
-const userRoleSelect=$("newUserRole");
-function syncNewUserRole(){const manager=userRoleSelect.value==="manager";$("newUserCompanyField").hidden=manager;$("newUserTariffField").hidden=manager;$("newUserExpiryField").hidden=manager;$("newUserPeriodField").hidden=manager;$("newUserTimeZoneField").hidden=manager;$("newUserAdminField").hidden=!manager;$("userCreateForm").elements.companyName.required=!manager;$("userCreateForm").elements.tariffId.required=!manager;$("userCreateForm").elements.periodMonths.required=!manager;$("userCreateForm").elements.adminId.required=manager}
-userRoleSelect.addEventListener("change",syncNewUserRole);syncNewUserRole();
-let userDirectory=[];
-function renderUsers(){
- const box=$("userList");if(!userDirectory.length){box.innerHTML='<div class="empty">Пользователи ещё не созданы.</div>';return}
- box.innerHTML=userDirectory.map(u=>`<div class="manager-account-row"><div><strong>${esc(u.name||u.username)} · ${u.role==="admin"?"Администратор":"Менеджер"}</strong><small>Логин: ${esc(u.username)} · ID пользователя: ${esc(u.id)}</small>${u.role==="manager"?`<small>ID менеджера: ${esc(u.managerId||"")} · Администратор: ${esc(u.adminName||u.adminId)} (${esc(u.adminId)})</small>`:`<small>ID администратора: ${esc(u.id)}</small>`}</div></div>`).join("");
-}
-async function loadUsers(){
- const box=$("userList");box.textContent="Загружаем пользователей…";
- try{const r=await fetch("/api/users"),d=await r.json();if(!r.ok)throw Error(d.error||"Ошибка загрузки");userDirectory=d;const admins=d.filter(u=>u.role==="admin");$("newUserAdminId").innerHTML='<option value="">Выберите администратора…</option>'+admins.map(a=>`<option value="${esc(a.id)}">${esc(a.name||a.username)} — ${esc(a.id)}</option>`).join("");renderUsers()}
- catch(e){box.textContent="Не удалось загрузить пользователей: "+e.message}
-}
-$("refreshUsers").addEventListener("click",loadUsers);
-$("userCreateForm").addEventListener("submit",async e=>{
- e.preventDefault();const f=new FormData(e.currentTarget),role=f.get("role"),payload={role,name:f.get("name"),username:f.get("username"),password:f.get("password"),companyName:f.get("companyName"),adminId:f.get("adminId"),tariffId:f.get("tariffId"),accessExpiresAt:f.get("accessExpiresAt"),periodMonths:Number(f.get("periodMonths")),timeZone:f.get("timeZone")},result=$("userCreateResult");result.textContent="Создаём пользователя…";
- try{const r=await fetch("/api/users",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось создать пользователя");result.textContent=`Пользователь создан: ${d.user.name||d.user.username}. ${d.user.role==="manager"?"ID менеджера: "+d.user.managerId+"; привязан к администратору "+d.user.adminId:"ID администратора: "+d.user.id}`;e.currentTarget.reset();syncNewUserRole();await loadUsers()}
- catch(err){result.textContent="Ошибка: "+err.message}
-});
-let organizationsCache=[];
-function drawOrganizations(){
- const query=$("organizationSearch").value.trim().toLocaleLowerCase("ru-RU"),box=$("organizationList");
- const list=organizationsCache.filter(o=>String(o.name||"").toLocaleLowerCase("ru-RU").includes(query));
- if(!list.length){box.innerHTML='<div class="empty">Организации не найдены.</div>';return}
- box.innerHTML=list.map(o=>`<article class="organization-row"><div class="organization-summary"><div class="organization-heading"><h4>${esc(o.name)}</h4><span class="organization-user-count">${Number(o.userCount)||1} / ${o.unlimited?"∞":Number(o.userLimit)} польз.</span></div><div class="meta">Администратор: ${esc(o.adminName)} · логин: ${esc(o.adminUsername)}</div><div class="meta">Тариф: <strong>${esc(o.tariffName||"Не назначен")}</strong>${o.tariffStatus==="archived"?" · архивный":""} · Доступ до: ${o.accessExpiresAt?new Date(o.accessExpiresAt).toLocaleDateString("ru-RU",{timeZone:o.timeZone||"Europe/Moscow"}):"без срока"}${o.accessStatus==="grace"?' · <span class="limit-warning">Льготный период</span>':o.accessExpired?' · <span class="limit-warning">Доступ приостановлен</span>':""}</div></div><details class="organization-details"><summary>Тариф и управление доступом</summary><div class="organization-details-body"><button type="button" class="secondary organization-history-toggle" data-organization-id="${esc(o.id)}">История тарифов</button><div class="organization-tariff-history" data-history-for="${esc(o.id)}" hidden></div>${o.pendingTariffChange?'<div class="meta limit-warning">Запланировано понижение до «'+esc(o.pendingTariffChange.tariffName)+'» · '+esc(new Date(o.pendingTariffChange.effectiveAt).toLocaleString("ru-RU",{timeZone:o.timeZone||"Europe/Moscow"}))+' <button type="button" class="secondary organization-tariff-cancel" data-organization-id="'+esc(o.id)+'">Отменить понижение</button></div>':""}<form class="organization-tariff-form" data-organization-id="${esc(o.id)}"><label>Тариф<select name="tariffId" required><option value="">Выберите тариф…</option>${tariffsCache.filter(t=>t.status==="active").map(t=>'<option value="'+esc(t.id)+'"'+(t.id===o.tariffId?" selected":"")+'">'+esc(t.name)+'</option>').join("")}</select></label><label>Оплачен до<input name="accessExpiresAt" type="date" value="${o.accessExpiresAt?String(o.accessExpiresAt).slice(0,10):""}"></label>${o.paidPeriodMonths?`<div class="meta">Оплаченный период: ${Number(o.paidPeriodMonths)} мес.</div>`:`<label>Исходный оплаченный период<select name="periodMonths" required><option value="">Укажите период…</option><option value="1">1 месяц</option><option value="3">3 месяца</option><option value="6">6 месяцев</option><option value="12">12 месяцев</option></select></label>`}<button type="submit" class="secondary">Применить тариф</button><span class="organization-tariff-result" aria-live="polite"></span></form><div class="meta">Тип доступа: <strong>${o.accessType==="free"?"Бесплатный":o.accessType==="trial"?"Пробный":"Оплаченный"}</strong>${o.accessType==="free"&&o.freeAccessReason?" · Причина: "+esc(o.freeAccessReason):""}</div>${o.accessType==="trial"&&o.accessStatus==="active"&&Number(o.trialExtensionDaysRemaining)>0?`<form class="organization-trial-extension-form" data-organization-id="${esc(o.id)}"><strong>Продлить пробный период</strong><label>Дополнительные дни (осталось ${Number(o.trialExtensionDaysRemaining)})<input name="days" type="number" min="1" max="${Number(o.trialExtensionDaysRemaining)}" value="${Math.min(7,Number(o.trialExtensionDaysRemaining))}" required></label><button type="submit" class="secondary">Продлить пробный период</button><span class="organization-trial-extension-result" aria-live="polite"></span></form>`:""}${(()=>{const pa=o.crmPilotAccess,active=pa&&pa.enabled===true&&new Date(pa.expiresAt)>new Date();return `<div class="organization-crm-pilot" data-organization-id="${esc(o.id)}"><strong>Пилотный доступ к CRM</strong>${active?`<div class="meta">Включён до ${esc(new Date(pa.expiresAt).toLocaleDateString("ru-RU"))} · ${esc(pa.reason||"")}</div><button type="button" class="secondary organization-crm-pilot-revoke" data-organization-id="${esc(o.id)}">Отозвать пилотный доступ</button>`:`<div class="meta">${pa&&pa.enabled===false?"Отозван "+esc(new Date(pa.revokedAt||Date.now()).toLocaleDateString("ru-RU")):pa?"Истёк "+esc(new Date(pa.expiresAt).toLocaleDateString("ru-RU")):"Не выдавался"}. CRM также доступна в пробном периоде и на тарифах «Команда» и «Агентство».</div><form class="organization-crm-pilot-form" data-organization-id="${esc(o.id)}"><label>Основание<input name="reason" maxlength="500" required placeholder="Например, пилот по договорённости"></label><label>Действует до<input name="expiresAt" type="date" required min="${new Date(Date.now()+86400000).toISOString().slice(0,10)}"></label><button type="submit" class="secondary">Включить CRM</button></form>`}<span class="organization-crm-pilot-result" aria-live="polite"></span></div>`})()}<button type="button" class="secondary organization-access-history-toggle" data-organization-id="${esc(o.id)}">История доступа</button><div class="organization-access-history" data-access-history-for="${esc(o.id)}" hidden></div><form class="organization-free-access-form" data-organization-id="${esc(o.id)}"><strong>Бесплатно предоставить доступ</strong><label>Тариф<select name="tariffId" required><option value="">Выберите тариф…</option>${tariffsCache.filter(t=>t.status==="active").map(t=>'<option value="'+esc(t.id)+'"'+(t.id===o.tariffId?" selected":"")+'>'+esc(t.name)+'</option>').join("")}</select></label><label>Дата и время окончания<input name="expiresAt" type="datetime-local" required></label><label>Причина предоставления<textarea name="reason" rows="2" maxlength="1000" required placeholder="Укажите основание для бесплатного доступа"></textarea></label><button type="submit" class="secondary">Предоставить бесплатный доступ</button><span class="organization-free-access-result" aria-live="polite"></span></form>${o.accessType==="free"&&o.accessStatus==="active"&&!o.freeAccessTerminatedAt?'<form class="organization-free-termination-form" data-organization-id="'+esc(o.id)+'"><strong>Досрочно прекратить бесплатный доступ</strong><label>Причина прекращения<textarea name="reason" rows="2" maxlength="1000" required></textarea></label><label class="checkbox-setting"><input type="checkbox" name="confirmed" required>Подтверждаю досрочное прекращение доступа</label><button type="submit" class="secondary">Прекратить бесплатный доступ</button><span class="organization-free-termination-result" aria-live="polite"></span></form>':""}${o.accessType!=="free"&&o.accessType!=="trial"&&o.accessStatus==="active"&&o.accessExpiresAt&&!o.paidAccessTerminationMode?'<form class="organization-paid-termination-form" data-organization-id="'+esc(o.id)+'"><strong>Досрочно прекратить оплаченный доступ</strong><label>Сценарий<select name="mode" required><option value="grace">Обычное прекращение — 3 дня льготного периода</option><option value="immediate">Серьёзное нарушение — немедленная блокировка</option></select></label><label>Причина<textarea name="reason" rows="2" maxlength="1000" required></textarea></label><label class="checkbox-setting"><input type="checkbox" name="confirmed" required>Подтверждаю досрочное прекращение оплаченного доступа</label><button type="submit" class="secondary">Прекратить оплаченный доступ</button><span class="organization-paid-termination-result" aria-live="polite"></span></form>':''}${o.paidAccessTerminationMode?'<form class="organization-paid-restore-form" data-organization-id="'+esc(o.id)+'"><strong>Восстановить доступ</strong><div class="meta">Досрочное прекращение: '+esc(o.paidAccessTerminationMode==="immediate"?"немедленная блокировка":"льготный период 3 дня")+' · '+esc(o.paidAccessTerminationReason||"Без причины")+'</div><label>Причина восстановления<textarea name="reason" rows="2" maxlength="1000" required></textarea></label><label class="checkbox-setting"><input type="checkbox" name="confirmed" required>Подтверждаю восстановление доступа</label><button type="submit" class="secondary">Восстановить доступ</button><span class="organization-paid-restore-result" aria-live="polite"></span></form>':''}</div></details><details class="organization-details"><summary>Лимит пользователей · ${Number(o.userCount)||1} / ${o.unlimited?"без ограничений":Number(o.userLimit)}${o.overLimit?" · превышен":""}</summary><div class="organization-details-body"><form class="organization-limit-form" data-organization-id="${esc(o.id)}" ${o.tariffId?"hidden":""}><strong class="organization-limit-title">Максимальное количество пользователей</strong><label class="organization-limit-input"><input name="userLimit" type="number" min="1" max="10000" step="1" required value="${o.unlimited?1:Number(o.userLimit)}" ${o.unlimited?"disabled":""}></label><label class="checkbox-setting organization-limit-unlimited"><input type="checkbox" name="unlimited" ${o.unlimited?"checked":""}>Без ограничений</label><button type="submit" class="secondary organization-limit-save">Сохранить лимит</button><span class="organization-limit-result" aria-live="polite"></span></form></div></details><details class="organization-details"><summary>Контактная информация</summary><div class="organization-details-body"><div class="organization-contacts"><span>Телефон: ${esc(o.phone||"—")}</span><span>Email: ${esc(o.email||"—")}</span><span>Сайт: ${esc(o.website||"—")}</span><span>Telegram: ${esc(o.telegram||"—")}</span><span>WhatsApp: ${esc(o.whatsapp||"—")}</span><span>MAX: ${esc(o.max||"—")}</span><span>VK: ${esc(o.vk||"—")}</span></div></div></details><details class="organization-details organization-danger-details"><summary>Архив и удаление организации</summary><div class="organization-details-body organization-delete-tools"><a class="secondary" href="/api/organizations/${encodeURIComponent(o.id)}/archive">Скачать архив организации</a><form class="organization-delete-form" data-organization-id="${esc(o.id)}"><strong>Необратимое удаление организации</strong><label>Для подтверждения повторно введите название организации<input name="organizationName" required autocomplete="off" placeholder="${esc(o.name)}"></label><label class="checkbox-setting"><input type="checkbox" name="confirmed" required>Подтверждаю полное удаление организации и связанных данных</label><button type="submit" class="secondary">Удалить организацию навсегда</button><span class="organization-delete-result" aria-live="polite"></span></form></div></details></article>`).join("");
-}
-let creatorEventsPage=1,creatorEventsTotal=0,creatorEventsPageSize=50,creatorEventsLoadedFilters=false;
-function creatorEventFilterParams(){
- const params=new URLSearchParams(),organizationId=$("creatorEventOrganization").value,eventType=$("creatorEventType").value,from=$("creatorEventFrom").value,to=$("creatorEventTo").value;
- if(organizationId)params.set("organizationId",organizationId);if(eventType)params.set("eventType",eventType);if(from)params.set("from",from);if(to)params.set("to",to);
- return params;
-}
-function renderCreatorEvents(items){
- const box=$("creatorEventsList");
- if(!items.length){box.innerHTML='<div class="empty">Событий по выбранным фильтрам не найдено.</div>';return}
- const labels={organization_created:"Создание организации",organization_deleted:"Удаление организации",organization_tariff_assigned:"Назначение тарифа",tariff_created:"Создание тарифа",tariff_updated:"Изменение условий тарифа",tariff_archived:"Архивирование тарифа",tariff_restored:"Восстановление тарифа",organization_free_access_granted:"Предоставление бесплатного доступа",organization_free_access_terminated:"Прекращение бесплатного доступа",organization_paid_access_terminated:"Досрочное прекращение оплаченного доступа",organization_paid_access_restored:"Восстановление оплаченного доступа",organization_access_updated:"Изменение доступа",organization_access_restored:"Восстановление доступа",organization_paid_access_created:"Создание оплаченного доступа",organization_paid_access_updated:"Изменение оплаченного доступа",organization_paid_access_expired:"Окончание оплаченного периода",organization_free_access_expired:"Окончание бесплатного доступа",organization_trial_access_expired:"Окончание пробного периода",organization_trial_access_granted:"Предоставление пробного периода",organization_trial_access_extended:"Продление пробного периода",order_created:"Создание заказа",paid_period_ended:"Окончание оплаченного периода",access_suspended:"Приостановка доступа",creator_notification_sent:"Отправка уведомления Создателю",subscription_notification_manually_confirmed:"Подтверждение отправки уведомления",subscription_notification_manual_retry:"Ручной повтор уведомления"};
- box.innerHTML=items.map(item=>{
-  const label=labels[item.event_type]||item.event_type||"Событие",date=item.occurred_at?new Date(item.occurred_at).toLocaleString("ru-RU"):"—",details=item.payload&&Object.keys(item.payload).length?'<details class="creator-event-details"><summary>Дополнительные сведения</summary><pre>'+esc(JSON.stringify(item.payload,null,2))+'</pre></details>':"";
-  return '<article class="collection-row creator-event-row"><div class="collection-row-main"><div class="collection-row-heading"><h4>'+esc(label)+'</h4></div><div class="meta">'+esc(date)+' · '+esc(item.organization_name||"Без организации")+'</div><p>'+esc(item.description||"")+'</p><div class="meta">Выполнил: '+esc(item.actor_name||"Система")+'</div>'+details+'</div></article>';
- }).join("");
-}
-async function loadCreatorEvents(page=creatorEventsPage){
- const box=$("creatorEventsList");if(!box)return;creatorEventsPage=page;box.innerHTML='<div class="empty">Загружаем журнал событий…</div>';
- const params=creatorEventFilterParams();params.set("page",String(creatorEventsPage));
- try{
-  const response=await fetch("/api/creator/events?"+params.toString()),data=await response.json();if(!response.ok)throw Error(data.error||"Не удалось загрузить журнал");
-  if(!creatorEventsLoadedFilters){
-   $("creatorEventOrganization").innerHTML='<option value="">Все организации</option>'+data.organizations.map(item=>'<option value="'+esc(item.id)+'">'+esc(item.name)+'</option>').join("");
-   $("creatorEventType").innerHTML='<option value="">Все типы событий</option>'+data.eventTypes.map(type=>'<option value="'+esc(type)+'">'+esc(type)+'</option>').join("");
-   creatorEventsLoadedFilters=true;
+(async () => {
+  const authResponse = await fetch("/api/auth/me");
+  if (!authResponse.ok) {
+    location.replace("/login");
+    return;
   }
-  creatorEventsTotal=data.total||0;creatorEventsPageSize=data.pageSize||50;renderCreatorEvents(data.events||[]);
-  const pages=Math.max(1,Math.ceil(creatorEventsTotal/creatorEventsPageSize));
-  $("creatorEventsSummary").textContent="Найдено записей: "+creatorEventsTotal.toLocaleString("ru-RU");
-  $("creatorEventsPagination").hidden=pages<=1;$("creatorEventsPageLabel").textContent="Страница "+creatorEventsPage+" из "+pages;
-  $("creatorEventsPrev").disabled=creatorEventsPage<=1;$("creatorEventsNext").disabled=creatorEventsPage>=pages;
-  $("creatorEventsResult").hidden=true;
- }catch(error){box.innerHTML='<div class="empty">Не удалось загрузить журнал: '+esc(error.message)+'</div>'}
-}
-$("refreshCreatorEvents")?.addEventListener("click",()=>loadCreatorEvents(creatorEventsPage));
-$("applyCreatorEventFilters")?.addEventListener("click",()=>loadCreatorEvents(1));
-$("clearCreatorEventFilters")?.addEventListener("click",()=>{$("creatorEventOrganization").value="";$("creatorEventType").value="";$("creatorEventFrom").value="";$("creatorEventTo").value="";loadCreatorEvents(1)});
-$("creatorEventsPrev")?.addEventListener("click",()=>loadCreatorEvents(Math.max(1,creatorEventsPage-1)));
-$("creatorEventsNext")?.addEventListener("click",()=>loadCreatorEvents(creatorEventsPage+1));
-$("exportCreatorEvents")?.addEventListener("click",()=>{
- const params=creatorEventFilterParams();location.href="/api/creator/events/export.xlsx"+(params.toString()?"?"+params.toString():"");
-});
-let creatorOrdersPage=1,creatorOrdersTotal=0,creatorOrdersPageSize=50;
-function creatorOrderFilterParams(){const p=new URLSearchParams(),q=$("creatorOrderSearch").value.trim(),status=$("creatorOrderStatus").value,from=$("creatorOrderFrom").value,to=$("creatorOrderTo").value;if(q)p.set("q",q);if(status)p.set("status",status);if(from)p.set("from",from);if(to)p.set("to",to);return p;}
-function renderCreatorOrders(items){
- const box=$("creatorOrdersList");if(!items.length){box.innerHTML='<div class="empty">Заказы по выбранным фильтрам не найдены.</div>';return}
- const labels={pending:"Ожидает оплаты",paid:"Оплачен",failed:"Ошибка оплаты",cancelled:"Отменён",refunded:"Возвращён"};
- box.innerHTML=items.map(item=>{const s=item.snapshot||{},created=item.created_at?new Date(item.created_at).toLocaleString("ru-RU"):"—",amount=Number(item.amount||0).toLocaleString("ru-RU",{maximumFractionDigits:2})+" ₽";
-  const details='<details class="creator-order-details"><summary>Условия заказа на момент оформления</summary><div class="creator-order-snapshot"><span>Пользователей: '+esc(s.userLimit??"—")+'</span><span>Аналитика: '+esc(s.analyticsLevel==="advanced"?"Расширенная":s.analyticsLevel==="basic"?"Базовая":s.analyticsLevel||"—")+'</span><span>Шаблоны: '+esc(Array.isArray(s.availableTemplates)&&s.availableTemplates.length?s.availableTemplates.join(", "):"Не указаны")+'</span><span>Период: '+esc(item.period_months||s.periodMonths||1)+' мес. · '+(item.payment_type==="one_time"?"Разовая оплата":item.payment_type==="auto_renew"?"Автопродление":"—")+'</span></div></details>';
-  return '<article class="collection-row creator-order-row" data-order-id="'+esc(item.id)+'"><div class="collection-row-main"><div class="collection-row-heading"><h4>'+esc(item.id)+'</h4><span class="creator-order-status creator-order-status-'+esc(item.refund_status==="refunded"?"refunded":item.status)+'">'+esc(item.refund_status==="refunded"?"Возвращён":item.refund_status==="processing"?"Возврат обрабатывается":item.refund_status==="unknown"?"Проверяем возврат":labels[item.status]||item.status||"Неизвестен")+'</span></div><div class="meta">Создан: '+esc(created)+'</div><div class="meta">Покупатель: <strong>'+esc(item.buyer_email||"—")+'</strong></div><div class="meta">Тариф: <strong>'+esc(s.tariffName||item.tariff_id||"—")+'</strong> · Сумма: <strong>'+esc(amount)+'</strong></div>'+details+(item.paid_at?'<div class="meta">Оплачен: '+esc(new Date(item.paid_at).toLocaleString("ru-RU"))+'</div>':"")+(item.organization_id?'<div class="meta">ID организации: '+esc(item.organization_id)+'</div>':"")+'<div class="actions">'+(item.status==="pending"?'<button type="button" data-order-confirm="'+esc(item.id)+'">Подтвердить оплату</button>':"")+(item.status==="paid"&&item.payment_provider==="tbank"&&item.refund_status!=="refunded"&&!["processing","unknown"].includes(item.refund_status)?'<button type="button" class="danger" data-order-refund="'+esc(item.id)+'">Возврат</button>':"")+'<button type="button" class="secondary" data-order-details="'+esc(item.id)+'">Подробнее</button></div><div class="creator-order-inline-detail" hidden></div></div></article>';
- }).join("");
-}
-async function loadCreatorOrders(page=creatorOrdersPage){const box=$("creatorOrdersList");if(!box)return;creatorOrdersPage=page;box.innerHTML='<div class="empty">Загружаем заказы…</div>';const p=creatorOrderFilterParams();p.set("page",String(page));try{const r=await fetch("/api/creator/orders?"+p.toString()),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось загрузить заказы");creatorOrdersTotal=Number(d.total)||0;creatorOrdersPageSize=Number(d.pageSize)||50;renderCreatorOrders(d.orders||[]);const pages=Math.max(1,Math.ceil(creatorOrdersTotal/creatorOrdersPageSize));$("creatorOrdersSummary").textContent="Найдено заказов: "+creatorOrdersTotal.toLocaleString("ru-RU");$("creatorOrdersPagination").hidden=pages<=1;$("creatorOrdersPageLabel").textContent="Страница "+page+" из "+pages;$("creatorOrdersPrev").disabled=page<=1;$("creatorOrdersNext").disabled=page>=pages;$("creatorOrdersResult").hidden=true}catch(e){box.innerHTML='<div class="empty">Не удалось загрузить заказы: '+esc(e.message)+'</div>'}}
-$("refreshCreatorOrders")?.addEventListener("click",()=>loadCreatorOrders(creatorOrdersPage));$("applyCreatorOrderFilters")?.addEventListener("click",()=>loadCreatorOrders(1));
-$("clearCreatorOrderFilters")?.addEventListener("click",()=>{$("creatorOrderSearch").value="";$("creatorOrderStatus").value="";$("creatorOrderFrom").value="";$("creatorOrderTo").value="";loadCreatorOrders(1)});
-$("creatorOrdersPrev")?.addEventListener("click",()=>loadCreatorOrders(Math.max(1,creatorOrdersPage-1)));$("creatorOrdersNext")?.addEventListener("click",()=>loadCreatorOrders(creatorOrdersPage+1));
+  const authData = await authResponse.json(),
+    currentUser = authData.user,
+    subscriptionAccess = authData.access || null;
+  const $ = (id) => document.getElementById(id);
+  if (currentUser.role === "admin" && subscriptionAccess?.organizationId) {
+    const info = $("organizationSubscriptionInfo");
+    if (info) {
+      const date = (value) =>
+        value
+          ? new Date(value).toLocaleString("ru-RU", { timeZone: subscriptionAccess.timeZone || "Europe/Moscow" })
+          : "";
+      info.hidden = false;
+      const accessLabel =
+        subscriptionAccess.accessType === "free"
+          ? "Бесплатный доступ"
+          : subscriptionAccess.accessType === "trial"
+            ? "Пробный период"
+            : "Оплаченный доступ";
+      info.textContent =
+        accessLabel +
+        " · Тариф «" +
+        (subscriptionAccess.tariffName || "Не назначен") +
+        "» · " +
+        (subscriptionAccess.status === "suspended"
+          ? "Доступ приостановлен"
+          : subscriptionAccess.status === "grace"
+            ? "Льготный период до " + date(subscriptionAccess.graceEndsAt)
+            : subscriptionAccess.expiresAt
+              ? "Действует до " + date(subscriptionAccess.expiresAt)
+              : "без указанного срока окончания");
+      if (subscriptionAccess.status === "grace") info.classList.add("is-grace");
+      if (subscriptionAccess.status === "suspended") info.classList.add("is-suspended");
+    }
+  }
+  let collectionData = [],
+    archivedCollectionData = [],
+    clientData = [];
+  const badge = $("currentUserBadge");
+  if (badge) {
+    badge.replaceChildren();
+    const roleLine = document.createElement("span"),
+      nameLine = document.createElement("strong");
+    roleLine.textContent =
+      currentUser.role === "creator" ? "Создатель" : currentUser.role === "admin" ? "Администратор" : "Менеджер";
+    nameLine.textContent = currentUser.name || currentUser.username;
+    badge.append(roleLine, nameLine);
+    badge.classList.add("role-user-badge");
+  }
 
-async function loadCreatorOrderDetail(orderId,container){
- container.hidden=false;container.innerHTML='<div class="empty">Загружаем карточку заказа…</div>';
- try{const r=await fetch("/api/creator/orders/"+encodeURIComponent(orderId)),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось загрузить заказ");const o=d.order||{},labels={pending:"Ожидает оплаты",paid:"Оплачен",failed:"Ошибка оплаты",cancelled:"Отменён",refunded:"Возвращён"};
- const rows=[["Покупатель",o.buyer_email],["Тариф",o.snapshot?.tariffName||o.tariff_id],["Сумма",Number(o.amount||0).toLocaleString("ru-RU",{maximumFractionDigits:2})+" ₽"],["Период",String(o.period_months||1)+" мес."],["Тип оплаты",o.payment_type==="one_time"?"Разовая оплата":o.payment_type==="auto_renew"?"Автопродление":o.payment_type],["Создан",o.created_at?new Date(o.created_at).toLocaleString("ru-RU"):"—"],["Обновлён",o.updated_at?new Date(o.updated_at).toLocaleString("ru-RU"):"—"],["Оплачен",o.paid_at?new Date(o.paid_at).toLocaleString("ru-RU"):"—"],["Начало доступа",o.access_starts_at?new Date(o.access_starts_at).toLocaleString("ru-RU"):"—"],["Окончание доступа",o.access_expires_at?new Date(o.access_expires_at).toLocaleString("ru-RU"):"—"],["Платёжный провайдер",o.payment_provider||"Не подключён"],["ID платежа",o.provider_payment_id||"—"],["Ответ/ошибка Т-Банка",o.refund_error||"—"],["Статус возврата",o.refund_status==="refunded"?"Возвращён":o.refund_status==="processing"?"В обработке":o.refund_status==="unknown"?"Требуется проверка":o.refund_status==="failed"?"Не выполнен":"Нет"],...(o.refund_status==="refunded"?[["Сумма возврата",Number(o.refund_amount||0).toLocaleString("ru-RU",{maximumFractionDigits:2})+" ₽"],["Дата возврата",o.refunded_at?new Date(o.refunded_at).toLocaleString("ru-RU"):"—"]]:[]),["Организация",o.organization_id||"Пока не создана"]];
- const history=(d.history||[]).map(h=>'<li><strong>'+esc(labels[h.new_status]||h.new_status)+'</strong><span>'+esc(new Date(h.created_at).toLocaleString("ru-RU"))+'</span><small>'+esc(h.previous_status?(labels[h.previous_status]||h.previous_status)+" → ":"")+esc(h.source||"system")+(h.comment?" · "+esc(h.comment):"")+'</small></li>').join("");
- container.innerHTML='<div class="creator-order-detail-grid">'+rows.map(([k,v])=>'<div><span>'+esc(k)+'</span><strong>'+esc(v??"—")+'</strong></div>').join("")+'</div><h4>История статусов</h4>'+(history?'<ol class="creator-order-history">'+history+'</ol>':'<div class="empty">История статусов пока пуста.</div>')+(o.status==="paid"&&o.payment_provider==="tbank"&&o.refund_status!=="refunded"&&!["processing","unknown"].includes(o.refund_status)?'<div class="actions"><button type="button" class="danger" data-order-refund="'+esc(o.id)+'">Полный возврат средств</button></div>':"")+(["processing","unknown"].includes(o.refund_status)?'<div class="actions"><button type="button" class="secondary" data-order-refund-status="'+esc(o.id)+'">Проверить статус в Т-Банке</button></div><p class="settings-hint">Не отправляйте возврат повторно, пока банк не подтвердил результат.</p>':"")+(o.passwordSetupPending?'<div class="actions"><button type="button" class="secondary" data-order-resend-setup="'+esc(o.id)+'">Повторно отправить ссылку для создания пароля</button></div>':"")+'<p class="settings-hint">'+(o.passwordSetupPending?"Клиент ещё не создал пароль. Ссылка действует 24 часа; при повторной отправке предыдущая ссылка станет недействительной.":"Статус заказа и данные оплаты доступны только для просмотра.")+'</p>';
- }catch(e){container.innerHTML='<div class="empty">Не удалось загрузить карточку заказа: '+esc(e.message)+'</div>'}
-}
+  if (subscriptionAccess?.restricted) {
+    document.body.classList.add("subscription-readonly");
+    const notice = $("subscriptionAccessNotice");
+    if (notice) {
+      notice.hidden = false;
+      const expiry = subscriptionAccess.expiresAt
+        ? new Date(subscriptionAccess.expiresAt).toLocaleDateString("ru-RU", {
+            timeZone: subscriptionAccess.timeZone || "Europe/Moscow"
+          })
+        : "";
+      const strong = document.createElement("strong");
+      strong.textContent =
+        subscriptionAccess.accessType === "free"
+          ? "Срок бесплатного доступа истёк."
+          : subscriptionAccess.accessType === "trial"
+            ? "Пробный период завершился."
+            : "Срок оплаченного доступа истёк.";
+      notice.append(
+        strong,
+        document.createTextNode(
+          " Кабинет работает в режиме просмотра. Создание и изменение данных временно недоступно. Для продления обратитесь к Создателю TourBoard." +
+            (expiry ? " Дата окончания: " + expiry + "." : "")
+        )
+      );
+    }
+    document
+      .querySelectorAll(
+        "main form input, main form textarea, main form select, main form button[type=submit], #editor input, #editor textarea, #editor select"
+      )
+      .forEach((control) => {
+        control.disabled = true;
+      });
+  }
+  $("logoutButton").addEventListener("click", async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    location.replace("/login");
+  });
+  $("cabinetTabs").classList.toggle("stretch-role-tabs", ["admin", "manager"].includes(currentUser.role));
+  if (currentUser.role === "admin") {
+    $("adminTariffTab").hidden = false;
+    $("adminTariffTab").style.display = "";
+    $("adminSettingsTab").hidden = false;
+    $("adminSettingsTab").style.display = "";
+    $("managerSettingsTab").hidden = true;
+    $("managerSettingsTab").style.display = "none";
+    $("clientsTab").hidden = false;
+    $("clientsTab").style.display = "";
+    $("organizationTab").hidden = true;
+    $("organizationTab").style.display = "none";
+    $("managersTab").hidden = false;
+    $("managersTab").style.display = "";
+    $("organizationsTab").hidden = true;
+    $("organizationsTab").style.display = "none";
+    $("creatorOrdersTab").hidden = true;
+    $("creatorOrdersTab").style.display = "none";
+    $("tariffsTab").hidden = true;
+    $("tariffsTab").style.display = "none";
+    $("tariffsPanel").hidden = true;
+    $("tariffsPanel").style.display = "none";
+    $("databaseControlTab").hidden = true;
+    $("databaseControlTab").style.display = "none";
+    $("databaseControlPanel").hidden = true;
+    $("databaseControlPanel").style.display = "none";
+    $("userCreationTab").hidden = true;
+    $("userCreationTab").style.display = "none";
+    $("userCreationPanel").hidden = true;
+    $("userCreationPanel").style.display = "none";
+    $("creatorEventsTab").hidden = true;
+    $("creatorEventsTab").style.display = "none";
+    $("creatorEventsPanel").hidden = true;
+    $("creatorEventsPanel").style.display = "none";
+  } else if (currentUser.role === "creator") {
+    ["adminTariffTab", "adminSettingsTab"].forEach((id) => {
+      $(id).hidden = true;
+      $(id).style.display = "none";
+    });
+    ["collectionsTab", "clientsTab", "organizationTab", "managersTab"].forEach((id) => {
+      $(id).hidden = true;
+      $(id).style.display = "none";
+    });
+    ["collectionsPanel", "organizationSettings", "managersPanel", "clientsPanel"].forEach((id) => {
+      $(id).hidden = true;
+      $(id).style.display = "none";
+    });
+    $("organizationsTab").hidden = false;
+    $("organizationsTab").style.display = "";
+    $("tariffsTab").hidden = false;
+    $("tariffsTab").style.display = "";
+    $("creatorEventsTab").hidden = false;
+    $("creatorEventsTab").style.display = "";
+    $("databaseControlTab").hidden = false;
+    $("databaseControlTab").style.display = "";
+    $("userCreationTab").hidden = false;
+    $("userCreationTab").style.display = "";
+    $("creatorOrdersTab").hidden = false;
+    $("creatorOrdersTab").style.display = "";
+    loadTariffs();
+    const tabs = $("cabinetTabs");
+    tabs.append(
+      $("organizationsTab"),
+      $("creatorOrdersTab"),
+      $("tariffsTab"),
+      $("creatorEventsTab"),
+      $("databaseControlTab"),
+      $("userCreationTab"),
+      document.querySelector('[data-tab="managerSettings"]')
+    );
+    $("creatorAccountSettings").hidden = false;
+  } else {
+    ["adminTariffTab", "adminSettingsTab"].forEach((id) => {
+      $(id).hidden = true;
+      $(id).style.display = "none";
+    });
+    if (currentUser.role === "manager") {
+      document.querySelector('[data-tab="managerSettings"] span').textContent = "Настройки";
+      const personalDetails = $("managerSettings").querySelector("details.admin-personal-settings");
+      if (personalDetails) {
+        personalDetails.open = true;
+        const summary = personalDetails.querySelector("summary");
+        if (summary) {
+          summary.hidden = true;
+          summary.style.display = "none";
+        }
+      }
+    }
+    $("clientsTab").hidden = false;
+    $("clientsTab").style.display = "";
+    [
+      "organizationTab",
+      "managersTab",
+      "organizationsTab",
+      "creatorOrdersTab",
+      "tariffsTab",
+      "databaseControlTab",
+      "userCreationTab",
+      "creatorEventsTab"
+    ].forEach((id) => {
+      $(id).hidden = true;
+      $(id).style.display = "none";
+    });
+    [
+      "organizationSettings",
+      "managersPanel",
+      "organizationsPanel",
+      "creatorOrdersPanel",
+      "tariffsPanel",
+      "userCreationPanel",
+      "creatorEventsPanel"
+    ].forEach((id) => {
+      $(id).hidden = true;
+      $(id).style.display = "none";
+    });
+    $("creatorAccountSettings").hidden = true;
+  }
+  $("passwordChangeSettings").hidden = currentUser.role === "creator";
+  const esc = (s) =>
+    String(s ?? "").replace(
+      /[&<>"']/g,
+      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
+    );
 
-async function refundCreatorOrder(orderId,button){
- if(!confirm("Выполнить ПОЛНЫЙ возврат средств по заказу "+orderId+"?\\nОперация отправит запрос в Т-Банк. После подтверждения возврата доступ организации может быть приостановлен."))return;
- button.disabled=true;button.textContent="Выполняем возврат…";
- try{
-  const response=await fetch("/api/creator/orders/"+encodeURIComponent(orderId)+"/refund",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}),data=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(data.error||"Не удалось выполнить возврат");
-  await loadCreatorOrders(creatorOrdersPage);
-  const card=document.querySelector('[data-order-id="'+CSS.escape(orderId)+'"]'),target=card?.querySelector(".creator-order-inline-detail");
-  if(target)await loadCreatorOrderDetail(orderId,target);
-  const result=$("creatorOrdersResult");result.hidden=false;result.textContent=data.message||"Возврат выполнен.";
- }catch(error){button.disabled=false;button.textContent="Возврат";alert(error.message);}
-}
-async function refreshCreatorRefundStatus(orderId,button){
- button.disabled=true;button.textContent="Проверяем…";
- try{
-  const response=await fetch("/api/creator/orders/"+encodeURIComponent(orderId)+"/refund-status",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}),data=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(data.error||"Не удалось проверить статус возврата");
-  await loadCreatorOrders(creatorOrdersPage);
-  const card=document.querySelector('[data-order-id="'+CSS.escape(orderId)+'"]'),target=card?.querySelector(".creator-order-inline-detail");
-  if(target)await loadCreatorOrderDetail(orderId,target);
-  const result=$("creatorOrdersResult");result.hidden=false;result.textContent=(data.message||"Статус возврата обновлён.")+(data.providerStatus?" Код Т-Банка: "+data.providerStatus+".":"");
- }catch(error){button.disabled=false;button.textContent="Проверить статус в Т-Банке";alert(error.message);}
-}
-async function confirmCreatorOrder(orderId,button){
- if(!confirm("Подтвердить оплату заказа? Организация и доступ будут созданы автоматически, а клиенту отправится ссылка для создания пароля."))return;
- button.disabled=true;button.textContent="Подтверждаем…";
- try{
-  const response=await fetch("/api/creator/orders/"+encodeURIComponent(orderId)+"/confirm",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}),data=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(data.error||"Не удалось подтвердить заказ");
-  await loadCreatorOrders(creatorOrdersPage);
-  const result=$("creatorOrdersResult");result.hidden=false;result.textContent=data.message||"Заказ подтверждён.";
- }catch(error){button.disabled=false;button.textContent="Подтвердить оплату";alert(error.message);}
-}
-async function resendCreatorOrderSetup(orderId,button){
- button.disabled=true;button.textContent="Отправляем…";
- try{
-  const response=await fetch("/api/creator/orders/"+encodeURIComponent(orderId)+"/resend-setup-link",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}),data=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(data.error||"Не удалось отправить ссылку");
-  alert(data.message||"Ссылка отправлена.");
-  const card=button.closest("[data-order-id]"),target=card?.querySelector(".creator-order-inline-detail");if(target)loadCreatorOrderDetail(orderId,target);
- }catch(error){button.disabled=false;button.textContent="Повторно отправить ссылку для создания пароля";alert(error.message);}
-}
-$("creatorOrdersList")?.addEventListener("click",event=>{
- const refundButton=event.target.closest("[data-order-refund]");if(refundButton){refundCreatorOrder(refundButton.dataset.orderRefund,refundButton);return;}
- const refundStatusButton=event.target.closest("[data-order-refund-status]");if(refundStatusButton){refreshCreatorRefundStatus(refundStatusButton.dataset.orderRefundStatus,refundStatusButton);return;}
- const confirmButton=event.target.closest("[data-order-confirm]");
- if(confirmButton){confirmCreatorOrder(confirmButton.dataset.orderConfirm,confirmButton);return;}
- const resendButton=event.target.closest("[data-order-resend-setup]");
- if(resendButton){resendCreatorOrderSetup(resendButton.dataset.orderResendSetup,resendButton);return;}
- const button=event.target.closest("[data-order-details]");if(!button)return;
- const card=button.closest("[data-order-id]"),target=card?.querySelector(".creator-order-inline-detail");
- if(target){
-  if(!target.hidden){target.hidden=true;target.replaceChildren();button.setAttribute("aria-expanded","false");button.textContent="Подробнее";return;}
-  button.setAttribute("aria-expanded","true");button.textContent="Скрыть";loadCreatorOrderDetail(button.dataset.orderDetails,target);
- }
-});
-$("closeCreatorOrderDetail")?.addEventListener("click",()=>{activateCabinetTab("creatorOrdersPanel");loadCreatorOrders(creatorOrdersPage)});
-async function refreshNotificationBell(){
- const bell=$("notificationsBell"),badge=$("notificationsBellCount");if(!bell||!badge)return;
- try{
-  const response=await fetch("/api/notifications/unread-count",{cache:"no-store"}),data=await response.json();
-  if(!response.ok)throw Error(data.error||"Не удалось получить счётчик");
-  const count=Math.max(0,Number(data.count)||0);
-  badge.hidden=count===0;badge.textContent=count>99?"99+":String(count);
-  bell.classList.toggle("has-unread",count>0);
-  bell.setAttribute("aria-label",count?("Непрочитанные уведомления: "+count):"Уведомления");
-  bell.title=count?("Непрочитанные уведомления: "+count):"Уведомления";
- }catch(error){bell.dataset.countError="true"}
-}
-$("notificationsBell")?.addEventListener("click",()=>{if(currentUser.role==="creator"){activateCabinetTab("notificationReviewPanel");loadNotificationReview();return}const notice=$("organizationNotificationsNotice");if(notice&&!notice.hidden){notice.scrollIntoView({behavior:"smooth",block:"center"});notice.classList.add("notification-focus");setTimeout(()=>notice.classList.remove("notification-focus"),1200)}else alert("Новых уведомлений нет.")});
+  async function loadOrganizationNotifications() {
+    if (!["admin", "manager"].includes(currentUser.role)) return;
+    const panel = $("organizationNotificationsNotice");
+    if (!panel) return;
+    try {
+      const r = await fetch("/api/organization/notifications"),
+        items = await r.json();
+      if (!r.ok) throw Error(items.error || "Ошибка загрузки");
+      const unread = items.filter((item) => !item.read_at);
+      if (!unread.length) {
+        panel.hidden = true;
+        panel.replaceChildren();
+        return;
+      }
+      panel.hidden = false;
+      panel.innerHTML =
+        "<strong>Уведомления организации</strong>" +
+        unread
+          .map(
+            (item) =>
+              '<div class="organization-in-app-notification"><span>' +
+              esc(item.title) +
+              (item.body ? " · " + esc(item.body) : "") +
+              "</span>" +
+              (item.payload && /^\/crm#[a-z]+$/.test(item.payload.url || "")
+                ? '<a class="secondary" href="' + esc(item.payload.url) + '">Открыть в CRM</a>'
+                : "") +
+              '<button type="button" class="secondary" data-organization-notification-read="' +
+              esc(item.id) +
+              '">Отметить прочитанным</button></div>'
+          )
+          .join("");
+    } catch (error) {
+      panel.hidden = false;
+      panel.textContent = "Не удалось загрузить уведомления организации: " + error.message;
+    }
+  }
+  $("organizationNotificationsNotice")?.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-organization-notification-read]");
+    if (!button) return;
+    button.disabled = true;
+    try {
+      const r = await fetch(
+          "/api/organization/notifications/" +
+            encodeURIComponent(button.dataset.organizationNotificationRead) +
+            "/read",
+          { method: "POST" }
+        ),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Не удалось отметить уведомление");
+      await loadOrganizationNotifications();
+      await refreshNotificationBell();
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = "Ошибка: " + error.message;
+    }
+  });
+  if (["admin", "manager"].includes(currentUser.role)) loadOrganizationNotifications();
+  refreshNotificationBell();
+  setInterval(() => {
+    if (!document.hidden) refreshNotificationBell();
+  }, 60000);
+  window.addEventListener("focus", refreshNotificationBell);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshNotificationBell();
+  });
+  function offerPriceLabel(o) {
+    const raw = String(o?.price || "").trim(),
+      code = String(o?.currency || "")
+        .trim()
+        .toUpperCase();
+    if (!raw) return "Цена не указана";
+    const adjusted = discountedPriceText(raw, discountPercent(o));
+    if (!code || /₽|руб|[$€₸₺₾֏]|\b(?:RUB|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)\b/i.test(adjusted)) return adjusted;
+    const labels = {
+      RUB: "₽",
+      USD: "$",
+      EUR: "€",
+      KZT: "₸",
+      BYN: "Br",
+      TRY: "₺",
+      AED: "د.إ",
+      GEL: "₾",
+      AMD: "֏",
+      UAH: "₴"
+    };
+    return adjusted + " " + (labels[code] || code);
+  }
+  function discountPercent(o) {
+    const value = Number(o?.discountPercent || 0);
+    return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0;
+  }
+  function offerSortPrice(o) {
+    const raw = discountedPriceText(String(o?.price ?? ""), discountPercent(o));
+    const match = raw.match(/\d[\d\s\u00a0\u202f]*(?:[.,]\d{1,2})?/);
+    if (!match) return null;
+    const amount = Number(match[0].replace(/[\s\u00a0\u202f]/g, "").replace(",", "."));
+    return Number.isFinite(amount) ? amount : null;
+  }
+  function sortOffersInPlace(items, mode) {
+    const indexed = items.map((offer, index) => ({ offer, index, price: offerSortPrice(offer) }));
+    indexed.sort((a, b) => {
+      if (mode === "name-asc")
+        return (
+          String(a.offer.hotel || "").localeCompare(String(b.offer.hotel || ""), "ru", { sensitivity: "base" }) ||
+          a.index - b.index
+        );
+      const aMissing = a.price === null,
+        bMissing = b.price === null;
+      if (aMissing || bMissing) return aMissing === bMissing ? a.index - b.index : aMissing ? 1 : -1;
+      return (mode === "price-desc" ? b.price - a.price : a.price - b.price) || a.index - b.index;
+    });
+    items.splice(0, items.length, ...indexed.map((item) => item.offer));
+  }
+  function discountedPriceText(raw, percent) {
+    const text = String(raw ?? "").trim(),
+      rate = Number(percent) || 0;
+    if (!text || rate <= 0) return text;
+    const match = text.match(/\d[\d\s\u00a0\u202f]*(?:[.,]\d{1,2})?/);
+    if (!match) return text;
+    const matched = match[0].trimEnd();
+    const amount = Number(matched.replace(/[\s\u00a0\u202f]/g, "").replace(",", "."));
+    if (!Number.isFinite(amount)) return text;
+    const discounted = Math.round(amount * (1 - rate / 100));
+    const formatted = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(discounted);
+    return text.slice(0, match.index) + formatted + text.slice(match.index + matched.length);
+  }
+  function offerPriceMarkup(o) {
+    const percent = discountPercent(o),
+      original = offerPriceLabel({ ...o, discountPercent: 0 }),
+      current = offerPriceLabel(o);
+    if (!percent || original === current) return esc(current);
+    return (
+      '<span style="display:inline-flex;align-items:baseline;gap:7px;flex-wrap:wrap"><s style="color:#85818c;font-size:.82em;font-weight:400">' +
+      esc(original) +
+      '</s><strong style="font-weight:750;color:#b3261e">' +
+      esc(current) +
+      '</strong><span style="display:inline-block;padding:2px 7px;border-radius:999px;background:#fce8e6;color:#b3261e;font-size:.72em;font-weight:700;white-space:nowrap">−' +
+      percent +
+      "%</span></span>"
+    );
+  }
+  let editingId = null,
+    offers = [],
+    collectionTemplate = "modern",
+    offerSortMode = "";
+  const fields = [
+    ["hotel", "Название объекта"],
+    ["location", "Адрес"],
+    ["customImage", "URL фото отеля"],
+    ["descriptionLink", "Ссылка на описание"],
+    ["price", "Стоимость"],
+    ["discountPercent", "Скидка, %"],
+    ["currency", "Валюта (код: RUB, USD, EUR…)"],
+    ["tariff", "Тариф"],
+    ["room", "Номер"],
+    ["meal", "Питание"],
+    ["flightIncluded", "Перелёт"],
+    ["departureCity", "Город вылета"],
+    ["description", "Описание"],
+    ["comment", "Комментарий для клиента"]
+  ];
+  const templateOptions = [
+    ["detailed", "Универсальный"],
+    ["simple", "Строгий"],
+    ["cards-scroll", "Карточки с прокруткой"],
+    ["modern", "Современный"],
+    ["travel", "Морской бриз"],
+    ["journal", "Журнал"],
+    ["premium", "Премиум"]
+  ];
+  const templateNames = Object.fromEntries(templateOptions);
+  const allowedCollectionTemplates = Array.isArray(subscriptionAccess?.availableTemplates)
+    ? new Set(subscriptionAccess.availableTemplates)
+    : null;
+  function configureCollectionTemplateOptions(selectedValue, keepUnavailable = false) {
+    const select = $("collectionTemplate");
+    if (!select) return;
+    const available = allowedCollectionTemplates
+      ? templateOptions.filter(([key]) => allowedCollectionTemplates.has(key))
+      : templateOptions;
+    const preferred = selectedValue || "modern";
+    const selected =
+      available.some(([key]) => key === preferred) || keepUnavailable ? preferred : available[0]?.[0] || "";
+    const options = available.map(([key, label]) => new Option(label, key));
+    if (selected && !available.some(([key]) => key === selected) && keepUnavailable) {
+      const legacy = templateOptions.find(([key]) => key === selected);
+      if (legacy) {
+        const option = new Option(legacy[1] + " (не входит в текущий тариф)", selected);
+        option.disabled = true;
+        options.unshift(option);
+      }
+    }
+    if (!options.length) options.push(new Option("Нет доступных шаблонов по текущему тарифу", ""));
+    select.replaceChildren(...options);
+    select.value = selected;
+    select.disabled = available.length === 0 && !keepUnavailable;
+  }
+  function setResult(msg, link) {
+    const el = $("result");
+    el.textContent = "";
+    el.className = "result";
+    el.append(document.createTextNode(msg + " "));
+    if (link) {
+      const a = document.createElement("a");
+      a.href = link;
+      a.target = "_blank";
+      a.textContent = link;
+      el.append(a);
+    }
+  }
+  function syncCount() {
+    $("offerCount").textContent = offers.length;
+  }
+  function drawOffers() {
+    syncCount();
+    const box = $("offerCards");
+    const expandedDetails = [...box.querySelectorAll("details.more-fields")].map((details) => details.open);
+    if (!offers.length) {
+      box.innerHTML =
+        '<div class="empty">Пока нет предложений. Добавьте новое или откройте сохранённую подборку.</div>';
+      return;
+    }
+    box.innerHTML = offers
+      .map(
+        (o, i) => `<article class="offer-edit-card" data-i="${i}">
+ <div class="offer-card-head"><div><span class="offer-number">Предложение ${i + 1}</span><h4>${esc(o.hotel || "Отель не указан")}</h4></div><div class="offer-card-actions"><button class="secondary" data-up="${i}" ${i === 0 ? "disabled" : ""} title="Выше">↑</button><button class="secondary" data-down="${i}" ${i === offers.length - 1 ? "disabled" : ""} title="Ниже">↓</button><button class="danger" data-remove="${i}">Удалить</button></div></div>
+ <div class="offer-preview">${o.customImage || o.image ? `<img src="${esc(o.customImage || o.image)}" alt="Фото отеля" onerror="this.style.display='none';this.nextElementSibling.style.display='block'"><div class="image-fallback" style="display:none">Не удалось загрузить изображение</div>` : '<div class="image-fallback">Фото отеля не добавлено</div>'}
+ <div class="preview-info"><strong>${esc(o.hotel || "Отель")}</strong><span>${esc(o.date || "Дата не указана")} · ${esc(o.nights || "—")} ночей · ${esc(o.adults || "—")} взрослых</span><b>${offerPriceMarkup(o)}</b></div></div>
+ <div class="field-grid">${fields.map(([key, label]) => `<label>${label}${key === "discountPercent" ? `<input type="number" min="0" max="100" step="1" data-field="${key}" data-i="${i}" value="${esc(o[key] ?? "0")}" placeholder="0">` : key === "flightIncluded" ? `<select data-field="${key}" data-i="${i}"><option value="" ${!o[key] ? "selected" : ""}>Не указано</option><option value="yes" ${o[key] === "yes" ? "selected" : ""}>С перелётом</option><option value="no" ${o[key] === "no" ? "selected" : ""}>Без перелёта</option></select>` : key === "description" || key === "comment" ? `<textarea rows="3" data-field="${key}" data-i="${i}" placeholder="${label}">${esc(o[key] || "")}</textarea>` : `<input ${key === "customImage" || key === "descriptionLink" ? 'type="url"' : ""} data-field="${key}" data-i="${i}" value="${esc(o[key] || "")}" placeholder="${key === "customImage" ? "https://example.com/hotel.jpg" : key === "descriptionLink" ? "https://example.com/hotel-description" : label}">`}</label>`).join("")}</div>
+ <details class="more-fields"><summary>Данные поездки и дополнительные условия</summary><div class="field-grid">${[
+   ["date", "Дата заезда"],
+   ["nights", "Ночей"],
+   ["adults", "Взрослых"],
+   ["children", "Детей"],
+   ["cancellation", "Условия отмены"],
+   ["sourceUrl", "Ссылка на агрегатор"]
+ ]
+   .map(([k, l]) =>
+     k === "children"
+       ? `<label>${l}<input type="number" min="0" max="8" step="1" data-field="children" data-i="${i}" value="${Math.min(8, Math.max(0, Number(o.children) || 0))}" placeholder="${l}"></label>${Array.from({ length: Math.min(8, Math.max(0, Number(o.children) || 0)) }, (_, ageIndex) => `<label>Возраст ${ageIndex + 1} ребенка<input type="text" data-child-age="${ageIndex}" data-i="${i}" value="${esc(Array.isArray(o.childAges) ? o.childAges[ageIndex] || "" : "")}" placeholder="Например, 7 лет"></label>`).join("")}`
+       : `<label>${l}<input data-field="${k}" data-i="${i}" value="${esc(o[k] || "")}" placeholder="${l}"></label>`
+   )
+   .join("")}</div></details></article>`
+      )
+      .join("");
+    box.querySelectorAll("details.more-fields").forEach((details, index) => {
+      details.open = expandedDetails[index] ?? false;
+    });
+    box.querySelectorAll("[data-field]").forEach((el) =>
+      el.addEventListener("change", () => {
+        const i = +el.dataset.i,
+          key = el.dataset.field,
+          val = el.value.trim();
+        if ((key === "customImage" || key === "descriptionLink") && val && !/^https?:\/\//i.test(val)) {
+          el.setCustomValidity("Укажите URL с http:// или https://");
+          el.reportValidity();
+          return;
+        }
+        if (
+          key === "discountPercent" &&
+          val !== "" &&
+          (!Number.isFinite(Number(val)) || Number(val) < 0 || Number(val) > 100)
+        ) {
+          el.setCustomValidity("Укажите скидку от 0 до 100%.");
+          el.reportValidity();
+          return;
+        }
+        el.setCustomValidity("");
+        if (key === "children") {
+          const count = Math.min(8, Math.max(0, Number.parseInt(val, 10) || 0));
+          offers[i].children = String(count);
+          offers[i].childAges = Array.isArray(offers[i].childAges) ? offers[i].childAges.slice(0, count) : [];
+        } else {
+          offers[i][key] = key === "discountPercent" ? (val === "" ? "0" : String(Number(val))) : val;
+          if (key === "customImage") offers[i].image = val || offers[i].sourceImage || "";
+        }
+        drawOffers();
+      })
+    );
+    box.querySelectorAll("[data-child-age]").forEach((el) =>
+      el.addEventListener("change", () => {
+        const i = +el.dataset.i,
+          ageIndex = +el.dataset.childAge;
+        if (!offers[i]) return;
+        offers[i].childAges = Array.isArray(offers[i].childAges) ? offers[i].childAges : [];
+        offers[i].childAges[ageIndex] = el.value.trim();
+        drawOffers();
+      })
+    );
+    box.querySelectorAll("[data-remove]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          offers.splice(+b.dataset.remove, 1);
+          drawOffers();
+        })
+    );
+    box.querySelectorAll("[data-up]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          let i = +b.dataset.up;
+          [offers[i - 1], offers[i]] = [offers[i], offers[i - 1]];
+          drawOffers();
+        })
+    );
+    box.querySelectorAll("[data-down]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          let i = +b.dataset.down;
+          [offers[i + 1], offers[i]] = [offers[i], offers[i + 1]];
+          drawOffers();
+        })
+    );
+  }
+  function blankOffer() {
+    return {
+      hotel: "",
+      price: "",
+      discountPercent: "0",
+      tariff: "",
+      room: "",
+      meal: "",
+      flightIncluded: "",
+      departureCity: "",
+      description: "",
+      descriptionLink: "",
+      comment: "",
+      customImage: "",
+      date: "",
+      nights: "",
+      adults: "2",
+      children: "",
+      childAges: [],
+      cancellation: "",
+      sourceUrl: ""
+    };
+  }
+  function resetForm() {
+    editingId = null;
+    offers = [];
+    offerSortMode = "";
+    if ($("offerSort")) $("offerSort").value = "";
+    configureCollectionTemplateOptions("modern");
+    collectionTemplate = $("collectionTemplate").value || "";
+    $("title").value = "Моя подборка";
+    if ($("collectionClientSelect")) $("collectionClientSelect").value = "";
+    $("formTitle").textContent = "Новая подборка";
+    $("create").hidden = false;
+    $("save").hidden = true;
+    setResult("");
+    drawOffers();
+  }
+  let collectionsPage = 1;
+  const COLLECTIONS_PER_PAGE = 10;
+  function renderCollections() {
+    const box = $("collections"),
+      from = $("collectionDateFrom").value,
+      to = $("collectionDateTo").value,
+      clientQuery = $("collectionClientSearch").value.trim().toLowerCase(),
+      titleQuery = $("collectionTitleSearch").value.trim().toLowerCase();
+    const list = collectionData.filter((c) => {
+      const stamp = new Date(c.createdAt || 0).getTime(),
+        start = from ? new Date(from + "T00:00:00").getTime() : null,
+        end = to ? new Date(to + "T23:59:59.999").getTime() : null,
+        client = c.client || {},
+        contacts = [client.name, client.phone, client.email].join(" ").toLowerCase();
+      return (
+        (!start || stamp >= start) &&
+        (!end || stamp <= end) &&
+        (!clientQuery || contacts.includes(clientQuery)) &&
+        (!titleQuery ||
+          String(c.title || "")
+            .toLowerCase()
+            .includes(titleQuery))
+      );
+    });
+    const pagination = $("collectionPagination");
+    if (!list.length) {
+      box.innerHTML = collectionData.length
+        ? '<div class="empty-state">По заданным фильтрам подборки не найдены.</div>'
+        : '<div class="empty-state">Пока нет сохранённых подборок. Создайте её из расширения или добавьте предложения в редакторе.</div>';
+      if (pagination) {
+        pagination.hidden = true;
+        pagination.innerHTML = "";
+      }
+      return;
+    }
+    const pageCount = Math.ceil(list.length / COLLECTIONS_PER_PAGE);
+    collectionsPage = Math.max(1, Math.min(collectionsPage, pageCount));
+    const pageItems = list.slice((collectionsPage - 1) * COLLECTIONS_PER_PAGE, collectionsPage * COLLECTIONS_PER_PAGE);
+    box.innerHTML = pageItems
+      .map((c) => {
+        const client = c.client || {},
+          contact = [client.name, client.phone, client.email].filter(Boolean).map(esc).join(", ");
+        return `<div class="collection-row"><div class="collection-row-main"><div class="collection-row-heading"><h4>${esc(c.title)}</h4></div><div class="meta">${c.offerCount} предложений · ${new Date(c.updatedAt || c.createdAt).toLocaleString("ru-RU")}</div><div class="meta">ID: ${esc(c.id)}</div><div class="meta collection-client-line">${contact ? `<span class="collection-client">Клиент: ${contact}</span>` : '<span class="collection-client">Клиент не выбран</span>'}</div></div><div class="collection-actions-wrap"><div class="collection-manager">Менеджер: ${esc(c.managerName || "Администратор")}</div><div class="collection-actions"><button class="secondary" data-link="${esc(c.id)}">Открыть подборку</button><button class="secondary" data-stats="${esc(c.id)}">Статистика</button><button data-edit="${esc(c.id)}">Редактировать</button><button class="danger" data-delete="${esc(c.id)}">Удалить</button></div></div></div>`;
+      })
+      .join("");
+    if (pagination) {
+      if (pageCount <= 1) {
+        pagination.hidden = true;
+        pagination.innerHTML = "";
+      } else {
+        pagination.hidden = false;
+        let pages = [];
+        for (let p = 1; p <= pageCount; p++) {
+          if (p === 1 || p === pageCount || Math.abs(p - collectionsPage) <= 2) pages.push(p);
+        }
+        let sequence = [];
+        let last = 0;
+        for (const p of pages) {
+          if (p - last > 1) sequence.push(`<span class="pagination-ellipsis">…</span>`);
+          sequence.push(
+            `<button type="button" class="pagination-page${p === collectionsPage ? " active" : ""}" data-page="${p}"${p === collectionsPage ? ' aria-current="page"' : ""}>${p}</button>`
+          );
+          last = p;
+        }
+        pagination.innerHTML = `<button type="button" class="pagination-prev" data-page="${Math.max(1, collectionsPage - 1)}" ${collectionsPage === 1 ? "disabled" : ""}>‹</button>${sequence.join("")}<button type="button" class="pagination-next" data-page="${Math.min(pageCount, collectionsPage + 1)}" ${collectionsPage === pageCount ? "disabled" : ""}>›</button><span class="pagination-count">Всего: ${list.length}</span>`;
+        pagination.querySelectorAll("[data-page]").forEach(
+          (b) =>
+            (b.onclick = () => {
+              collectionsPage = Number(b.dataset.page);
+              renderCollections();
+              $("collectionsPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+            })
+        );
+      }
+    }
+    box.querySelectorAll("[data-edit]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          location.href = "/edit/" + encodeURIComponent(b.dataset.edit);
+        })
+    );
+    box
+      .querySelectorAll("[data-link]")
+      .forEach((b) => (b.onclick = () => window.open(location.origin + "/c/" + b.dataset.link, "_blank")));
+    box.querySelectorAll("[data-stats]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          location.href = "/analytics/" + encodeURIComponent(b.dataset.stats);
+        })
+    );
+    box.querySelectorAll("[data-delete]").forEach((b) => (b.onclick = () => deleteCollection(b.dataset.delete)));
+  }
+  async function loadList() {
+    const box = $("collections");
+    box.textContent = "Загружаем…";
+    try {
+      const r = await fetch("/api/collections");
+      if (!r.ok) throw Error("Не удалось получить список");
+      collectionData = await r.json();
+      renderCollections();
+      loadArchivedList();
+    } catch (e) {
+      box.textContent = "Ошибка: " + e.message;
+    }
+  }
+  function renderArchivedCollections() {
+    const box = $("archivedCollections");
+    if (!archivedCollectionData.length) {
+      box.innerHTML = '<div class="empty-state">Архив пуст.</div>';
+      return;
+    }
+    box.innerHTML = archivedCollectionData
+      .map((c) => {
+        const client = c.client || {},
+          contact = [client.name, client.phone, client.email].filter(Boolean).map(esc).join(", ");
+        const archivedAt = c.archivedAt ? new Date(c.archivedAt).toLocaleDateString("ru-RU") : "—";
+        return `<div class="collection-row"><div class="collection-row-main"><div class="collection-row-heading"><h4>${esc(c.title)}</h4></div><div class="meta">${c.offerCount} предложений · Архивирована: ${archivedAt}</div><div class="meta">ID: ${esc(c.id)}</div><div class="meta">Клиент: ${contact || "не выбран"}</div></div><div class="collection-actions-wrap"><div class="collection-actions"><button class="secondary" data-archive-open="${esc(c.id)}">Открыть</button><button data-restore="${esc(c.id)}">Восстановить</button></div></div></div>`;
+      })
+      .join("");
+    box
+      .querySelectorAll("[data-archive-open]")
+      .forEach((b) => (b.onclick = () => window.open(location.origin + "/c/" + b.dataset.archiveOpen, "_blank")));
+    box.querySelectorAll("[data-restore]").forEach((b) => (b.onclick = () => restoreCollection(b.dataset.restore)));
+  }
+  async function loadArchivedList() {
+    const box = $("archivedCollections");
+    if (!box) return;
+    try {
+      const r = await fetch("/api/collections?status=archived");
+      if (!r.ok) throw Error("Не удалось получить архив");
+      archivedCollectionData = await r.json();
+      renderArchivedCollections();
+    } catch (e) {
+      box.textContent = "Ошибка: " + e.message;
+    }
+  }
+  async function restoreCollection(id) {
+    if (!confirm("Восстановить подборку в основной список?")) return;
+    try {
+      const r = await fetch("/api/collections/" + encodeURIComponent(id) + "/restore", { method: "POST" }),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Ошибка восстановления");
+      await loadList();
+    } catch (e) {
+      alert("Не удалось восстановить подборку: " + e.message);
+    }
+  }
+  async function editCollection(id) {
+    try {
+      const r = await fetch("/api/collections/" + id),
+        c = await r.json();
+      if (!r.ok) throw Error(c.error);
+      editingId = id;
+      $("title").value = c.title;
+      await loadClientOptions(c.clientId || "");
+      collectionTemplate = c.template || "modern";
+      configureCollectionTemplateOptions(collectionTemplate, true);
+      offerSortMode = "";
+      if ($("offerSort")) $("offerSort").value = "";
+      offers = JSON.parse(JSON.stringify(c.offers || []));
+      offers.forEach((o) => {
+        if (!o.customImage) o.customImage = o.image || "";
+      });
+      $("formTitle").textContent = "Редактирование подборки";
+      $("create").hidden = true;
+      $("save").hidden = false;
+      setResult("");
+      drawOffers();
+      $("editor").scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (e) {
+      $("editor").hidden = false;
+      $("formTitle").textContent = "Не удалось открыть подборку";
+      setResult("Ошибка загрузки подборки: " + e.message);
+      console.error("[TourBoard] editCollection failed", e);
+    }
+  }
+  async function deleteCollection(id) {
+    if (!confirm("Удалить подборку? Клиентская ссылка перестанет работать.")) return;
+    try {
+      const r = await fetch("/api/collections/" + id, { method: "DELETE" }),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error);
+      if (editingId === id) resetForm();
+      loadList();
+    } catch (e) {
+      alert("Ошибка удаления: " + e.message);
+    }
+  }
+  async function submit(isUpdate) {
+    if (!offers.length) {
+      setResult("Добавьте хотя бы одно предложение.");
+      return;
+    }
+    if (
+      ["admin", "manager"].includes(currentUser.role) &&
+      $("collectionClientSelect") &&
+      !$("collectionClientSelect").value
+    ) {
+      setResult("Выберите клиента для этой подборки.");
+      return;
+    }
+    collectionTemplate = $("collectionTemplate").value || "";
+    if (!collectionTemplate) {
+      setResult("По текущему тарифу организации не доступен ни один шаблон подборки.");
+      return;
+    }
+    const payload = {
+      title: $("title").value.trim() || "Моя подборка",
+      template: collectionTemplate,
+      offers,
+      clientId: $("collectionClientSelect")?.value || ""
+    };
+    setResult("Сохраняем…");
+    try {
+      const url = isUpdate ? "/api/collections/" + editingId : "/api/collections";
+      const r = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        }),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Ошибка сервера");
+      editingId = d.id || editingId;
+      const link = location.origin + "/c/" + editingId;
+      $("formTitle").textContent = "Редактирование подборки";
+      $("create").hidden = true;
+      $("save").hidden = false;
+      setResult("Сохранено. Клиентская ссылка:", link);
+      loadList();
+    } catch (e) {
+      setResult("Не удалось сохранить: " + e.message);
+    }
+  }
+  configureCollectionTemplateOptions("modern");
+  collectionTemplate = $("collectionTemplate").value || "";
+  $("create").onclick = () => submit(false);
+  $("save").onclick = () => submit(true);
+  $("new").onclick = () => {
+    resetForm();
+    loadClientOptions();
+  };
+  $("startNewCollection").onclick = () => {
+    resetForm();
+    loadClientOptions();
+    activateCabinetTab("editor");
+    $("formTitle").textContent = "Новая подборка";
+  };
+  $("refresh").onclick = loadList;
+  $("archiveToggleButton").onclick = async () => {
+    await loadArchivedList();
+    $("activeCollectionsContent").hidden = true;
+    $("archivedPanel").hidden = false;
+    $("archiveToggleButton").hidden = true;
+  };
+  $("backToActiveCollections").onclick = () => {
+    $("archivedPanel").hidden = true;
+    $("activeCollectionsContent").hidden = false;
+    $("archiveToggleButton").hidden = false;
+  };
+  ["collectionDateFrom", "collectionDateTo", "collectionClientSearch", "collectionTitleSearch"].forEach((id) =>
+    $(id).addEventListener("input", () => {
+      collectionsPage = 1;
+      renderCollections();
+    })
+  );
+  $("clearCollectionFilters").onclick = () => {
+    ["collectionDateFrom", "collectionDateTo", "collectionClientSearch", "collectionTitleSearch"].forEach(
+      (id) => ($(id).value = "")
+    );
+    collectionsPage = 1;
+    renderCollections();
+  };
+  $("offerSort").onchange = () => {
+    offerSortMode = $("offerSort").value;
+    if (offerSortMode) sortOffersInPlace(offers, offerSortMode);
+    drawOffers();
+  };
+  $("addOffer").onclick = () => {
+    offers.push(blankOffer());
+    drawOffers();
+    document.querySelector(".offer-edit-card:last-child")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const editRoute = location.pathname.match(/^\/edit\/([^/]+)\/?$/);
+  const cabinetTabSections = [
+    "collectionsPanel",
+    "tariffPanel",
+    "managerSettings",
+    "organizationSettings",
+    "managersPanel",
+    "clientsPanel",
+    "organizationsPanel",
+    "creatorOrdersPanel",
+    "creatorOrderDetailPanel",
+    "tariffsPanel",
+    "creatorEventsPanel",
+    "databaseControlPanel",
+    "notificationReviewPanel",
+    "userCreationPanel",
+    "editor"
+  ];
+  function activateCabinetTab(id) {
+    if (id === "creatorEventsPanel" && currentUser.role !== "creator") return;
+    cabinetTabSections.forEach((sectionId) => {
+      const el = $(sectionId);
+      if (el) el.hidden = sectionId !== id;
+    });
+    if (currentUser.role === "admin") {
+      $("managerSettings").hidden = id !== "settingsPanel";
+      $("organizationSettings").hidden = id !== "settingsPanel";
+      const crmBox = $("crmSettingsSection");
+      if (crmBox) crmBox.hidden = !(id === "settingsPanel" && window.__tbCrmAdmin);
+      if (id === "settingsPanel" && window.__tbCrmAdmin && window.__tbLoadCrmSettings) window.__tbLoadCrmSettings();
+    }
+    document.querySelectorAll(".cabinet-tab").forEach((tab) => tab.classList.toggle("active", tab.dataset.tab === id));
+  }
+  document.querySelectorAll(".cabinet-tab").forEach((tab) =>
+    tab.addEventListener("click", () => {
+      if (tab.dataset.tab === "editor" && !editingId) {
+        if (!offers.length) offers.push(blankOffer());
+        drawOffers();
+      }
+      activateCabinetTab(tab.dataset.tab);
+      if (tab.dataset.tab === "managerSettings" || tab.dataset.tab === "settingsPanel") loadManagerSettings();
+      if (tab.dataset.tab === "managerSettings" && currentUser.role === "creator") loadCreatorNotificationSettings();
+      if (
+        (tab.dataset.tab === "organizationSettings" ||
+          tab.dataset.tab === "settingsPanel" ||
+          tab.dataset.tab === "tariffPanel") &&
+        currentUser.role === "admin"
+      )
+        loadOrgSettings();
+      if (tab.dataset.tab === "tariffPanel" && currentUser.role === "admin") {
+        loadAutoRenewalSettings();
+        loadTariffSwitchOptions();
+      }
+      if (tab.dataset.tab === "managersPanel" && currentUser.role === "admin") loadManagers();
+      if (tab.dataset.tab === "clientsPanel" && ["admin", "manager"].includes(currentUser.role)) loadClients();
+      if (tab.dataset.tab === "organizationsPanel" && currentUser.role === "creator") loadOrganizations();
+      if (tab.dataset.tab === "creatorOrdersPanel" && currentUser.role === "creator") loadCreatorOrders(1);
+      if (tab.dataset.tab === "tariffsPanel" && currentUser.role === "creator") loadTariffs();
+      if (tab.dataset.tab === "creatorEventsPanel" && currentUser.role === "creator") loadCreatorEvents(1);
+      if (tab.dataset.tab === "databaseControlPanel" && currentUser.role === "creator") loadDatabaseControl();
+      if (tab.dataset.tab === "notificationReviewPanel" && currentUser.role === "creator") loadNotificationReview();
+      if (tab.dataset.tab === "userCreationPanel" && currentUser.role === "creator") loadUsers();
+    })
+  );
+  if (editRoute) {
+    const id = decodeURIComponent(editRoute[1]);
+    $("editor").hidden = false;
+    document.querySelector(".hero").hidden = true;
+    $("cabinetTabs").hidden = true;
+    $("managerSettings").hidden = true;
+    $("collectionsPanel").hidden = true;
+    $("backToCabinet").hidden = false;
+    $("backToCabinetBottom").hidden = false;
+    document.querySelector("header p").textContent = "Редактирование подборки";
+    $("formTitle").textContent = "Загружаем подборку…";
+    $("new").hidden = true;
+    editCollection(id).then(() => {}); // load selected collection directly in this tab
+  } else if (currentUser.role === "creator") {
+    activateCabinetTab("organizationsPanel");
+    loadOrganizations();
+  } else {
+    activateCabinetTab("collectionsPanel");
+    loadList();
+    drawOffers();
+  }
+  // Version 0.10: manager contact settings
+  const settingKeys = ["name", "phone", "email", "telegram", "whatsapp", "max", "vk", "welcomeText"];
+  let managerPhotoData = "";
+  function showManagerPhoto(data) {
+    managerPhotoData = data || "";
+    const preview = $("managerPhotoPreview"),
+      img = $("managerPhotoPreviewImg"),
+      remove = $("removeManagerPhoto");
+    if (managerPhotoData) {
+      img.src = managerPhotoData;
+      preview.hidden = false;
+      remove.hidden = false;
+    } else {
+      img.removeAttribute("src");
+      preview.hidden = true;
+      remove.hidden = true;
+    }
+  }
+  $("managerPhotoFile").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      $("settingsResult").textContent = "Выберите файл изображения.";
+      e.target.value = "";
+      return;
+    }
+    try {
+      const source = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(Error("Не удалось прочитать файл"));
+        reader.readAsDataURL(file);
+      });
+      const img = await new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(Error("Не удалось открыть изображение"));
+        image.src = source;
+      });
+      const max = 500,
+        scale = Math.min(1, max / Math.max(img.width, img.height)),
+        canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      showManagerPhoto(canvas.toDataURL("image/jpeg", 0.82));
+      $("settingsResult").textContent = "Фото готово к сохранению. Не забудьте сохранить настройки.";
+    } catch (err) {
+      $("settingsResult").textContent = err.message;
+    }
+  });
+  $("removeManagerPhoto").addEventListener("click", () => {
+    showManagerPhoto("");
+    $("managerPhotoFile").value = "";
+    $("settingsResult").textContent = "Фото удалено. Сохраните настройки, чтобы применить изменение.";
+  });
+  const settingIds = {
+    name: "managerName",
+    phone: "managerPhone",
+    email: "managerEmail",
+    telegram: "managerTelegram",
+    whatsapp: "managerWhatsapp",
+    max: "managerMax",
+    vk: "managerVk",
+    welcomeText: "managerWelcomeText"
+  };
+  async function loadManagerSettings() {
+    try {
+      const r = await fetch("/api/settings"),
+        s = await r.json();
+      if (!r.ok) throw Error(s.error || "Не удалось загрузить настройки");
+      settingKeys.forEach((k) => ($(settingIds[k]).value = s[k] || ""));
+      const welcomeField = $("managerWelcomeText").closest(".welcome-text-field");
+      if (welcomeField) {
+        const hideWelcomeField = currentUser.role === "manager" && !s.allowManagerWelcomeText;
+        welcomeField.hidden = hideWelcomeField;
+        welcomeField.style.display = hideWelcomeField ? "none" : "";
+      }
+      $("managerWelcomeText").disabled = currentUser.role === "manager" && !s.allowManagerWelcomeText;
+      $("managerWelcomeText").title = $("managerWelcomeText").disabled
+        ? "Администратор организации запретил менять приветственный текст"
+        : "";
+      if (currentUser.role === "creator") $("creatorAccountUsername").value = currentUser.username;
+      document
+        .querySelectorAll(".manager-social-field")
+        .forEach((el) => (el.hidden = currentUser.role === "manager" && !s.allowManagerSocials));
+      showManagerPhoto(s.managerPhoto || "");
+    } catch (e) {
+      $("settingsResult").textContent = "Не удалось загрузить настройки: " + e.message;
+    }
+  }
+  $("settingsForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {};
+    settingKeys.forEach((k) => (payload[k] = $(settingIds[k]).value.trim()));
+    payload.managerPhoto = managerPhotoData;
+    const result = $("settingsResult");
+    result.textContent = "Сохраняем…";
+    try {
+      const r = await fetch("/api/settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        }),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Ошибка сохранения");
+      result.textContent = "Персональные настройки сохранены.";
+    } catch (err) {
+      result.textContent = "Не удалось сохранить: " + err.message;
+    }
+  });
 
-const vpsMonitorHistory={cpu:[],ram:[],disk:[]};
-let vpsMonitorTimer=null,vpsMonitorRequestInFlight=false;
-function vpsBytes(value){
- const bytes=Math.max(0,Number(value)||0);if(bytes>=1024**3)return (bytes/1024**3).toLocaleString("ru-RU",{maximumFractionDigits:2})+" ГБ";
- if(bytes>=1024**2)return (bytes/1024**2).toLocaleString("ru-RU",{maximumFractionDigits:0})+" МБ";
- return (bytes/1024).toLocaleString("ru-RU",{maximumFractionDigits:0})+" КБ";
-}
-function vpsSetMeter(id,percent){
- const value=Math.max(0,Math.min(100,Number(percent)||0)),el=$(id);if(!el)return;
- el.style.width=value+"%";el.classList.toggle("is-warning",value>=75&&value<90);el.classList.toggle("is-danger",value>=90);
-}
-function vpsSetCardState(id,percent){
- const el=$(id);if(!el)return;el.classList.toggle("is-warning",percent>=75&&percent<90);el.classList.toggle("is-danger",percent>=90);
-}
-function vpsRenderBars(id,values){
- const el=$(id);if(!el)return;
- const safe=values.slice(-24),max=Math.max(100,...safe);
- el.innerHTML=safe.map(value=>'<i style="height:'+Math.max(4,Math.min(100,(value/max)*100))+'%"></i>').join("");
-}
-function vpsSetService(id,label,status){
- const el=$(id);if(!el)return;
- const disabled=status==="disabled";
- el.textContent=label+" · "+(status==="online"?"работает":disabled?"отключена":"недоступен");
- el.classList.toggle("is-down",status!=="online"&&!disabled);
- el.classList.toggle("is-neutral",disabled);
-}
-async function loadVpsMonitor(){
- if(vpsMonitorRequestInFlight)return;vpsMonitorRequestInFlight=true;
- const status=$("vpsMonitorStatus"),result=$("vpsMonitorResult"),updated=$("vpsMonitorUpdated");
- try{
-  const response=await fetch("/api/creator/vps-monitor",{cache:"no-store"}),data=await response.json();if(!response.ok)throw Error(data.error||"Не удалось получить показатели VPS");
-  const cpu=Number(data.cpu?.percent)||0,ram=data.memory||{},disk=data.disk||{},swapTotal=Number(ram.swapTotalBytes)||0,swapUsed=Number(ram.swapUsedBytes)||0;
-  const ramPercent=Number(ram.totalBytes)?Number(ram.usedBytes)/Number(ram.totalBytes)*100:0,diskPercent=Number(disk.percent)||0,swapPercent=swapTotal?swapUsed/swapTotal*100:0;
-  $("vpsCpuValue").textContent=cpu.toLocaleString("ru-RU",{maximumFractionDigits:1})+"%";
-  $("vpsCpuCaption").textContent=(data.cpu?.cores?.length||3)+" виртуальных ядра";
-  $("vpsRamValue").textContent=vpsBytes(ram.usedBytes)+" / "+vpsBytes(ram.totalBytes);
-  $("vpsRamCaption").textContent="Загрузка "+ramPercent.toLocaleString("ru-RU",{maximumFractionDigits:1})+"% · доступно "+vpsBytes(ram.availableBytes);
-  $("vpsDiskValue").textContent=vpsBytes(disk.usedBytes)+" / "+vpsBytes(disk.totalBytes);
-  $("vpsDiskCaption").textContent="Свободно "+vpsBytes(disk.availableBytes)+" · "+diskPercent.toLocaleString("ru-RU",{maximumFractionDigits:1})+" занято";
-  $("vpsSwapValue").textContent=swapTotal?vpsBytes(swapUsed)+" / "+vpsBytes(swapTotal):"Не настроен";
-  $("vpsSwapCaption").textContent=swapTotal?"Использовано "+swapPercent.toLocaleString("ru-RU",{maximumFractionDigits:1})+"%":"Swap отсутствует";
-  $("vpsLoadCaption").textContent="Load average: "+(data.loadAverage||[]).map(value=>Number(value).toFixed(2)).join(" / ");
-  vpsSetMeter("vpsCpuMeter",cpu);vpsSetMeter("vpsRamMeter",ramPercent);vpsSetMeter("vpsDiskMeter",diskPercent);vpsSetMeter("vpsSwapMeter",swapPercent);
-  vpsSetCardState("vpsCpuCard",cpu);vpsSetCardState("vpsRamCard",ramPercent);vpsSetCardState("vpsDiskCard",diskPercent);vpsSetCardState("vpsSwapCard",swapPercent);
-  vpsMonitorHistory.cpu.push(cpu);vpsMonitorHistory.ram.push(ramPercent);vpsMonitorHistory.disk.push(diskPercent);
-  for(const key of Object.keys(vpsMonitorHistory))if(vpsMonitorHistory[key].length>24)vpsMonitorHistory[key].shift();
-  vpsRenderBars("vpsCpuHistory",vpsMonitorHistory.cpu);vpsRenderBars("vpsRamHistory",vpsMonitorHistory.ram);vpsRenderBars("vpsDiskHistory",vpsMonitorHistory.disk);
-  vpsSetService("vpsTourboardStatus","TourBoard",data.services?.tourboard);
-  vpsSetService("vpsPostgresStatus","PostgreSQL",data.services?.postgres);
-  vpsSetService("vpsNetdataStatus","Netdata",data.services?.netdata);
-  const anyDown=["tourboard","postgres"].some(key=>data.services?.[key]!=="online");
-  status.textContent=anyDown?"Есть проблема":"Сервер работает";status.className="vps-status-pill "+(anyDown?"is-warning":"is-online");
-  updated.textContent="Обновлено: "+new Date(data.generatedAt).toLocaleString("ru-RU")+" · uptime "+Math.floor(Number(data.uptimeSeconds||0)/86400)+" дн.";
-  result.hidden=true;
- }catch(error){
-  status.textContent="Нет данных";status.className="vps-status-pill is-down";
-  result.hidden=false;result.textContent=error.message;
- }finally{vpsMonitorRequestInFlight=false}
-}
-async function loadDatabaseControl(){
- loadVpsMonitor();
- if(!vpsMonitorTimer)vpsMonitorTimer=setInterval(()=>{if(!$("databaseControlPanel").hidden)loadVpsMonitor()},15000);
- const result=$("databaseControlResult"),updated=$("databaseControlUpdated");
- result.hidden=true;updated.textContent="Обновляем статистику…";
- try{
-  const r=await fetch("/api/database-control"),d=await r.json();if(!r.ok)throw Error(d.error||"Ошибка загрузки статистики");
-  const percent=d.limitMb>0?d.sizeMb/d.limitMb*100:0,shown=Math.min(100,percent),free=Math.max(0,d.limitMb-d.sizeMb);
-  $("databaseUsageRing").style.background=`conic-gradient(#1769e0 0 ${shown}%, #e8eef6 ${shown}% 100%)`;
-  $("databaseUsagePercent").textContent=percent.toFixed(1).replace(".",",")+"%";
-  $("databaseSizeValue").textContent=d.sizeMb.toLocaleString("ru-RU",{maximumFractionDigits:2})+" МБ";
-  $("databaseSizeCaption").textContent=percent>100?`Превышение лимита на ${(d.sizeMb-d.limitMb).toLocaleString("ru-RU",{maximumFractionDigits:2})} МБ · лимит 2048 МБ`:`Свободно ${free.toLocaleString("ru-RU",{maximumFractionDigits:2})} МБ из 2048 МБ`;
-  $("databaseCollectionsCount").textContent=Number(d.collections).toLocaleString("ru-RU");
-  $("databaseOrganizationsCount").textContent=Number(d.organizations).toLocaleString("ru-RU");
-  $("databaseUsersCount").textContent=Number(d.users).toLocaleString("ru-RU");
-  $("databaseEmailsCount").textContent=Number(d.emailSent).toLocaleString("ru-RU");
-  updated.textContent="Обновлено: "+new Date(d.generatedAt).toLocaleString("ru-RU");
- }catch(e){updated.textContent="";result.hidden=false;result.textContent="Не удалось загрузить статистику: "+e.message}
-}
-let notificationOrganizations=[];
-async function loadNotificationReview(){
- const box=$("notificationReviewList"),updated=$("notificationReviewUpdated"),organizationFilter=$("notificationOrganizationFilter"),suggestions=$("notificationOrganizationSuggestions");
- box.textContent="Загружаем историю уведомлений…";updated.textContent="";
- try{
-  const params=new URLSearchParams();
-  const dateFrom=$("notificationDateFrom").value,dateTo=$("notificationDateTo").value,organizationId=organizationFilter.dataset.organizationId||"";
-  if(dateFrom)params.set("dateFrom",dateFrom);if(dateTo)params.set("dateTo",dateTo);if(organizationId)params.set("organizationId",organizationId);
-  const r=await fetch("/api/notification-deliveries"+(params.toString()?"?"+params.toString():"")),data=await r.json();if(!r.ok)throw Error(data.error||"Ошибка загрузки");
-  const items=data.items||[];notificationOrganizations=data.organizations||[];
-  if(!items.length){box.innerHTML='<div class="empty">По выбранным фильтрам уведомлений не найдено.</div>';updated.textContent="Можно изменить период или выбрать другую организацию.";return}
-  const labels={"subscription_7":"За 7 дней","subscription_3":"За 3 дня","subscription_1":"За 1 день","subscription_today":"В день окончания","subscription_expired":"После окончания","free_access_7":"Бесплатный доступ · за 7 дней","free_access_1":"Бесплатный доступ · за 1 день","free_access_today":"Бесплатный доступ · в день окончания","free_access_expired":"Бесплатный доступ · окончание","free_access_terminated":"Бесплатный доступ · досрочное прекращение","creator_event_paid_period_ended":"Окончание оплаченного периода","creator_event_access_suspended":"Приостановка доступа","creator_event_payment_failed":"Неудачная оплата","creator_event_paid_access_terminated":"Досрочное прекращение доступа","creator_event_paid_access_restored":"Восстановление доступа","creator_event_organization_deleted":"Удаление организации"};
-  const statuses={pending:"В очереди",sending:"Отправляется",sent:"Отправлено",failed:"Ошибка отправки",cancelled:"Отменено",skipped:"Пропущено",unknown:"Требует проверки"};
-  box.innerHTML=items.map(item=>{
-   const label=labels[item.notification_type]||item.payload?.subject||item.notification_type||"Уведомление",status=item.status||"unknown",date=item.sent_at||item.updated_at||item.scheduled_for,when=date?new Date(date).toLocaleString("ru-RU"):"—",subject=item.payload?.subject||"",actions=status==="unknown"?'<div class="actions"><button type="button" class="secondary" data-notification-action="confirm_sent" data-notification-id="'+esc(item.id)+'">Подтвердить отправку</button><button type="button" data-notification-action="retry" data-notification-id="'+esc(item.id)+'">Повторить отправку</button></div>':"",error=item.last_error?'<div class="meta">Подробности: '+esc(item.last_error)+'</div>':"";
-   return '<article class="organization-row"><div><h4>'+esc(item.organizationName||"Системное уведомление")+'</h4><div class="meta">'+esc(label)+' · '+esc(item.recipient||"")+'</div>'+(subject&&subject!==label?'<div>'+esc(subject)+'</div>':"")+'<div class="meta">'+esc(statuses[status]||status)+' · '+esc(when)+' · Попыток: '+Number(item.attempts||0)+'</div>'+error+actions+'</div></article>';
-  }).join("");
-  updated.textContent="Показаны "+items.length+" уведомлений (не более 100). Неопределённый результат требует проверки почтового ящика перед повторной отправкой.";
- }catch(e){box.textContent="Не удалось загрузить историю уведомлений: "+e.message}
-}
-$("refreshNotificationReview").addEventListener("click",loadNotificationReview);
-$("applyNotificationFilters").addEventListener("click",()=>{
- const from=$("notificationDateFrom").value,to=$("notificationDateTo").value;
- if(from&&to&&from>to){$("notificationReviewUpdated").textContent="Дата начала периода не может быть позже даты окончания.";return}
- loadNotificationReview();
-});
-$("resetNotificationFilters").addEventListener("click",()=>{
- $("notificationDateFrom").value="";$("notificationDateTo").value="";$("notificationOrganizationFilter").value="";$("notificationOrganizationFilter").dataset.organizationId="";$("notificationOrganizationSuggestions").hidden=true;loadNotificationReview();
-});
-$("notificationOrganizationFilter").addEventListener("input",event=>{
- const input=event.currentTarget;input.dataset.organizationId="";const query=input.value.trim().toLocaleLowerCase("ru");
- if(!query){$("notificationOrganizationSuggestions").hidden=true;$("notificationOrganizationSuggestions").innerHTML="";return}
- const matches=notificationOrganizations.filter(item=>item.name.toLocaleLowerCase("ru").includes(query)).slice(0,8),list=$("notificationOrganizationSuggestions");
- list.innerHTML=matches.map(item=>'<button type="button" class="notification-organization-option" data-organization-id="'+esc(item.id)+'" data-organization-name="'+esc(item.name)+'">'+esc(item.name)+'</button>').join("");
- list.hidden=!matches.length;
-});
-$("notificationOrganizationSuggestions").addEventListener("click",event=>{
- const option=event.target.closest("[data-organization-id]");if(!option)return;
- const input=$("notificationOrganizationFilter");input.value=option.dataset.organizationName;input.dataset.organizationId=option.dataset.organizationId;$("notificationOrganizationSuggestions").hidden=true;
-});
-$("notificationOrganizationFilter").addEventListener("keydown",event=>{
- if(event.key==="Escape")$("notificationOrganizationSuggestions").hidden=true;
- if(event.key==="Enter"){
-  const first=$("notificationOrganizationSuggestions").querySelector("[data-organization-id]");
-  if(first){event.preventDefault();first.click()}
- }
-});
-$("notificationReviewList").addEventListener("click",async event=>{
- const button=event.target.closest("[data-notification-action]");if(!button)return;
- const action=button.dataset.notificationAction;
- const warning=action==="retry"?"Результат предыдущей отправки неизвестен. Письмо могло быть доставлено. Повтор может привести к дубликату. Всё равно поставить его в очередь?":"Подтвердить, что письмо было доставлено?";
- if(!confirm(warning))return;
- button.disabled=true;
- try{const r=await fetch("/api/notification-deliveries/"+encodeURIComponent(button.dataset.notificationId)+"/resolve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action})}),data=await r.json();if(!r.ok)throw Error(data.error||"Ошибка");await loadNotificationReview();await refreshNotificationBell();}
- catch(e){alert("Не удалось обработать уведомление: "+e.message);button.disabled=false}
-});
-$("refreshDatabaseControl").addEventListener("click",loadDatabaseControl);
+  async function loadCreatorNotificationSettings() {
+    const result = $("creatorNotificationSettingsResult");
+    if (result) result.textContent = "Загружаем настройки…";
+    try {
+      const r = await fetch("/api/creator/notification-settings"),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Не удалось загрузить настройки");
+      $("creatorNotificationEmail").value = d.email || "";
+      $("creatorNotifyPaidPeriodEnded").checked = d.paidPeriodEnded !== false;
+      $("creatorNotifyPaymentFailed").checked = d.paymentFailed !== false;
+      $("creatorNotifyNewOrganization").checked = d.newOrganization !== false;
+      $("creatorNotifyNewOrder").checked = d.newOrder !== false;
+      $("creatorNotifyPaymentReceived").checked = d.paymentReceived !== false;
+      if (result) result.textContent = "";
+    } catch (error) {
+      if (result) result.textContent = "Не удалось загрузить настройки: " + error.message;
+    }
+  }
+  $("creatorNotificationSettingsForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const result = $("creatorNotificationSettingsResult");
+    result.textContent = "Сохраняем…";
+    try {
+      const payload = {
+        email: $("creatorNotificationEmail").value.trim(),
+        paidPeriodEnded: $("creatorNotifyPaidPeriodEnded").checked,
+        paymentFailed: $("creatorNotifyPaymentFailed").checked,
+        newOrganization: $("creatorNotifyNewOrganization").checked,
+        newOrder: $("creatorNotifyNewOrder").checked,
+        paymentReceived: $("creatorNotifyPaymentReceived").checked
+      };
+      const r = await fetch("/api/creator/notification-settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        }),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Не удалось сохранить настройки");
+      result.textContent = "Настройки уведомлений сохранены.";
+    } catch (error) {
+      result.textContent = "Ошибка: " + error.message;
+    }
+  });
+  $("creatorAccountForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget),
+      result = $("creatorAccountResult");
+    result.textContent = "Сохраняем…";
+    try {
+      const r = await fetch("/api/account", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            username: f.get("username"),
+            currentPassword: f.get("currentPassword"),
+            newPassword: f.get("newPassword")
+          })
+        }),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Не удалось изменить учётную запись");
+      currentUser.username = d.user.username;
+      result.textContent = "Логин и пароль обновлены.";
+      e.currentTarget.elements.currentPassword.value = "";
+      e.currentTarget.elements.newPassword.value = "";
+    } catch (err) {
+      result.textContent = "Ошибка: " + err.message;
+    }
+  });
+  $("passwordChangeForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget,
+      f = new FormData(form),
+      currentPassword = String(f.get("currentPassword") || ""),
+      newPassword = String(f.get("newPassword") || ""),
+      confirmPassword = String(f.get("confirmPassword") || ""),
+      result = $("passwordChangeResult");
+    result.textContent = "";
+    if (newPassword !== confirmPassword) {
+      result.textContent = "Новые пароли не совпадают.";
+      return;
+    }
+    if (newPassword.length < 10 || newPassword.length > 200) {
+      result.textContent = "Новый пароль должен содержать от 10 до 200 символов.";
+      return;
+    }
+    result.textContent = "Изменяем пароль…";
+    try {
+      const r = await fetch("/api/account/password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ currentPassword, newPassword, confirmPassword })
+        }),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Не удалось изменить пароль");
+      result.textContent = "Пароль успешно изменён.";
+      form.reset();
+    } catch (err) {
+      result.textContent = "Ошибка: " + err.message;
+    }
+  });
+  const orgKeys = [
+    "companyName",
+    "logo",
+    "phone",
+    "email",
+    "telegram",
+    "whatsapp",
+    "max",
+    "vk",
+    "address",
+    "website",
+    "welcomeText",
+    "timeZone"
+  ];
+  const orgIds = {
+    companyName: "orgName",
+    logo: "orgLogo",
+    phone: "orgPhone",
+    email: "orgEmail",
+    telegram: "orgTelegram",
+    whatsapp: "orgWhatsapp",
+    max: "orgMax",
+    vk: "orgVk",
+    address: "orgAddress",
+    website: "orgWebsite",
+    welcomeText: "orgWelcomeText",
+    timeZone: "orgTimeZone"
+  };
+  function renderOrganizationUserUsage(usage = {}) {
+    const box = $("orgUserUsage");
+    if (!box) return;
+    const count = Number(usage.userCount) || 0,
+      limit = usage.userLimit,
+      unlimited = usage.unlimited === true || limit === null || limit === undefined;
+    const percent = unlimited ? 0 : Math.min(100, limit > 0 ? (count / limit) * 100 : 100);
+    box.className =
+      "organization-user-usage" +
+      (usage.overLimit || (!unlimited && count >= limit) ? " is-limit" : "") +
+      (unlimited ? " is-unlimited" : "");
+    box.innerHTML = unlimited
+      ? `<div class="organization-user-usage-heading"><strong>Доступное количество пользователей</strong><span>${count} пользователей · без ограничений</span></div><p>Для организации не установлен лимит пользователей.</p>`
+      : `<div class="organization-user-usage-heading"><strong>Доступное количество пользователей</strong><span><b>${count}</b> из <b>${limit}</b></span></div><div class="organization-user-usage-track"><span style="width:${percent}%"></span></div><p>${usage.overLimit ? `Текущее количество пользователей превышает установленный лимит. Новых пользователей добавить нельзя.` : count >= limit ? `Лимит достигнут. Для добавления пользователей обратитесь к Создателю.` : percent >= 80 ? `Использовано ${Math.round(percent)}% лимита. Осталось мест: ${limit - count}.` : `Можно добавить ещё ${limit - count} ${limit - count === 1 ? "пользователя" : "пользователей"}.`}</p>`;
+  }
+  async function loadOrgSettings() {
+    try {
+      const r = await fetch("/api/organization"),
+        s = await r.json();
+      if (!r.ok) throw Error(s.error);
+      orgKeys.forEach((k) => ($(orgIds[k]).value = s[k] || ""));
+      $("allowManagerSocials").checked = !!s.allowManagerSocials;
+      $("emailCollectionBcc").checked = !!s.emailCollectionBcc;
+      $("allowManagerWelcomeText").checked = !!s.allowManagerWelcomeText;
+      renderOrganizationUserUsage(s.userUsage);
+    } catch (e) {
+      $("orgResult").textContent = "Не удалось загрузить: " + e.message;
+    }
+  }
 
-const tariffTemplates=[["detailed","Универсальный"],["simple","Строгий"],["cards-scroll","Карточки с прокруткой"],["modern","Современный"],["travel","Морской бриз"],["journal","Журнал"],["premium","Премиум"]];
-let tariffsCache=[];
-function resetTariffForm(clearResult=true){
- const form=$("tariffForm");form.reset();form.elements.id.value="";form.elements.userLimit.value="2";form.elements.analyticsLevel.value="basic";for(const period of [1,3,6,12])form.elements["price"+period].value="0";
- $("saveTariffButton").textContent="Создать тариф";$("cancelTariffEdit").hidden=true;if(clearResult)$("tariffFormResult").textContent="";
-}
-function renderTariffs(){
- const box=$("tariffList");
- if(!tariffsCache.length){box.innerHTML='<div class="empty-state">Тарифов пока нет. Создайте первый тариф с помощью формы выше.</div>';return}
- box.innerHTML=tariffsCache.map(t=>{
-  const templateLabels=(t.availableTemplates||[]).map(key=>tariffTemplates.find(x=>x[0]===key)?.[1]||key);
-  return `<article class="tariff-row ${t.status==="archived"?"tariff-row-archived":""}">
-   <div class="tariff-row-main"><div class="tariff-row-heading"><h4>${esc(t.name)}</h4><span class="tariff-status ${t.status==="archived"?"archived":"active"}">${t.status==="archived"?"Архивный":"Активный"}</span></div>
-    <div class="meta">Стоимость: ${[1,3,6,12].map(period=>period+" мес. — "+Number((t.periodPrices||{})[String(period)]||0).toLocaleString("ru-RU")+" ₽").join(" · ")} · Пользователей: до ${Number(t.userLimit).toLocaleString("ru-RU")} · ${t.analyticsLevel==="advanced"?"Расширенная аналитика":"Базовая аналитика"} · ${t.crmEnabled?"CRM включена":"Без CRM"}</div>
-    <div class="meta">Шаблоны: ${templateLabels.length?templateLabels.map(esc).join(", "):"не выбраны"}</div>
-    <div class="meta">${t.publishOnSite?"Предусмотрена публикация на сайте":"Не публиковать на сайте"}</div>
-   </div><div class="tariff-row-actions"><button type="button" class="secondary" data-tariff-edit="${esc(t.id)}">Редактировать</button>${t.status==="active"?`<button type="button" class="danger" data-tariff-archive="${esc(t.id)}">В архив</button>`:`<button type="button" data-tariff-restore="${esc(t.id)}">Восстановить</button>`}</div>
+  let tariffSwitchData = null,
+    selectedTariffId = "";
+  function formatTariffPrice(value) {
+    return Number(value || 0).toLocaleString("ru-RU") + " ₽";
+  }
+  function renderTariffSwitchOptions() {
+    const box = $("tariffSwitchOptions"),
+      current = $("tariffSwitchCurrent"),
+      button = $("createTariffChangeOrder");
+    if (!box || !tariffSwitchData) return;
+    const data = tariffSwitchData,
+      period = Number(data.periodMonths || 1),
+      currentTariff = data.currentTariff;
+    current.textContent = currentTariff
+      ? "Текущий тариф: " +
+        currentTariff.name +
+        " · период оплаты: " +
+        period +
+        " " +
+        (period === 1 ? "месяц" : period < 5 ? "месяца" : "месяцев")
+      : "Текущий тариф не определён.";
+    const options = data.tariffs.filter((t) => t.id !== data.currentTariffId);
+    if (!options.length) {
+      box.innerHTML = '<p class="settings-hint">Других доступных тарифов пока нет.</p>';
+      button.disabled = true;
+      return;
+    }
+    box.innerHTML = options
+      .map((t) => {
+        const price = Number(t.periodPrices?.[String(period)] || 0),
+          limit = Number(t.userLimit) || 0,
+          templates = Array.isArray(t.availableTemplates) ? t.availableTemplates.length : 0;
+        return (
+          '<label class="tariff-switch-option' +
+          (selectedTariffId === t.id ? " selected" : "") +
+          '"><input type="radio" name="organizationTariffChoice" value="' +
+          String(t.id).replace(
+            /["&<>']/g,
+            (c) => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;", "'": "&#39;" })[c]
+          ) +
+          '" ' +
+          (selectedTariffId === t.id ? "checked" : "") +
+          '><span class="tariff-switch-option-copy"><strong>' +
+          String(t.name).replace(
+            /[&<>"']/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
+          ) +
+          "</strong><small>" +
+          limit.toLocaleString("ru-RU") +
+          " пользователей · " +
+          templates +
+          " шаблонов · " +
+          (t.analyticsLevel === "advanced" ? "расширенная аналитика" : "базовая аналитика") +
+          "</small></span><b>" +
+          formatTariffPrice(price) +
+          " <small>/ " +
+          period +
+          " мес.</small></b></label>"
+        );
+      })
+      .join("");
+    box.querySelectorAll('input[name="organizationTariffChoice"]').forEach((input) =>
+      input.addEventListener("change", () => {
+        selectedTariffId = input.value;
+        renderTariffSwitchOptions();
+      })
+    );
+    button.disabled = !selectedTariffId || !!data.pendingOrder || !!data.scheduledChange;
+    if (data.pendingOrder) {
+      button.disabled = true;
+      button.textContent = "Заказ уже создан";
+    } else if (data.scheduledChange) {
+      button.disabled = true;
+      button.textContent = "Изменение запланировано";
+    } else button.textContent = "Создать заказ";
+    const pending = $("tariffSwitchPending");
+    if (data.pendingOrder) {
+      pending.hidden = false;
+      pending.innerHTML =
+        "<strong>Заказ №" +
+        String(data.pendingOrder.id).replace(/[&<>"']/g, "") +
+        "</strong><p>Тариф: " +
+        String(data.pendingOrder.tariffName || "Выбранный тариф").replace(/[&<>"']/g, "") +
+        " · " +
+        formatTariffPrice(data.pendingOrder.amount) +
+        " · " +
+        data.pendingOrder.periodMonths +
+        ' мес.</p><p>Статус: ожидает оплаты.</p><button type="button" class="secondary" data-pay-order="' +
+        String(data.pendingOrder.id).replace(/[^a-zA-Z0-9_-]/g, "") +
+        '">Оплатить</button>';
+      const payButton = pending.querySelector("[data-pay-order]");
+      payButton?.addEventListener("click", async () => {
+        payButton.disabled = true;
+        payButton.textContent = "Открываем оплату…";
+        try {
+          const response = await fetch(
+              "/api/organization/orders/" + encodeURIComponent(data.pendingOrder.id) + "/payment",
+              { method: "POST", headers: { Accept: "application/json" } }
+            ),
+            payment = await response.json();
+          if (!response.ok) throw Error(payment.error || "Не удалось начать оплату");
+          location.assign(payment.paymentUrl);
+        } catch (error) {
+          payButton.disabled = false;
+          payButton.textContent = "Повторить оплату";
+          $("tariffSwitchResult").textContent = error.message;
+        }
+      });
+    } else {
+      pending.hidden = true;
+      pending.innerHTML = "";
+    }
+    if (data.scheduledChange) {
+      const scheduled = data.tariffs.find((t) => t.id === data.scheduledChange.tariffId);
+      current.textContent +=
+        " Запланировано изменение на тариф «" +
+        (scheduled?.name || "") +
+        "» с " +
+        new Date(data.scheduledChange.effectiveAt).toLocaleDateString("ru-RU") +
+        ".";
+    }
+  }
+  async function loadTariffSwitchOptions() {
+    const box = $("tariffSwitchOptions");
+    if (!box) return;
+    try {
+      const r = await fetch("/api/organization/tariff-change"),
+        data = await r.json();
+      if (!r.ok) throw Error(data.error);
+      tariffSwitchData = data;
+      selectedTariffId = "";
+      renderTariffSwitchOptions();
+      if (data.pendingOrder) {
+        $("tariffSwitchResult").textContent = "У вас есть незавершённый заказ на смену тарифа.";
+      }
+    } catch (error) {
+      box.textContent = "Не удалось загрузить тарифы: " + error.message;
+    }
+  }
+  $("createTariffChangeOrder").addEventListener("click", async () => {
+    const result = $("tariffSwitchResult"),
+      button = $("createTariffChangeOrder");
+    if (!selectedTariffId || button.disabled) return;
+    button.disabled = true;
+    result.textContent = "Создаём заказ…";
+    try {
+      const r = await fetch("/api/organization/tariff-change", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tariffId: selectedTariffId })
+        }),
+        data = await r.json();
+      if (!r.ok) throw Error(data.error);
+      if (data.mode === "immediate_free") {
+        result.textContent = "Тариф изменён на «" + data.tariffName + "».";
+        await loadTariffSwitchOptions();
+        return;
+      }
+      result.textContent =
+        "Заказ №" +
+        data.orderId +
+        " создан на сумму " +
+        formatTariffPrice(data.amount) +
+        ". Нажмите «Оплатить», чтобы перейти к форме Т-Банка.";
+      await loadTariffSwitchOptions();
+    } catch (error) {
+      result.textContent = "Не удалось создать заказ: " + error.message;
+      button.disabled = false;
+    }
+  });
+  async function loadAutoRenewalSettings() {
+    const status = $("autoRenewStatus");
+    if (!status) return;
+    try {
+      const period = Number($("autoRenewPeriod").value || 1),
+        r = await fetch("/api/organization/auto-renew?periodMonths=" + period),
+        data = await r.json();
+      if (!r.ok) throw Error(data.error);
+      $("autoRenewPrice").textContent = Number(data.currentPrice || 0).toLocaleString("ru-RU") + " ₽";
+      $("autoRenewDate").textContent = data.nextChargeAt ? new Date(data.nextChargeAt).toLocaleString("ru-RU") : "—";
+      $("autoRenewConsent").checked = !!data.enabled;
+      $("autoRenewConsent").disabled = !!data.enabled;
+      $("autoRenewPeriod").disabled = !!data.enabled;
+      $("saveAutoRenew").hidden = !!data.enabled;
+      $("disableAutoRenew").hidden = !data.enabled;
+      status.textContent = data.enabled
+        ? data.status === "awaiting_payment"
+          ? "Автопродление включено. Заказ продления подготовлен и ожидает подключения оплаты."
+          : "Автопродление включено. Следующая дата продления: " +
+            (data.nextChargeAt ? new Date(data.nextChargeAt).toLocaleString("ru-RU") : "дата окончания доступа") +
+            "."
+        : "Автопродление выключено. Без вашего согласия повторные заказы не создаются.";
+    } catch (error) {
+      status.textContent = "Не удалось загрузить настройки: " + error.message;
+    }
+  }
+  $("autoRenewPeriod").addEventListener("change", loadAutoRenewalSettings);
+  $("saveAutoRenew").addEventListener("click", async () => {
+    const result = $("autoRenewResult");
+    if (!$("autoRenewConsent").checked) {
+      result.textContent = "Для включения необходимо подтвердить согласие.";
+      return;
+    }
+    result.textContent = "Сохраняем согласие…";
+    try {
+      const r = await fetch("/api/organization/auto-renew", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled: true, periodMonths: Number($("autoRenewPeriod").value) })
+        }),
+        data = await r.json();
+      if (!r.ok) throw Error(data.error);
+      result.textContent = data.message || "Автопродление включено.";
+      await loadAutoRenewalSettings();
+    } catch (error) {
+      result.textContent = "Не удалось включить автопродление: " + error.message;
+    }
+  });
+  $("disableAutoRenew").addEventListener("click", async () => {
+    const result = $("autoRenewResult");
+    if (!confirm("Отключить автопродление? Уже оплаченный период сохранится.")) return;
+    result.textContent = "Отключаем…";
+    try {
+      const r = await fetch("/api/organization/auto-renew", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled: false })
+        }),
+        data = await r.json();
+      if (!r.ok) throw Error(data.error);
+      result.textContent = data.message || "Автопродление отключено.";
+      await loadAutoRenewalSettings();
+    } catch (error) {
+      result.textContent = "Не удалось отключить автопродление: " + error.message;
+    }
+  });
+
+  $("orgSettingsForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {};
+    orgKeys.forEach((k) => (payload[k] = $(orgIds[k]).value.trim()));
+    payload.allowManagerSocials = $("allowManagerSocials").checked;
+    payload.emailCollectionBcc = $("emailCollectionBcc").checked;
+    payload.allowManagerWelcomeText = $("allowManagerWelcomeText").checked;
+    const result = $("orgResult");
+    result.textContent = "Сохраняем…";
+    try {
+      const r = await fetch("/api/organization", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        }),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error);
+      result.textContent = "Настройки организации сохранены.";
+    } catch (err) {
+      result.textContent = "Не удалось сохранить: " + err.message;
+    }
+  });
+
+  function renderClients() {
+    const box = $("clientList"),
+      q = $("clientSearch").value.trim().toLowerCase(),
+      list = clientData.filter((c) => [c.name, c.phone, c.email].join(" ").toLowerCase().includes(q));
+    if (!list.length) {
+      box.innerHTML = clientData.length
+        ? '<div class="empty-state">Клиенты по запросу не найдены.</div>'
+        : '<div class="empty-state">Клиентов пока нет. Нажмите «Создать», чтобы добавить первого.</div>';
+      return;
+    }
+    box.innerHTML = list
+      .map(
+        (c) =>
+          `<div class="client-row"><div class="client-row-info"><h4>${esc(c.name || "Клиент без имени")}</h4><div class="client-contacts">${c.phone ? `<span>Телефон: ${esc(c.phone)}</span>` : ""}${c.email ? `<span>Email: ${esc(c.email)}</span>` : ""}</div></div><div class="client-row-actions"><small>${new Date(c.createdAt).toLocaleDateString("ru-RU")}</small><button type="button" class="secondary client-edit-button" data-client-edit="${esc(c.id)}">Изменить</button><button type="button" class="danger client-delete-button" data-client-delete="${esc(c.id)}">Удалить</button></div></div>`
+      )
+      .join("");
+  }
+  async function deleteClient(clientId) {
+    const client = clientData.find((c) => c.id === clientId);
+    if (!client) return;
+    const label = client.name || client.phone || client.email || "этого клиента";
+    if (!confirm("Удалить клиента «" + label + "»? Связанные подборки останутся, но будут отвязаны от клиента."))
+      return;
+    try {
+      const r = await fetch("/api/clients/" + encodeURIComponent(clientId), { method: "DELETE" }),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Не удалось удалить клиента");
+      await loadClients();
+      await loadClientOptions();
+    } catch (e) {
+      alert("Ошибка удаления клиента: " + e.message);
+    }
+  }
+  function openClientEdit(clientId) {
+    const client = clientData.find((c) => c.id === clientId);
+    if (!client) return;
+    const modal = $("clientEditModal"),
+      form = $("clientEditForm");
+    form.elements.clientId.value = client.id;
+    form.elements.name.value = client.name || "";
+    form.elements.email.value = client.email || "";
+    form.elements.phone.value = client.phone || "";
+    $("clientEditResult").textContent = "";
+    modal.hidden = false;
+    document.body.classList.add("modal-open");
+    form.elements.name.focus();
+  }
+  function closeClientEdit() {
+    $("clientEditModal").hidden = true;
+    document.body.classList.remove("modal-open");
+    $("clientEditForm").reset();
+    $("clientEditResult").textContent = "";
+  }
+  $("clientList").addEventListener("click", (e) => {
+    const deleteButton = e.target.closest("[data-client-delete]");
+    if (deleteButton) {
+      deleteClient(deleteButton.dataset.clientDelete);
+      return;
+    }
+    const button = e.target.closest("[data-client-edit]");
+    if (button) openClientEdit(button.dataset.clientEdit);
+  });
+  $("clientEditClose").addEventListener("click", closeClientEdit);
+  $("clientEditCancel").addEventListener("click", closeClientEdit);
+  $("clientEditModal").addEventListener("click", (e) => {
+    if (e.target === $("clientEditModal")) closeClientEdit();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("clientEditModal").hidden) closeClientEdit();
+  });
+  $("clientEditForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget,
+      data = new FormData(form),
+      id = String(data.get("clientId") || ""),
+      result = $("clientEditResult"),
+      payload = { name: data.get("name"), email: data.get("email"), phone: data.get("phone") };
+    if (!Object.values(payload).some((v) => String(v || "").trim())) {
+      result.textContent = "Заполните хотя бы одно поле.";
+      return;
+    }
+    const save = $("clientEditSave");
+    save.disabled = true;
+    result.textContent = "Сохраняем…";
+    try {
+      const r = await fetch("/api/clients/" + encodeURIComponent(id), {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        }),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Не удалось сохранить клиента");
+      result.textContent = "Изменения сохранены.";
+      await loadClients();
+      await loadClientOptions();
+      setTimeout(closeClientEdit, 350);
+    } catch (err) {
+      result.textContent = err.message;
+    } finally {
+      save.disabled = false;
+    }
+  });
+  async function loadClientOptions(selected = "") {
+    const select = $("collectionClientSelect");
+    if (!select || !["admin", "manager"].includes(currentUser.role)) return;
+    try {
+      const r = await fetch("/api/clients"),
+        data = await r.json();
+      if (!r.ok) throw Error(data.error || "Не удалось загрузить клиентов");
+      select.innerHTML =
+        '<option value="">Клиент не выбран</option>' +
+        data
+          .map(
+            (c) =>
+              `<option value="${esc(c.id)}">${esc(c.name || "Клиент без имени")}${c.phone ? " · " + esc(c.phone) : ""}${c.email ? " · " + esc(c.email) : ""}</option>`
+          )
+          .join("");
+      select.value = selected || "";
+    } catch (e) {
+      select.innerHTML = '<option value="">Не удалось загрузить клиентов</option>';
+    }
+  }
+  async function loadClients() {
+    const box = $("clientList");
+    if (!box) return;
+    box.textContent = "Загружаем клиентов…";
+    try {
+      const r = await fetch("/api/clients"),
+        data = await r.json();
+      if (!r.ok) throw Error(data.error || "Не удалось загрузить клиентов");
+      clientData = data;
+      renderClients();
+    } catch (e) {
+      box.textContent = "Ошибка: " + e.message;
+    }
+  }
+  $("clientSearch").addEventListener("input", renderClients);
+  $("createClientButton").addEventListener("click", () => {
+    $("clientCreateForm").hidden = false;
+    $("clientCreateForm").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    $("clientCreateForm").elements.name.focus();
+  });
+  $("cancelClientCreate").addEventListener("click", () => {
+    $("clientCreateForm").reset();
+    $("clientCreateForm").hidden = true;
+    $("clientCreateResult").textContent = "";
+  });
+  $("clientCreateForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget,
+      data = new FormData(form),
+      result = $("clientCreateResult"),
+      payload = { name: data.get("name"), phone: data.get("phone"), email: data.get("email") };
+    if (!Object.values(payload).some((v) => String(v || "").trim())) {
+      result.textContent = "Заполните хотя бы одно поле.";
+      return;
+    }
+    result.textContent = "Сохраняем…";
+    try {
+      const r = await fetch("/api/clients", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        }),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Не удалось сохранить клиента");
+      result.textContent = "Клиент сохранён.";
+      form.reset();
+      await loadClients();
+      await loadClientOptions();
+    } catch (err) {
+      result.textContent = err.message;
+    }
+  });
+
+  async function loadManagers() {
+    const box = $("managerList");
+    box.textContent = "Загружаем список…";
+    try {
+      const r = await fetch("/api/managers"),
+        list = await r.json();
+      if (!r.ok) throw Error(list.error || "Ошибка загрузки");
+      if (!list.length) {
+        box.innerHTML = '<div class="empty">Менеджеры ещё не созданы.</div>';
+        return;
+      }
+      box.innerHTML = list
+        .map(
+          (m) =>
+            `<div class="manager-account-row"><div><strong>${esc(m.name || m.username)}</strong><small>Логин: ${esc(m.username)} · ID менеджера: ${esc(m.managerId)} · ID пользователя: ${esc(m.id)}</small><small>Создан: ${new Date(m.createdAt).toLocaleString("ru-RU")}</small></div><div class="manager-account-actions"><span class="meta">Привязан к администратору</span><button type="button" class="secondary manager-delete-button" data-manager-id="${esc(m.id)}" data-manager-name="${esc(m.name || m.username)}">Удалить</button></div></div>`
+        )
+        .join("");
+    } catch (e) {
+      box.textContent = "Не удалось загрузить менеджеров: " + e.message;
+    }
+  }
+  $("managerList").addEventListener("click", async (e) => {
+    const button = e.target.closest(".manager-delete-button");
+    if (!button) return;
+    const managerName = button.dataset.managerName || "этого менеджера";
+    if (!confirm(`Удалить менеджера «${managerName}»? Его подборки будут переданы вам и останутся доступными.`)) return;
+    button.disabled = true;
+    button.textContent = "Удаляем…";
+    try {
+      const r = await fetch("/api/managers/" + encodeURIComponent(button.dataset.managerId), { method: "DELETE" }),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Не удалось удалить менеджера");
+      await loadManagers();
+    } catch (err) {
+      button.disabled = false;
+      button.textContent = "Удалить";
+      alert("Ошибка: " + err.message);
+    }
+  });
+  $("refreshManagers").addEventListener("click", loadManagers);
+  $("managerCreateForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget),
+      result = $("managerCreateResult");
+    result.textContent = "Создаём менеджера…";
+    try {
+      const r = await fetch("/api/managers", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: f.get("name"), username: f.get("username"), password: f.get("password") })
+        }),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Не удалось создать менеджера");
+      result.textContent = `Менеджер создан. Уникальный ID: ${d.user.managerId}`;
+      e.currentTarget.reset();
+      loadManagers();
+    } catch (err) {
+      result.textContent = "Ошибка: " + err.message;
+    }
+  });
+
+  const userRoleSelect = $("newUserRole");
+  function syncNewUserRole() {
+    const manager = userRoleSelect.value === "manager";
+    $("newUserCompanyField").hidden = manager;
+    $("newUserTariffField").hidden = manager;
+    $("newUserExpiryField").hidden = manager;
+    $("newUserPeriodField").hidden = manager;
+    $("newUserTimeZoneField").hidden = manager;
+    $("newUserAdminField").hidden = !manager;
+    $("userCreateForm").elements.companyName.required = !manager;
+    $("userCreateForm").elements.tariffId.required = !manager;
+    $("userCreateForm").elements.periodMonths.required = !manager;
+    $("userCreateForm").elements.adminId.required = manager;
+  }
+  userRoleSelect.addEventListener("change", syncNewUserRole);
+  syncNewUserRole();
+  let userDirectory = [];
+  function renderUsers() {
+    const box = $("userList");
+    if (!userDirectory.length) {
+      box.innerHTML = '<div class="empty">Пользователи ещё не созданы.</div>';
+      return;
+    }
+    box.innerHTML = userDirectory
+      .map(
+        (u) =>
+          `<div class="manager-account-row"><div><strong>${esc(u.name || u.username)} · ${u.role === "admin" ? "Администратор" : "Менеджер"}</strong><small>Логин: ${esc(u.username)} · ID пользователя: ${esc(u.id)}</small>${u.role === "manager" ? `<small>ID менеджера: ${esc(u.managerId || "")} · Администратор: ${esc(u.adminName || u.adminId)} (${esc(u.adminId)})</small>` : `<small>ID администратора: ${esc(u.id)}</small>`}</div></div>`
+      )
+      .join("");
+  }
+  async function loadUsers() {
+    const box = $("userList");
+    box.textContent = "Загружаем пользователей…";
+    try {
+      const r = await fetch("/api/users"),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Ошибка загрузки");
+      userDirectory = d;
+      const admins = d.filter((u) => u.role === "admin");
+      $("newUserAdminId").innerHTML =
+        '<option value="">Выберите администратора…</option>' +
+        admins.map((a) => `<option value="${esc(a.id)}">${esc(a.name || a.username)} — ${esc(a.id)}</option>`).join("");
+      renderUsers();
+    } catch (e) {
+      box.textContent = "Не удалось загрузить пользователей: " + e.message;
+    }
+  }
+  $("refreshUsers").addEventListener("click", loadUsers);
+  $("userCreateForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget),
+      role = f.get("role"),
+      payload = {
+        role,
+        name: f.get("name"),
+        username: f.get("username"),
+        password: f.get("password"),
+        companyName: f.get("companyName"),
+        adminId: f.get("adminId"),
+        tariffId: f.get("tariffId"),
+        accessExpiresAt: f.get("accessExpiresAt"),
+        periodMonths: Number(f.get("periodMonths")),
+        timeZone: f.get("timeZone")
+      },
+      result = $("userCreateResult");
+    result.textContent = "Создаём пользователя…";
+    try {
+      const r = await fetch("/api/users", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        }),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Не удалось создать пользователя");
+      result.textContent = `Пользователь создан: ${d.user.name || d.user.username}. ${d.user.role === "manager" ? "ID менеджера: " + d.user.managerId + "; привязан к администратору " + d.user.adminId : "ID администратора: " + d.user.id}`;
+      e.currentTarget.reset();
+      syncNewUserRole();
+      await loadUsers();
+    } catch (err) {
+      result.textContent = "Ошибка: " + err.message;
+    }
+  });
+  let organizationsCache = [];
+  function drawOrganizations() {
+    const query = $("organizationSearch").value.trim().toLocaleLowerCase("ru-RU"),
+      box = $("organizationList");
+    const list = organizationsCache.filter((o) =>
+      String(o.name || "")
+        .toLocaleLowerCase("ru-RU")
+        .includes(query)
+    );
+    if (!list.length) {
+      box.innerHTML = '<div class="empty">Организации не найдены.</div>';
+      return;
+    }
+    box.innerHTML = list
+      .map(
+        (o) =>
+          `<article class="organization-row"><div class="organization-summary"><div class="organization-heading"><h4>${esc(o.name)}</h4><span class="organization-user-count">${Number(o.userCount) || 1} / ${o.unlimited ? "∞" : Number(o.userLimit)} польз.</span></div><div class="meta">Администратор: ${esc(o.adminName)} · логин: ${esc(o.adminUsername)}</div><div class="meta">Тариф: <strong>${esc(o.tariffName || "Не назначен")}</strong>${o.tariffStatus === "archived" ? " · архивный" : ""} · Доступ до: ${o.accessExpiresAt ? new Date(o.accessExpiresAt).toLocaleDateString("ru-RU", { timeZone: o.timeZone || "Europe/Moscow" }) : "без срока"}${o.accessStatus === "grace" ? ' · <span class="limit-warning">Льготный период</span>' : o.accessExpired ? ' · <span class="limit-warning">Доступ приостановлен</span>' : ""}</div></div><details class="organization-details"><summary>Тариф и управление доступом</summary><div class="organization-details-body"><button type="button" class="secondary organization-history-toggle" data-organization-id="${esc(o.id)}">История тарифов</button><div class="organization-tariff-history" data-history-for="${esc(o.id)}" hidden></div>${o.pendingTariffChange ? '<div class="meta limit-warning">Запланировано понижение до «' + esc(o.pendingTariffChange.tariffName) + "» · " + esc(new Date(o.pendingTariffChange.effectiveAt).toLocaleString("ru-RU", { timeZone: o.timeZone || "Europe/Moscow" })) + ' <button type="button" class="secondary organization-tariff-cancel" data-organization-id="' + esc(o.id) + '">Отменить понижение</button></div>' : ""}<form class="organization-tariff-form" data-organization-id="${esc(o.id)}"><label>Тариф<select name="tariffId" required><option value="">Выберите тариф…</option>${tariffsCache
+            .filter((t) => t.status === "active")
+            .map(
+              (t) =>
+                '<option value="' +
+                esc(t.id) +
+                '"' +
+                (t.id === o.tariffId ? " selected" : "") +
+                '">' +
+                esc(t.name) +
+                "</option>"
+            )
+            .join(
+              ""
+            )}</select></label><label>Оплачен до<input name="accessExpiresAt" type="date" value="${o.accessExpiresAt ? String(o.accessExpiresAt).slice(0, 10) : ""}"></label>${o.paidPeriodMonths ? `<div class="meta">Оплаченный период: ${Number(o.paidPeriodMonths)} мес.</div>` : `<label>Исходный оплаченный период<select name="periodMonths" required><option value="">Укажите период…</option><option value="1">1 месяц</option><option value="3">3 месяца</option><option value="6">6 месяцев</option><option value="12">12 месяцев</option></select></label>`}<button type="submit" class="secondary">Применить тариф</button><span class="organization-tariff-result" aria-live="polite"></span></form><div class="meta">Тип доступа: <strong>${o.accessType === "free" ? "Бесплатный" : o.accessType === "trial" ? "Пробный" : "Оплаченный"}</strong>${o.accessType === "free" && o.freeAccessReason ? " · Причина: " + esc(o.freeAccessReason) : ""}</div>${o.accessType === "trial" && o.accessStatus === "active" && Number(o.trialExtensionDaysRemaining) > 0 ? `<form class="organization-trial-extension-form" data-organization-id="${esc(o.id)}"><strong>Продлить пробный период</strong><label>Дополнительные дни (осталось ${Number(o.trialExtensionDaysRemaining)})<input name="days" type="number" min="1" max="${Number(o.trialExtensionDaysRemaining)}" value="${Math.min(7, Number(o.trialExtensionDaysRemaining))}" required></label><button type="submit" class="secondary">Продлить пробный период</button><span class="organization-trial-extension-result" aria-live="polite"></span></form>` : ""}${(() => {
+            const pa = o.crmPilotAccess,
+              active = pa && pa.enabled === true && new Date(pa.expiresAt) > new Date();
+            return `<div class="organization-crm-pilot" data-organization-id="${esc(o.id)}"><strong>Пилотный доступ к CRM</strong>${active ? `<div class="meta">Включён до ${esc(new Date(pa.expiresAt).toLocaleDateString("ru-RU"))} · ${esc(pa.reason || "")}</div><button type="button" class="secondary organization-crm-pilot-revoke" data-organization-id="${esc(o.id)}">Отозвать пилотный доступ</button>` : `<div class="meta">${pa && pa.enabled === false ? "Отозван " + esc(new Date(pa.revokedAt || Date.now()).toLocaleDateString("ru-RU")) : pa ? "Истёк " + esc(new Date(pa.expiresAt).toLocaleDateString("ru-RU")) : "Не выдавался"}. CRM также доступна в пробном периоде и на тарифах «Команда» и «Агентство».</div><form class="organization-crm-pilot-form" data-organization-id="${esc(o.id)}"><label>Основание<input name="reason" maxlength="500" required placeholder="Например, пилот по договорённости"></label><label>Действует до<input name="expiresAt" type="date" required min="${new Date(Date.now() + 86400000).toISOString().slice(0, 10)}"></label><button type="submit" class="secondary">Включить CRM</button></form>`}<span class="organization-crm-pilot-result" aria-live="polite"></span></div>`;
+          })()}<button type="button" class="secondary organization-access-history-toggle" data-organization-id="${esc(o.id)}">История доступа</button><div class="organization-access-history" data-access-history-for="${esc(o.id)}" hidden></div><form class="organization-free-access-form" data-organization-id="${esc(o.id)}"><strong>Бесплатно предоставить доступ</strong><label>Тариф<select name="tariffId" required><option value="">Выберите тариф…</option>${tariffsCache
+            .filter((t) => t.status === "active")
+            .map(
+              (t) =>
+                '<option value="' +
+                esc(t.id) +
+                '"' +
+                (t.id === o.tariffId ? " selected" : "") +
+                ">" +
+                esc(t.name) +
+                "</option>"
+            )
+            .join(
+              ""
+            )}</select></label><label>Дата и время окончания<input name="expiresAt" type="datetime-local" required></label><label>Причина предоставления<textarea name="reason" rows="2" maxlength="1000" required placeholder="Укажите основание для бесплатного доступа"></textarea></label><button type="submit" class="secondary">Предоставить бесплатный доступ</button><span class="organization-free-access-result" aria-live="polite"></span></form>${o.accessType === "free" && o.accessStatus === "active" && !o.freeAccessTerminatedAt ? '<form class="organization-free-termination-form" data-organization-id="' + esc(o.id) + '"><strong>Досрочно прекратить бесплатный доступ</strong><label>Причина прекращения<textarea name="reason" rows="2" maxlength="1000" required></textarea></label><label class="checkbox-setting"><input type="checkbox" name="confirmed" required>Подтверждаю досрочное прекращение доступа</label><button type="submit" class="secondary">Прекратить бесплатный доступ</button><span class="organization-free-termination-result" aria-live="polite"></span></form>' : ""}${o.accessType !== "free" && o.accessType !== "trial" && o.accessStatus === "active" && o.accessExpiresAt && !o.paidAccessTerminationMode ? '<form class="organization-paid-termination-form" data-organization-id="' + esc(o.id) + '"><strong>Досрочно прекратить оплаченный доступ</strong><label>Сценарий<select name="mode" required><option value="grace">Обычное прекращение — 3 дня льготного периода</option><option value="immediate">Серьёзное нарушение — немедленная блокировка</option></select></label><label>Причина<textarea name="reason" rows="2" maxlength="1000" required></textarea></label><label class="checkbox-setting"><input type="checkbox" name="confirmed" required>Подтверждаю досрочное прекращение оплаченного доступа</label><button type="submit" class="secondary">Прекратить оплаченный доступ</button><span class="organization-paid-termination-result" aria-live="polite"></span></form>' : ""}${o.paidAccessTerminationMode ? '<form class="organization-paid-restore-form" data-organization-id="' + esc(o.id) + '"><strong>Восстановить доступ</strong><div class="meta">Досрочное прекращение: ' + esc(o.paidAccessTerminationMode === "immediate" ? "немедленная блокировка" : "льготный период 3 дня") + " · " + esc(o.paidAccessTerminationReason || "Без причины") + '</div><label>Причина восстановления<textarea name="reason" rows="2" maxlength="1000" required></textarea></label><label class="checkbox-setting"><input type="checkbox" name="confirmed" required>Подтверждаю восстановление доступа</label><button type="submit" class="secondary">Восстановить доступ</button><span class="organization-paid-restore-result" aria-live="polite"></span></form>' : ""}</div></details><details class="organization-details"><summary>Лимит пользователей · ${Number(o.userCount) || 1} / ${o.unlimited ? "без ограничений" : Number(o.userLimit)}${o.overLimit ? " · превышен" : ""}</summary><div class="organization-details-body"><form class="organization-limit-form" data-organization-id="${esc(o.id)}" ${o.tariffId ? "hidden" : ""}><strong class="organization-limit-title">Максимальное количество пользователей</strong><label class="organization-limit-input"><input name="userLimit" type="number" min="1" max="10000" step="1" required value="${o.unlimited ? 1 : Number(o.userLimit)}" ${o.unlimited ? "disabled" : ""}></label><label class="checkbox-setting organization-limit-unlimited"><input type="checkbox" name="unlimited" ${o.unlimited ? "checked" : ""}>Без ограничений</label><button type="submit" class="secondary organization-limit-save">Сохранить лимит</button><span class="organization-limit-result" aria-live="polite"></span></form></div></details><details class="organization-details"><summary>Контактная информация</summary><div class="organization-details-body"><div class="organization-contacts"><span>Телефон: ${esc(o.phone || "—")}</span><span>Email: ${esc(o.email || "—")}</span><span>Сайт: ${esc(o.website || "—")}</span><span>Telegram: ${esc(o.telegram || "—")}</span><span>WhatsApp: ${esc(o.whatsapp || "—")}</span><span>MAX: ${esc(o.max || "—")}</span><span>VK: ${esc(o.vk || "—")}</span></div></div></details><details class="organization-details organization-danger-details"><summary>Архив и удаление организации</summary><div class="organization-details-body organization-delete-tools"><a class="secondary" href="/api/organizations/${encodeURIComponent(o.id)}/archive">Скачать архив организации</a><form class="organization-delete-form" data-organization-id="${esc(o.id)}"><strong>Необратимое удаление организации</strong><label>Для подтверждения повторно введите название организации<input name="organizationName" required autocomplete="off" placeholder="${esc(o.name)}"></label><label class="checkbox-setting"><input type="checkbox" name="confirmed" required>Подтверждаю полное удаление организации и связанных данных</label><button type="submit" class="secondary">Удалить организацию навсегда</button><span class="organization-delete-result" aria-live="polite"></span></form></div></details></article>`
+      )
+      .join("");
+  }
+  let creatorEventsPage = 1,
+    creatorEventsTotal = 0,
+    creatorEventsPageSize = 50,
+    creatorEventsLoadedFilters = false;
+  function creatorEventFilterParams() {
+    const params = new URLSearchParams(),
+      organizationId = $("creatorEventOrganization").value,
+      eventType = $("creatorEventType").value,
+      from = $("creatorEventFrom").value,
+      to = $("creatorEventTo").value;
+    if (organizationId) params.set("organizationId", organizationId);
+    if (eventType) params.set("eventType", eventType);
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    return params;
+  }
+  function renderCreatorEvents(items) {
+    const box = $("creatorEventsList");
+    if (!items.length) {
+      box.innerHTML = '<div class="empty">Событий по выбранным фильтрам не найдено.</div>';
+      return;
+    }
+    const labels = {
+      organization_created: "Создание организации",
+      organization_deleted: "Удаление организации",
+      organization_tariff_assigned: "Назначение тарифа",
+      tariff_created: "Создание тарифа",
+      tariff_updated: "Изменение условий тарифа",
+      tariff_archived: "Архивирование тарифа",
+      tariff_restored: "Восстановление тарифа",
+      organization_free_access_granted: "Предоставление бесплатного доступа",
+      organization_free_access_terminated: "Прекращение бесплатного доступа",
+      organization_paid_access_terminated: "Досрочное прекращение оплаченного доступа",
+      organization_paid_access_restored: "Восстановление оплаченного доступа",
+      organization_access_updated: "Изменение доступа",
+      organization_access_restored: "Восстановление доступа",
+      organization_paid_access_created: "Создание оплаченного доступа",
+      organization_paid_access_updated: "Изменение оплаченного доступа",
+      organization_paid_access_expired: "Окончание оплаченного периода",
+      organization_free_access_expired: "Окончание бесплатного доступа",
+      organization_trial_access_expired: "Окончание пробного периода",
+      organization_trial_access_granted: "Предоставление пробного периода",
+      organization_trial_access_extended: "Продление пробного периода",
+      order_created: "Создание заказа",
+      paid_period_ended: "Окончание оплаченного периода",
+      access_suspended: "Приостановка доступа",
+      creator_notification_sent: "Отправка уведомления Создателю",
+      subscription_notification_manually_confirmed: "Подтверждение отправки уведомления",
+      subscription_notification_manual_retry: "Ручной повтор уведомления"
+    };
+    box.innerHTML = items
+      .map((item) => {
+        const label = labels[item.event_type] || item.event_type || "Событие",
+          date = item.occurred_at ? new Date(item.occurred_at).toLocaleString("ru-RU") : "—",
+          details =
+            item.payload && Object.keys(item.payload).length
+              ? '<details class="creator-event-details"><summary>Дополнительные сведения</summary><pre>' +
+                esc(JSON.stringify(item.payload, null, 2)) +
+                "</pre></details>"
+              : "";
+        return (
+          '<article class="collection-row creator-event-row"><div class="collection-row-main"><div class="collection-row-heading"><h4>' +
+          esc(label) +
+          '</h4></div><div class="meta">' +
+          esc(date) +
+          " · " +
+          esc(item.organization_name || "Без организации") +
+          "</div><p>" +
+          esc(item.description || "") +
+          '</p><div class="meta">Выполнил: ' +
+          esc(item.actor_name || "Система") +
+          "</div>" +
+          details +
+          "</div></article>"
+        );
+      })
+      .join("");
+  }
+  async function loadCreatorEvents(page = creatorEventsPage) {
+    const box = $("creatorEventsList");
+    if (!box) return;
+    creatorEventsPage = page;
+    box.innerHTML = '<div class="empty">Загружаем журнал событий…</div>';
+    const params = creatorEventFilterParams();
+    params.set("page", String(creatorEventsPage));
+    try {
+      const response = await fetch("/api/creator/events?" + params.toString()),
+        data = await response.json();
+      if (!response.ok) throw Error(data.error || "Не удалось загрузить журнал");
+      if (!creatorEventsLoadedFilters) {
+        $("creatorEventOrganization").innerHTML =
+          '<option value="">Все организации</option>' +
+          data.organizations
+            .map((item) => '<option value="' + esc(item.id) + '">' + esc(item.name) + "</option>")
+            .join("");
+        $("creatorEventType").innerHTML =
+          '<option value="">Все типы событий</option>' +
+          data.eventTypes.map((type) => '<option value="' + esc(type) + '">' + esc(type) + "</option>").join("");
+        creatorEventsLoadedFilters = true;
+      }
+      creatorEventsTotal = data.total || 0;
+      creatorEventsPageSize = data.pageSize || 50;
+      renderCreatorEvents(data.events || []);
+      const pages = Math.max(1, Math.ceil(creatorEventsTotal / creatorEventsPageSize));
+      $("creatorEventsSummary").textContent = "Найдено записей: " + creatorEventsTotal.toLocaleString("ru-RU");
+      $("creatorEventsPagination").hidden = pages <= 1;
+      $("creatorEventsPageLabel").textContent = "Страница " + creatorEventsPage + " из " + pages;
+      $("creatorEventsPrev").disabled = creatorEventsPage <= 1;
+      $("creatorEventsNext").disabled = creatorEventsPage >= pages;
+      $("creatorEventsResult").hidden = true;
+    } catch (error) {
+      box.innerHTML = '<div class="empty">Не удалось загрузить журнал: ' + esc(error.message) + "</div>";
+    }
+  }
+  $("refreshCreatorEvents")?.addEventListener("click", () => loadCreatorEvents(creatorEventsPage));
+  $("applyCreatorEventFilters")?.addEventListener("click", () => loadCreatorEvents(1));
+  $("clearCreatorEventFilters")?.addEventListener("click", () => {
+    $("creatorEventOrganization").value = "";
+    $("creatorEventType").value = "";
+    $("creatorEventFrom").value = "";
+    $("creatorEventTo").value = "";
+    loadCreatorEvents(1);
+  });
+  $("creatorEventsPrev")?.addEventListener("click", () => loadCreatorEvents(Math.max(1, creatorEventsPage - 1)));
+  $("creatorEventsNext")?.addEventListener("click", () => loadCreatorEvents(creatorEventsPage + 1));
+  $("exportCreatorEvents")?.addEventListener("click", () => {
+    const params = creatorEventFilterParams();
+    location.href = "/api/creator/events/export.xlsx" + (params.toString() ? "?" + params.toString() : "");
+  });
+  let creatorOrdersPage = 1,
+    creatorOrdersTotal = 0,
+    creatorOrdersPageSize = 50;
+  function creatorOrderFilterParams() {
+    const p = new URLSearchParams(),
+      q = $("creatorOrderSearch").value.trim(),
+      status = $("creatorOrderStatus").value,
+      from = $("creatorOrderFrom").value,
+      to = $("creatorOrderTo").value;
+    if (q) p.set("q", q);
+    if (status) p.set("status", status);
+    if (from) p.set("from", from);
+    if (to) p.set("to", to);
+    return p;
+  }
+  function renderCreatorOrders(items) {
+    const box = $("creatorOrdersList");
+    if (!items.length) {
+      box.innerHTML = '<div class="empty">Заказы по выбранным фильтрам не найдены.</div>';
+      return;
+    }
+    const labels = {
+      pending: "Ожидает оплаты",
+      paid: "Оплачен",
+      failed: "Ошибка оплаты",
+      cancelled: "Отменён",
+      refunded: "Возвращён"
+    };
+    box.innerHTML = items
+      .map((item) => {
+        const s = item.snapshot || {},
+          created = item.created_at ? new Date(item.created_at).toLocaleString("ru-RU") : "—",
+          amount = Number(item.amount || 0).toLocaleString("ru-RU", { maximumFractionDigits: 2 }) + " ₽";
+        const details =
+          '<details class="creator-order-details"><summary>Условия заказа на момент оформления</summary><div class="creator-order-snapshot"><span>Пользователей: ' +
+          esc(s.userLimit ?? "—") +
+          "</span><span>Аналитика: " +
+          esc(
+            s.analyticsLevel === "advanced"
+              ? "Расширенная"
+              : s.analyticsLevel === "basic"
+                ? "Базовая"
+                : s.analyticsLevel || "—"
+          ) +
+          "</span><span>Шаблоны: " +
+          esc(
+            Array.isArray(s.availableTemplates) && s.availableTemplates.length
+              ? s.availableTemplates.join(", ")
+              : "Не указаны"
+          ) +
+          "</span><span>Период: " +
+          esc(item.period_months || s.periodMonths || 1) +
+          " мес. · " +
+          (item.payment_type === "one_time"
+            ? "Разовая оплата"
+            : item.payment_type === "auto_renew"
+              ? "Автопродление"
+              : "—") +
+          "</span></div></details>";
+        return (
+          '<article class="collection-row creator-order-row" data-order-id="' +
+          esc(item.id) +
+          '"><div class="collection-row-main"><div class="collection-row-heading"><h4>' +
+          esc(item.id) +
+          '</h4><span class="creator-order-status creator-order-status-' +
+          esc(item.refund_status === "refunded" ? "refunded" : item.status) +
+          '">' +
+          esc(
+            item.refund_status === "refunded"
+              ? "Возвращён"
+              : item.refund_status === "processing"
+                ? "Возврат обрабатывается"
+                : item.refund_status === "unknown"
+                  ? "Проверяем возврат"
+                  : labels[item.status] || item.status || "Неизвестен"
+          ) +
+          '</span></div><div class="meta">Создан: ' +
+          esc(created) +
+          '</div><div class="meta">Покупатель: <strong>' +
+          esc(item.buyer_email || "—") +
+          '</strong></div><div class="meta">Тариф: <strong>' +
+          esc(s.tariffName || item.tariff_id || "—") +
+          "</strong> · Сумма: <strong>" +
+          esc(amount) +
+          "</strong></div>" +
+          details +
+          (item.paid_at
+            ? '<div class="meta">Оплачен: ' + esc(new Date(item.paid_at).toLocaleString("ru-RU")) + "</div>"
+            : "") +
+          (item.organization_id ? '<div class="meta">ID организации: ' + esc(item.organization_id) + "</div>" : "") +
+          '<div class="actions">' +
+          (item.status === "pending"
+            ? '<button type="button" data-order-confirm="' + esc(item.id) + '">Подтвердить оплату</button>'
+            : "") +
+          (item.status === "paid" &&
+          item.payment_provider === "tbank" &&
+          item.refund_status !== "refunded" &&
+          !["processing", "unknown"].includes(item.refund_status)
+            ? '<button type="button" class="danger" data-order-refund="' + esc(item.id) + '">Возврат</button>'
+            : "") +
+          '<button type="button" class="secondary" data-order-details="' +
+          esc(item.id) +
+          '">Подробнее</button></div><div class="creator-order-inline-detail" hidden></div></div></article>'
+        );
+      })
+      .join("");
+  }
+  async function loadCreatorOrders(page = creatorOrdersPage) {
+    const box = $("creatorOrdersList");
+    if (!box) return;
+    creatorOrdersPage = page;
+    box.innerHTML = '<div class="empty">Загружаем заказы…</div>';
+    const p = creatorOrderFilterParams();
+    p.set("page", String(page));
+    try {
+      const r = await fetch("/api/creator/orders?" + p.toString()),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Не удалось загрузить заказы");
+      creatorOrdersTotal = Number(d.total) || 0;
+      creatorOrdersPageSize = Number(d.pageSize) || 50;
+      renderCreatorOrders(d.orders || []);
+      const pages = Math.max(1, Math.ceil(creatorOrdersTotal / creatorOrdersPageSize));
+      $("creatorOrdersSummary").textContent = "Найдено заказов: " + creatorOrdersTotal.toLocaleString("ru-RU");
+      $("creatorOrdersPagination").hidden = pages <= 1;
+      $("creatorOrdersPageLabel").textContent = "Страница " + page + " из " + pages;
+      $("creatorOrdersPrev").disabled = page <= 1;
+      $("creatorOrdersNext").disabled = page >= pages;
+      $("creatorOrdersResult").hidden = true;
+    } catch (e) {
+      box.innerHTML = '<div class="empty">Не удалось загрузить заказы: ' + esc(e.message) + "</div>";
+    }
+  }
+  $("refreshCreatorOrders")?.addEventListener("click", () => loadCreatorOrders(creatorOrdersPage));
+  $("applyCreatorOrderFilters")?.addEventListener("click", () => loadCreatorOrders(1));
+  $("clearCreatorOrderFilters")?.addEventListener("click", () => {
+    $("creatorOrderSearch").value = "";
+    $("creatorOrderStatus").value = "";
+    $("creatorOrderFrom").value = "";
+    $("creatorOrderTo").value = "";
+    loadCreatorOrders(1);
+  });
+  $("creatorOrdersPrev")?.addEventListener("click", () => loadCreatorOrders(Math.max(1, creatorOrdersPage - 1)));
+  $("creatorOrdersNext")?.addEventListener("click", () => loadCreatorOrders(creatorOrdersPage + 1));
+
+  async function loadCreatorOrderDetail(orderId, container) {
+    container.hidden = false;
+    container.innerHTML = '<div class="empty">Загружаем карточку заказа…</div>';
+    try {
+      const r = await fetch("/api/creator/orders/" + encodeURIComponent(orderId)),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Не удалось загрузить заказ");
+      const o = d.order || {},
+        labels = {
+          pending: "Ожидает оплаты",
+          paid: "Оплачен",
+          failed: "Ошибка оплаты",
+          cancelled: "Отменён",
+          refunded: "Возвращён"
+        };
+      const rows = [
+        ["Покупатель", o.buyer_email],
+        ["Тариф", o.snapshot?.tariffName || o.tariff_id],
+        ["Сумма", Number(o.amount || 0).toLocaleString("ru-RU", { maximumFractionDigits: 2 }) + " ₽"],
+        ["Период", String(o.period_months || 1) + " мес."],
+        [
+          "Тип оплаты",
+          o.payment_type === "one_time"
+            ? "Разовая оплата"
+            : o.payment_type === "auto_renew"
+              ? "Автопродление"
+              : o.payment_type
+        ],
+        ["Создан", o.created_at ? new Date(o.created_at).toLocaleString("ru-RU") : "—"],
+        ["Обновлён", o.updated_at ? new Date(o.updated_at).toLocaleString("ru-RU") : "—"],
+        ["Оплачен", o.paid_at ? new Date(o.paid_at).toLocaleString("ru-RU") : "—"],
+        ["Начало доступа", o.access_starts_at ? new Date(o.access_starts_at).toLocaleString("ru-RU") : "—"],
+        ["Окончание доступа", o.access_expires_at ? new Date(o.access_expires_at).toLocaleString("ru-RU") : "—"],
+        ["Платёжный провайдер", o.payment_provider || "Не подключён"],
+        ["ID платежа", o.provider_payment_id || "—"],
+        ["Ответ/ошибка Т-Банка", o.refund_error || "—"],
+        [
+          "Статус возврата",
+          o.refund_status === "refunded"
+            ? "Возвращён"
+            : o.refund_status === "processing"
+              ? "В обработке"
+              : o.refund_status === "unknown"
+                ? "Требуется проверка"
+                : o.refund_status === "failed"
+                  ? "Не выполнен"
+                  : "Нет"
+        ],
+        ...(o.refund_status === "refunded"
+          ? [
+              [
+                "Сумма возврата",
+                Number(o.refund_amount || 0).toLocaleString("ru-RU", { maximumFractionDigits: 2 }) + " ₽"
+              ],
+              ["Дата возврата", o.refunded_at ? new Date(o.refunded_at).toLocaleString("ru-RU") : "—"]
+            ]
+          : []),
+        ["Организация", o.organization_id || "Пока не создана"]
+      ];
+      const history = (d.history || [])
+        .map(
+          (h) =>
+            "<li><strong>" +
+            esc(labels[h.new_status] || h.new_status) +
+            "</strong><span>" +
+            esc(new Date(h.created_at).toLocaleString("ru-RU")) +
+            "</span><small>" +
+            esc(h.previous_status ? (labels[h.previous_status] || h.previous_status) + " → " : "") +
+            esc(h.source || "system") +
+            (h.comment ? " · " + esc(h.comment) : "") +
+            "</small></li>"
+        )
+        .join("");
+      container.innerHTML =
+        '<div class="creator-order-detail-grid">' +
+        rows.map(([k, v]) => "<div><span>" + esc(k) + "</span><strong>" + esc(v ?? "—") + "</strong></div>").join("") +
+        "</div><h4>История статусов</h4>" +
+        (history
+          ? '<ol class="creator-order-history">' + history + "</ol>"
+          : '<div class="empty">История статусов пока пуста.</div>') +
+        (o.status === "paid" &&
+        o.payment_provider === "tbank" &&
+        o.refund_status !== "refunded" &&
+        !["processing", "unknown"].includes(o.refund_status)
+          ? '<div class="actions"><button type="button" class="danger" data-order-refund="' +
+            esc(o.id) +
+            '">Полный возврат средств</button></div>'
+          : "") +
+        (["processing", "unknown"].includes(o.refund_status)
+          ? '<div class="actions"><button type="button" class="secondary" data-order-refund-status="' +
+            esc(o.id) +
+            '">Проверить статус в Т-Банке</button></div><p class="settings-hint">Не отправляйте возврат повторно, пока банк не подтвердил результат.</p>'
+          : "") +
+        (o.passwordSetupPending
+          ? '<div class="actions"><button type="button" class="secondary" data-order-resend-setup="' +
+            esc(o.id) +
+            '">Повторно отправить ссылку для создания пароля</button></div>'
+          : "") +
+        '<p class="settings-hint">' +
+        (o.passwordSetupPending
+          ? "Клиент ещё не создал пароль. Ссылка действует 24 часа; при повторной отправке предыдущая ссылка станет недействительной."
+          : "Статус заказа и данные оплаты доступны только для просмотра.") +
+        "</p>";
+    } catch (e) {
+      container.innerHTML = '<div class="empty">Не удалось загрузить карточку заказа: ' + esc(e.message) + "</div>";
+    }
+  }
+
+  async function refundCreatorOrder(orderId, button) {
+    if (
+      !confirm(
+        "Выполнить ПОЛНЫЙ возврат средств по заказу " +
+          orderId +
+          "?\\nОперация отправит запрос в Т-Банк. После подтверждения возврата доступ организации может быть приостановлен."
+      )
+    )
+      return;
+    button.disabled = true;
+    button.textContent = "Выполняем возврат…";
+    try {
+      const response = await fetch("/api/creator/orders/" + encodeURIComponent(orderId) + "/refund", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}"
+        }),
+        data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Не удалось выполнить возврат");
+      await loadCreatorOrders(creatorOrdersPage);
+      const card = document.querySelector('[data-order-id="' + CSS.escape(orderId) + '"]'),
+        target = card?.querySelector(".creator-order-inline-detail");
+      if (target) await loadCreatorOrderDetail(orderId, target);
+      const result = $("creatorOrdersResult");
+      result.hidden = false;
+      result.textContent = data.message || "Возврат выполнен.";
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = "Возврат";
+      alert(error.message);
+    }
+  }
+  async function refreshCreatorRefundStatus(orderId, button) {
+    button.disabled = true;
+    button.textContent = "Проверяем…";
+    try {
+      const response = await fetch("/api/creator/orders/" + encodeURIComponent(orderId) + "/refund-status", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}"
+        }),
+        data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Не удалось проверить статус возврата");
+      await loadCreatorOrders(creatorOrdersPage);
+      const card = document.querySelector('[data-order-id="' + CSS.escape(orderId) + '"]'),
+        target = card?.querySelector(".creator-order-inline-detail");
+      if (target) await loadCreatorOrderDetail(orderId, target);
+      const result = $("creatorOrdersResult");
+      result.hidden = false;
+      result.textContent =
+        (data.message || "Статус возврата обновлён.") +
+        (data.providerStatus ? " Код Т-Банка: " + data.providerStatus + "." : "");
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = "Проверить статус в Т-Банке";
+      alert(error.message);
+    }
+  }
+  async function confirmCreatorOrder(orderId, button) {
+    if (
+      !confirm(
+        "Подтвердить оплату заказа? Организация и доступ будут созданы автоматически, а клиенту отправится ссылка для создания пароля."
+      )
+    )
+      return;
+    button.disabled = true;
+    button.textContent = "Подтверждаем…";
+    try {
+      const response = await fetch("/api/creator/orders/" + encodeURIComponent(orderId) + "/confirm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}"
+        }),
+        data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Не удалось подтвердить заказ");
+      await loadCreatorOrders(creatorOrdersPage);
+      const result = $("creatorOrdersResult");
+      result.hidden = false;
+      result.textContent = data.message || "Заказ подтверждён.";
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = "Подтвердить оплату";
+      alert(error.message);
+    }
+  }
+  async function resendCreatorOrderSetup(orderId, button) {
+    button.disabled = true;
+    button.textContent = "Отправляем…";
+    try {
+      const response = await fetch("/api/creator/orders/" + encodeURIComponent(orderId) + "/resend-setup-link", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}"
+        }),
+        data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Не удалось отправить ссылку");
+      alert(data.message || "Ссылка отправлена.");
+      const card = button.closest("[data-order-id]"),
+        target = card?.querySelector(".creator-order-inline-detail");
+      if (target) loadCreatorOrderDetail(orderId, target);
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = "Повторно отправить ссылку для создания пароля";
+      alert(error.message);
+    }
+  }
+  $("creatorOrdersList")?.addEventListener("click", (event) => {
+    const refundButton = event.target.closest("[data-order-refund]");
+    if (refundButton) {
+      refundCreatorOrder(refundButton.dataset.orderRefund, refundButton);
+      return;
+    }
+    const refundStatusButton = event.target.closest("[data-order-refund-status]");
+    if (refundStatusButton) {
+      refreshCreatorRefundStatus(refundStatusButton.dataset.orderRefundStatus, refundStatusButton);
+      return;
+    }
+    const confirmButton = event.target.closest("[data-order-confirm]");
+    if (confirmButton) {
+      confirmCreatorOrder(confirmButton.dataset.orderConfirm, confirmButton);
+      return;
+    }
+    const resendButton = event.target.closest("[data-order-resend-setup]");
+    if (resendButton) {
+      resendCreatorOrderSetup(resendButton.dataset.orderResendSetup, resendButton);
+      return;
+    }
+    const button = event.target.closest("[data-order-details]");
+    if (!button) return;
+    const card = button.closest("[data-order-id]"),
+      target = card?.querySelector(".creator-order-inline-detail");
+    if (target) {
+      if (!target.hidden) {
+        target.hidden = true;
+        target.replaceChildren();
+        button.setAttribute("aria-expanded", "false");
+        button.textContent = "Подробнее";
+        return;
+      }
+      button.setAttribute("aria-expanded", "true");
+      button.textContent = "Скрыть";
+      loadCreatorOrderDetail(button.dataset.orderDetails, target);
+    }
+  });
+  $("closeCreatorOrderDetail")?.addEventListener("click", () => {
+    activateCabinetTab("creatorOrdersPanel");
+    loadCreatorOrders(creatorOrdersPage);
+  });
+  async function refreshNotificationBell() {
+    const bell = $("notificationsBell"),
+      badge = $("notificationsBellCount");
+    if (!bell || !badge) return;
+    try {
+      const response = await fetch("/api/notifications/unread-count", { cache: "no-store" }),
+        data = await response.json();
+      if (!response.ok) throw Error(data.error || "Не удалось получить счётчик");
+      const count = Math.max(0, Number(data.count) || 0);
+      badge.hidden = count === 0;
+      badge.textContent = count > 99 ? "99+" : String(count);
+      bell.classList.toggle("has-unread", count > 0);
+      bell.setAttribute("aria-label", count ? "Непрочитанные уведомления: " + count : "Уведомления");
+      bell.title = count ? "Непрочитанные уведомления: " + count : "Уведомления";
+    } catch (error) {
+      bell.dataset.countError = "true";
+    }
+  }
+  $("notificationsBell")?.addEventListener("click", () => {
+    if (currentUser.role === "creator") {
+      activateCabinetTab("notificationReviewPanel");
+      loadNotificationReview();
+      return;
+    }
+    const notice = $("organizationNotificationsNotice");
+    if (notice && !notice.hidden) {
+      notice.scrollIntoView({ behavior: "smooth", block: "center" });
+      notice.classList.add("notification-focus");
+      setTimeout(() => notice.classList.remove("notification-focus"), 1200);
+    } else alert("Новых уведомлений нет.");
+  });
+
+  const vpsMonitorHistory = { cpu: [], ram: [], disk: [] };
+  let vpsMonitorTimer = null,
+    vpsMonitorRequestInFlight = false;
+  function vpsBytes(value) {
+    const bytes = Math.max(0, Number(value) || 0);
+    if (bytes >= 1024 ** 3) return (bytes / 1024 ** 3).toLocaleString("ru-RU", { maximumFractionDigits: 2 }) + " ГБ";
+    if (bytes >= 1024 ** 2) return (bytes / 1024 ** 2).toLocaleString("ru-RU", { maximumFractionDigits: 0 }) + " МБ";
+    return (bytes / 1024).toLocaleString("ru-RU", { maximumFractionDigits: 0 }) + " КБ";
+  }
+  function vpsSetMeter(id, percent) {
+    const value = Math.max(0, Math.min(100, Number(percent) || 0)),
+      el = $(id);
+    if (!el) return;
+    el.style.width = value + "%";
+    el.classList.toggle("is-warning", value >= 75 && value < 90);
+    el.classList.toggle("is-danger", value >= 90);
+  }
+  function vpsSetCardState(id, percent) {
+    const el = $(id);
+    if (!el) return;
+    el.classList.toggle("is-warning", percent >= 75 && percent < 90);
+    el.classList.toggle("is-danger", percent >= 90);
+  }
+  function vpsRenderBars(id, values) {
+    const el = $(id);
+    if (!el) return;
+    const safe = values.slice(-24),
+      max = Math.max(100, ...safe);
+    el.innerHTML = safe
+      .map((value) => '<i style="height:' + Math.max(4, Math.min(100, (value / max) * 100)) + '%"></i>')
+      .join("");
+  }
+  function vpsSetService(id, label, status) {
+    const el = $(id);
+    if (!el) return;
+    const disabled = status === "disabled";
+    el.textContent = label + " · " + (status === "online" ? "работает" : disabled ? "отключена" : "недоступен");
+    el.classList.toggle("is-down", status !== "online" && !disabled);
+    el.classList.toggle("is-neutral", disabled);
+  }
+  async function loadVpsMonitor() {
+    if (vpsMonitorRequestInFlight) return;
+    vpsMonitorRequestInFlight = true;
+    const status = $("vpsMonitorStatus"),
+      result = $("vpsMonitorResult"),
+      updated = $("vpsMonitorUpdated");
+    try {
+      const response = await fetch("/api/creator/vps-monitor", { cache: "no-store" }),
+        data = await response.json();
+      if (!response.ok) throw Error(data.error || "Не удалось получить показатели VPS");
+      const cpu = Number(data.cpu?.percent) || 0,
+        ram = data.memory || {},
+        disk = data.disk || {},
+        swapTotal = Number(ram.swapTotalBytes) || 0,
+        swapUsed = Number(ram.swapUsedBytes) || 0;
+      const ramPercent = Number(ram.totalBytes) ? (Number(ram.usedBytes) / Number(ram.totalBytes)) * 100 : 0,
+        diskPercent = Number(disk.percent) || 0,
+        swapPercent = swapTotal ? (swapUsed / swapTotal) * 100 : 0;
+      $("vpsCpuValue").textContent = cpu.toLocaleString("ru-RU", { maximumFractionDigits: 1 }) + "%";
+      $("vpsCpuCaption").textContent = (data.cpu?.cores?.length || 3) + " виртуальных ядра";
+      $("vpsRamValue").textContent = vpsBytes(ram.usedBytes) + " / " + vpsBytes(ram.totalBytes);
+      $("vpsRamCaption").textContent =
+        "Загрузка " +
+        ramPercent.toLocaleString("ru-RU", { maximumFractionDigits: 1 }) +
+        "% · доступно " +
+        vpsBytes(ram.availableBytes);
+      $("vpsDiskValue").textContent = vpsBytes(disk.usedBytes) + " / " + vpsBytes(disk.totalBytes);
+      $("vpsDiskCaption").textContent =
+        "Свободно " +
+        vpsBytes(disk.availableBytes) +
+        " · " +
+        diskPercent.toLocaleString("ru-RU", { maximumFractionDigits: 1 }) +
+        " занято";
+      $("vpsSwapValue").textContent = swapTotal ? vpsBytes(swapUsed) + " / " + vpsBytes(swapTotal) : "Не настроен";
+      $("vpsSwapCaption").textContent = swapTotal
+        ? "Использовано " + swapPercent.toLocaleString("ru-RU", { maximumFractionDigits: 1 }) + "%"
+        : "Swap отсутствует";
+      $("vpsLoadCaption").textContent =
+        "Load average: " + (data.loadAverage || []).map((value) => Number(value).toFixed(2)).join(" / ");
+      vpsSetMeter("vpsCpuMeter", cpu);
+      vpsSetMeter("vpsRamMeter", ramPercent);
+      vpsSetMeter("vpsDiskMeter", diskPercent);
+      vpsSetMeter("vpsSwapMeter", swapPercent);
+      vpsSetCardState("vpsCpuCard", cpu);
+      vpsSetCardState("vpsRamCard", ramPercent);
+      vpsSetCardState("vpsDiskCard", diskPercent);
+      vpsSetCardState("vpsSwapCard", swapPercent);
+      vpsMonitorHistory.cpu.push(cpu);
+      vpsMonitorHistory.ram.push(ramPercent);
+      vpsMonitorHistory.disk.push(diskPercent);
+      for (const key of Object.keys(vpsMonitorHistory))
+        if (vpsMonitorHistory[key].length > 24) vpsMonitorHistory[key].shift();
+      vpsRenderBars("vpsCpuHistory", vpsMonitorHistory.cpu);
+      vpsRenderBars("vpsRamHistory", vpsMonitorHistory.ram);
+      vpsRenderBars("vpsDiskHistory", vpsMonitorHistory.disk);
+      vpsSetService("vpsTourboardStatus", "TourBoard", data.services?.tourboard);
+      vpsSetService("vpsPostgresStatus", "PostgreSQL", data.services?.postgres);
+      vpsSetService("vpsNetdataStatus", "Netdata", data.services?.netdata);
+      const anyDown = ["tourboard", "postgres"].some((key) => data.services?.[key] !== "online");
+      status.textContent = anyDown ? "Есть проблема" : "Сервер работает";
+      status.className = "vps-status-pill " + (anyDown ? "is-warning" : "is-online");
+      updated.textContent =
+        "Обновлено: " +
+        new Date(data.generatedAt).toLocaleString("ru-RU") +
+        " · uptime " +
+        Math.floor(Number(data.uptimeSeconds || 0) / 86400) +
+        " дн.";
+      result.hidden = true;
+    } catch (error) {
+      status.textContent = "Нет данных";
+      status.className = "vps-status-pill is-down";
+      result.hidden = false;
+      result.textContent = error.message;
+    } finally {
+      vpsMonitorRequestInFlight = false;
+    }
+  }
+  async function loadDatabaseControl() {
+    loadVpsMonitor();
+    if (!vpsMonitorTimer)
+      vpsMonitorTimer = setInterval(() => {
+        if (!$("databaseControlPanel").hidden) loadVpsMonitor();
+      }, 15000);
+    const result = $("databaseControlResult"),
+      updated = $("databaseControlUpdated");
+    result.hidden = true;
+    updated.textContent = "Обновляем статистику…";
+    try {
+      const r = await fetch("/api/database-control"),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Ошибка загрузки статистики");
+      const percent = d.limitMb > 0 ? (d.sizeMb / d.limitMb) * 100 : 0,
+        shown = Math.min(100, percent),
+        free = Math.max(0, d.limitMb - d.sizeMb);
+      $("databaseUsageRing").style.background = `conic-gradient(#1769e0 0 ${shown}%, #e8eef6 ${shown}% 100%)`;
+      $("databaseUsagePercent").textContent = percent.toFixed(1).replace(".", ",") + "%";
+      $("databaseSizeValue").textContent = d.sizeMb.toLocaleString("ru-RU", { maximumFractionDigits: 2 }) + " МБ";
+      $("databaseSizeCaption").textContent =
+        percent > 100
+          ? `Превышение лимита на ${(d.sizeMb - d.limitMb).toLocaleString("ru-RU", { maximumFractionDigits: 2 })} МБ · лимит 2048 МБ`
+          : `Свободно ${free.toLocaleString("ru-RU", { maximumFractionDigits: 2 })} МБ из 2048 МБ`;
+      $("databaseCollectionsCount").textContent = Number(d.collections).toLocaleString("ru-RU");
+      $("databaseOrganizationsCount").textContent = Number(d.organizations).toLocaleString("ru-RU");
+      $("databaseUsersCount").textContent = Number(d.users).toLocaleString("ru-RU");
+      $("databaseEmailsCount").textContent = Number(d.emailSent).toLocaleString("ru-RU");
+      updated.textContent = "Обновлено: " + new Date(d.generatedAt).toLocaleString("ru-RU");
+    } catch (e) {
+      updated.textContent = "";
+      result.hidden = false;
+      result.textContent = "Не удалось загрузить статистику: " + e.message;
+    }
+  }
+  let notificationOrganizations = [];
+  async function loadNotificationReview() {
+    const box = $("notificationReviewList"),
+      updated = $("notificationReviewUpdated"),
+      organizationFilter = $("notificationOrganizationFilter"),
+      suggestions = $("notificationOrganizationSuggestions");
+    box.textContent = "Загружаем историю уведомлений…";
+    updated.textContent = "";
+    try {
+      const params = new URLSearchParams();
+      const dateFrom = $("notificationDateFrom").value,
+        dateTo = $("notificationDateTo").value,
+        organizationId = organizationFilter.dataset.organizationId || "";
+      if (dateFrom) params.set("dateFrom", dateFrom);
+      if (dateTo) params.set("dateTo", dateTo);
+      if (organizationId) params.set("organizationId", organizationId);
+      const r = await fetch("/api/notification-deliveries" + (params.toString() ? "?" + params.toString() : "")),
+        data = await r.json();
+      if (!r.ok) throw Error(data.error || "Ошибка загрузки");
+      const items = data.items || [];
+      notificationOrganizations = data.organizations || [];
+      if (!items.length) {
+        box.innerHTML = '<div class="empty">По выбранным фильтрам уведомлений не найдено.</div>';
+        updated.textContent = "Можно изменить период или выбрать другую организацию.";
+        return;
+      }
+      const labels = {
+        "subscription_7": "За 7 дней",
+        "subscription_3": "За 3 дня",
+        "subscription_1": "За 1 день",
+        "subscription_today": "В день окончания",
+        "subscription_expired": "После окончания",
+        "free_access_7": "Бесплатный доступ · за 7 дней",
+        "free_access_1": "Бесплатный доступ · за 1 день",
+        "free_access_today": "Бесплатный доступ · в день окончания",
+        "free_access_expired": "Бесплатный доступ · окончание",
+        "free_access_terminated": "Бесплатный доступ · досрочное прекращение",
+        "creator_event_paid_period_ended": "Окончание оплаченного периода",
+        "creator_event_access_suspended": "Приостановка доступа",
+        "creator_event_payment_failed": "Неудачная оплата",
+        "creator_event_paid_access_terminated": "Досрочное прекращение доступа",
+        "creator_event_paid_access_restored": "Восстановление доступа",
+        "creator_event_organization_deleted": "Удаление организации"
+      };
+      const statuses = {
+        pending: "В очереди",
+        sending: "Отправляется",
+        sent: "Отправлено",
+        failed: "Ошибка отправки",
+        cancelled: "Отменено",
+        skipped: "Пропущено",
+        unknown: "Требует проверки"
+      };
+      box.innerHTML = items
+        .map((item) => {
+          const label =
+              labels[item.notification_type] || item.payload?.subject || item.notification_type || "Уведомление",
+            status = item.status || "unknown",
+            date = item.sent_at || item.updated_at || item.scheduled_for,
+            when = date ? new Date(date).toLocaleString("ru-RU") : "—",
+            subject = item.payload?.subject || "",
+            actions =
+              status === "unknown"
+                ? '<div class="actions"><button type="button" class="secondary" data-notification-action="confirm_sent" data-notification-id="' +
+                  esc(item.id) +
+                  '">Подтвердить отправку</button><button type="button" data-notification-action="retry" data-notification-id="' +
+                  esc(item.id) +
+                  '">Повторить отправку</button></div>'
+                : "",
+            error = item.last_error ? '<div class="meta">Подробности: ' + esc(item.last_error) + "</div>" : "";
+          return (
+            '<article class="organization-row"><div><h4>' +
+            esc(item.organizationName || "Системное уведомление") +
+            '</h4><div class="meta">' +
+            esc(label) +
+            " · " +
+            esc(item.recipient || "") +
+            "</div>" +
+            (subject && subject !== label ? "<div>" + esc(subject) + "</div>" : "") +
+            '<div class="meta">' +
+            esc(statuses[status] || status) +
+            " · " +
+            esc(when) +
+            " · Попыток: " +
+            Number(item.attempts || 0) +
+            "</div>" +
+            error +
+            actions +
+            "</div></article>"
+          );
+        })
+        .join("");
+      updated.textContent =
+        "Показаны " +
+        items.length +
+        " уведомлений (не более 100). Неопределённый результат требует проверки почтового ящика перед повторной отправкой.";
+    } catch (e) {
+      box.textContent = "Не удалось загрузить историю уведомлений: " + e.message;
+    }
+  }
+  $("refreshNotificationReview").addEventListener("click", loadNotificationReview);
+  $("applyNotificationFilters").addEventListener("click", () => {
+    const from = $("notificationDateFrom").value,
+      to = $("notificationDateTo").value;
+    if (from && to && from > to) {
+      $("notificationReviewUpdated").textContent = "Дата начала периода не может быть позже даты окончания.";
+      return;
+    }
+    loadNotificationReview();
+  });
+  $("resetNotificationFilters").addEventListener("click", () => {
+    $("notificationDateFrom").value = "";
+    $("notificationDateTo").value = "";
+    $("notificationOrganizationFilter").value = "";
+    $("notificationOrganizationFilter").dataset.organizationId = "";
+    $("notificationOrganizationSuggestions").hidden = true;
+    loadNotificationReview();
+  });
+  $("notificationOrganizationFilter").addEventListener("input", (event) => {
+    const input = event.currentTarget;
+    input.dataset.organizationId = "";
+    const query = input.value.trim().toLocaleLowerCase("ru");
+    if (!query) {
+      $("notificationOrganizationSuggestions").hidden = true;
+      $("notificationOrganizationSuggestions").innerHTML = "";
+      return;
+    }
+    const matches = notificationOrganizations
+        .filter((item) => item.name.toLocaleLowerCase("ru").includes(query))
+        .slice(0, 8),
+      list = $("notificationOrganizationSuggestions");
+    list.innerHTML = matches
+      .map(
+        (item) =>
+          '<button type="button" class="notification-organization-option" data-organization-id="' +
+          esc(item.id) +
+          '" data-organization-name="' +
+          esc(item.name) +
+          '">' +
+          esc(item.name) +
+          "</button>"
+      )
+      .join("");
+    list.hidden = !matches.length;
+  });
+  $("notificationOrganizationSuggestions").addEventListener("click", (event) => {
+    const option = event.target.closest("[data-organization-id]");
+    if (!option) return;
+    const input = $("notificationOrganizationFilter");
+    input.value = option.dataset.organizationName;
+    input.dataset.organizationId = option.dataset.organizationId;
+    $("notificationOrganizationSuggestions").hidden = true;
+  });
+  $("notificationOrganizationFilter").addEventListener("keydown", (event) => {
+    if (event.key === "Escape") $("notificationOrganizationSuggestions").hidden = true;
+    if (event.key === "Enter") {
+      const first = $("notificationOrganizationSuggestions").querySelector("[data-organization-id]");
+      if (first) {
+        event.preventDefault();
+        first.click();
+      }
+    }
+  });
+  $("notificationReviewList").addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-notification-action]");
+    if (!button) return;
+    const action = button.dataset.notificationAction;
+    const warning =
+      action === "retry"
+        ? "Результат предыдущей отправки неизвестен. Письмо могло быть доставлено. Повтор может привести к дубликату. Всё равно поставить его в очередь?"
+        : "Подтвердить, что письмо было доставлено?";
+    if (!confirm(warning)) return;
+    button.disabled = true;
+    try {
+      const r = await fetch(
+          "/api/notification-deliveries/" + encodeURIComponent(button.dataset.notificationId) + "/resolve",
+          { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) }
+        ),
+        data = await r.json();
+      if (!r.ok) throw Error(data.error || "Ошибка");
+      await loadNotificationReview();
+      await refreshNotificationBell();
+    } catch (e) {
+      alert("Не удалось обработать уведомление: " + e.message);
+      button.disabled = false;
+    }
+  });
+  $("refreshDatabaseControl").addEventListener("click", loadDatabaseControl);
+
+  const tariffTemplates = [
+    ["detailed", "Универсальный"],
+    ["simple", "Строгий"],
+    ["cards-scroll", "Карточки с прокруткой"],
+    ["modern", "Современный"],
+    ["travel", "Морской бриз"],
+    ["journal", "Журнал"],
+    ["premium", "Премиум"]
+  ];
+  let tariffsCache = [];
+  function resetTariffForm(clearResult = true) {
+    const form = $("tariffForm");
+    form.reset();
+    form.elements.id.value = "";
+    form.elements.userLimit.value = "2";
+    form.elements.analyticsLevel.value = "basic";
+    for (const period of [1, 3, 6, 12]) form.elements["price" + period].value = "0";
+    $("saveTariffButton").textContent = "Создать тариф";
+    $("cancelTariffEdit").hidden = true;
+    if (clearResult) $("tariffFormResult").textContent = "";
+  }
+  function renderTariffs() {
+    const box = $("tariffList");
+    if (!tariffsCache.length) {
+      box.innerHTML = '<div class="empty-state">Тарифов пока нет. Создайте первый тариф с помощью формы выше.</div>';
+      return;
+    }
+    box.innerHTML = tariffsCache
+      .map((t) => {
+        const templateLabels = (t.availableTemplates || []).map(
+          (key) => tariffTemplates.find((x) => x[0] === key)?.[1] || key
+        );
+        return `<article class="tariff-row ${t.status === "archived" ? "tariff-row-archived" : ""}">
+   <div class="tariff-row-main"><div class="tariff-row-heading"><h4>${esc(t.name)}</h4><span class="tariff-status ${t.status === "archived" ? "archived" : "active"}">${t.status === "archived" ? "Архивный" : "Активный"}</span></div>
+    <div class="meta">Стоимость: ${[1, 3, 6, 12].map((period) => period + " мес. — " + Number((t.periodPrices || {})[String(period)] || 0).toLocaleString("ru-RU") + " ₽").join(" · ")} · Пользователей: до ${Number(t.userLimit).toLocaleString("ru-RU")} · ${t.analyticsLevel === "advanced" ? "Расширенная аналитика" : "Базовая аналитика"} · ${t.crmEnabled ? "CRM включена" : "Без CRM"}</div>
+    <div class="meta">Шаблоны: ${templateLabels.length ? templateLabels.map(esc).join(", ") : "не выбраны"}</div>
+    <div class="meta">${t.publishOnSite ? "Предусмотрена публикация на сайте" : "Не публиковать на сайте"}</div>
+   </div><div class="tariff-row-actions"><button type="button" class="secondary" data-tariff-edit="${esc(t.id)}">Редактировать</button>${t.status === "active" ? `<button type="button" class="danger" data-tariff-archive="${esc(t.id)}">В архив</button>` : `<button type="button" data-tariff-restore="${esc(t.id)}">Восстановить</button>`}</div>
   </article>`;
- }).join("");
- box.querySelectorAll("[data-tariff-edit]").forEach(button=>button.addEventListener("click",()=>editTariff(button.dataset.tariffEdit)));
- box.querySelectorAll("[data-tariff-archive]").forEach(button=>button.addEventListener("click",()=>changeTariffStatus(button.dataset.tariffArchive,"archive")));
- box.querySelectorAll("[data-tariff-restore]").forEach(button=>button.addEventListener("click",()=>changeTariffStatus(button.dataset.tariffRestore,"restore")));
-}
-async function loadTariffs(){
- const box=$("tariffList");if(box)box.textContent="Загружаем тарифы…";
- try{const response=await fetch("/api/tariffs"),data=await response.json();if(!response.ok)throw Error(data.error||"Ошибка загрузки");tariffsCache=data;if(box)renderTariffs();const active=data.filter(t=>t.status==="active"),options='<option value="">Выберите тариф…</option>'+active.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+' · до '+Number(t.userLimit)+' пользователей</option>').join("");for(const id of ["organizationCreateTariff","newUserTariffId"]){const select=$(id);if(select){const selected=select.value;select.innerHTML=options;if(active.some(t=>t.id===selected))select.value=selected;else{const standard=active.find(t=>String(t.name||"").trim().toLocaleLowerCase("ru-RU")==="старт 0.2");if(standard)select.value=standard.id;}}}}
- catch(error){if(box)box.textContent="Не удалось загрузить тарифы: "+error.message;for(const id of ["organizationCreateTariff","newUserTariffId"]){const select=$(id);if(select)select.innerHTML='<option value="">Не удалось загрузить тарифы</option>';}}
-}
-function editTariff(id){
- const tariff=tariffsCache.find(item=>item.id===id);if(!tariff)return;
- const form=$("tariffForm");form.elements.id.value=tariff.id;form.elements.name.value=tariff.name;
- form.elements.userLimit.value=tariff.userLimit;for(const period of [1,3,6,12])form.elements["price"+period].value=Number((tariff.periodPrices||{})[String(period)]||0);form.elements.analyticsLevel.value=tariff.analyticsLevel;form.elements.crmEnabled.checked=tariff.crmEnabled===true;
- form.elements.publishOnSite.checked=!!tariff.publishOnSite;
- form.querySelectorAll('input[name="templates"]').forEach(input=>input.checked=(tariff.availableTemplates||[]).includes(input.value));
- $("saveTariffButton").textContent="Сохранить изменения";$("cancelTariffEdit").hidden=false;
- $("tariffFormResult").textContent=tariff.status==="archived"?"Редактируется архивный тариф. После сохранения он останется в архиве.":"";
- form.scrollIntoView({behavior:"smooth",block:"start"});
-}
-async function changeTariffStatus(id,action){
- const tariff=tariffsCache.find(item=>item.id===id);if(!tariff)return;
- const verb=action==="archive"?"переместить тариф в архив":"восстановить тариф";
- if(!confirm("Вы уверены, что хотите "+verb+" «"+tariff.name+"»?"))return;
- try{const response=await fetch("/api/tariffs/"+encodeURIComponent(id)+"/"+action,{method:"POST"}),data=await response.json();if(!response.ok)throw Error(data.error||"Не удалось изменить статус");await loadTariffs()}
- catch(error){alert("Ошибка: "+error.message)}
-}
-$("refreshTariffs").addEventListener("click",loadTariffs);
-$("cancelTariffEdit").addEventListener("click",resetTariffForm);
-$("tariffForm").addEventListener("submit",async event=>{
- event.preventDefault();const form=event.currentTarget,data=new FormData(form),id=String(data.get("id")||"");
- const payload={name:String(data.get("name")||"").trim(),periodPrices:{1:Number(data.get("price1")),3:Number(data.get("price3")),6:Number(data.get("price6")),12:Number(data.get("price12"))},userLimit:Number(data.get("userLimit")),analyticsLevel:String(data.get("analyticsLevel")||"basic"),publishOnSite:data.get("publishOnSite")==="on",crmEnabled:data.get("crmEnabled")==="on",availableTemplates:[...form.querySelectorAll('input[name="templates"]:checked')].map(input=>input.value)};
- const result=$("tariffFormResult");result.textContent="Сохраняем тариф…";
- try{const response=await fetch(id?"/api/tariffs/"+encodeURIComponent(id):"/api/tariffs",{method:id?"PATCH":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),answer=await response.json();if(!response.ok)throw Error(answer.error||"Не удалось сохранить тариф");const successMessage=id?"Изменения сохранены.":"Тариф создан.";resetTariffForm(false);result.textContent=successMessage;await loadTariffs()}
- catch(error){result.textContent="Ошибка: "+error.message}
-});
+      })
+      .join("");
+    box
+      .querySelectorAll("[data-tariff-edit]")
+      .forEach((button) => button.addEventListener("click", () => editTariff(button.dataset.tariffEdit)));
+    box
+      .querySelectorAll("[data-tariff-archive]")
+      .forEach((button) =>
+        button.addEventListener("click", () => changeTariffStatus(button.dataset.tariffArchive, "archive"))
+      );
+    box
+      .querySelectorAll("[data-tariff-restore]")
+      .forEach((button) =>
+        button.addEventListener("click", () => changeTariffStatus(button.dataset.tariffRestore, "restore"))
+      );
+  }
+  async function loadTariffs() {
+    const box = $("tariffList");
+    if (box) box.textContent = "Загружаем тарифы…";
+    try {
+      const response = await fetch("/api/tariffs"),
+        data = await response.json();
+      if (!response.ok) throw Error(data.error || "Ошибка загрузки");
+      tariffsCache = data;
+      if (box) renderTariffs();
+      const active = data.filter((t) => t.status === "active"),
+        options =
+          '<option value="">Выберите тариф…</option>' +
+          active
+            .map(
+              (t) =>
+                '<option value="' +
+                esc(t.id) +
+                '">' +
+                esc(t.name) +
+                " · до " +
+                Number(t.userLimit) +
+                " пользователей</option>"
+            )
+            .join("");
+      for (const id of ["organizationCreateTariff", "newUserTariffId"]) {
+        const select = $(id);
+        if (select) {
+          const selected = select.value;
+          select.innerHTML = options;
+          if (active.some((t) => t.id === selected)) select.value = selected;
+          else {
+            const standard = active.find(
+              (t) =>
+                String(t.name || "")
+                  .trim()
+                  .toLocaleLowerCase("ru-RU") === "старт 0.2"
+            );
+            if (standard) select.value = standard.id;
+          }
+        }
+      }
+    } catch (error) {
+      if (box) box.textContent = "Не удалось загрузить тарифы: " + error.message;
+      for (const id of ["organizationCreateTariff", "newUserTariffId"]) {
+        const select = $(id);
+        if (select) select.innerHTML = '<option value="">Не удалось загрузить тарифы</option>';
+      }
+    }
+  }
+  function editTariff(id) {
+    const tariff = tariffsCache.find((item) => item.id === id);
+    if (!tariff) return;
+    const form = $("tariffForm");
+    form.elements.id.value = tariff.id;
+    form.elements.name.value = tariff.name;
+    form.elements.userLimit.value = tariff.userLimit;
+    for (const period of [1, 3, 6, 12])
+      form.elements["price" + period].value = Number((tariff.periodPrices || {})[String(period)] || 0);
+    form.elements.analyticsLevel.value = tariff.analyticsLevel;
+    form.elements.crmEnabled.checked = tariff.crmEnabled === true;
+    form.elements.publishOnSite.checked = !!tariff.publishOnSite;
+    form
+      .querySelectorAll('input[name="templates"]')
+      .forEach((input) => (input.checked = (tariff.availableTemplates || []).includes(input.value)));
+    $("saveTariffButton").textContent = "Сохранить изменения";
+    $("cancelTariffEdit").hidden = false;
+    $("tariffFormResult").textContent =
+      tariff.status === "archived" ? "Редактируется архивный тариф. После сохранения он останется в архиве." : "";
+    form.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  async function changeTariffStatus(id, action) {
+    const tariff = tariffsCache.find((item) => item.id === id);
+    if (!tariff) return;
+    const verb = action === "archive" ? "переместить тариф в архив" : "восстановить тариф";
+    if (!confirm("Вы уверены, что хотите " + verb + " «" + tariff.name + "»?")) return;
+    try {
+      const response = await fetch("/api/tariffs/" + encodeURIComponent(id) + "/" + action, { method: "POST" }),
+        data = await response.json();
+      if (!response.ok) throw Error(data.error || "Не удалось изменить статус");
+      await loadTariffs();
+    } catch (error) {
+      alert("Ошибка: " + error.message);
+    }
+  }
+  $("refreshTariffs").addEventListener("click", loadTariffs);
+  $("cancelTariffEdit").addEventListener("click", resetTariffForm);
+  $("tariffForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget,
+      data = new FormData(form),
+      id = String(data.get("id") || "");
+    const payload = {
+      name: String(data.get("name") || "").trim(),
+      periodPrices: {
+        1: Number(data.get("price1")),
+        3: Number(data.get("price3")),
+        6: Number(data.get("price6")),
+        12: Number(data.get("price12"))
+      },
+      userLimit: Number(data.get("userLimit")),
+      analyticsLevel: String(data.get("analyticsLevel") || "basic"),
+      publishOnSite: data.get("publishOnSite") === "on",
+      crmEnabled: data.get("crmEnabled") === "on",
+      availableTemplates: [...form.querySelectorAll('input[name="templates"]:checked')].map((input) => input.value)
+    };
+    const result = $("tariffFormResult");
+    result.textContent = "Сохраняем тариф…";
+    try {
+      const response = await fetch(id ? "/api/tariffs/" + encodeURIComponent(id) : "/api/tariffs", {
+          method: id ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        }),
+        answer = await response.json();
+      if (!response.ok) throw Error(answer.error || "Не удалось сохранить тариф");
+      const successMessage = id ? "Изменения сохранены." : "Тариф создан.";
+      resetTariffForm(false);
+      result.textContent = successMessage;
+      await loadTariffs();
+    } catch (error) {
+      result.textContent = "Ошибка: " + error.message;
+    }
+  });
 
+  $("organizationList").addEventListener("click", async (event) => {
+    const button = event.target.closest(".organization-access-history-toggle");
+    if (!button) return;
+    const orgId = button.dataset.organizationId,
+      box = $("organizationList").querySelector('[data-access-history-for="' + CSS.escape(orgId) + '"]');
+    if (!box) return;
+    if (!box.hidden) {
+      box.hidden = true;
+      button.textContent = "История доступа";
+      return;
+    }
+    box.hidden = false;
+    box.textContent = "Загружаем историю…";
+    button.textContent = "Скрыть историю";
+    try {
+      const r = await fetch("/api/organizations/" + encodeURIComponent(orgId) + "/access-history"),
+        items = await r.json();
+      if (!r.ok) throw Error(items.error || "Ошибка загрузки");
+      box.innerHTML = items.length
+        ? items
+            .map((item) => {
+              const labels = {
+                paid_access_terminated: "Досрочное прекращение оплаченного доступа",
+                paid_access_restored: "Восстановление оплаченного доступа",
+                free_access_terminated: "Досрочное прекращение бесплатного доступа",
+                free_access_granted: "Предоставление бесплатного доступа",
+                paid_access_created: "Назначение оплаченного доступа",
+                paid_access_updated: "Изменение оплаченного доступа"
+              };
+              const zone = organizationsCache.find((org) => org.id === orgId)?.timeZone || "Europe/Moscow";
+              const date = new Date(item.occurredAt).toLocaleString("ru-RU", { timeZone: zone });
+              const mode =
+                item.payload?.mode === "immediate"
+                  ? "Немедленная блокировка"
+                  : item.payload?.mode === "grace"
+                    ? "Льготный период 3 дня"
+                    : "";
+              const original = item.payload?.originalExpiresAt
+                ? " · Исходное окончание оплаты: " +
+                  new Date(item.payload.originalExpiresAt).toLocaleString("ru-RU", { timeZone: zone })
+                : "";
+              const remaining =
+                item.eventType === "paid_access_restored"
+                  ? item.payload?.hasRemainingPaidTime
+                    ? " · Восстановлен остаток оплаченного срока"
+                    : " · Оплаченный срок завершён, новый не создан"
+                  : "";
+              return (
+                '<div class="meta"><strong>' +
+                esc(labels[item.eventType] || item.eventType) +
+                "</strong> · " +
+                esc(date) +
+                " · " +
+                esc(item.accessType || "") +
+                (mode ? " · " + esc(mode) : "") +
+                " · Инициатор: " +
+                esc(item.actorName) +
+                " · Причина: " +
+                esc(item.reason || "Не указана") +
+                esc(original) +
+                esc(remaining) +
+                "</div>"
+              );
+            })
+            .join("")
+        : '<div class="meta">История доступа пока пуста.</div>';
+    } catch (error) {
+      box.textContent = "Не удалось загрузить историю: " + error.message;
+    }
+  });
+  $("organizationList").addEventListener("submit", async (event) => {
+    const deleteForm = event.target.closest(".organization-delete-form");
+    if (deleteForm) {
+      event.preventDefault();
+      const result = deleteForm.querySelector(".organization-delete-result"),
+        organizationId = deleteForm.dataset.organizationId;
+      if (!confirm("Удаление организации необратимо. Убедитесь, что архив уже скачан. Продолжить?")) return;
+      const button = deleteForm.querySelector('button[type="submit"]');
+      button.disabled = true;
+      result.textContent = "Удаляем организацию…";
+      try {
+        const r = await fetch("/api/organizations/" + encodeURIComponent(organizationId), {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              organizationName: deleteForm.elements.organizationName.value,
+              confirmed: deleteForm.elements.confirmed.checked
+            })
+          }),
+          d = await r.json();
+        if (!r.ok) throw Error(d.error || "Не удалось удалить организацию");
+        result.textContent = "Организация удалена. Запись сохранена в системном журнале Создателя.";
+        await loadOrganizations();
+      } catch (error) {
+        result.textContent = "Ошибка: " + error.message;
+        button.disabled = false;
+      }
+      return;
+    }
+    const freeForm = event.target.closest(".organization-free-access-form");
+    if (freeForm) {
+      event.preventDefault();
+      const result = freeForm.querySelector(".organization-free-access-result");
+      result.textContent = "Предоставляем доступ…";
+      try {
+        const r = await fetch(
+            "/api/organizations/" + encodeURIComponent(freeForm.dataset.organizationId) + "/free-access",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                tariffId: freeForm.elements.tariffId.value,
+                expiresAt: freeForm.elements.expiresAt.value,
+                reason: freeForm.elements.reason.value
+              })
+            }
+          ),
+          d = await r.json();
+        if (!r.ok) throw Error(d.error || "Не удалось предоставить бесплатный доступ");
+        result.textContent = "Бесплатный доступ предоставлен";
+        await loadOrganizations();
+      } catch (error) {
+        result.textContent = "Ошибка: " + error.message;
+      }
+      return;
+    }
+    const paidTerminationForm = event.target.closest(".organization-paid-termination-form");
+    if (paidTerminationForm) {
+      event.preventDefault();
+      const result = paidTerminationForm.querySelector(".organization-paid-termination-result");
+      result.textContent = "Прекращаем доступ…";
+      try {
+        const r = await fetch(
+            "/api/organizations/" +
+              encodeURIComponent(paidTerminationForm.dataset.organizationId) +
+              "/access/terminate",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                mode: paidTerminationForm.elements.mode.value,
+                reason: paidTerminationForm.elements.reason.value,
+                confirmed: paidTerminationForm.elements.confirmed.checked
+              })
+            }
+          ),
+          d = await r.json();
+        if (!r.ok) throw Error(d.error || "Не удалось прекратить доступ");
+        result.textContent =
+          d.mode === "immediate"
+            ? "Доступ заблокирован немедленно"
+            : "Начался льготный период до " + new Date(d.graceEndsAt).toLocaleString("ru-RU");
+        await loadOrganizations();
+      } catch (error) {
+        result.textContent = "Ошибка: " + error.message;
+      }
+      return;
+    }
+    const paidRestoreForm = event.target.closest(".organization-paid-restore-form");
+    if (paidRestoreForm) {
+      event.preventDefault();
+      const result = paidRestoreForm.querySelector(".organization-paid-restore-result");
+      result.textContent = "Восстанавливаем доступ…";
+      try {
+        const r = await fetch(
+            "/api/organizations/" + encodeURIComponent(paidRestoreForm.dataset.organizationId) + "/access/restore",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                reason: paidRestoreForm.elements.reason.value,
+                confirmed: paidRestoreForm.elements.confirmed.checked
+              })
+            }
+          ),
+          d = await r.json();
+        if (!r.ok) throw Error(d.error || "Не удалось восстановить доступ");
+        result.textContent = d.hasRemainingPaidTime
+          ? "Оставшаяся часть оплаченного периода восстановлена"
+          : "Блокировка снята; оплаченный период завершён, новый не создан";
+        await loadOrganizations();
+      } catch (error) {
+        result.textContent = "Ошибка: " + error.message;
+      }
+      return;
+    }
+    const terminateForm = event.target.closest(".organization-free-termination-form");
+    if (terminateForm) {
+      event.preventDefault();
+      const result = terminateForm.querySelector(".organization-free-termination-result");
+      result.textContent = "Прекращаем доступ…";
+      try {
+        const r = await fetch(
+            "/api/organizations/" + encodeURIComponent(terminateForm.dataset.organizationId) + "/free-access/terminate",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                reason: terminateForm.elements.reason.value,
+                confirmed: terminateForm.elements.confirmed.checked
+              })
+            }
+          ),
+          d = await r.json();
+        if (!r.ok) throw Error(d.error || "Не удалось прекратить бесплатный доступ");
+        result.textContent =
+          "Доступ прекращён. Начался льготный период до " + new Date(d.graceEndsAt).toLocaleString("ru-RU");
+        await loadOrganizations();
+      } catch (error) {
+        result.textContent = "Ошибка: " + error.message;
+      }
+      return;
+    }
+  });
+  async function loadOrganizations() {
+    const box = $("organizationList");
+    box.textContent = "Загружаем организации…";
+    try {
+      const r = await fetch("/api/organizations"),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Ошибка загрузки");
+      organizationsCache = d;
+      drawOrganizations();
+    } catch (e) {
+      box.textContent = "Не удалось загрузить организации: " + e.message;
+    }
+  }
+  $("refreshOrganizations").addEventListener("click", loadOrganizations);
+  $("organizationSearch").addEventListener("input", drawOrganizations);
 
-$("organizationList").addEventListener("click",async event=>{
- const button=event.target.closest(".organization-access-history-toggle");if(!button)return;
- const orgId=button.dataset.organizationId,box=$("organizationList").querySelector('[data-access-history-for="'+CSS.escape(orgId)+'"]');if(!box)return;
- if(!box.hidden){box.hidden=true;button.textContent="История доступа";return}
- box.hidden=false;box.textContent="Загружаем историю…";button.textContent="Скрыть историю";
- try{const r=await fetch("/api/organizations/"+encodeURIComponent(orgId)+"/access-history"),items=await r.json();if(!r.ok)throw Error(items.error||"Ошибка загрузки");box.innerHTML=items.length?items.map(item=>{
-  const labels={paid_access_terminated:"Досрочное прекращение оплаченного доступа",paid_access_restored:"Восстановление оплаченного доступа",free_access_terminated:"Досрочное прекращение бесплатного доступа",free_access_granted:"Предоставление бесплатного доступа",paid_access_created:"Назначение оплаченного доступа",paid_access_updated:"Изменение оплаченного доступа"};
-  const zone=organizationsCache.find(org=>org.id===orgId)?.timeZone||"Europe/Moscow";
-  const date=new Date(item.occurredAt).toLocaleString("ru-RU",{timeZone:zone});
-  const mode=item.payload?.mode==="immediate"?"Немедленная блокировка":item.payload?.mode==="grace"?"Льготный период 3 дня":"";
-  const original=item.payload?.originalExpiresAt?" · Исходное окончание оплаты: "+new Date(item.payload.originalExpiresAt).toLocaleString("ru-RU",{timeZone:zone}):"";
-  const remaining=item.eventType==="paid_access_restored"?(item.payload?.hasRemainingPaidTime?" · Восстановлен остаток оплаченного срока":" · Оплаченный срок завершён, новый не создан"):"";
-  return '<div class="meta"><strong>'+esc(labels[item.eventType]||item.eventType)+'</strong> · '+esc(date)+' · '+esc(item.accessType||"")+(mode?" · "+esc(mode):"")+' · Инициатор: '+esc(item.actorName)+' · Причина: '+esc(item.reason||"Не указана")+esc(original)+esc(remaining)+'</div>';
-}).join(""):'<div class="meta">История доступа пока пуста.</div>'}
- catch(error){box.textContent="Не удалось загрузить историю: "+error.message}
-});
-$("organizationList").addEventListener("submit",async event=>{
- const deleteForm=event.target.closest(".organization-delete-form");
- if(deleteForm){
-  event.preventDefault();
-  const result=deleteForm.querySelector(".organization-delete-result"),organizationId=deleteForm.dataset.organizationId;
-  if(!confirm("Удаление организации необратимо. Убедитесь, что архив уже скачан. Продолжить?"))return;
-  const button=deleteForm.querySelector('button[type="submit"]');button.disabled=true;result.textContent="Удаляем организацию…";
-  try{
-   const r=await fetch("/api/organizations/"+encodeURIComponent(organizationId),{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({organizationName:deleteForm.elements.organizationName.value,confirmed:deleteForm.elements.confirmed.checked})}),d=await r.json();
-   if(!r.ok)throw Error(d.error||"Не удалось удалить организацию");
-   result.textContent="Организация удалена. Запись сохранена в системном журнале Создателя.";
-   await loadOrganizations();
-  }catch(error){result.textContent="Ошибка: "+error.message;button.disabled=false}
-  return;
- }
- const freeForm=event.target.closest(".organization-free-access-form");
- if(freeForm){event.preventDefault();const result=freeForm.querySelector(".organization-free-access-result");result.textContent="Предоставляем доступ…";
-  try{const r=await fetch("/api/organizations/"+encodeURIComponent(freeForm.dataset.organizationId)+"/free-access",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tariffId:freeForm.elements.tariffId.value,expiresAt:freeForm.elements.expiresAt.value,reason:freeForm.elements.reason.value})}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось предоставить бесплатный доступ");result.textContent="Бесплатный доступ предоставлен";await loadOrganizations()}
-  catch(error){result.textContent="Ошибка: "+error.message}return;
- }
- const paidTerminationForm=event.target.closest(".organization-paid-termination-form");
- if(paidTerminationForm){event.preventDefault();const result=paidTerminationForm.querySelector(".organization-paid-termination-result");result.textContent="Прекращаем доступ…";
-  try{const r=await fetch("/api/organizations/"+encodeURIComponent(paidTerminationForm.dataset.organizationId)+"/access/terminate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:paidTerminationForm.elements.mode.value,reason:paidTerminationForm.elements.reason.value,confirmed:paidTerminationForm.elements.confirmed.checked})}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось прекратить доступ");result.textContent=d.mode==="immediate"?"Доступ заблокирован немедленно":"Начался льготный период до "+new Date(d.graceEndsAt).toLocaleString("ru-RU");await loadOrganizations()}
-  catch(error){result.textContent="Ошибка: "+error.message}return;
- }
- const paidRestoreForm=event.target.closest(".organization-paid-restore-form");
- if(paidRestoreForm){event.preventDefault();const result=paidRestoreForm.querySelector(".organization-paid-restore-result");result.textContent="Восстанавливаем доступ…";
-  try{const r=await fetch("/api/organizations/"+encodeURIComponent(paidRestoreForm.dataset.organizationId)+"/access/restore",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reason:paidRestoreForm.elements.reason.value,confirmed:paidRestoreForm.elements.confirmed.checked})}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось восстановить доступ");result.textContent=d.hasRemainingPaidTime?"Оставшаяся часть оплаченного периода восстановлена":"Блокировка снята; оплаченный период завершён, новый не создан";await loadOrganizations()}
-  catch(error){result.textContent="Ошибка: "+error.message}return;
- }
- const terminateForm=event.target.closest(".organization-free-termination-form");
- if(terminateForm){event.preventDefault();const result=terminateForm.querySelector(".organization-free-termination-result");result.textContent="Прекращаем доступ…";
-  try{const r=await fetch("/api/organizations/"+encodeURIComponent(terminateForm.dataset.organizationId)+"/free-access/terminate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reason:terminateForm.elements.reason.value,confirmed:terminateForm.elements.confirmed.checked})}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось прекратить бесплатный доступ");result.textContent="Доступ прекращён. Начался льготный период до "+new Date(d.graceEndsAt).toLocaleString("ru-RU");await loadOrganizations()}
-  catch(error){result.textContent="Ошибка: "+error.message}return;
- }
-});
-async function loadOrganizations(){
- const box=$("organizationList");box.textContent="Загружаем организации…";
- try{const r=await fetch("/api/organizations"),d=await r.json();if(!r.ok)throw Error(d.error||"Ошибка загрузки");organizationsCache=d;drawOrganizations()}
- catch(e){box.textContent="Не удалось загрузить организации: "+e.message}
-}
-$("refreshOrganizations").addEventListener("click",loadOrganizations);
-$("organizationSearch").addEventListener("input",drawOrganizations);
-
-$("organizationList").addEventListener("click",async e=>{
- const pilotRevoke=e.target.closest(".organization-crm-pilot-revoke");if(pilotRevoke){const reason=prompt("Причина отзыва пилотного доступа (необязательно)");if(reason===null)return;pilotRevoke.disabled=true;try{const r=await fetch("/api/creator/organizations/"+encodeURIComponent(pilotRevoke.dataset.organizationId)+"/crm-pilot-access",{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({reason})}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось отозвать пилотный доступ");await loadOrganizations()}catch(error){pilotRevoke.disabled=false;alert(error.message)}return;}
- const cancel=e.target.closest(".organization-tariff-cancel");if(cancel){cancel.disabled=true;try{const r=await fetch("/api/organizations/"+encodeURIComponent(cancel.dataset.organizationId)+"/tariff-change/cancel",{method:"POST"}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось отменить понижение");await loadOrganizations()}catch(error){cancel.disabled=false;alert(error.message)}return;}
- const button=e.target.closest(".organization-history-toggle");if(!button)return;
- const orgId=button.dataset.organizationId,box=$("organizationList").querySelector('[data-history-for="'+CSS.escape(orgId)+'"]');if(!box)return;
- if(!box.hidden){box.hidden=true;button.textContent="История тарифов";return}
- box.hidden=false;box.textContent="Загружаем историю…";button.textContent="Скрыть историю";
- try{
-  const r=await fetch("/api/organizations/"+encodeURIComponent(orgId)+"/tariff-history"),items=await r.json();if(!r.ok)throw Error(items.error||"Ошибка загрузки");
-  box.innerHTML=items.length?items.map(item=>'<div class="meta">'+esc(new Date(item.effectiveAt).toLocaleString("ru-RU",{timeZone:organizationsCache.find(org=>org.id===orgId)?.timeZone||"Europe/Moscow"}))+' · '+esc(item.previousTariffName||"Без тарифа")+' → '+esc(item.newTariffName||"Без тарифа")+' · '+esc(item.actorName)+' · '+esc(item.reason||"Без комментария")+'</div>').join(""):'<div class="meta">История назначений пока пуста.</div>';
- }catch(err){box.textContent="Не удалось загрузить историю: "+err.message}
-});
-$("organizationList").addEventListener("change",e=>{if(e.target.name==="unlimited"){const input=e.target.form?.elements.userLimit;if(input)input.disabled=e.target.checked}});
-$("organizationList").addEventListener("submit",async e=>{
- const pilotForm=e.target.closest(".organization-crm-pilot-form");
- if(pilotForm){e.preventDefault();const result=pilotForm.parentElement.querySelector(".organization-crm-pilot-result");result.textContent="Включаем пилотный доступ…";try{const expires=new Date(pilotForm.elements.expiresAt.value+"T23:59:59");const r=await fetch("/api/creator/organizations/"+encodeURIComponent(pilotForm.dataset.organizationId)+"/crm-pilot-access",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reason:pilotForm.elements.reason.value.trim(),expiresAt:expires.toISOString()})}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось включить пилотный доступ");await loadOrganizations()}catch(error){result.textContent="Ошибка: "+error.message}return;}
- const trialExtensionForm=e.target.closest(".organization-trial-extension-form");
- if(trialExtensionForm){e.preventDefault();const result=trialExtensionForm.querySelector(".organization-trial-extension-result");result.textContent="Продлеваем пробный период…";try{const r=await fetch("/api/organizations/"+encodeURIComponent(trialExtensionForm.dataset.organizationId)+"/trial/extend",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({days:Number(trialExtensionForm.elements.days.value)})}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось продлить пробный период");result.textContent="Пробный период продлён до "+new Date(d.expiresAt).toLocaleString("ru-RU")+" (добавлено дней: "+d.addedDays+")";await loadOrganizations()}catch(error){result.textContent="Ошибка: "+error.message}return;}
- const tariffForm=e.target.closest(".organization-tariff-form");if(tariffForm){e.preventDefault();const result=tariffForm.querySelector(".organization-tariff-result");result.textContent="Рассчитываем смену тарифа…";try{const r=await fetch("/api/organizations/"+encodeURIComponent(tariffForm.dataset.organizationId)+"/tariff-change",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tariffId:tariffForm.elements.tariffId.value,periodMonths:tariffForm.elements.periodMonths?Number(tariffForm.elements.periodMonths.value):undefined})}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось сменить тариф");if(d.mode==="upgrade_payment_required")result.textContent="Создан заказ "+d.orderId+" на доплату "+Number(d.amount).toLocaleString("ru-RU")+" ₽. Текущий тариф сохранён до подтверждения оплаты.";else if(d.mode==="downgrade_scheduled")result.textContent="Понижение запланировано на "+new Date(d.effectiveAt).toLocaleString("ru-RU")+". До этой даты действует текущий тариф.";else result.textContent="Тариф изменён без доплаты.";await loadOrganizations()}catch(err){result.textContent="Ошибка: "+err.message}return}const form=e.target.closest(".organization-limit-form");if(!form)return;e.preventDefault();const result=form.querySelector(".organization-limit-result"),unlimited=form.elements.unlimited.checked,userLimit=Number(form.elements.userLimit.value);result.textContent="Сохраняем…";try{const r=await fetch("/api/organizations/"+encodeURIComponent(form.dataset.organizationId)+"/limit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({unlimited,userLimit})}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось сохранить лимит");result.textContent="Сохранено";await loadOrganizations()}catch(err){result.textContent="Ошибка: "+err.message}});
-const organizationCreateForm=$("organizationCreateForm");
-if(organizationCreateForm){
- const trialToggle=organizationCreateForm.elements.trialPeriod,emailField=organizationCreateForm.elements.email,expiryField=organizationCreateForm.elements.accessExpiresAt,usernameField=organizationCreateForm.elements.username;
- const periodField=organizationCreateForm.elements.periodMonths,periodLabel=$("organizationCreatePeriodField");
- const syncTrialFields=()=>{const loginIsEmail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(usernameField.value.trim());emailField.required=trialToggle.checked&&!loginIsEmail;expiryField.disabled=trialToggle.checked;if(periodLabel)periodLabel.hidden=trialToggle.checked;if(periodField)periodField.required=!trialToggle.checked;};
- trialToggle.addEventListener("change",syncTrialFields);usernameField.addEventListener("input",syncTrialFields);syncTrialFields();
-}
-$("organizationCreateForm").addEventListener("submit",async e=>{
- e.preventDefault();const f=new FormData(e.currentTarget),payload={};["companyName","adminName","username","password","phone","email","website","telegram","whatsapp","max","vk","tariffId","accessExpiresAt","periodMonths","timeZone"].forEach(k=>payload[k]=f.get(k));payload.trialPeriod=f.get("trialPeriod")==="on";const result=$("organizationCreateResult");result.textContent="Создаём организацию…";
- try{const r=await fetch("/api/organizations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),d=await r.json();if(!r.ok)throw Error(d.error||"Не удалось создать организацию");result.textContent=payload.trialPeriod?"Организация создана. Пробный период — 7 дней.":"Организация и учётная запись администратора созданы.";e.currentTarget.reset();const trialToggle=e.currentTarget.elements.trialPeriod;if(trialToggle){trialToggle.checked=true;trialToggle.dispatchEvent(new Event("change"))}await loadOrganizations()}
- catch(err){result.textContent="Ошибка: "+err.message}
-});
-if(["admin","manager"].includes(currentUser.role)){
- const crmEsc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-async function loadCrmSettings(){const mount=$("crmSettingsMount");if(!mount)return;try{const r=await fetch("/api/crm/settings"),s=await r.json();if(!r.ok)throw Error(s.error||"Не удалось загрузить настройки CRM");const p=s.managerPermissions||{},t=s.signalThresholds||{};const cb=(name,checked,label)=>'<label class="checkbox-setting"><input type="checkbox" name="'+name+'"'+(checked?" checked":"")+">"+label+"</label>";
-mount.innerHTML='<form id="crmSettingsForm"><h4 class="crm-settings-subhead">Доступ менеджеров</h4>'+cb("managersCanViewAllDeals",s.managersCanViewAllDeals,"Менеджеры видят все сделки организации")+cb("operator_payments",p.operator_payments,"Разрешить оплату оператору")+cb("refunds",p.refunds,"Разрешить оформление возвратов")+cb("close_operator_settlement",p.close_operator_settlement,"Разрешить закрытие расчёта с оператором")+cb("manage_inbox",p.manage_inbox,"Разрешить ручную обработку входящих заявок")+'<div class="field-grid settings-grid"><label>За сколько дней до вылета напоминать о долге<input name="debtDays" type="number" min="0" max="60" step="1" value="'+crmEsc(t.debt_before_departure_days??7)+'"></label><label>Причины отказа (одна на строку)<textarea name="lossReasons" rows="5">'+crmEsc((s.lossReasons||[]).join("\n"))+'</textarea></label></div><div class="actions"><button type="submit">Сохранить настройки CRM</button></div><div id="crmSettingsResult" class="result" aria-live="polite"></div></form>';
-$("crmSettingsForm").addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.currentTarget),out=$("crmSettingsResult");const debtDays=Number(f.get("debtDays"));if(!Number.isInteger(debtDays)||debtDays<0||debtDays>60){out.textContent="Порог долга должен быть от 0 до 60 дней.";return}
-const body={version:Number(s.version),managersCanViewAllDeals:f.get("managersCanViewAllDeals")==="on",managerPermissions:{...p,operator_payments:f.get("operator_payments")==="on",refunds:f.get("refunds")==="on",close_operator_settlement:f.get("close_operator_settlement")==="on",manage_inbox:f.get("manage_inbox")==="on"},signalThresholds:{...t,debt_before_departure_days:debtDays},lossReasons:String(f.get("lossReasons")||"").split("\n").map(x=>x.trim()).filter(Boolean),notifications:s.notifications||{}};
-try{const x=await fetch("/api/crm/settings",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}),d=await x.json().catch(()=>({}));if(!x.ok)throw Error(d.error||"Ошибка сохранения");await loadCrmSettings();$("crmSettingsResult").textContent="Настройки CRM сохранены."}catch(err){out.textContent=err.message}})}catch(err){mount.textContent=err.message}}
-window.__tbLoadCrmSettings=loadCrmSettings;
-fetch("/api/crm/access").then(r=>r.ok?r.json():null).then(access=>{if(!access||!access.allowed)return;if(currentUser.role==="admin"){window.__tbCrmAdmin=true;const box=$("crmSettingsSection");if(box&&document.querySelector(".cabinet-tab.active")?.dataset.tab==="settingsPanel"){box.hidden=false;loadCrmSettings()}}["crmTodayTab","crmDealsTab"].forEach(id=>{const el=$(id);if(el){el.hidden=false;el.style.display=""}});const ct=access.canWrite!==false?$("clientsTab"):null;if(ct){ct.title="Клиенты ведутся в CRM";ct.addEventListener("click",e=>{e.stopImmediatePropagation();e.preventDefault();location.href="/crm#clients"},true)}if(ct&&location.hash==="#clientsPanel")location.replace("/crm#clients")}).catch(()=>{});
-}
-{const requestedTab=location.hash.slice(1);if(requestedTab&&(cabinetTabSections.includes(requestedTab)||requestedTab==="settingsPanel")){const tab=document.querySelector('.cabinet-tab[data-tab="'+requestedTab+'"]');if(tab&&!tab.hidden&&tab.style.display!=="none")tab.click()}}
+  $("organizationList").addEventListener("click", async (e) => {
+    const pilotRevoke = e.target.closest(".organization-crm-pilot-revoke");
+    if (pilotRevoke) {
+      const reason = prompt("Причина отзыва пилотного доступа (необязательно)");
+      if (reason === null) return;
+      pilotRevoke.disabled = true;
+      try {
+        const r = await fetch(
+            "/api/creator/organizations/" +
+              encodeURIComponent(pilotRevoke.dataset.organizationId) +
+              "/crm-pilot-access",
+            { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason }) }
+          ),
+          d = await r.json();
+        if (!r.ok) throw Error(d.error || "Не удалось отозвать пилотный доступ");
+        await loadOrganizations();
+      } catch (error) {
+        pilotRevoke.disabled = false;
+        alert(error.message);
+      }
+      return;
+    }
+    const cancel = e.target.closest(".organization-tariff-cancel");
+    if (cancel) {
+      cancel.disabled = true;
+      try {
+        const r = await fetch(
+            "/api/organizations/" + encodeURIComponent(cancel.dataset.organizationId) + "/tariff-change/cancel",
+            { method: "POST" }
+          ),
+          d = await r.json();
+        if (!r.ok) throw Error(d.error || "Не удалось отменить понижение");
+        await loadOrganizations();
+      } catch (error) {
+        cancel.disabled = false;
+        alert(error.message);
+      }
+      return;
+    }
+    const button = e.target.closest(".organization-history-toggle");
+    if (!button) return;
+    const orgId = button.dataset.organizationId,
+      box = $("organizationList").querySelector('[data-history-for="' + CSS.escape(orgId) + '"]');
+    if (!box) return;
+    if (!box.hidden) {
+      box.hidden = true;
+      button.textContent = "История тарифов";
+      return;
+    }
+    box.hidden = false;
+    box.textContent = "Загружаем историю…";
+    button.textContent = "Скрыть историю";
+    try {
+      const r = await fetch("/api/organizations/" + encodeURIComponent(orgId) + "/tariff-history"),
+        items = await r.json();
+      if (!r.ok) throw Error(items.error || "Ошибка загрузки");
+      box.innerHTML = items.length
+        ? items
+            .map(
+              (item) =>
+                '<div class="meta">' +
+                esc(
+                  new Date(item.effectiveAt).toLocaleString("ru-RU", {
+                    timeZone: organizationsCache.find((org) => org.id === orgId)?.timeZone || "Europe/Moscow"
+                  })
+                ) +
+                " · " +
+                esc(item.previousTariffName || "Без тарифа") +
+                " → " +
+                esc(item.newTariffName || "Без тарифа") +
+                " · " +
+                esc(item.actorName) +
+                " · " +
+                esc(item.reason || "Без комментария") +
+                "</div>"
+            )
+            .join("")
+        : '<div class="meta">История назначений пока пуста.</div>';
+    } catch (err) {
+      box.textContent = "Не удалось загрузить историю: " + err.message;
+    }
+  });
+  $("organizationList").addEventListener("change", (e) => {
+    if (e.target.name === "unlimited") {
+      const input = e.target.form?.elements.userLimit;
+      if (input) input.disabled = e.target.checked;
+    }
+  });
+  $("organizationList").addEventListener("submit", async (e) => {
+    const pilotForm = e.target.closest(".organization-crm-pilot-form");
+    if (pilotForm) {
+      e.preventDefault();
+      const result = pilotForm.parentElement.querySelector(".organization-crm-pilot-result");
+      result.textContent = "Включаем пилотный доступ…";
+      try {
+        const expires = new Date(pilotForm.elements.expiresAt.value + "T23:59:59");
+        const r = await fetch(
+            "/api/creator/organizations/" + encodeURIComponent(pilotForm.dataset.organizationId) + "/crm-pilot-access",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ reason: pilotForm.elements.reason.value.trim(), expiresAt: expires.toISOString() })
+            }
+          ),
+          d = await r.json();
+        if (!r.ok) throw Error(d.error || "Не удалось включить пилотный доступ");
+        await loadOrganizations();
+      } catch (error) {
+        result.textContent = "Ошибка: " + error.message;
+      }
+      return;
+    }
+    const trialExtensionForm = e.target.closest(".organization-trial-extension-form");
+    if (trialExtensionForm) {
+      e.preventDefault();
+      const result = trialExtensionForm.querySelector(".organization-trial-extension-result");
+      result.textContent = "Продлеваем пробный период…";
+      try {
+        const r = await fetch(
+            "/api/organizations/" + encodeURIComponent(trialExtensionForm.dataset.organizationId) + "/trial/extend",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ days: Number(trialExtensionForm.elements.days.value) })
+            }
+          ),
+          d = await r.json();
+        if (!r.ok) throw Error(d.error || "Не удалось продлить пробный период");
+        result.textContent =
+          "Пробный период продлён до " +
+          new Date(d.expiresAt).toLocaleString("ru-RU") +
+          " (добавлено дней: " +
+          d.addedDays +
+          ")";
+        await loadOrganizations();
+      } catch (error) {
+        result.textContent = "Ошибка: " + error.message;
+      }
+      return;
+    }
+    const tariffForm = e.target.closest(".organization-tariff-form");
+    if (tariffForm) {
+      e.preventDefault();
+      const result = tariffForm.querySelector(".organization-tariff-result");
+      result.textContent = "Рассчитываем смену тарифа…";
+      try {
+        const r = await fetch(
+            "/api/organizations/" + encodeURIComponent(tariffForm.dataset.organizationId) + "/tariff-change",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                tariffId: tariffForm.elements.tariffId.value,
+                periodMonths: tariffForm.elements.periodMonths
+                  ? Number(tariffForm.elements.periodMonths.value)
+                  : undefined
+              })
+            }
+          ),
+          d = await r.json();
+        if (!r.ok) throw Error(d.error || "Не удалось сменить тариф");
+        if (d.mode === "upgrade_payment_required")
+          result.textContent =
+            "Создан заказ " +
+            d.orderId +
+            " на доплату " +
+            Number(d.amount).toLocaleString("ru-RU") +
+            " ₽. Текущий тариф сохранён до подтверждения оплаты.";
+        else if (d.mode === "downgrade_scheduled")
+          result.textContent =
+            "Понижение запланировано на " +
+            new Date(d.effectiveAt).toLocaleString("ru-RU") +
+            ". До этой даты действует текущий тариф.";
+        else result.textContent = "Тариф изменён без доплаты.";
+        await loadOrganizations();
+      } catch (err) {
+        result.textContent = "Ошибка: " + err.message;
+      }
+      return;
+    }
+    const form = e.target.closest(".organization-limit-form");
+    if (!form) return;
+    e.preventDefault();
+    const result = form.querySelector(".organization-limit-result"),
+      unlimited = form.elements.unlimited.checked,
+      userLimit = Number(form.elements.userLimit.value);
+    result.textContent = "Сохраняем…";
+    try {
+      const r = await fetch("/api/organizations/" + encodeURIComponent(form.dataset.organizationId) + "/limit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ unlimited, userLimit })
+        }),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Не удалось сохранить лимит");
+      result.textContent = "Сохранено";
+      await loadOrganizations();
+    } catch (err) {
+      result.textContent = "Ошибка: " + err.message;
+    }
+  });
+  const organizationCreateForm = $("organizationCreateForm");
+  if (organizationCreateForm) {
+    const trialToggle = organizationCreateForm.elements.trialPeriod,
+      emailField = organizationCreateForm.elements.email,
+      expiryField = organizationCreateForm.elements.accessExpiresAt,
+      usernameField = organizationCreateForm.elements.username;
+    const periodField = organizationCreateForm.elements.periodMonths,
+      periodLabel = $("organizationCreatePeriodField");
+    const syncTrialFields = () => {
+      const loginIsEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(usernameField.value.trim());
+      emailField.required = trialToggle.checked && !loginIsEmail;
+      expiryField.disabled = trialToggle.checked;
+      if (periodLabel) periodLabel.hidden = trialToggle.checked;
+      if (periodField) periodField.required = !trialToggle.checked;
+    };
+    trialToggle.addEventListener("change", syncTrialFields);
+    usernameField.addEventListener("input", syncTrialFields);
+    syncTrialFields();
+  }
+  $("organizationCreateForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget),
+      payload = {};
+    [
+      "companyName",
+      "adminName",
+      "username",
+      "password",
+      "phone",
+      "email",
+      "website",
+      "telegram",
+      "whatsapp",
+      "max",
+      "vk",
+      "tariffId",
+      "accessExpiresAt",
+      "periodMonths",
+      "timeZone"
+    ].forEach((k) => (payload[k] = f.get(k)));
+    payload.trialPeriod = f.get("trialPeriod") === "on";
+    const result = $("organizationCreateResult");
+    result.textContent = "Создаём организацию…";
+    try {
+      const r = await fetch("/api/organizations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        }),
+        d = await r.json();
+      if (!r.ok) throw Error(d.error || "Не удалось создать организацию");
+      result.textContent = payload.trialPeriod
+        ? "Организация создана. Пробный период — 7 дней."
+        : "Организация и учётная запись администратора созданы.";
+      e.currentTarget.reset();
+      const trialToggle = e.currentTarget.elements.trialPeriod;
+      if (trialToggle) {
+        trialToggle.checked = true;
+        trialToggle.dispatchEvent(new Event("change"));
+      }
+      await loadOrganizations();
+    } catch (err) {
+      result.textContent = "Ошибка: " + err.message;
+    }
+  });
+  if (["admin", "manager"].includes(currentUser.role)) {
+    const crmEsc = (v) =>
+      String(v ?? "").replace(
+        /[&<>"']/g,
+        (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
+      );
+    async function loadCrmSettings() {
+      const mount = $("crmSettingsMount");
+      if (!mount) return;
+      try {
+        const r = await fetch("/api/crm/settings"),
+          s = await r.json();
+        if (!r.ok) throw Error(s.error || "Не удалось загрузить настройки CRM");
+        const p = s.managerPermissions || {},
+          t = s.signalThresholds || {};
+        const cb = (name, checked, label) =>
+          '<label class="checkbox-setting"><input type="checkbox" name="' +
+          name +
+          '"' +
+          (checked ? " checked" : "") +
+          ">" +
+          label +
+          "</label>";
+        mount.innerHTML =
+          '<form id="crmSettingsForm"><h4 class="crm-settings-subhead">Доступ менеджеров</h4>' +
+          cb("managersCanViewAllDeals", s.managersCanViewAllDeals, "Менеджеры видят все сделки организации") +
+          cb("operator_payments", p.operator_payments, "Разрешить оплату оператору") +
+          cb("refunds", p.refunds, "Разрешить оформление возвратов") +
+          cb("close_operator_settlement", p.close_operator_settlement, "Разрешить закрытие расчёта с оператором") +
+          cb("manage_inbox", p.manage_inbox, "Разрешить ручную обработку входящих заявок") +
+          '<div class="field-grid settings-grid"><label>За сколько дней до вылета напоминать о долге<input name="debtDays" type="number" min="0" max="60" step="1" value="' +
+          crmEsc(t.debt_before_departure_days ?? 7) +
+          '"></label><label>Причины отказа (одна на строку)<textarea name="lossReasons" rows="5">' +
+          crmEsc((s.lossReasons || []).join("\n")) +
+          '</textarea></label></div><div class="actions"><button type="submit">Сохранить настройки CRM</button></div><div id="crmSettingsResult" class="result" aria-live="polite"></div></form>';
+        $("crmSettingsForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget),
+            out = $("crmSettingsResult");
+          const debtDays = Number(f.get("debtDays"));
+          if (!Number.isInteger(debtDays) || debtDays < 0 || debtDays > 60) {
+            out.textContent = "Порог долга должен быть от 0 до 60 дней.";
+            return;
+          }
+          const body = {
+            version: Number(s.version),
+            managersCanViewAllDeals: f.get("managersCanViewAllDeals") === "on",
+            managerPermissions: {
+              ...p,
+              operator_payments: f.get("operator_payments") === "on",
+              refunds: f.get("refunds") === "on",
+              close_operator_settlement: f.get("close_operator_settlement") === "on",
+              manage_inbox: f.get("manage_inbox") === "on"
+            },
+            signalThresholds: { ...t, debt_before_departure_days: debtDays },
+            lossReasons: String(f.get("lossReasons") || "")
+              .split("\n")
+              .map((x) => x.trim())
+              .filter(Boolean),
+            notifications: s.notifications || {}
+          };
+          try {
+            const x = await fetch("/api/crm/settings", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body)
+              }),
+              d = await x.json().catch(() => ({}));
+            if (!x.ok) throw Error(d.error || "Ошибка сохранения");
+            await loadCrmSettings();
+            $("crmSettingsResult").textContent = "Настройки CRM сохранены.";
+          } catch (err) {
+            out.textContent = err.message;
+          }
+        });
+      } catch (err) {
+        mount.textContent = err.message;
+      }
+    }
+    window.__tbLoadCrmSettings = loadCrmSettings;
+    fetch("/api/crm/access")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((access) => {
+        if (!access || !access.allowed) return;
+        if (currentUser.role === "admin") {
+          window.__tbCrmAdmin = true;
+          const box = $("crmSettingsSection");
+          if (box && document.querySelector(".cabinet-tab.active")?.dataset.tab === "settingsPanel") {
+            box.hidden = false;
+            loadCrmSettings();
+          }
+        }
+        ["crmTodayTab", "crmDealsTab"].forEach((id) => {
+          const el = $(id);
+          if (el) {
+            el.hidden = false;
+            el.style.display = "";
+          }
+        });
+        const ct = access.canWrite !== false ? $("clientsTab") : null;
+        if (ct) {
+          ct.title = "Клиенты ведутся в CRM";
+          ct.addEventListener(
+            "click",
+            (e) => {
+              e.stopImmediatePropagation();
+              e.preventDefault();
+              location.href = "/crm#clients";
+            },
+            true
+          );
+        }
+        if (ct && location.hash === "#clientsPanel") location.replace("/crm#clients");
+      })
+      .catch(() => {});
+  }
+  {
+    const requestedTab = location.hash.slice(1);
+    if (requestedTab && (cabinetTabSections.includes(requestedTab) || requestedTab === "settingsPanel")) {
+      const tab = document.querySelector('.cabinet-tab[data-tab="' + requestedTab + '"]');
+      if (tab && !tab.hidden && tab.style.display !== "none") tab.click();
+    }
+  }
 })();

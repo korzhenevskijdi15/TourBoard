@@ -1,0 +1,15 @@
+{
+  "name": "tourboard-tools",
+  "private": true,
+  "description": "Инструменты разработки TourBoard: форматирование и проверки. На VPS не устанавливается.",
+  "scripts": {
+    "check:syntax": "node scripts/check-js-syntax.js",
+    "check:equivalence": "node scripts/check-format-equivalence.js",
+    "format": "prettier --write \"**/*.js\"",
+    "format:check": "prettier --check \"**/*.js\""
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "prettier": "3.10.3"
+  }
+}

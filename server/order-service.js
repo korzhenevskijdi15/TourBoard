@@ -1,7 +1,9 @@
 "use strict";
 
 function normalizeOrderEmail(value) {
-  const email = String(value || "").trim().toLowerCase();
+  const email = String(value || "")
+    .trim()
+    .toLowerCase();
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new Error("Укажите корректный Email");
   }
@@ -20,14 +22,17 @@ function createOrderSnapshot(tariff, periodMonths = 1, createdAt = new Date().to
   if (!tariff || !tariff.id || !tariff.name) throw new Error("Не удалось сформировать снимок тарифа");
   const allowedPeriods = [1, 3, 6, 12];
   if (!allowedPeriods.includes(Number(periodMonths))) throw new Error("Выберите период 1, 3, 6 или 12 месяцев");
-  const periodPrices = tariff.periodPrices || {1: tariff.monthlyPrice};
+  const periodPrices = tariff.periodPrices || { 1: tariff.monthlyPrice };
   const selectedPrice = Number(periodPrices[String(periodMonths)]);
-  if (!Number.isFinite(selectedPrice) || selectedPrice <= 0) throw new Error("Для выбранного периода не задана положительная стоимость");
+  if (!Number.isFinite(selectedPrice) || selectedPrice <= 0)
+    throw new Error("Для выбранного периода не задана положительная стоимость");
   return {
     schemaVersion: 2,
     tariffId: String(tariff.id),
     tariffName: String(tariff.name),
-    periodPrices: Object.fromEntries(allowedPeriods.map(period => [String(period), Number(periodPrices[String(period)]) || 0])),
+    periodPrices: Object.fromEntries(
+      allowedPeriods.map((period) => [String(period), Number(periodPrices[String(period)]) || 0])
+    ),
     amount: Number(selectedPrice.toFixed(2)),
     periodMonths: Number(periodMonths),
     paymentType: "one_time",

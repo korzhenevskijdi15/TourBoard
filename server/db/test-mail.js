@@ -4,10 +4,14 @@ const assert = require("node:assert/strict");
 const { channelConfig, createMailTransportFactory } = require("../mail");
 
 const env = {
-  SMTP_HOST: "smtp.example.test", SMTP_PORT: "465", SMTP_SECURE: "true",
-  SMTP_USER: "legacy-offers@example.test", SMTP_PASS: "legacy-offers-pass",
+  SMTP_HOST: "smtp.example.test",
+  SMTP_PORT: "465",
+  SMTP_SECURE: "true",
+  SMTP_USER: "legacy-offers@example.test",
+  SMTP_PASS: "legacy-offers-pass",
   SMTP_FROM: "TourBoard <offers@example.test>",
-  SMTP_INFO_USER: "info@example.test", SMTP_INFO_PASS: "info-secret",
+  SMTP_INFO_USER: "info@example.test",
+  SMTP_INFO_PASS: "info-secret",
   SMTP_INFO_FROM: "TourBoard <info@example.test>"
 };
 const offers = channelConfig("offers", env);
@@ -24,11 +28,13 @@ assert.throws(() => channelConfig("other", env), /Неизвестный поч�
 const created = [];
 const factory = createMailTransportFactory({
   env,
-  loadNodemailer: () => ({ createTransport: config => {
-    const transport = { config, sendMail: async () => ({ messageId: "test" }) };
-    created.push(transport);
-    return transport;
-  } })
+  loadNodemailer: () => ({
+    createTransport: (config) => {
+      const transport = { config, sendMail: async () => ({ messageId: "test" }) };
+      created.push(transport);
+      return transport;
+    }
+  })
 });
 const offersTransport = factory.getTransport("offers");
 const infoTransport = factory.getTransport("info");
@@ -38,6 +44,13 @@ assert.notEqual(offersTransport, infoTransport, "channels must not share an SMTP
 assert.equal(created.length, 2);
 assert.equal(factory.getFrom("offers"), "TourBoard <offers@example.test>");
 assert.equal(factory.getFrom("info"), "TourBoard <info@example.test>");
-assert.throws(() => createMailTransportFactory({ env: { SMTP_PASS: "only-offers" }, loadNodemailer: () => ({ createTransport: () => ({}) }) }).getTransport("info"), /SMTP_INFO_PASS/);
+assert.throws(
+  () =>
+    createMailTransportFactory({
+      env: { SMTP_PASS: "only-offers" },
+      loadNodemailer: () => ({ createTransport: () => ({}) })
+    }).getTransport("info"),
+  /SMTP_INFO_PASS/
+);
 
 console.log("Mail channel tests passed");

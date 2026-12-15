@@ -1,11 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const {
-  addCalendarMonths,
-  createAccountSetupToken,
-  hashAccountSetupToken
-} = require("../order-provisioning");
+const { addCalendarMonths, createAccountSetupToken, hashAccountSetupToken } = require("../order-provisioning");
 
 function main() {
   assert.equal(addCalendarMonths("2026-01-31T12:00:00.000Z", 1), "2026-02-28T12:00:00.000Z");

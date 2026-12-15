@@ -1,839 +1,2383 @@
-const id=location.pathname.split("/").filter(Boolean).pop();
-const trackingToken=new URLSearchParams(location.search).get("tb")||"";
-const app=document.getElementById("app");
-const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const id = location.pathname.split("/").filter(Boolean).pop();
+const trackingToken = new URLSearchParams(location.search).get("tb") || "";
+const app = document.getElementById("app");
+const esc = (s) =>
+  String(s ?? "").replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
+  );
 
-function childrenLabel(o){
- const n=Number(o.children||0);if(!n)return "";
- const mod10=n%10,mod100=n%100;
- const word=mod10===1&&mod100!==11?"ребёнок":mod10>=2&&mod10<=4&&!(mod100>=12&&mod100<=14)?"ребёнка":"детей";
- const ages=Array.isArray(o.childAges)?o.childAges.filter(Boolean):[];
- let ageText="";
- if(ages.length===1)ageText=ages[0];
- else if(ages.length>1){
-  const last=ages[ages.length-1].match(/^(\d+)\s*(.*)$/);
-  const unit=last?.[2]||"лет";
-  const numbers=ages.map(age=>age.match(/^(\d+)/)?.[1]).filter(Boolean);
-  if(numbers.length===ages.length){
-   const joined=numbers.length===2?numbers.join(" и "):numbers.slice(0,-1).join(", ")+" и "+numbers[numbers.length-1];
-   ageText=joined+" "+unit;
-  }else ageText=ages.length===2?ages.join(" и "):ages.slice(0,-1).join(", ")+" и "+ages[ages.length-1];
- }
- return `${n} ${word}${ageText?" ("+ageText+")":""}`;
-}const value=(s,fallback="")=>String(s??fallback).trim();
-function formatOfferPrice(o){
- const raw=value(o?.price,"Цена уточняется"),currency=String(o?.currency||"").trim().toUpperCase();
- const adjusted=discountedPriceText(raw,discountPercent(o));
- if(!currency||/₽|руб(?:лей|ля|ль)?\.?|[$€₸₺₾֏]|\b(?:RUB|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)\b/i.test(adjusted))return adjusted;
- const labels={RUB:"₽",USD:"$",EUR:"€",KZT:"₸",BYN:"Br",TRY:"₺",AED:"د.إ",GEL:"₾",AMD:"֏",UAH:"₴"};
- return adjusted+" "+(labels[currency]||currency);
+function childrenLabel(o) {
+  const n = Number(o.children || 0);
+  if (!n) return "";
+  const mod10 = n % 10,
+    mod100 = n % 100;
+  const word =
+    mod10 === 1 && mod100 !== 11
+      ? "ребёнок"
+      : mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)
+        ? "ребёнка"
+        : "детей";
+  const ages = Array.isArray(o.childAges) ? o.childAges.filter(Boolean) : [];
+  let ageText = "";
+  if (ages.length === 1) ageText = ages[0];
+  else if (ages.length > 1) {
+    const last = ages[ages.length - 1].match(/^(\d+)\s*(.*)$/);
+    const unit = last?.[2] || "лет";
+    const numbers = ages.map((age) => age.match(/^(\d+)/)?.[1]).filter(Boolean);
+    if (numbers.length === ages.length) {
+      const joined =
+        numbers.length === 2
+          ? numbers.join(" и ")
+          : numbers.slice(0, -1).join(", ") + " и " + numbers[numbers.length - 1];
+      ageText = joined + " " + unit;
+    } else
+      ageText = ages.length === 2 ? ages.join(" и ") : ages.slice(0, -1).join(", ") + " и " + ages[ages.length - 1];
+  }
+  return `${n} ${word}${ageText ? " (" + ageText + ")" : ""}`;
 }
-function discountPercent(o){const value=Number(o?.discountPercent||0);return Number.isFinite(value)?Math.min(100,Math.max(0,value)):0;}
-function discountedPriceText(raw,percent){
- const text=String(raw??"").trim(),rate=Number(percent)||0;
- if(!text||rate<=0)return text;
- const match=text.match(/\d[\d\s\u00a0\u202f]*(?:[.,]\d{1,2})?/);
- if(!match)return text;
- const matched=match[0].trimEnd();
- const amount=Number(matched.replace(/[\s\u00a0\u202f]/g,"").replace(",","."));
- if(!Number.isFinite(amount))return text;
- const discounted=Math.round(amount*(1-rate/100));
- const formatted=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2}).format(discounted);
- return text.slice(0,match.index)+formatted+text.slice(match.index+matched.length);
+const value = (s, fallback = "") => String(s ?? fallback).trim();
+function formatOfferPrice(o) {
+  const raw = value(o?.price, "Цена уточняется"),
+    currency = String(o?.currency || "")
+      .trim()
+      .toUpperCase();
+  const adjusted = discountedPriceText(raw, discountPercent(o));
+  if (!currency || /₽|руб(?:лей|ля|ль)?\.?|[$€₸₺₾֏]|\b(?:RUB|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)\b/i.test(adjusted))
+    return adjusted;
+  const labels = {
+    RUB: "₽",
+    USD: "$",
+    EUR: "€",
+    KZT: "₸",
+    BYN: "Br",
+    TRY: "₺",
+    AED: "د.إ",
+    GEL: "₾",
+    AMD: "֏",
+    UAH: "₴"
+  };
+  return adjusted + " " + (labels[currency] || currency);
 }
-function formatOfferPriceMarkup(o){
- const percent=discountPercent(o),original=formatOfferPrice({...o,discountPercent:0}),current=formatOfferPrice(o);
- if(!percent||original===current)return esc(current);
- return '<span class="tb-discount-price" style="display:inline-flex;align-items:baseline;gap:7px;flex-wrap:wrap"><s style="color:#85818c;font-size:.82em;font-weight:400;text-decoration:line-through">'+esc(original)+'</s><strong style="font-weight:750;color:#b3261e">'+esc(current)+'</strong><span style="display:inline-block;padding:2px 7px;border-radius:999px;background:#fce8e6;color:#b3261e;font-size:.72em;font-weight:700;white-space:nowrap">−'+percent+'%</span></span>';
+function discountPercent(o) {
+  const value = Number(o?.discountPercent || 0);
+  return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0;
 }
-function objectDescriptionUrl(o){
- const specified=value(o.descriptionLink);
- if(/^https?:\/\//i.test(specified))return specified;
- return "https://www.google.com/search?q="+encodeURIComponent(value(o.hotel,"Отель"));
+function discountedPriceText(raw, percent) {
+  const text = String(raw ?? "").trim(),
+    rate = Number(percent) || 0;
+  if (!text || rate <= 0) return text;
+  const match = text.match(/\d[\d\s\u00a0\u202f]*(?:[.,]\d{1,2})?/);
+  if (!match) return text;
+  const matched = match[0].trimEnd();
+  const amount = Number(matched.replace(/[\s\u00a0\u202f]/g, "").replace(",", "."));
+  if (!Number.isFinite(amount)) return text;
+  const discounted = Math.round(amount * (1 - rate / 100));
+  const formatted = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(discounted);
+  return text.slice(0, match.index) + formatted + text.slice(match.index + matched.length);
 }
-function objectTitleLink(o,hotel){
- return `<a class="client-object-link" href="${esc(objectDescriptionUrl(o))}" target="_blank" rel="noopener">${esc(hotel)}</a>`;
+function formatOfferPriceMarkup(o) {
+  const percent = discountPercent(o),
+    original = formatOfferPrice({ ...o, discountPercent: 0 }),
+    current = formatOfferPrice(o);
+  if (!percent || original === current) return esc(current);
+  return (
+    '<span class="tb-discount-price" style="display:inline-flex;align-items:baseline;gap:7px;flex-wrap:wrap"><s style="color:#85818c;font-size:.82em;font-weight:400;text-decoration:line-through">' +
+    esc(original) +
+    '</s><strong style="font-weight:750;color:#b3261e">' +
+    esc(current) +
+    '</strong><span style="display:inline-block;padding:2px 7px;border-radius:999px;background:#fce8e6;color:#b3261e;font-size:.72em;font-weight:700;white-space:nowrap">−' +
+    percent +
+    "%</span></span>"
+  );
 }
-function chips(o){
- const items=[];
- if(o.date)items.push(`<span class="client-chip">${esc(o.date)}</span>`);
- if(o.nights)items.push(`<span class="client-chip"><b>${esc(o.nights)} ночей</b></span>`);
- if(o.adults)items.push(`<span class="client-chip">${esc(o.adults)} взрослых${childrenLabel(o)?` · ${esc(childrenLabel(o))}`:""}</span>`);
- if(o.departureCity)items.push(`<span class="client-chip">Город вылета: ${esc(o.departureCity)}</span>`);
- if(o.meal)items.push(`<span class="client-chip">Питание: ${esc(o.meal)}</span>`);
- if(o.flightIncluded==="yes")items.push(`<span class="client-chip">С перелётом</span>`);
- if(o.flightIncluded==="no")items.push(`<span class="client-chip">Без перелёта</span>`);
- if(o.room)items.push(`<span class="client-chip">${esc(o.room)}</span>`);
- if(o.tariff)items.push(`<span class="client-chip">${esc(o.tariff)}</span>`);
- return items.length?`<div class="client-chips">${items.join("")}</div>`:"";
+function objectDescriptionUrl(o) {
+  const specified = value(o.descriptionLink);
+  if (/^https?:\/\//i.test(specified)) return specified;
+  return "https://www.google.com/search?q=" + encodeURIComponent(value(o.hotel, "Отель"));
 }
-let managerSettings={name:"Корженевский Дмитрий",phone:"+7 978 550-03-00",email:"",telegram:"",whatsapp:"",max:"https://max.ru/u/f9LHodD0cOK8RdqaCnUtHKiJmyXJ0IAIXk5Vf3rNh9LRhvKIG94lDfi9ZBc",vk:"https://vk.com/bag_travels"};
-function primaryContact(){
- return managerSettings.telegram||managerSettings.whatsapp||managerSettings.max||managerSettings.vk||
- (managerSettings.email?`mailto:${managerSettings.email}`:"")||
- (managerSettings.phone?`tel:${managerSettings.phone.replace(/[^\+\d]/g,"")}`:"#");
+function objectTitleLink(o, hotel) {
+  return `<a class="client-object-link" href="${esc(objectDescriptionUrl(o))}" target="_blank" rel="noopener">${esc(hotel)}</a>`;
 }
-function socialIcon(key){
- const files={telegram:"telegram.png",vk:"vk.png",whatsapp:"whatsapp.png",max:"max.png"};
- return `<img class="client-social-icon" src="/icons/${files[key]}" alt="" aria-hidden="true">`;
+function chips(o) {
+  const items = [];
+  if (o.date) items.push(`<span class="client-chip">${esc(o.date)}</span>`);
+  if (o.nights) items.push(`<span class="client-chip"><b>${esc(o.nights)} ночей</b></span>`);
+  if (o.adults)
+    items.push(
+      `<span class="client-chip">${esc(o.adults)} взрослых${childrenLabel(o) ? ` · ${esc(childrenLabel(o))}` : ""}</span>`
+    );
+  if (o.departureCity) items.push(`<span class="client-chip">Город вылета: ${esc(o.departureCity)}</span>`);
+  if (o.meal) items.push(`<span class="client-chip">Питание: ${esc(o.meal)}</span>`);
+  if (o.flightIncluded === "yes") items.push(`<span class="client-chip">С перелётом</span>`);
+  if (o.flightIncluded === "no") items.push(`<span class="client-chip">Без перелёта</span>`);
+  if (o.room) items.push(`<span class="client-chip">${esc(o.room)}</span>`);
+  if (o.tariff) items.push(`<span class="client-chip">${esc(o.tariff)}</span>`);
+  return items.length ? `<div class="client-chips">${items.join("")}</div>` : "";
 }
-function managerContactLinks(){
- const entries=[["telegram","Telegram"],["whatsapp","WhatsApp"],["max","MAX"],["vk","ВКонтакте"]];
- const links=entries.filter(([key])=>/^https?:\/\//i.test(String(managerSettings[key]||""))).map(([key,label])=>`<a class="client-social-link" href="${esc(managerSettings[key])}" target="_blank" rel="noopener">${socialIcon(key)}<span>${label}</span></a>`);
- return links.join("");
+let managerSettings = {
+  name: "Корженевский Дмитрий",
+  phone: "+7 978 550-03-00",
+  email: "",
+  telegram: "",
+  whatsapp: "",
+  max: "https://max.ru/u/f9LHodD0cOK8RdqaCnUtHKiJmyXJ0IAIXk5Vf3rNh9LRhvKIG94lDfi9ZBc",
+  vk: "https://vk.com/bag_travels"
+};
+function primaryContact() {
+  return (
+    managerSettings.telegram ||
+    managerSettings.whatsapp ||
+    managerSettings.max ||
+    managerSettings.vk ||
+    (managerSettings.email ? `mailto:${managerSettings.email}` : "") ||
+    (managerSettings.phone ? `tel:${managerSettings.phone.replace(/[^\+\d]/g, "")}` : "#")
+  );
+}
+function socialIcon(key) {
+  const files = { telegram: "telegram.png", vk: "vk.png", whatsapp: "whatsapp.png", max: "max.png" };
+  return `<img class="client-social-icon" src="/icons/${files[key]}" alt="" aria-hidden="true">`;
+}
+function managerContactLinks() {
+  const entries = [
+    ["telegram", "Telegram"],
+    ["whatsapp", "WhatsApp"],
+    ["max", "MAX"],
+    ["vk", "ВКонтакте"]
+  ];
+  const links = entries
+    .filter(([key]) => /^https?:\/\//i.test(String(managerSettings[key] || "")))
+    .map(
+      ([key, label]) =>
+        `<a class="client-social-link" href="${esc(managerSettings[key])}" target="_blank" rel="noopener">${socialIcon(key)}<span>${label}</span></a>`
+    );
+  return links.join("");
 }
 
-function updateHeaderContacts(){
- const area=document.querySelector(".client-header-contacts");if(!area)return;
- const phone=managerSettings.phone||"",email=managerSettings.email||"";
- const phoneHref=phone.replace(/[^+\d]/g,"");
- area.innerHTML=`${phone?`<a class="client-phone" href="tel:${esc(phoneHref)}">${esc(phone)}</a>`:""}${email?`<a href="mailto:${esc(email)}">${esc(email)}</a>`:""}`;
- const logo=document.getElementById("clientOrgLogo");if(logo){logo.onerror=()=>{if(logo.dataset.fallback!=="1"){logo.dataset.fallback="1";logo.src="/logo/tourboard-logo.png";logo.alt="TourBoard";}else logo.hidden=true;};logo.dataset.fallback="";logo.src=managerSettings.logo||"/logo/tourboard-logo.png";logo.alt=managerSettings.logo?(managerSettings.companyName||"Логотип организации"):"TourBoard";logo.hidden=false;const brand=logo.closest("a");if(brand)brand.href=managerSettings.website||"https://tourboard.online/";}
- const name=document.getElementById("clientOrgName");if(name)name.textContent=managerSettings.companyName||"";
- const address=document.getElementById("clientOrgAddress");if(address)address.textContent=managerSettings.address||"";
- const website=document.getElementById("clientOrgWebsite");if(website){website.href=managerSettings.website||"#";website.textContent=(managerSettings.website||"").replace(/^https?:\/\//,"");website.hidden=!managerSettings.website;}
- [["footerVk","vk"],["footerMax","max"],["footerTelegram","telegram"],["footerWhatsapp","whatsapp"]].forEach(([id,key])=>{const el=document.getElementById(id);if(!el)return;const url=String(managerSettings[key]||"").trim();if(!/^https?:\/\//i.test(url)){el.remove();return;}el.hidden=false;el.href=url;el.innerHTML=`${socialIcon(key)}<span>${el.dataset.label||el.textContent.trim()}</span>`;});
+function updateHeaderContacts() {
+  const area = document.querySelector(".client-header-contacts");
+  if (!area) return;
+  const phone = managerSettings.phone || "",
+    email = managerSettings.email || "";
+  const phoneHref = phone.replace(/[^+\d]/g, "");
+  area.innerHTML = `${phone ? `<a class="client-phone" href="tel:${esc(phoneHref)}">${esc(phone)}</a>` : ""}${email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : ""}`;
+  const logo = document.getElementById("clientOrgLogo");
+  if (logo) {
+    logo.onerror = () => {
+      if (logo.dataset.fallback !== "1") {
+        logo.dataset.fallback = "1";
+        logo.src = "/logo/tourboard-logo.png";
+        logo.alt = "TourBoard";
+      } else logo.hidden = true;
+    };
+    logo.dataset.fallback = "";
+    logo.src = managerSettings.logo || "/logo/tourboard-logo.png";
+    logo.alt = managerSettings.logo ? managerSettings.companyName || "Логотип организации" : "TourBoard";
+    logo.hidden = false;
+    const brand = logo.closest("a");
+    if (brand) brand.href = managerSettings.website || "https://tourboard.online/";
+  }
+  const name = document.getElementById("clientOrgName");
+  if (name) name.textContent = managerSettings.companyName || "";
+  const address = document.getElementById("clientOrgAddress");
+  if (address) address.textContent = managerSettings.address || "";
+  const website = document.getElementById("clientOrgWebsite");
+  if (website) {
+    website.href = managerSettings.website || "#";
+    website.textContent = (managerSettings.website || "").replace(/^https?:\/\//, "");
+    website.hidden = !managerSettings.website;
+  }
+  [
+    ["footerVk", "vk"],
+    ["footerMax", "max"],
+    ["footerTelegram", "telegram"],
+    ["footerWhatsapp", "whatsapp"]
+  ].forEach(([id, key]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const url = String(managerSettings[key] || "").trim();
+    if (!/^https?:\/\//i.test(url)) {
+      el.remove();
+      return;
+    }
+    el.hidden = false;
+    el.href = url;
+    el.innerHTML = `${socialIcon(key)}<span>${el.dataset.label || el.textContent.trim()}</span>`;
+  });
 }
 
-function offerCard(o,i){
- const image=value(o.customImage||o.image||o.sourceImage);
- const price=formatOfferPrice(o);
- const hotel=value(o.hotel,"Вариант размещения");
- const detail=o.comment?`<div class="client-manager-note"><strong>Информация от менеджера</strong><div>${esc(o.comment)}</div></div>`:"";
- const description=value(o.description);
- const descriptionExcerpt=description.length>360?description.slice(0,357).trimEnd()+"…":description;
- const descriptionMarkup=description?`<p class="client-description client-description-limited" data-full="${esc(description)}">${esc(descriptionExcerpt)}</p>${description.length>360?`<button type="button" class="client-description-toggle" aria-expanded="false">подробное описание</button>`:""}`:"";
- const cancellation=o.cancellation?`<div class="client-terms"><strong>Условия</strong><div>${esc(o.cancellation)}</div></div>`:"";
- const contactHref=primaryContact();
- return `<article class="client-offer">
-  ${image?`<div class="client-photo-wrap"><a class="client-object-link client-photo-link" href="${esc(objectDescriptionUrl(o))}" target="_blank" rel="noopener"><img class="client-photo" src="${esc(image)}" alt="${esc(hotel)}" loading="${i>0?"lazy":"eager"}" onerror="this.closest('.client-photo-wrap').classList.add('image-error');this.style.display='none'"></a><div class="client-photo-fallback">Фото отеля</div></div>`:""}
+function offerCard(o, i) {
+  const image = value(o.customImage || o.image || o.sourceImage);
+  const price = formatOfferPrice(o);
+  const hotel = value(o.hotel, "Вариант размещения");
+  const detail = o.comment
+    ? `<div class="client-manager-note"><strong>Информация от менеджера</strong><div>${esc(o.comment)}</div></div>`
+    : "";
+  const description = value(o.description);
+  const descriptionExcerpt = description.length > 360 ? description.slice(0, 357).trimEnd() + "…" : description;
+  const descriptionMarkup = description
+    ? `<p class="client-description client-description-limited" data-full="${esc(description)}">${esc(descriptionExcerpt)}</p>${description.length > 360 ? `<button type="button" class="client-description-toggle" aria-expanded="false">подробное описание</button>` : ""}`
+    : "";
+  const cancellation = o.cancellation
+    ? `<div class="client-terms"><strong>Условия</strong><div>${esc(o.cancellation)}</div></div>`
+    : "";
+  const contactHref = primaryContact();
+  return `<article class="client-offer">
+  ${image ? `<div class="client-photo-wrap"><a class="client-object-link client-photo-link" href="${esc(objectDescriptionUrl(o))}" target="_blank" rel="noopener"><img class="client-photo" src="${esc(image)}" alt="${esc(hotel)}" loading="${i > 0 ? "lazy" : "eager"}" onerror="this.closest('.client-photo-wrap').classList.add('image-error');this.style.display='none'"></a><div class="client-photo-fallback">Фото отеля</div></div>` : ""}
   <div class="client-offer-body">
-   <div class="client-offer-title-row"><h2>${objectTitleLink(o,hotel)}</h2><span class="client-offer-mark" aria-hidden="true">✦</span></div>
-   ${o.location?`<div class="client-location">${esc(o.location)}</div>`:""}
+   <div class="client-offer-title-row"><h2>${objectTitleLink(o, hotel)}</h2><span class="client-offer-mark" aria-hidden="true">✦</span></div>
+   ${o.location ? `<div class="client-location">${esc(o.location)}</div>` : ""}
    ${chips(o)}
    ${descriptionMarkup}
    ${detail}
    ${cancellation}
    <div class="client-price-panel">
-    <div class="client-price-block"><div class="client-price">${formatOfferPriceMarkup(o)}</div><div class="client-price-caption">${o.nights?`за ${esc(o.nights)} ночей`:"Стоимость проживания"}${o.adults?`, ${esc(o.adults)} взрослых`:""}${childrenLabel(o)?` + ${esc(childrenLabel(o))}`:""}${o.meal?`, питание: ${esc(o.meal).toLowerCase()}`:""}</div></div>
+    <div class="client-price-block"><div class="client-price">${formatOfferPriceMarkup(o)}</div><div class="client-price-caption">${o.nights ? `за ${esc(o.nights)} ночей` : "Стоимость проживания"}${o.adults ? `, ${esc(o.adults)} взрослых` : ""}${childrenLabel(o) ? ` + ${esc(childrenLabel(o))}` : ""}${o.meal ? `, питание: ${esc(o.meal).toLowerCase()}` : ""}</div></div>
     <a class="client-cta" href="${contactHref}" target="_blank" rel="noopener">Забронировать <span aria-hidden="true">↗</span></a>
    </div>
   </div>
  </article>`;
 }
 
-function travelOffer(o,i){
- const image=value(o.customImage||o.image||o.sourceImage),hotel=value(o.hotel,"Вариант размещения"),description=value(o.description),price=formatOfferPrice(o);
- const descriptionExcerpt=description.length>360?description.slice(0,357).trimEnd()+"…":description;
- const detail=o.comment?'<section class="travel-manager-comment"><strong>Комментарий менеджера</strong><div>'+esc(o.comment)+'</div></section>':"";
- const date=value(o.date),meal=value(o.meal),room=value(o.room),nights=value(o.nights);
- const nightCount=Number.parseInt(nights,10),nightWord=nightCount===1?"ночь":nightCount>=2&&nightCount<=4?"ночи":"ночей";
- const dates=date?'<div class="travel-object-detail"><span>Даты</span><strong>'+esc(date)+(nights?' на '+esc(nights)+' '+nightWord:'')+'</strong></div>':"";
- const departureRow=o.departureCity?'<div class="travel-object-detail"><span>Город вылета</span><strong>'+esc(o.departureCity)+'</strong></div>':"";
- const flightRow=o.flightIncluded==="yes"?'<div class="travel-object-detail"><span>Перелёт</span><strong>С перелётом</strong></div>':o.flightIncluded==="no"?'<div class="travel-object-detail"><span>Перелёт</span><strong>Без перелёта</strong></div>':"";
- const cleanMeal=meal.replace(/\s*\binfo\b[\s\S]*$/i,"").replace(/[\s|,;·-]+$/,"").trim();
- const mealRow=cleanMeal?'<div class="travel-object-detail"><span>Питание</span><strong>'+esc(cleanMeal)+'</strong></div>':"";
- const roomRow=room?'<div class="travel-object-detail"><span>Номер</span><strong>'+esc(room)+'</strong></div>':"";
- const priceCaption=(nights?'за '+esc(nights)+' ночей':'Стоимость проживания')+(o.adults?', '+esc(o.adults)+' взрослых':'')+(childrenLabel(o)?' + '+esc(childrenLabel(o)):'');
- return '<article class="client-offer travel-object-card">'+
- (image?'<div class="client-photo-wrap travel-object-photo"><a class="client-object-link client-photo-link" href="'+esc(objectDescriptionUrl(o))+'" target="_blank" rel="noopener"><img class="client-photo" src="'+esc(image)+'" alt="'+esc(hotel)+'" loading="'+(i>0?"lazy":"eager")+'" onerror="this.closest(\'.client-photo-wrap\').classList.add(\'image-error\');this.style.display=\'none\'"></a><div class="client-photo-fallback">Фото отеля</div></div>':"")+
- '<div class="client-offer-body travel-object-body"><div class="client-offer-title-row"><h2>'+objectTitleLink(o,hotel)+'</h2></div>'+
- (o.location?'<div class="client-location">'+esc(o.location)+'</div>':"")+
- (description?'<p class="client-description travel-object-description" data-full="'+esc(description)+'">'+esc(descriptionExcerpt)+'</p>':"")+
- '<div class="travel-object-details">'+dates+departureRow+flightRow+mealRow+roomRow+'</div>'+
- '<div class="client-price-panel travel-object-price"><div class="client-price-block"><div class="client-price">'+formatOfferPriceMarkup(o)+'</div><div class="client-price-caption">'+priceCaption+'</div></div><a class="client-cta" href="'+primaryContact()+'" target="_blank" rel="noopener">Забронировать</a></div>'+
- detail+'</div></article>';
+function travelOffer(o, i) {
+  const image = value(o.customImage || o.image || o.sourceImage),
+    hotel = value(o.hotel, "Вариант размещения"),
+    description = value(o.description),
+    price = formatOfferPrice(o);
+  const descriptionExcerpt = description.length > 360 ? description.slice(0, 357).trimEnd() + "…" : description;
+  const detail = o.comment
+    ? '<section class="travel-manager-comment"><strong>Комментарий менеджера</strong><div>' +
+      esc(o.comment) +
+      "</div></section>"
+    : "";
+  const date = value(o.date),
+    meal = value(o.meal),
+    room = value(o.room),
+    nights = value(o.nights);
+  const nightCount = Number.parseInt(nights, 10),
+    nightWord = nightCount === 1 ? "ночь" : nightCount >= 2 && nightCount <= 4 ? "ночи" : "ночей";
+  const dates = date
+    ? '<div class="travel-object-detail"><span>Даты</span><strong>' +
+      esc(date) +
+      (nights ? " на " + esc(nights) + " " + nightWord : "") +
+      "</strong></div>"
+    : "";
+  const departureRow = o.departureCity
+    ? '<div class="travel-object-detail"><span>Город вылета</span><strong>' + esc(o.departureCity) + "</strong></div>"
+    : "";
+  const flightRow =
+    o.flightIncluded === "yes"
+      ? '<div class="travel-object-detail"><span>Перелёт</span><strong>С перелётом</strong></div>'
+      : o.flightIncluded === "no"
+        ? '<div class="travel-object-detail"><span>Перелёт</span><strong>Без перелёта</strong></div>'
+        : "";
+  const cleanMeal = meal
+    .replace(/\s*\binfo\b[\s\S]*$/i, "")
+    .replace(/[\s|,;·-]+$/, "")
+    .trim();
+  const mealRow = cleanMeal
+    ? '<div class="travel-object-detail"><span>Питание</span><strong>' + esc(cleanMeal) + "</strong></div>"
+    : "";
+  const roomRow = room
+    ? '<div class="travel-object-detail"><span>Номер</span><strong>' + esc(room) + "</strong></div>"
+    : "";
+  const priceCaption =
+    (nights ? "за " + esc(nights) + " ночей" : "Стоимость проживания") +
+    (o.adults ? ", " + esc(o.adults) + " взрослых" : "") +
+    (childrenLabel(o) ? " + " + esc(childrenLabel(o)) : "");
+  return (
+    '<article class="client-offer travel-object-card">' +
+    (image
+      ? '<div class="client-photo-wrap travel-object-photo"><a class="client-object-link client-photo-link" href="' +
+        esc(objectDescriptionUrl(o)) +
+        '" target="_blank" rel="noopener"><img class="client-photo" src="' +
+        esc(image) +
+        '" alt="' +
+        esc(hotel) +
+        '" loading="' +
+        (i > 0 ? "lazy" : "eager") +
+        "\" onerror=\"this.closest('.client-photo-wrap').classList.add('image-error');this.style.display='none'\"></a><div class=\"client-photo-fallback\">Фото отеля</div></div>"
+      : "") +
+    '<div class="client-offer-body travel-object-body"><div class="client-offer-title-row"><h2>' +
+    objectTitleLink(o, hotel) +
+    "</h2></div>" +
+    (o.location ? '<div class="client-location">' + esc(o.location) + "</div>" : "") +
+    (description
+      ? '<p class="client-description travel-object-description" data-full="' +
+        esc(description) +
+        '">' +
+        esc(descriptionExcerpt) +
+        "</p>"
+      : "") +
+    '<div class="travel-object-details">' +
+    dates +
+    departureRow +
+    flightRow +
+    mealRow +
+    roomRow +
+    "</div>" +
+    '<div class="client-price-panel travel-object-price"><div class="client-price-block"><div class="client-price">' +
+    formatOfferPriceMarkup(o) +
+    '</div><div class="client-price-caption">' +
+    priceCaption +
+    '</div></div><a class="client-cta" href="' +
+    primaryContact() +
+    '" target="_blank" rel="noopener">Забронировать</a></div>' +
+    detail +
+    "</div></article>"
+  );
 }
-function universalOffer(o,i){
- const image=value(o.customImage||o.image||o.sourceImage),hotel=value(o.hotel,"Вариант размещения"),price=formatOfferPrice(o),locationText=value(o.location),description=value(o.description);
- const date=value(o.date),nights=value(o.nights),room=value(o.room),meal=value(o.meal),adults=value(o.adults),guests=[adults?adults+" взрослых":"",childrenLabel(o)].filter(Boolean).join(" + "),comment=value(o.comment),cancellation=value(o.cancellation);
- const fields=[["Дата начала тура",date],["Количество ночей",nights],["Туристы",guests],["Номер",room],["Питание",meal],["Город вылета",o.departureCity],["Перелёт",o.flightIncluded==="yes"?"Включён":o.flightIncluded==="no"?"Не включён":""],["Тариф",o.tariff]].filter(([,v])=>value(v));
- const rows=fields.map(([label,v])=>'<tr><td style="width:39%;padding:7px 8px 7px 0;border-bottom:1px solid #e3e8ef;color:#68788c;font:700 12px/1.4 Arial,Helvetica,sans-serif;vertical-align:top">'+esc(label)+'</td><td style="padding:7px 0;border-bottom:1px solid #e3e8ef;color:#263b59;font:400 13px/1.45 Arial,Helvetica,sans-serif;vertical-align:top;overflow-wrap:anywhere">'+esc(value(v))+'</td></tr>').join("");
- const descriptionExcerpt=description.length>360?Array.from(description).slice(0,359).join("").trimEnd()+"…":description;
- const descriptionHtml=description?'<section class="universal-description-block"><div class="universal-section-label">Об объекте</div><div class="client-description universal-description" data-full="'+esc(description)+'">'+esc(descriptionExcerpt)+'</div>'+(description.length>360?'<button type="button" class="client-description-toggle universal-description-toggle" aria-expanded="false">Подробнее</button>':"")+'</section>':"";
- const commentHtml=comment?'<section class="universal-comment"><div class="universal-section-label">Комментарий менеджера</div><div>'+esc(comment)+'</div></section>':"";
- const termsHtml=cancellation?'<section class="universal-terms"><strong>Условия:</strong> '+esc(cancellation)+'</section>':"";
- const photoHtml=image?'<a class="universal-image-link" href="'+esc(objectDescriptionUrl(o))+'" target="_blank" rel="noopener"><img src="'+esc(image)+'" alt="'+esc(hotel)+'" loading="'+(i>0?"lazy":"eager")+'" onerror="this.style.display=\'none\'"></a>':'<div class="universal-image-placeholder">Фотография объекта не добавлена</div>';
- return '<article class="client-offer universal-offer"><div class="universal-offer-inner">'+
-  '<header class="universal-offer-heading"><h2>'+objectTitleLink(o,hotel)+'</h2>'+(locationText?'<div class="client-location">'+esc(locationText)+'</div>':"")+'</header>'+
-  '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="universal-layout" style="width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 18px"><tbody><tr>'+
-   '<td class="universal-image-cell" width="42%" valign="top" style="width:42%;padding:0;vertical-align:top">'+photoHtml+'</td>'+
-   '<td class="universal-gutter-cell" width="20" style="width:20px;min-width:20px;padding:0;font-size:0;line-height:0">&nbsp;</td>'+
-   '<td class="universal-params-cell" valign="top" style="padding:0;vertical-align:top"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="universal-details" style="width:100%;border-collapse:collapse;table-layout:fixed">'+rows+'</table></td>'+
-  '</tr></tbody></table>'+descriptionHtml+commentHtml+termsHtml+
-  '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="universal-price-row" style="width:100%;border-collapse:collapse;margin:18px 0 0;border-top:1px solid #dce2e9"><tbody><tr>'+
-   '<td class="universal-price-cell" width="58%" valign="middle" style="width:58%;padding:16px 10px 0 0;vertical-align:middle"><div class="universal-price" style="color:#14243b;font:30px/1.2 Georgia,serif">'+formatOfferPriceMarkup(o)+'</div><div class="universal-price-caption" style="margin-top:5px;color:#68788c;font:12px/1.4 Arial,Helvetica,sans-serif">Стоимость всего предложения</div></td>'+
-   '<td class="universal-cta-cell" width="42%" align="right" valign="middle" style="width:42%;padding:16px 0 0;vertical-align:middle;text-align:right"><a class="client-cta universal-cta" href="'+esc(primaryContact())+'" target="_blank" rel="noopener" style="display:inline-block;padding:13px 17px;background:#14243b;border-radius:6px;color:#fff;text-decoration:none;font:600 13px/1.3 Arial,Helvetica,sans-serif;text-align:center">Забронировать</a></td>'+
-  '</tr></tbody></table></div></article>';
+function universalOffer(o, i) {
+  const image = value(o.customImage || o.image || o.sourceImage),
+    hotel = value(o.hotel, "Вариант размещения"),
+    price = formatOfferPrice(o),
+    locationText = value(o.location),
+    description = value(o.description);
+  const date = value(o.date),
+    nights = value(o.nights),
+    room = value(o.room),
+    meal = value(o.meal),
+    adults = value(o.adults),
+    guests = [adults ? adults + " взрослых" : "", childrenLabel(o)].filter(Boolean).join(" + "),
+    comment = value(o.comment),
+    cancellation = value(o.cancellation);
+  const fields = [
+    ["Дата начала тура", date],
+    ["Количество ночей", nights],
+    ["Туристы", guests],
+    ["Номер", room],
+    ["Питание", meal],
+    ["Город вылета", o.departureCity],
+    ["Перелёт", o.flightIncluded === "yes" ? "Включён" : o.flightIncluded === "no" ? "Не включён" : ""],
+    ["Тариф", o.tariff]
+  ].filter(([, v]) => value(v));
+  const rows = fields
+    .map(
+      ([label, v]) =>
+        '<tr><td style="width:39%;padding:7px 8px 7px 0;border-bottom:1px solid #e3e8ef;color:#68788c;font:700 12px/1.4 Arial,Helvetica,sans-serif;vertical-align:top">' +
+        esc(label) +
+        '</td><td style="padding:7px 0;border-bottom:1px solid #e3e8ef;color:#263b59;font:400 13px/1.45 Arial,Helvetica,sans-serif;vertical-align:top;overflow-wrap:anywhere">' +
+        esc(value(v)) +
+        "</td></tr>"
+    )
+    .join("");
+  const descriptionExcerpt =
+    description.length > 360 ? Array.from(description).slice(0, 359).join("").trimEnd() + "…" : description;
+  const descriptionHtml = description
+    ? '<section class="universal-description-block"><div class="universal-section-label">Об объекте</div><div class="client-description universal-description" data-full="' +
+      esc(description) +
+      '">' +
+      esc(descriptionExcerpt) +
+      "</div>" +
+      (description.length > 360
+        ? '<button type="button" class="client-description-toggle universal-description-toggle" aria-expanded="false">Подробнее</button>'
+        : "") +
+      "</section>"
+    : "";
+  const commentHtml = comment
+    ? '<section class="universal-comment"><div class="universal-section-label">Комментарий менеджера</div><div>' +
+      esc(comment) +
+      "</div></section>"
+    : "";
+  const termsHtml = cancellation
+    ? '<section class="universal-terms"><strong>Условия:</strong> ' + esc(cancellation) + "</section>"
+    : "";
+  const photoHtml = image
+    ? '<a class="universal-image-link" href="' +
+      esc(objectDescriptionUrl(o)) +
+      '" target="_blank" rel="noopener"><img src="' +
+      esc(image) +
+      '" alt="' +
+      esc(hotel) +
+      '" loading="' +
+      (i > 0 ? "lazy" : "eager") +
+      '" onerror="this.style.display=\'none\'"></a>'
+    : '<div class="universal-image-placeholder">Фотография объекта не добавлена</div>';
+  return (
+    '<article class="client-offer universal-offer"><div class="universal-offer-inner">' +
+    '<header class="universal-offer-heading"><h2>' +
+    objectTitleLink(o, hotel) +
+    "</h2>" +
+    (locationText ? '<div class="client-location">' + esc(locationText) + "</div>" : "") +
+    "</header>" +
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="universal-layout" style="width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 18px"><tbody><tr>' +
+    '<td class="universal-image-cell" width="42%" valign="top" style="width:42%;padding:0;vertical-align:top">' +
+    photoHtml +
+    "</td>" +
+    '<td class="universal-gutter-cell" width="20" style="width:20px;min-width:20px;padding:0;font-size:0;line-height:0">&nbsp;</td>' +
+    '<td class="universal-params-cell" valign="top" style="padding:0;vertical-align:top"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="universal-details" style="width:100%;border-collapse:collapse;table-layout:fixed">' +
+    rows +
+    "</table></td>" +
+    "</tr></tbody></table>" +
+    descriptionHtml +
+    commentHtml +
+    termsHtml +
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="universal-price-row" style="width:100%;border-collapse:collapse;margin:18px 0 0;border-top:1px solid #dce2e9"><tbody><tr>' +
+    '<td class="universal-price-cell" width="58%" valign="middle" style="width:58%;padding:16px 10px 0 0;vertical-align:middle"><div class="universal-price" style="color:#14243b;font:30px/1.2 Georgia,serif">' +
+    formatOfferPriceMarkup(o) +
+    '</div><div class="universal-price-caption" style="margin-top:5px;color:#68788c;font:12px/1.4 Arial,Helvetica,sans-serif">Стоимость всего предложения</div></td>' +
+    '<td class="universal-cta-cell" width="42%" align="right" valign="middle" style="width:42%;padding:16px 0 0;vertical-align:middle;text-align:right"><a class="client-cta universal-cta" href="' +
+    esc(primaryContact()) +
+    '" target="_blank" rel="noopener" style="display:inline-block;padding:13px 17px;background:#14243b;border-radius:6px;color:#fff;text-decoration:none;font:600 13px/1.3 Arial,Helvetica,sans-serif;text-align:center">Забронировать</a></td>' +
+    "</tr></tbody></table></div></article>"
+  );
 }
 
-function strictOffer(o,i){
- const image=value(o.customImage||o.image||o.sourceImage),hotel=value(o.hotel,"Вариант размещения"),price=formatOfferPrice(o),description=value(o.description);
- const excerpt=description.length>360?description.slice(0,357).trimEnd()+"…":description;
- const descriptionMarkup=description?'<p class="client-description strict-description" data-full="'+esc(description)+'">'+esc(excerpt)+'</p>'+(description.length>360?'<button type="button" class="client-description-toggle" aria-expanded="false">подробное описание</button>':""):"";
- const detail=o.comment?'<div class="strict-comment"><strong>Комментарий менеджера:</strong> '+esc(o.comment)+'</div>':"";
- const terms=o.cancellation?'<div class="strict-comment strict-terms"><strong>Условия:</strong> '+esc(o.cancellation)+'</div>':"";
- const fields=[["Номер",o.room],["Питание",o.meal],["Тариф",o.tariff],["Начало тура",o.date],["Ночей",o.nights],["Туристы",[o.adults?o.adults+" взрослых":"",childrenLabel(o)].filter(Boolean).join(" + ")],["Город вылета",o.departureCity],["Перелёт",o.flightIncluded==="yes"?"С перелётом":o.flightIncluded==="no"?"Без перелёта":""]].filter(([,v])=>value(v));
- const rows=fields.map(([label,v])=>'<tr><td>'+esc(label)+'</td><td><strong>'+esc(v)+'</strong></td></tr>').join("");
- return '<article class="client-offer strict-offer">'+
-  (image?'<div class="client-photo-wrap strict-photo"><a class="client-object-link client-photo-link" href="'+esc(objectDescriptionUrl(o))+'" target="_blank" rel="noopener"><img class="client-photo" src="'+esc(image)+'" alt="'+esc(hotel)+'" loading="'+(i>0?"lazy":"eager")+'" onerror="this.closest(\'.client-photo-wrap\').classList.add(\'image-error\');this.style.display=\'none\'"></a><div class="client-photo-fallback">Фото отеля</div></div>':"")+
-  '<div class="client-offer-body strict-offer-body"><div class="strict-offer-number">Вариант '+(i+1)+'</div><div class="client-offer-title-row"><h2>'+objectTitleLink(o,hotel)+'</h2></div>'+
-  (o.location?'<div class="client-location">'+esc(o.location)+'</div>':"")+
-  descriptionMarkup+detail+terms+(rows?'<table class="strict-details"><tbody>'+rows+'</tbody></table>':"")+
-  '<div class="client-price-panel strict-price-panel"><div class="strict-price-copy"><div class="client-price">'+formatOfferPriceMarkup(o)+'</div><div class="client-price-caption">'+(o.nights?'<span class="client-price-caption-nights">за '+esc(o.nights)+' ночей</span>':"")+'</div></div><a class="client-cta" href="'+primaryContact()+'" target="_blank" rel="noopener">Забронировать</a></div></div></article>';
+function strictOffer(o, i) {
+  const image = value(o.customImage || o.image || o.sourceImage),
+    hotel = value(o.hotel, "Вариант размещения"),
+    price = formatOfferPrice(o),
+    description = value(o.description);
+  const excerpt = description.length > 360 ? description.slice(0, 357).trimEnd() + "…" : description;
+  const descriptionMarkup = description
+    ? '<p class="client-description strict-description" data-full="' +
+      esc(description) +
+      '">' +
+      esc(excerpt) +
+      "</p>" +
+      (description.length > 360
+        ? '<button type="button" class="client-description-toggle" aria-expanded="false">подробное описание</button>'
+        : "")
+    : "";
+  const detail = o.comment
+    ? '<div class="strict-comment"><strong>Комментарий менеджера:</strong> ' + esc(o.comment) + "</div>"
+    : "";
+  const terms = o.cancellation
+    ? '<div class="strict-comment strict-terms"><strong>Условия:</strong> ' + esc(o.cancellation) + "</div>"
+    : "";
+  const fields = [
+    ["Номер", o.room],
+    ["Питание", o.meal],
+    ["Тариф", o.tariff],
+    ["Начало тура", o.date],
+    ["Ночей", o.nights],
+    ["Туристы", [o.adults ? o.adults + " взрослых" : "", childrenLabel(o)].filter(Boolean).join(" + ")],
+    ["Город вылета", o.departureCity],
+    ["Перелёт", o.flightIncluded === "yes" ? "С перелётом" : o.flightIncluded === "no" ? "Без перелёта" : ""]
+  ].filter(([, v]) => value(v));
+  const rows = fields
+    .map(([label, v]) => "<tr><td>" + esc(label) + "</td><td><strong>" + esc(v) + "</strong></td></tr>")
+    .join("");
+  return (
+    '<article class="client-offer strict-offer">' +
+    (image
+      ? '<div class="client-photo-wrap strict-photo"><a class="client-object-link client-photo-link" href="' +
+        esc(objectDescriptionUrl(o)) +
+        '" target="_blank" rel="noopener"><img class="client-photo" src="' +
+        esc(image) +
+        '" alt="' +
+        esc(hotel) +
+        '" loading="' +
+        (i > 0 ? "lazy" : "eager") +
+        "\" onerror=\"this.closest('.client-photo-wrap').classList.add('image-error');this.style.display='none'\"></a><div class=\"client-photo-fallback\">Фото отеля</div></div>"
+      : "") +
+    '<div class="client-offer-body strict-offer-body"><div class="strict-offer-number">Вариант ' +
+    (i + 1) +
+    '</div><div class="client-offer-title-row"><h2>' +
+    objectTitleLink(o, hotel) +
+    "</h2></div>" +
+    (o.location ? '<div class="client-location">' + esc(o.location) + "</div>" : "") +
+    descriptionMarkup +
+    detail +
+    terms +
+    (rows ? '<table class="strict-details"><tbody>' + rows + "</tbody></table>" : "") +
+    '<div class="client-price-panel strict-price-panel"><div class="strict-price-copy"><div class="client-price">' +
+    formatOfferPriceMarkup(o) +
+    '</div><div class="client-price-caption">' +
+    (o.nights ? '<span class="client-price-caption-nights">за ' + esc(o.nights) + " ночей</span>" : "") +
+    '</div></div><a class="client-cta" href="' +
+    primaryContact() +
+    '" target="_blank" rel="noopener">Забронировать</a></div></div></article>'
+  );
 }
-function cardsScrollOffer(o,i){
- const image=value(o.customImage||o.image||o.sourceImage);
- const hotel=value(o.hotel,"Вариант размещения");
- const price=formatOfferPrice(o);
- const priceMarkup=formatOfferPriceMarkup(o);
- const description=value(o.description);
- const excerpt=description.length>176?description.slice(0,173).trimEnd()+"…":description;
- const detail=o.comment?`<div class="client-manager-note"><strong>Информация от менеджера</strong><div>${esc(o.comment)}</div></div>`:"";
- const cancellation=o.cancellation?`<div class="client-terms"><strong>Условия</strong><div>${esc(o.cancellation)}</div></div>`:"";
- const location=value(o.location);
- const occupants=[o.adults?`${esc(o.adults)} взрослых`:"",childrenLabel(o)?esc(childrenLabel(o)):""].filter(Boolean).join(" · ");
- const room=value(o.room),meal=value(o.meal),tariff=value(o.tariff);
- const info=[value(o.departureCity)?`<div><strong>Город вылета:</strong> ${esc(o.departureCity)}</div>`:"",o.flightIncluded==="yes"?`<div><strong>Перелёт:</strong> С перелётом</div>`:o.flightIncluded==="no"?`<div><strong>Перелёт:</strong> Без перелёта</div>`:"",meal?`<div><strong>Питание:</strong> ${esc(meal)}</div>`:"",room?`<div><strong>Номер:</strong> ${esc(room)}</div>`:"",tariff?`<div><strong>Тариф:</strong> ${esc(tariff)}</div>`:"",occupants?`<span class="cards-occupants">👥 ${occupants}</span>`:""].filter(Boolean).join("");
- return `<article class="client-offer cards-scroll-offer">
+function cardsScrollOffer(o, i) {
+  const image = value(o.customImage || o.image || o.sourceImage);
+  const hotel = value(o.hotel, "Вариант размещения");
+  const price = formatOfferPrice(o);
+  const priceMarkup = formatOfferPriceMarkup(o);
+  const description = value(o.description);
+  const excerpt = description.length > 176 ? description.slice(0, 173).trimEnd() + "…" : description;
+  const detail = o.comment
+    ? `<div class="client-manager-note"><strong>Информация от менеджера</strong><div>${esc(o.comment)}</div></div>`
+    : "";
+  const cancellation = o.cancellation
+    ? `<div class="client-terms"><strong>Условия</strong><div>${esc(o.cancellation)}</div></div>`
+    : "";
+  const location = value(o.location);
+  const occupants = [o.adults ? `${esc(o.adults)} взрослых` : "", childrenLabel(o) ? esc(childrenLabel(o)) : ""]
+    .filter(Boolean)
+    .join(" · ");
+  const room = value(o.room),
+    meal = value(o.meal),
+    tariff = value(o.tariff);
+  const info = [
+    value(o.departureCity) ? `<div><strong>Город вылета:</strong> ${esc(o.departureCity)}</div>` : "",
+    o.flightIncluded === "yes"
+      ? `<div><strong>Перелёт:</strong> С перелётом</div>`
+      : o.flightIncluded === "no"
+        ? `<div><strong>Перелёт:</strong> Без перелёта</div>`
+        : "",
+    meal ? `<div><strong>Питание:</strong> ${esc(meal)}</div>` : "",
+    room ? `<div><strong>Номер:</strong> ${esc(room)}</div>` : "",
+    tariff ? `<div><strong>Тариф:</strong> ${esc(tariff)}</div>` : "",
+    occupants ? `<span class="cards-occupants">👥 ${occupants}</span>` : ""
+  ]
+    .filter(Boolean)
+    .join("");
+  return `<article class="client-offer cards-scroll-offer">
   <div class="client-photo-wrap cards-photo-wrap">
-   ${image?`<a class="client-object-link client-photo-link" href="${esc(objectDescriptionUrl(o))}" target="_blank" rel="noopener"><img class="client-photo" src="${esc(image)}" alt="${esc(hotel)}" loading="${i>0?"lazy":"eager"}" onerror="this.closest('.client-photo-wrap').classList.add('image-error');this.style.display='none'"></a>`:`<div class="client-photo-fallback cards-photo-fallback">Фото отеля</div>`}
-   ${location?`<span class="cards-location">📍 ${esc(location)}</span>`:""}
+   ${image ? `<a class="client-object-link client-photo-link" href="${esc(objectDescriptionUrl(o))}" target="_blank" rel="noopener"><img class="client-photo" src="${esc(image)}" alt="${esc(hotel)}" loading="${i > 0 ? "lazy" : "eager"}" onerror="this.closest('.client-photo-wrap').classList.add('image-error');this.style.display='none'"></a>` : `<div class="client-photo-fallback cards-photo-fallback">Фото отеля</div>`}
+   ${location ? `<span class="cards-location">📍 ${esc(location)}</span>` : ""}
   </div>
   <div class="client-offer-body cards-scroll-body">
-   <div class="client-offer-title-row"><h2>${objectTitleLink(o,hotel)}</h2></div>
-   ${description?`<p class="client-description cards-description" data-full="${esc(description)}">${esc(excerpt)}</p>${description.length>176?`<button type="button" class="cards-description-toggle" aria-expanded="false">Подробнее ↓</button>`:""}`:""}
+   <div class="client-offer-title-row"><h2>${objectTitleLink(o, hotel)}</h2></div>
+   ${description ? `<p class="client-description cards-description" data-full="${esc(description)}">${esc(excerpt)}</p>${description.length > 176 ? `<button type="button" class="cards-description-toggle" aria-expanded="false">Подробнее ↓</button>` : ""}` : ""}
    ${detail}${cancellation}
    <div class="client-price-panel cards-price-panel">
-    <div class="cards-price-info"><div class="client-price">${priceMarkup}</div>${info?`<div class="cards-offer-details">${info}</div>`:""}</div>
+    <div class="cards-price-info"><div class="client-price">${priceMarkup}</div>${info ? `<div class="cards-offer-details">${info}</div>` : ""}</div>
     <a class="client-cta" href="${primaryContact()}" target="_blank" rel="noopener">Забронировать <span aria-hidden="true">↗</span></a>
    </div>
   </div>
  </article>`;
 }
-function equalizeCardsPricePanels(){
- const panels=[...document.querySelectorAll(".client-template-cards-scroll .cards-price-panel")];
- if(!panels.length)return;
- panels.forEach(panel=>panel.style.height="auto");
- requestAnimationFrame(()=>{
-  const maxHeight=Math.max(...panels.map(panel=>panel.getBoundingClientRect().height));
-  panels.forEach(panel=>panel.style.height=`${Math.ceil(maxHeight)}px`);
- });
+function equalizeCardsPricePanels() {
+  const panels = [...document.querySelectorAll(".client-template-cards-scroll .cards-price-panel")];
+  if (!panels.length) return;
+  panels.forEach((panel) => (panel.style.height = "auto"));
+  requestAnimationFrame(() => {
+    const maxHeight = Math.max(...panels.map((panel) => panel.getBoundingClientRect().height));
+    panels.forEach((panel) => (panel.style.height = `${Math.ceil(maxHeight)}px`));
+  });
 }
-let currentCollection=null,currentTemplate="modern",managerMode=false;
-const templateLabels={detailed:"Универсальный",simple:"Строгий","cards-scroll":"Карточки с прокруткой",modern:"Современный",travel:"Морской бриз",journal:"Журнал",premium:"Премиум"};
-const socialLabels={telegram:"Telegram",whatsapp:"WhatsApp",max:"MAX",vk:"ВКонтакте"};
-function initCollectionControls(collection){
- currentCollection=collection;currentTemplate=collection.template||"modern";
- const bar=document.getElementById("collectionControlBar"),menu=document.getElementById("collectionTemplateMenu"),choose=document.getElementById("chooseCollectionTemplate"),socialMenu=document.getElementById("collectionSocialMenu"),socialButton=document.getElementById("sendCollectionSocial"),status=document.getElementById("collectionControlStatus");
- const editButton=document.getElementById("editCollectionButton");
- if(editButton)editButton.onclick=()=>{location.href="/edit/"+encodeURIComponent(id)};
- if(!managerMode||!bar)return;bar.hidden=false;
- const allowedTemplates=Array.isArray(collection.availableTemplates)?new Set(collection.availableTemplates):null;
- menu.querySelectorAll("[data-template]").forEach(button=>{
-  const key=button.dataset.template;
-  const allowed=!allowedTemplates||allowedTemplates.has(key);
-  button.hidden=!allowed;
- });
- const visibleTemplateButtons=[...menu.querySelectorAll("[data-template]")].filter(button=>!button.hidden);
- choose.disabled=visibleTemplateButtons.length===0;
- if(!visibleTemplateButtons.length)choose.title="По тарифу организации нет доступных шаблонов";
- function closeMenus(){menu.hidden=true;socialMenu.hidden=true;choose.setAttribute("aria-expanded","false");socialButton.setAttribute("aria-expanded","false")}
- function refreshTemplateMenu(){menu.querySelectorAll("[data-template]").forEach(button=>{const active=button.dataset.template===currentTemplate;button.setAttribute("aria-checked",String(active));button.classList.toggle("selected",active);button.innerHTML=esc(templateLabels[button.dataset.template])+ (active?' <span class="template-check" aria-hidden="true">✓</span>':"")})}
- refreshTemplateMenu();choose.onclick=()=>{const opening=menu.hidden;closeMenus();menu.hidden=!opening;choose.setAttribute("aria-expanded",String(opening))};
- menu.querySelectorAll("[data-template]").forEach(button=>button.onclick=async()=>{const next=button.dataset.template;closeMenus();if(next===currentTemplate)return;status.textContent="Сохраняем шаблон…";try{const response=await fetch("/api/collections/"+encodeURIComponent(id),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({template:next})}),data=await response.json();if(!response.ok)throw Error(data.error||"Не удалось изменить шаблон");currentTemplate=next;currentCollection.template=next;refreshTemplateMenu();render(currentCollection);status.textContent="Шаблон применён"}catch(e){status.textContent=e.message}});
- const socials=Object.entries(socialLabels).filter(([key])=>/^https?:\/\//i.test(String(managerSettings[key]||"")));
- socialMenu.innerHTML=socials.length?socials.map(([key,label])=>`<button type="button" role="menuitem" data-social="${key}">${label}</button>`).join(""):'<div class="collection-social-empty">Социальные сети не указаны в настройках</div>';
- socialButton.onclick=()=>{const opening=socialMenu.hidden;closeMenus();socialMenu.hidden=!opening;socialButton.setAttribute("aria-expanded",String(opening))};
- socialMenu.querySelectorAll("[data-social]").forEach(button=>button.onclick=()=>{closeMenus();const url=new URL("/social-templates",location.origin);url.searchParams.set("collectionId",id);url.searchParams.set("network",button.dataset.social);window.open(url.toString(),"_blank","noopener")});
- // Email button is bound centrally in initEmailPreview to avoid being overwritten by collection controls.
- document.addEventListener("click",event=>{if(!bar.contains(event.target))closeMenus()},{once:false});
+let currentCollection = null,
+  currentTemplate = "modern",
+  managerMode = false;
+const templateLabels = {
+  detailed: "Универсальный",
+  simple: "Строгий",
+  "cards-scroll": "Карточки с прокруткой",
+  modern: "Современный",
+  travel: "Морской бриз",
+  journal: "Журнал",
+  premium: "Премиум"
+};
+const socialLabels = { telegram: "Telegram", whatsapp: "WhatsApp", max: "MAX", vk: "ВКонтакте" };
+function initCollectionControls(collection) {
+  currentCollection = collection;
+  currentTemplate = collection.template || "modern";
+  const bar = document.getElementById("collectionControlBar"),
+    menu = document.getElementById("collectionTemplateMenu"),
+    choose = document.getElementById("chooseCollectionTemplate"),
+    socialMenu = document.getElementById("collectionSocialMenu"),
+    socialButton = document.getElementById("sendCollectionSocial"),
+    status = document.getElementById("collectionControlStatus");
+  const editButton = document.getElementById("editCollectionButton");
+  if (editButton)
+    editButton.onclick = () => {
+      location.href = "/edit/" + encodeURIComponent(id);
+    };
+  if (!managerMode || !bar) return;
+  bar.hidden = false;
+  const allowedTemplates = Array.isArray(collection.availableTemplates) ? new Set(collection.availableTemplates) : null;
+  menu.querySelectorAll("[data-template]").forEach((button) => {
+    const key = button.dataset.template;
+    const allowed = !allowedTemplates || allowedTemplates.has(key);
+    button.hidden = !allowed;
+  });
+  const visibleTemplateButtons = [...menu.querySelectorAll("[data-template]")].filter((button) => !button.hidden);
+  choose.disabled = visibleTemplateButtons.length === 0;
+  if (!visibleTemplateButtons.length) choose.title = "По тарифу организации нет доступных шаблонов";
+  function closeMenus() {
+    menu.hidden = true;
+    socialMenu.hidden = true;
+    choose.setAttribute("aria-expanded", "false");
+    socialButton.setAttribute("aria-expanded", "false");
+  }
+  function refreshTemplateMenu() {
+    menu.querySelectorAll("[data-template]").forEach((button) => {
+      const active = button.dataset.template === currentTemplate;
+      button.setAttribute("aria-checked", String(active));
+      button.classList.toggle("selected", active);
+      button.innerHTML =
+        esc(templateLabels[button.dataset.template]) +
+        (active ? ' <span class="template-check" aria-hidden="true">✓</span>' : "");
+    });
+  }
+  refreshTemplateMenu();
+  choose.onclick = () => {
+    const opening = menu.hidden;
+    closeMenus();
+    menu.hidden = !opening;
+    choose.setAttribute("aria-expanded", String(opening));
+  };
+  menu.querySelectorAll("[data-template]").forEach(
+    (button) =>
+      (button.onclick = async () => {
+        const next = button.dataset.template;
+        closeMenus();
+        if (next === currentTemplate) return;
+        status.textContent = "Сохраняем шаблон…";
+        try {
+          const response = await fetch("/api/collections/" + encodeURIComponent(id), {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ template: next })
+            }),
+            data = await response.json();
+          if (!response.ok) throw Error(data.error || "Не удалось изменить шаблон");
+          currentTemplate = next;
+          currentCollection.template = next;
+          refreshTemplateMenu();
+          render(currentCollection);
+          status.textContent = "Шаблон применён";
+        } catch (e) {
+          status.textContent = e.message;
+        }
+      })
+  );
+  const socials = Object.entries(socialLabels).filter(([key]) =>
+    /^https?:\/\//i.test(String(managerSettings[key] || ""))
+  );
+  socialMenu.innerHTML = socials.length
+    ? socials
+        .map(([key, label]) => `<button type="button" role="menuitem" data-social="${key}">${label}</button>`)
+        .join("")
+    : '<div class="collection-social-empty">Социальные сети не указаны в настройках</div>';
+  socialButton.onclick = () => {
+    const opening = socialMenu.hidden;
+    closeMenus();
+    socialMenu.hidden = !opening;
+    socialButton.setAttribute("aria-expanded", String(opening));
+  };
+  socialMenu.querySelectorAll("[data-social]").forEach(
+    (button) =>
+      (button.onclick = () => {
+        closeMenus();
+        const url = new URL("/social-templates", location.origin);
+        url.searchParams.set("collectionId", id);
+        url.searchParams.set("network", button.dataset.social);
+        window.open(url.toString(), "_blank", "noopener");
+      })
+  );
+  // Email button is bound centrally in initEmailPreview to avoid being overwritten by collection controls.
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (!bar.contains(event.target)) closeMenus();
+    },
+    { once: false }
+  );
 }
-let emailPreviewClient=null;
-function closeEmailPreview(){const modal=document.getElementById("emailPreviewModal");if(modal)modal.hidden=true;}
-async function openEmailPreview(){
- const modal=document.getElementById("emailPreviewModal"),recipient=document.getElementById("emailPreviewRecipient"),subject=document.getElementById("emailPreviewSubject"),status=document.getElementById("emailPreviewStatus");
- if(!modal||!currentCollection)return;
- status.textContent="";subject.value=value(currentCollection.title,"Подборка отдыха");emailPreviewClient=null;
- recipient.value="";recipient.disabled=true;
- // Show the dialog before building the HTML. If a template contains an
- // unsupported node or malformed image URL, keep the user in the preview
- // instead of leaving the page in an apparently blank/new-tab state.
- modal.hidden=false;
- // Let the dedicated overlay stylesheet control display and viewport layout.
- modal.style.removeProperty("display");
- modal.style.removeProperty("position");
- modal.style.removeProperty("inset");
- modal.style.removeProperty("z-index");
- modal.style.removeProperty("align-items");
- modal.style.removeProperty("justify-content");
- try{
-  const html=defaultEmailBodyHtml();
-  document.getElementById("emailBodyVisual").innerHTML=html;
-  document.getElementById("emailBodySource").value=html;
-  setEmailHtmlMode(false);
- }catch(error){
-  console.error("Email preview generation failed:",error);
-  status.textContent="Не удалось сформировать предпросмотр письма: "+(error?.message||"неизвестная ошибка");
-  recipient.disabled=false;
-  return;
- }
- try{
-  if(currentCollection.clientId){const response=await fetch("/api/clients"),clients=await response.json();if(!response.ok)throw Error(clients.error||"Не удалось загрузить клиента");emailPreviewClient=clients.find(c=>c.id===currentCollection.clientId)||null;recipient.value=emailPreviewClient?.email||"";}
-  recipient.disabled=false;
-  if(!currentCollection.clientId)status.textContent="К этой подборке не привязан клиент. Укажите адрес получателя вручную.";
-  else if(!recipient.value)status.textContent="У клиента не указан Email. Введите адрес — он сохранится в карточке клиента.";
-  recipient.focus();
- }catch(e){recipient.disabled=false;status.textContent=e.message;}
+let emailPreviewClient = null;
+function closeEmailPreview() {
+  const modal = document.getElementById("emailPreviewModal");
+  if (modal) modal.hidden = true;
 }
-async function saveCollectionClientEmail(showStatus=true){
- const recipient=document.getElementById("emailPreviewRecipient"),status=document.getElementById("emailPreviewStatus"),email=recipient.value.trim();
- if(!email){if(showStatus)status.textContent="Укажите Email получателя.";return false;}
- if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){if(showStatus)status.textContent="Проверьте Email получателя.";return false;}
- if(!currentCollection?.clientId){if(showStatus)status.textContent="Адрес получателя введён вручную и не привязан к карточке клиента.";return true;}
- if(emailPreviewClient?.email===email){if(showStatus)status.textContent="Email клиента уже актуален.";return true;}
- try{const response=await fetch("/api/clients/"+encodeURIComponent(currentCollection.clientId),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,collectionId:id})}),data=await response.json();if(!response.ok)throw Error(data.error||"Не удалось сохранить Email клиента");emailPreviewClient={...(emailPreviewClient||{}),...data};if(showStatus)status.textContent="Email сохранён в карточке клиента.";return true;}catch(e){if(showStatus)status.textContent=e.message;return false;}
+async function openEmailPreview() {
+  const modal = document.getElementById("emailPreviewModal"),
+    recipient = document.getElementById("emailPreviewRecipient"),
+    subject = document.getElementById("emailPreviewSubject"),
+    status = document.getElementById("emailPreviewStatus");
+  if (!modal || !currentCollection) return;
+  status.textContent = "";
+  subject.value = value(currentCollection.title, "Подборка отдыха");
+  emailPreviewClient = null;
+  recipient.value = "";
+  recipient.disabled = true;
+  // Show the dialog before building the HTML. If a template contains an
+  // unsupported node or malformed image URL, keep the user in the preview
+  // instead of leaving the page in an apparently blank/new-tab state.
+  modal.hidden = false;
+  // Let the dedicated overlay stylesheet control display and viewport layout.
+  modal.style.removeProperty("display");
+  modal.style.removeProperty("position");
+  modal.style.removeProperty("inset");
+  modal.style.removeProperty("z-index");
+  modal.style.removeProperty("align-items");
+  modal.style.removeProperty("justify-content");
+  try {
+    const html = defaultEmailBodyHtml();
+    document.getElementById("emailBodyVisual").innerHTML = html;
+    document.getElementById("emailBodySource").value = html;
+    setEmailHtmlMode(false);
+  } catch (error) {
+    console.error("Email preview generation failed:", error);
+    status.textContent = "Не удалось сформировать предпросмотр письма: " + (error?.message || "неизвестная ошибка");
+    recipient.disabled = false;
+    return;
+  }
+  try {
+    if (currentCollection.clientId) {
+      const response = await fetch("/api/clients"),
+        clients = await response.json();
+      if (!response.ok) throw Error(clients.error || "Не удалось загрузить клиента");
+      emailPreviewClient = clients.find((c) => c.id === currentCollection.clientId) || null;
+      recipient.value = emailPreviewClient?.email || "";
+    }
+    recipient.disabled = false;
+    if (!currentCollection.clientId)
+      status.textContent = "К этой подборке не привязан клиент. Укажите адрес получателя вручную.";
+    else if (!recipient.value)
+      status.textContent = "У клиента не указан Email. Введите адрес — он сохранится в карточке клиента.";
+    recipient.focus();
+  } catch (e) {
+    recipient.disabled = false;
+    status.textContent = e.message;
+  }
 }
-function bookingInquiryUrl(offerIndex){
- const collectionId=currentCollection?.id||id;
- return `${location.origin}/booking?collectionId=${encodeURIComponent(collectionId)}&offerIndex=${offerIndex}`;
+async function saveCollectionClientEmail(showStatus = true) {
+  const recipient = document.getElementById("emailPreviewRecipient"),
+    status = document.getElementById("emailPreviewStatus"),
+    email = recipient.value.trim();
+  if (!email) {
+    if (showStatus) status.textContent = "Укажите Email получателя.";
+    return false;
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (showStatus) status.textContent = "Проверьте Email получателя.";
+    return false;
+  }
+  if (!currentCollection?.clientId) {
+    if (showStatus) status.textContent = "Адрес получателя введён вручную и не привязан к карточке клиента.";
+    return true;
+  }
+  if (emailPreviewClient?.email === email) {
+    if (showStatus) status.textContent = "Email клиента уже актуален.";
+    return true;
+  }
+  try {
+    const response = await fetch("/api/clients/" + encodeURIComponent(currentCollection.clientId), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, collectionId: id })
+      }),
+      data = await response.json();
+    if (!response.ok) throw Error(data.error || "Не удалось сохранить Email клиента");
+    emailPreviewClient = { ...(emailPreviewClient || {}), ...data };
+    if (showStatus) status.textContent = "Email сохранён в карточке клиента.";
+    return true;
+  } catch (e) {
+    if (showStatus) status.textContent = e.message;
+    return false;
+  }
 }
-function emailSafeHref(raw){
- const href=String(raw||"").trim();
- return /^(?:https?:\/\/|mailto:|tel:)/i.test(href)?esc(href):"#";
+function bookingInquiryUrl(offerIndex) {
+  const collectionId = currentCollection?.id || id;
+  return `${location.origin}/booking?collectionId=${encodeURIComponent(collectionId)}&offerIndex=${offerIndex}`;
 }
-function emailImageUrl(raw){
- const src=String(raw||"").trim();if(!src||/^(?:data:|blob:)/i.test(src))return "";
- try{const url=new URL(src,location.href);if(!/^https?:$/i.test(url.protocol))return "";url.protocol="https:";return esc(url.href)}catch{return ""}
+function emailSafeHref(raw) {
+  const href = String(raw || "").trim();
+  return /^(?:https?:\/\/|mailto:|tel:)/i.test(href) ? esc(href) : "#";
 }
-function emailLineText(raw){return esc(raw).replace(/\r\n?|\n/g,"<br>")}
-function modernEmailBodyHtml(collection){
- const title=value(collection.title,"Подборка отдыха"),offers=Array.isArray(collection.offers)?collection.offers:[];
- const settings=managerSettings||{},company=value(settings.companyName,"Рюкзак путешествий"),manager=value(settings.name,"Ваш менеджер");
- const logo=emailImageUrl(settings.logo||document.getElementById("clientOrgLogo")?.src);
- const phone=value(settings.phone),email=value(settings.email),website=value(settings.website),address=value(settings.address);
- const phoneHref=phone?`tel:${phone.replace(/[^+\d]/g,"")}`:"";
- const headerContacts=[phone?`<tr><td align="right" style="padding:0 0 5px;font: bold 16px/1.35 Arial,Helvetica,sans-serif;color:#173d65"><a href="${emailSafeHref(phoneHref)}" style="color:#173d65;text-decoration:none">${esc(phone)}</a></td></tr>`:"",email?`<tr><td align="right" style="padding:0;font:13px/1.45 Arial,Helvetica,sans-serif;word-break:break-word"><a href="${emailSafeHref(`mailto:${email}`)}" style="color:#356cae;text-decoration:none">${esc(email)}</a></td></tr>`:""].join("");
- const logoCell=logo?`<img src="${logo}" width="160" alt="${esc(company)}" style="display:block;width:160px;max-width:100%;height:auto;border:0">`:`<div style="font:bold 18px/1.3 Arial,Helvetica,sans-serif;color:#173d65">${esc(company)}</div>`;
- const arrivalRaw=value(offers[0]?.date),arrival=arrivalRaw?arrivalRaw.split(/\s+(?:по|–|—|-)\s+/i)[0].replace(/^с\s*/i,"").trim():"";
- const nights=value(offers[0]?.nights);
- const meta=[arrival?`🗓️ Заезд: ${arrival}`:"",nights?`🌙 ${nights} ночей`:""] .filter(Boolean);
- const metaMarkup=meta.length?`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr><td style="padding:14px 0 0;font:14px/1.5 Arial,Helvetica,sans-serif;color:#dceafa">${meta.map(esc).join("&nbsp;&nbsp;&nbsp;")}</td></tr></table>`:"";
- const managerLinks=[ ["telegram","Telegram"],["whatsapp","WhatsApp"],["max","MAX"],["vk","ВКонтакте"] ].filter(([key])=>/^https?:\/\//i.test(String(settings[key]||""))).map(([key,label])=>{
-  const icons={telegram:"telegram.png",whatsapp:"whatsapp.png",max:"max.png",vk:"vk.png"};
-  const icon=emailImageUrl(new URL(`/icons/${icons[key]}`,location.origin).href);
-  return `<tr><td align="left" style="padding:0 0 8px;max-width:100%;overflow-wrap:anywhere;word-break:break-word"><a href="${emailSafeHref(settings[key])}" style="display:inline-block;max-width:100%;box-sizing:border-box;padding:8px 11px;border:1px solid #e2eaf2;border-radius:8px;background:#f6f9fd;color:#356cae;text-decoration:none;font:12px/1.3 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;word-break:break-word">${icon?`<img src="${icon}" width="16" height="16" alt="" style="display:inline-block;width:16px;height:16px;vertical-align:middle;border:0;margin-right:5px">`:""}${esc(label)}</a></td></tr>`;
- }).join("");
- const managerPhoto=emailImageUrl(settings.managerPhoto);
- const managerWelcome=String(managerSettings.welcomeText||"").trim()||"Помогу выбрать подходящий вариант и отвечу на вопросы. Если предложенные варианты не подошли, подберу другие.";
- const managerBlock=`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;box-sizing:border-box;background:#f4f7fb;border:1px solid #e4eaf2">
-  ${managerPhoto?`<tr><td align="left" style="padding:16px 16px 0;width:100%;max-width:100%;box-sizing:border-box"><img src="${managerPhoto}" width="48" height="48" alt="${esc(manager)}" style="display:block;width:48px;height:48px;max-width:100%;border:0;border-radius:50%;object-fit:cover"></td></tr>`:""}
+function emailImageUrl(raw) {
+  const src = String(raw || "").trim();
+  if (!src || /^(?:data:|blob:)/i.test(src)) return "";
+  try {
+    const url = new URL(src, location.href);
+    if (!/^https?:$/i.test(url.protocol)) return "";
+    url.protocol = "https:";
+    return esc(url.href);
+  } catch {
+    return "";
+  }
+}
+function emailLineText(raw) {
+  return esc(raw).replace(/\r\n?|\n/g, "<br>");
+}
+function modernEmailBodyHtml(collection) {
+  const title = value(collection.title, "Подборка отдыха"),
+    offers = Array.isArray(collection.offers) ? collection.offers : [];
+  const settings = managerSettings || {},
+    company = value(settings.companyName, "Рюкзак путешествий"),
+    manager = value(settings.name, "Ваш менеджер");
+  const logo = emailImageUrl(settings.logo || document.getElementById("clientOrgLogo")?.src);
+  const phone = value(settings.phone),
+    email = value(settings.email),
+    website = value(settings.website),
+    address = value(settings.address);
+  const phoneHref = phone ? `tel:${phone.replace(/[^+\d]/g, "")}` : "";
+  const headerContacts = [
+    phone
+      ? `<tr><td align="right" style="padding:0 0 5px;font: bold 16px/1.35 Arial,Helvetica,sans-serif;color:#173d65"><a href="${emailSafeHref(phoneHref)}" style="color:#173d65;text-decoration:none">${esc(phone)}</a></td></tr>`
+      : "",
+    email
+      ? `<tr><td align="right" style="padding:0;font:13px/1.45 Arial,Helvetica,sans-serif;word-break:break-word"><a href="${emailSafeHref(`mailto:${email}`)}" style="color:#356cae;text-decoration:none">${esc(email)}</a></td></tr>`
+      : ""
+  ].join("");
+  const logoCell = logo
+    ? `<img src="${logo}" width="160" alt="${esc(company)}" style="display:block;width:160px;max-width:100%;height:auto;border:0">`
+    : `<div style="font:bold 18px/1.3 Arial,Helvetica,sans-serif;color:#173d65">${esc(company)}</div>`;
+  const arrivalRaw = value(offers[0]?.date),
+    arrival = arrivalRaw
+      ? arrivalRaw
+          .split(/\s+(?:по|–|—|-)\s+/i)[0]
+          .replace(/^с\s*/i, "")
+          .trim()
+      : "";
+  const nights = value(offers[0]?.nights);
+  const meta = [arrival ? `🗓️ Заезд: ${arrival}` : "", nights ? `🌙 ${nights} ночей` : ""].filter(Boolean);
+  const metaMarkup = meta.length
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr><td style="padding:14px 0 0;font:14px/1.5 Arial,Helvetica,sans-serif;color:#dceafa">${meta.map(esc).join("&nbsp;&nbsp;&nbsp;")}</td></tr></table>`
+    : "";
+  const managerLinks = [
+    ["telegram", "Telegram"],
+    ["whatsapp", "WhatsApp"],
+    ["max", "MAX"],
+    ["vk", "ВКонтакте"]
+  ]
+    .filter(([key]) => /^https?:\/\//i.test(String(settings[key] || "")))
+    .map(([key, label]) => {
+      const icons = { telegram: "telegram.png", whatsapp: "whatsapp.png", max: "max.png", vk: "vk.png" };
+      const icon = emailImageUrl(new URL(`/icons/${icons[key]}`, location.origin).href);
+      return `<tr><td align="left" style="padding:0 0 8px;max-width:100%;overflow-wrap:anywhere;word-break:break-word"><a href="${emailSafeHref(settings[key])}" style="display:inline-block;max-width:100%;box-sizing:border-box;padding:8px 11px;border:1px solid #e2eaf2;border-radius:8px;background:#f6f9fd;color:#356cae;text-decoration:none;font:12px/1.3 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;word-break:break-word">${icon ? `<img src="${icon}" width="16" height="16" alt="" style="display:inline-block;width:16px;height:16px;vertical-align:middle;border:0;margin-right:5px">` : ""}${esc(label)}</a></td></tr>`;
+    })
+    .join("");
+  const managerPhoto = emailImageUrl(settings.managerPhoto);
+  const managerWelcome =
+    String(managerSettings.welcomeText || "").trim() ||
+    "Помогу выбрать подходящий вариант и отвечу на вопросы. Если предложенные варианты не подошли, подберу другие.";
+  const managerBlock = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;box-sizing:border-box;background:#f4f7fb;border:1px solid #e4eaf2">
+  ${managerPhoto ? `<tr><td align="left" style="padding:16px 16px 0;width:100%;max-width:100%;box-sizing:border-box"><img src="${managerPhoto}" width="48" height="48" alt="${esc(manager)}" style="display:block;width:48px;height:48px;max-width:100%;border:0;border-radius:50%;object-fit:cover"></td></tr>` : ""}
   <tr><td style="padding:16px 16px 0;width:100%;max-width:100%;box-sizing:border-box;font:700 16px/1.4 Arial,Helvetica,sans-serif;color:#173d65;overflow-wrap:anywhere;word-break:break-word">${esc(manager)}</td></tr>
   <tr><td style="padding:6px 16px 0;width:100%;max-width:100%;box-sizing:border-box;font:14px/1.55 Arial,Helvetica,sans-serif;color:#52657d;overflow-wrap:anywhere;word-wrap:break-word;word-break:break-word">${emailLineText(managerWelcome)}</td></tr>
-  ${managerLinks?`<tr><td style="padding:12px 16px 8px;width:100%;max-width:100%;box-sizing:border-box"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse">${managerLinks}</table></td></tr>`:""}
+  ${managerLinks ? `<tr><td style="padding:12px 16px 8px;width:100%;max-width:100%;box-sizing:border-box"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse">${managerLinks}</table></td></tr>` : ""}
   <tr><td style="height:8px;padding:0;font-size:0;line-height:0">&nbsp;</td></tr>
  </table>`;
- const offerHtml=offers.map((o,i)=>{
-  const hotel=value(o.hotel,"Вариант размещения"),image=emailImageUrl(o.customImage||o.image||o.sourceImage),price=formatOfferPrice(o),locationText=value(o.location),description=value(o.description),comment=value(o.comment),terms=value(o.cancellation);
-  const descriptionChars=Array.from(description),emailDescription=descriptionChars.length>400?`${descriptionChars.slice(0,399).join("").trimEnd()}…`:description;
-  const descriptionHtml=emailDescription?`<div style="margin:14px 0 0;font:14px/1.65 Arial,Helvetica,sans-serif;color:#59677c">${emailLineText(emailDescription)}</div>`:"";
-  const detailRows=[ ["Даты",o.date], ["Ночей",o.nights], ["Город вылета",o.departureCity], ["Номер",o.room], ["Питание",o.meal], ["Туристы",[o.adults?`${o.adults} взрослых`:"",childrenLabel(o)].filter(Boolean).join(" + ")], ["Перелёт",o.flightIncluded==="yes"?"С перелётом":o.flightIncluded==="no"?"Без перелёта":""], ["Тариф",o.tariff] ].filter(([,v])=>value(v));
-  const rows=detailRows.map(([label,v])=>`<tr><td width="34%" valign="top" style="width:34%;padding:8px 10px 8px 0;border-bottom:1px solid #e8edf4;font:12px/1.45 Arial,Helvetica,sans-serif;color:#71839a">${esc(label)}</td><td valign="top" style="padding:8px 0;border-bottom:1px solid #e8edf4;font:bold 13px/1.45 Arial,Helvetica,sans-serif;color:#263b59;overflow-wrap:anywhere">${emailLineText(value(v))}</td></tr>`).join("");
-  const photo=image?`<tr><td style="padding:0"><a href="${emailSafeHref(objectDescriptionUrl(o))}" style="text-decoration:none"><img src="${image}" width="560" alt="${esc(hotel)}" style="display:block;width:100%;max-width:560px;height:auto;border:0;border-radius:14px 14px 0 0"></a></td></tr>`:"";
-  const contact=bookingInquiryUrl(i);
-  return `<tr><td style="padding:0 0 18px"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border:1px solid #e2eaf2;border-collapse:separate;border-spacing:0;background:#fff;border-radius:16px;overflow:hidden">${photo}<tr><td style="padding:22px 22px 20px"><div style="font:bold 22px/1.25 Arial,Helvetica,sans-serif;color:#173d65"><a href="${emailSafeHref(objectDescriptionUrl(o))}" style="color:#173d65;text-decoration:none">${esc(hotel)}</a></div>${locationText?`<div style="margin:8px 0 0;font:13px/1.5 Arial,Helvetica,sans-serif;color:#3b78ad">${esc(locationText)}</div>`:""}${descriptionHtml}${comment?`<div style="margin:14px 0 0;padding:13px 14px;background:#fffaf0;border:1px solid #f2e5c7;border-radius:10px;font:13px/1.55 Arial,Helvetica,sans-serif;color:#665532"><strong>Информация от менеджера</strong><br>${emailLineText(comment)}</div>`:""}${terms?`<div style="margin:12px 0 0;padding:12px 14px;background:#f8fafc;border:1px solid #e7edf4;border-radius:10px;font:13px/1.55 Arial,Helvetica,sans-serif;color:#66758a"><strong>Условия</strong><br>${emailLineText(terms)}</div>`:""}${rows?`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;margin:16px 0 0;border-collapse:collapse">${rows}</table>`:""}<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;margin:18px 0 0;border-collapse:collapse"><tr><td style="padding:16px 0 0;border-top:1px solid #e4edf6"><div style="font:bold 28px/1.2 Arial,Helvetica,sans-serif;color:#173d65">${formatOfferPriceMarkup(o)}</div><div style="margin:5px 0 14px;font:12px/1.4 Arial,Helvetica,sans-serif;color:#71839a">${o.nights?`за ${esc(o.nights)} ночей · `:""}стоимость всего предложения</div><a href="${emailSafeHref(contact)}" style="display:block;padding:14px 16px;background:#1769b2;border-radius:10px;color:#fff;text-align:center;text-decoration:none;font:bold 14px/1.3 Arial,Helvetica,sans-serif">Забронировать&nbsp; ↗</a></td></tr></table></td></tr></table></td></tr>`;
- }).join("");
- const footerLinks=[ ["vk","ВКонтакте"],["max","MAX"],["telegram","Telegram"],["whatsapp","WhatsApp"] ].filter(([key])=>/^https?:\/\//i.test(String(settings[key]||""))).map(([key,label])=>`<a href="${emailSafeHref(settings[key])}" style="color:#356cae;text-decoration:none;padding:0 6px">${esc(label)}</a>`).join(" · ");
- const web=website?`<a href="${emailSafeHref(website)}" style="color:#356cae;text-decoration:none">${esc(website.replace(/^https?:\/\//i,""))}</a>`:"";
- return `<style type="text/css">@media screen and (max-width:620px){.tb-email-outer{width:100%!important}.tb-email-pad{padding:20px 14px!important}.tb-email-title{font-size:28px!important}.tb-email-header-pad{padding:18px 14px!important}.tb-email-footer-pad{padding:18px 14px!important}}</style><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" align="center" class="tb-email-outer" style="width:100%;max-width:600px;margin:0 auto;border-collapse:collapse;background:#f4f7fb;color:#263b59;font-family:Arial,Helvetica,sans-serif"><tr><td style="padding:18px 18px 14px" class="tb-email-header-pad"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse"><tr><td valign="middle" style="padding:0 12px 0 0">${logoCell}</td><td valign="middle" align="right" style="width:55%"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse">${headerContacts}</table></td></tr></table></td></tr><tr><td class="tb-email-pad" style="padding:28px 24px;background:#173d65;background-image:linear-gradient(125deg,#183a63,#2d80ae);border-radius:18px 18px 0 0"><div style="font:bold 10px/1.4 Arial,Helvetica,sans-serif;letter-spacing:1.5px;text-transform:uppercase;color:#c8e6f7">ПОДБОРКА ДЛЯ ВАС</div><div class="tb-email-title" style="margin:12px 0 0;font:bold 32px/1.15 Arial,Helvetica,sans-serif;letter-spacing:-.5px;color:#fff">${esc(title)}</div>${metaMarkup}</td></tr><tr><td style="padding:20px 24px;background:#fff;border-left:1px solid #e4eaf2;border-right:1px solid #e4eaf2">${managerBlock}</td></tr>${currentTemplate==="travel"?"":`<tr><td style="padding:22px 24px 8px;background:#fff;border-left:1px solid #e4eaf2;border-right:1px solid #e4eaf2"><div style="font:bold 19px/1.3 Arial,Helvetica,sans-serif;color:#173d65">Предложения для вас</div><div style="margin:5px 0 0;font:12px/1.4 Arial,Helvetica,sans-serif;color:#71839a">${offers.length} ${offers.length===1?"вариант":"варианта"}</div></td></tr>`}<tr><td style="padding:16px 16px 4px;background:#fff;border-left:1px solid #e4eaf2;border-right:1px solid #e4eaf2"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse">${offerHtml||`<tr><td style="padding:20px;font:14px Arial,sans-serif;color:#71839a">В подборке пока нет предложений.</td></tr>`}</table></td></tr><tr><td class="tb-email-pad" style="padding:24px;background:#fff;border-left:1px solid #e4eaf2;border-right:1px solid #e4eaf2;border-bottom:1px solid #e4eaf2;text-align:center"><div style="font:bold 19px/1.3 Arial,Helvetica,sans-serif;color:#173d65">Не нашли подходящий вариант?</div><div style="margin:8px 0 16px;font:13px/1.5 Arial,Helvetica,sans-serif;color:#66758a">Напишите менеджеру — подберём отдых под ваши пожелания.</div><a href="${emailSafeHref(primaryContact())}" style="display:inline-block;padding:13px 22px;background:#1769b2;border-radius:10px;color:#fff;text-decoration:none;font:bold 14px/1.2 Arial,Helvetica,sans-serif">Связаться с менеджером</a></td></tr><tr><td class="tb-email-footer-pad" style="padding:22px 18px;text-align:center;font:12px/1.7 Arial,Helvetica,sans-serif;color:#71839a"><div style="font:bold 14px/1.4 Arial,Helvetica,sans-serif;color:#173d65">${esc(company)}</div>${address?`<div>${esc(address)}</div>`:""}${footerLinks?`<div style="margin:7px 0">${footerLinks}</div>`:""}${web?`<div>${web}</div>`:""}</td></tr></table>`;
+  const offerHtml = offers
+    .map((o, i) => {
+      const hotel = value(o.hotel, "Вариант размещения"),
+        image = emailImageUrl(o.customImage || o.image || o.sourceImage),
+        price = formatOfferPrice(o),
+        locationText = value(o.location),
+        description = value(o.description),
+        comment = value(o.comment),
+        terms = value(o.cancellation);
+      const descriptionChars = Array.from(description),
+        emailDescription =
+          descriptionChars.length > 400 ? `${descriptionChars.slice(0, 399).join("").trimEnd()}…` : description;
+      const descriptionHtml = emailDescription
+        ? `<div style="margin:14px 0 0;font:14px/1.65 Arial,Helvetica,sans-serif;color:#59677c">${emailLineText(emailDescription)}</div>`
+        : "";
+      const detailRows = [
+        ["Даты", o.date],
+        ["Ночей", o.nights],
+        ["Город вылета", o.departureCity],
+        ["Номер", o.room],
+        ["Питание", o.meal],
+        ["Туристы", [o.adults ? `${o.adults} взрослых` : "", childrenLabel(o)].filter(Boolean).join(" + ")],
+        ["Перелёт", o.flightIncluded === "yes" ? "С перелётом" : o.flightIncluded === "no" ? "Без перелёта" : ""],
+        ["Тариф", o.tariff]
+      ].filter(([, v]) => value(v));
+      const rows = detailRows
+        .map(
+          ([label, v]) =>
+            `<tr><td width="34%" valign="top" style="width:34%;padding:8px 10px 8px 0;border-bottom:1px solid #e8edf4;font:12px/1.45 Arial,Helvetica,sans-serif;color:#71839a">${esc(label)}</td><td valign="top" style="padding:8px 0;border-bottom:1px solid #e8edf4;font:bold 13px/1.45 Arial,Helvetica,sans-serif;color:#263b59;overflow-wrap:anywhere">${emailLineText(value(v))}</td></tr>`
+        )
+        .join("");
+      const photo = image
+        ? `<tr><td style="padding:0"><a href="${emailSafeHref(objectDescriptionUrl(o))}" style="text-decoration:none"><img src="${image}" width="560" alt="${esc(hotel)}" style="display:block;width:100%;max-width:560px;height:auto;border:0;border-radius:14px 14px 0 0"></a></td></tr>`
+        : "";
+      const contact = bookingInquiryUrl(i);
+      return `<tr><td style="padding:0 0 18px"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border:1px solid #e2eaf2;border-collapse:separate;border-spacing:0;background:#fff;border-radius:16px;overflow:hidden">${photo}<tr><td style="padding:22px 22px 20px"><div style="font:bold 22px/1.25 Arial,Helvetica,sans-serif;color:#173d65"><a href="${emailSafeHref(objectDescriptionUrl(o))}" style="color:#173d65;text-decoration:none">${esc(hotel)}</a></div>${locationText ? `<div style="margin:8px 0 0;font:13px/1.5 Arial,Helvetica,sans-serif;color:#3b78ad">${esc(locationText)}</div>` : ""}${descriptionHtml}${comment ? `<div style="margin:14px 0 0;padding:13px 14px;background:#fffaf0;border:1px solid #f2e5c7;border-radius:10px;font:13px/1.55 Arial,Helvetica,sans-serif;color:#665532"><strong>Информация от менеджера</strong><br>${emailLineText(comment)}</div>` : ""}${terms ? `<div style="margin:12px 0 0;padding:12px 14px;background:#f8fafc;border:1px solid #e7edf4;border-radius:10px;font:13px/1.55 Arial,Helvetica,sans-serif;color:#66758a"><strong>Условия</strong><br>${emailLineText(terms)}</div>` : ""}${rows ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;margin:16px 0 0;border-collapse:collapse">${rows}</table>` : ""}<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;margin:18px 0 0;border-collapse:collapse"><tr><td style="padding:16px 0 0;border-top:1px solid #e4edf6"><div style="font:bold 28px/1.2 Arial,Helvetica,sans-serif;color:#173d65">${formatOfferPriceMarkup(o)}</div><div style="margin:5px 0 14px;font:12px/1.4 Arial,Helvetica,sans-serif;color:#71839a">${o.nights ? `за ${esc(o.nights)} ночей · ` : ""}стоимость всего предложения</div><a href="${emailSafeHref(contact)}" style="display:block;padding:14px 16px;background:#1769b2;border-radius:10px;color:#fff;text-align:center;text-decoration:none;font:bold 14px/1.3 Arial,Helvetica,sans-serif">Забронировать&nbsp; ↗</a></td></tr></table></td></tr></table></td></tr>`;
+    })
+    .join("");
+  const footerLinks = [
+    ["vk", "ВКонтакте"],
+    ["max", "MAX"],
+    ["telegram", "Telegram"],
+    ["whatsapp", "WhatsApp"]
+  ]
+    .filter(([key]) => /^https?:\/\//i.test(String(settings[key] || "")))
+    .map(
+      ([key, label]) =>
+        `<a href="${emailSafeHref(settings[key])}" style="color:#356cae;text-decoration:none;padding:0 6px">${esc(label)}</a>`
+    )
+    .join(" · ");
+  const web = website
+    ? `<a href="${emailSafeHref(website)}" style="color:#356cae;text-decoration:none">${esc(website.replace(/^https?:\/\//i, ""))}</a>`
+    : "";
+  return `<style type="text/css">@media screen and (max-width:620px){.tb-email-outer{width:100%!important}.tb-email-pad{padding:20px 14px!important}.tb-email-title{font-size:28px!important}.tb-email-header-pad{padding:18px 14px!important}.tb-email-footer-pad{padding:18px 14px!important}}</style><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" align="center" class="tb-email-outer" style="width:100%;max-width:600px;margin:0 auto;border-collapse:collapse;background:#f4f7fb;color:#263b59;font-family:Arial,Helvetica,sans-serif"><tr><td style="padding:18px 18px 14px" class="tb-email-header-pad"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse"><tr><td valign="middle" style="padding:0 12px 0 0">${logoCell}</td><td valign="middle" align="right" style="width:55%"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse">${headerContacts}</table></td></tr></table></td></tr><tr><td class="tb-email-pad" style="padding:28px 24px;background:#173d65;background-image:linear-gradient(125deg,#183a63,#2d80ae);border-radius:18px 18px 0 0"><div style="font:bold 10px/1.4 Arial,Helvetica,sans-serif;letter-spacing:1.5px;text-transform:uppercase;color:#c8e6f7">ПОДБОРКА ДЛЯ ВАС</div><div class="tb-email-title" style="margin:12px 0 0;font:bold 32px/1.15 Arial,Helvetica,sans-serif;letter-spacing:-.5px;color:#fff">${esc(title)}</div>${metaMarkup}</td></tr><tr><td style="padding:20px 24px;background:#fff;border-left:1px solid #e4eaf2;border-right:1px solid #e4eaf2">${managerBlock}</td></tr>${currentTemplate === "travel" ? "" : `<tr><td style="padding:22px 24px 8px;background:#fff;border-left:1px solid #e4eaf2;border-right:1px solid #e4eaf2"><div style="font:bold 19px/1.3 Arial,Helvetica,sans-serif;color:#173d65">Предложения для вас</div><div style="margin:5px 0 0;font:12px/1.4 Arial,Helvetica,sans-serif;color:#71839a">${offers.length} ${offers.length === 1 ? "вариант" : "варианта"}</div></td></tr>`}<tr><td style="padding:16px 16px 4px;background:#fff;border-left:1px solid #e4eaf2;border-right:1px solid #e4eaf2"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse">${offerHtml || `<tr><td style="padding:20px;font:14px Arial,sans-serif;color:#71839a">В подборке пока нет предложений.</td></tr>`}</table></td></tr><tr><td class="tb-email-pad" style="padding:24px;background:#fff;border-left:1px solid #e4eaf2;border-right:1px solid #e4eaf2;border-bottom:1px solid #e4eaf2;text-align:center"><div style="font:bold 19px/1.3 Arial,Helvetica,sans-serif;color:#173d65">Не нашли подходящий вариант?</div><div style="margin:8px 0 16px;font:13px/1.5 Arial,Helvetica,sans-serif;color:#66758a">Напишите менеджеру — подберём отдых под ваши пожелания.</div><a href="${emailSafeHref(primaryContact())}" style="display:inline-block;padding:13px 22px;background:#1769b2;border-radius:10px;color:#fff;text-decoration:none;font:bold 14px/1.2 Arial,Helvetica,sans-serif">Связаться с менеджером</a></td></tr><tr><td class="tb-email-footer-pad" style="padding:22px 18px;text-align:center;font:12px/1.7 Arial,Helvetica,sans-serif;color:#71839a"><div style="font:bold 14px/1.4 Arial,Helvetica,sans-serif;color:#173d65">${esc(company)}</div>${address ? `<div>${esc(address)}</div>` : ""}${footerLinks ? `<div style="margin:7px 0">${footerLinks}</div>` : ""}${web ? `<div>${web}</div>` : ""}</td></tr></table>`;
 }
-function travelEmailBodyHtml(collection){return modernEmailBodyHtml(collection).replaceAll("#173d65","#0b4f5c").replaceAll("#1769b2","#c45b27").replaceAll("#356cae","#0b7180").replaceAll("#f4f7fb","#eef2f5").replaceAll("#fffaf0","#f4f8f7");}
-function journalEmailBodyHtml(collection){
- const offers=Array.isArray(collection.offers)?collection.offers:[],settings=managerSettings||{},company=value(settings.companyName,"Туристическая компания"),manager=value(settings.name,"Ваш менеджер"),logo=emailImageUrl(settings.logo||document.getElementById("clientOrgLogo")?.src),first=offers[0]||{},guests=journalGuests(first);
- const phone=value(settings.phone),email=value(settings.email),address=value(settings.address),website=value(settings.website);
- const meta=[first.date?"ЗАЕЗД "+first.date:"",first.nights?first.nights+" НОЧЕЙ":"",guests].filter(Boolean).map(x=>"<td style=\"padding:8px 10px;border-top:3px double #231f1c;border-bottom:3px double #231f1c;font:11px/1.5 Arial,Helvetica,sans-serif;letter-spacing:.4px;color:#231f1c\">"+esc(x)+"</td>").join("");
- const socials=[["telegram","Telegram"],["whatsapp","WhatsApp"],["max","MAX"],["vk","ВКонтакте"]].filter(x=>/^https?:\/\//i.test(String(settings[x[0]]||""))).map(x=>"<a href=\""+emailSafeHref(settings[x[0]])+"\" style=\"display:inline-block;margin:7px 10px 0 0;color:#f0a58f;font:12px Arial,sans-serif;text-decoration:none\">"+esc(x[1])+"</a>").join("");
- const managerRow="<tr><td style=\"padding:22px 26px;background:#231f1c;color:#f6f1e7\"><div style=\"font:italic 18px/1.55 Georgia,Times New Roman,serif\">"+esc(value(settings.welcomeText,"Я ваш персональный менеджер. Помогу выбрать подходящий вариант и отвечу на вопросы."))+"</div><div style=\"margin-top:12px;font:13px/1.5 Arial,Helvetica,sans-serif\">— <strong>"+esc(manager)+"</strong>"+socials+"</div></td></tr>";
- const offerRows=offers.map(function(o,i){
-  const hotel=value(o.hotel,"Вариант размещения"),image=emailImageUrl(o.customImage||o.image||o.sourceImage),description=value(o.description),guestText=journalGuests(o);
-  const details=[["Даты заезда",o.date],["Ночей",o.nights],["Состав отдыхающих",guestText],["Номер",o.room],["Питание",o.meal],["Город вылета",o.departureCity],["Перелёт",o.flightIncluded==="yes"?"Включён":o.flightIncluded==="no"?"Не включён":""],["Тариф",o.tariff]].filter(x=>value(x[1]));
-  const detailRows=details.map(x=>"<tr><td width=\"34%\" valign=\"top\" style=\"padding:7px 8px 7px 0;border-bottom:1px solid #e6ded2;font:10px/1.5 Arial,Helvetica,sans-serif;letter-spacing:.4px;text-transform:uppercase;color:#756c61\">"+esc(x[0])+"</td><td valign=\"top\" style=\"padding:7px 0;border-bottom:1px solid #e6ded2;font:14px/1.5 Georgia,Times New Roman,serif;color:#231f1c\">"+emailLineText(value(x[1]))+"</td></tr>").join("");
-  const photo=image?"<tr><td style=\"padding:0\"><a href=\""+emailSafeHref(objectDescriptionUrl(o))+"\"><img src=\""+image+"\" width=\"600\" alt=\""+esc(hotel)+"\" style=\"display:block;width:100%;max-width:600px;height:auto;border:0\"></a></td></tr>":"";
-  const descriptionChars=Array.from(description),descriptionShort=descriptionChars.length>360?descriptionChars.slice(0,359).join("").trimEnd()+"…":description;const desc=description?"<tr><td style=\"padding:0 24px 16px;font:15px/1.7 Georgia,Times New Roman,serif;color:#39332e\">"+emailLineText(descriptionShort)+(descriptionChars.length>360?"<br><a href=\""+emailSafeHref(objectDescriptionUrl(o))+"\" style=\"display:inline-block;padding-top:8px;color:#b0432a;font:12px Arial,Helvetica,sans-serif;text-decoration:underline\">Подробнее</a>":"")+"</td></tr>":"";
-  const notes=(o.comment?"<tr><td style=\"padding:12px 24px;background:#fffaf0;font:13px/1.6 Arial,Helvetica,sans-serif;color:#665532\"><strong>Комментарий менеджера</strong><br>"+emailLineText(o.comment)+"</td></tr>":"")+(o.cancellation?"<tr><td style=\"padding:12px 24px;font:13px/1.6 Arial,Helvetica,sans-serif;color:#756c61\"><strong>Условия:</strong> "+emailLineText(o.cancellation)+"</td></tr>":"");
-  return "<tr><td id=\"journal-email-"+i+"\" style=\"padding:28px 0 0\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;border-collapse:collapse;background:#fff\"><tr><td colspan=\"2\" style=\"padding:16px 24px 10px\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td width=\"48\" valign=\"top\" style=\"font:italic 52px/1 Georgia,serif;color:#b0432a\">"+(i+1)+"</td><td valign=\"top\"><div style=\"font:10px Arial,Helvetica,sans-serif;letter-spacing:2px;color:#b0432a\">ВАРИАНТ "+(i+1)+"</div><div style=\"padding-top:5px;font:25px/1.2 Georgia,Times New Roman,serif;color:#231f1c\">"+esc(hotel)+"</div>"+(o.location?"<div style=\"padding-top:6px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#756c61\">"+esc(o.location)+"</div>":"")+"</td></tr></table></td></tr>"+photo+desc+"<tr><td colspan=\"2\" style=\"padding:14px 24px\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;border-collapse:collapse;border-top:1px solid #231f1c\">"+detailRows+"</table></td></tr>"+notes+"<tr><td colspan=\"2\" style=\"padding:16px 24px;border-top:1px solid #231f1c;border-bottom:3px double #231f1c\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td valign=\"middle\"><div style=\"font:30px/1.2 Georgia,Times New Roman,serif;color:#231f1c\">"+formatOfferPriceMarkup(o)+"</div><div style=\"font:10px Arial,Helvetica,sans-serif;color:#756c61\">СТОИМОСТЬ ВСЕГО ПРЕДЛОЖЕНИЯ</div></td><td align=\"right\" valign=\"middle\"><a href=\""+emailSafeHref(bookingInquiryUrl(i))+"\" style=\"display:inline-block;padding:12px 14px;background:#b0432a;color:#fff;text-decoration:none;font:12px Arial,Helvetica,sans-serif;text-transform:uppercase\">Забронировать</a></td></tr></table></td></tr></table></td></tr>";
- }).join("");
- const contacts=(phone?"<a href=\""+emailSafeHref("tel:"+phone.replace(/[^+\d]/g,""))+"\" style=\"display:block;color:#231f1c;text-decoration:none;font:13px/1.5 Arial,Helvetica,sans-serif\">"+esc(phone)+"</a>":"")+(email?"<a href=\""+emailSafeHref("mailto:"+email)+"\" style=\"display:block;color:#b0432a;text-decoration:none;font:12px/1.5 Arial,Helvetica,sans-serif\">"+esc(email)+"</a>":"");
- return "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" align=\"center\" style=\"width:100%;max-width:600px;margin:0 auto;border-collapse:collapse;background:#f6f1e7;color:#231f1c;font-family:Arial,Helvetica,sans-serif\"><tr><td><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td style=\"padding:18px 22px;border-bottom:1px solid #231f1c\">"+(logo?"<img src=\""+logo+"\" width=\"130\" alt=\""+esc(company)+"\" style=\"display:block;width:130px;max-width:100%;height:auto;border:0\">":"<strong style=\"font:16px Arial,Helvetica,sans-serif\">"+esc(company)+"</strong>")+"</td><td align=\"right\" style=\"padding:18px 22px 18px 0;border-bottom:1px solid #231f1c\">"+contacts+"</td></tr></table></td></tr><tr><td style=\"padding:38px 26px 26px;text-align:center\"><div style=\"font:10px Arial,Helvetica,sans-serif;letter-spacing:3px;color:#b0432a\">ПОДБОРКА ТУРОВ</div><div style=\"padding:14px 0 18px;font:italic 38px/1.1 Georgia,Times New Roman,serif;color:#231f1c\">"+esc(value(collection.title,"Подборка отдыха"))+"</div>"+(meta?"<table role=\"presentation\" align=\"center\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>"+meta+"</tr></table>":"")+"</td></tr>"+managerRow+"<tr><td style=\"padding:0 26px 24px\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">"+offerRows+"</table></td></tr><tr><td style=\"padding:28px 26px;text-align:center\"><div style=\"font:italic 24px/1.3 Georgia,Times New Roman,serif\">Не нашли подходящий вариант?</div><p style=\"font:14px/1.6 Georgia,Times New Roman,serif\">Напишите менеджеру — подберём отдых под ваши пожелания.</p><a href=\""+emailSafeHref(primaryContact())+"\" style=\"display:inline-block;padding:12px 22px;border:1px solid #231f1c;color:#231f1c;text-decoration:none;font:13px Arial,Helvetica,sans-serif\">Связаться с менеджером</a></td></tr><tr><td style=\"padding:18px;text-align:center;border-top:1px solid #231f1c;font:11px/1.6 Arial,Helvetica,sans-serif;color:#756c61\"><strong style=\"color:#231f1c\">"+esc(company)+"</strong>"+(address?"<br>"+esc(address):"")+(website?"<br><a href=\""+emailSafeHref(website)+"\" style=\"color:#b0432a;text-decoration:none\">"+esc(website.replace(/^https?:\/\//,""))+"</a>":"")+"</td></tr></table>";
+function travelEmailBodyHtml(collection) {
+  return modernEmailBodyHtml(collection)
+    .replaceAll("#173d65", "#0b4f5c")
+    .replaceAll("#1769b2", "#c45b27")
+    .replaceAll("#356cae", "#0b7180")
+    .replaceAll("#f4f7fb", "#eef2f5")
+    .replaceAll("#fffaf0", "#f4f8f7");
 }
-function premiumManagerContactLinks(){const entries=[["telegram","Telegram"],["whatsapp","WhatsApp"],["max","MAX"],["vk","ВКонтакте"]];return entries.filter(([key])=>/^https?:\/\//i.test(String(managerSettings[key]||"").trim())).map(([key,label])=>`<a class="client-social-link" href="${esc(String(managerSettings[key]).trim())}" target="_blank" rel="noopener">${socialIcon(key)}<span>${label}</span></a>`).join("");}
-function premiumOfferPriceMarkup(o){
- const percent=discountPercent(o);
- if(!percent)return formatOfferPriceMarkup(o);
- const premiumOffer={...o,currency:String(o?.currency||"").trim()||"RUB"};
- const original=formatOfferPrice({...premiumOffer,discountPercent:0}),current=formatOfferPrice(premiumOffer);
- return '<span class="tb-discount-price" style="display:inline-flex;align-items:baseline;gap:7px;flex-wrap:wrap"><s style="color:#85818c;font-size:.82em;font-weight:400;text-decoration:line-through">'+esc(original)+'</s><strong style="font-weight:750;color:#b3261e">'+esc(current)+'</strong><span style="display:inline-block;padding:2px 7px;border-radius:999px;background:#fce8e6;color:#b3261e;font-size:.72em;font-weight:700;white-space:nowrap">−'+percent+'%</span></span>';
+function journalEmailBodyHtml(collection) {
+  const offers = Array.isArray(collection.offers) ? collection.offers : [],
+    settings = managerSettings || {},
+    company = value(settings.companyName, "Туристическая компания"),
+    manager = value(settings.name, "Ваш менеджер"),
+    logo = emailImageUrl(settings.logo || document.getElementById("clientOrgLogo")?.src),
+    first = offers[0] || {},
+    guests = journalGuests(first);
+  const phone = value(settings.phone),
+    email = value(settings.email),
+    address = value(settings.address),
+    website = value(settings.website);
+  const meta = [first.date ? "ЗАЕЗД " + first.date : "", first.nights ? first.nights + " НОЧЕЙ" : "", guests]
+    .filter(Boolean)
+    .map(
+      (x) =>
+        '<td style="padding:8px 10px;border-top:3px double #231f1c;border-bottom:3px double #231f1c;font:11px/1.5 Arial,Helvetica,sans-serif;letter-spacing:.4px;color:#231f1c">' +
+        esc(x) +
+        "</td>"
+    )
+    .join("");
+  const socials = [
+    ["telegram", "Telegram"],
+    ["whatsapp", "WhatsApp"],
+    ["max", "MAX"],
+    ["vk", "ВКонтакте"]
+  ]
+    .filter((x) => /^https?:\/\//i.test(String(settings[x[0]] || "")))
+    .map(
+      (x) =>
+        '<a href="' +
+        emailSafeHref(settings[x[0]]) +
+        '" style="display:inline-block;margin:7px 10px 0 0;color:#f0a58f;font:12px Arial,sans-serif;text-decoration:none">' +
+        esc(x[1]) +
+        "</a>"
+    )
+    .join("");
+  const managerRow =
+    '<tr><td style="padding:22px 26px;background:#231f1c;color:#f6f1e7"><div style="font:italic 18px/1.55 Georgia,Times New Roman,serif">' +
+    esc(
+      value(settings.welcomeText, "Я ваш персональный менеджер. Помогу выбрать подходящий вариант и отвечу на вопросы.")
+    ) +
+    '</div><div style="margin-top:12px;font:13px/1.5 Arial,Helvetica,sans-serif">— <strong>' +
+    esc(manager) +
+    "</strong>" +
+    socials +
+    "</div></td></tr>";
+  const offerRows = offers
+    .map(function (o, i) {
+      const hotel = value(o.hotel, "Вариант размещения"),
+        image = emailImageUrl(o.customImage || o.image || o.sourceImage),
+        description = value(o.description),
+        guestText = journalGuests(o);
+      const details = [
+        ["Даты заезда", o.date],
+        ["Ночей", o.nights],
+        ["Состав отдыхающих", guestText],
+        ["Номер", o.room],
+        ["Питание", o.meal],
+        ["Город вылета", o.departureCity],
+        ["Перелёт", o.flightIncluded === "yes" ? "Включён" : o.flightIncluded === "no" ? "Не включён" : ""],
+        ["Тариф", o.tariff]
+      ].filter((x) => value(x[1]));
+      const detailRows = details
+        .map(
+          (x) =>
+            '<tr><td width="34%" valign="top" style="padding:7px 8px 7px 0;border-bottom:1px solid #e6ded2;font:10px/1.5 Arial,Helvetica,sans-serif;letter-spacing:.4px;text-transform:uppercase;color:#756c61">' +
+            esc(x[0]) +
+            '</td><td valign="top" style="padding:7px 0;border-bottom:1px solid #e6ded2;font:14px/1.5 Georgia,Times New Roman,serif;color:#231f1c">' +
+            emailLineText(value(x[1])) +
+            "</td></tr>"
+        )
+        .join("");
+      const photo = image
+        ? '<tr><td style="padding:0"><a href="' +
+          emailSafeHref(objectDescriptionUrl(o)) +
+          '"><img src="' +
+          image +
+          '" width="600" alt="' +
+          esc(hotel) +
+          '" style="display:block;width:100%;max-width:600px;height:auto;border:0"></a></td></tr>'
+        : "";
+      const descriptionChars = Array.from(description),
+        descriptionShort =
+          descriptionChars.length > 360 ? descriptionChars.slice(0, 359).join("").trimEnd() + "…" : description;
+      const desc = description
+        ? '<tr><td style="padding:0 24px 16px;font:15px/1.7 Georgia,Times New Roman,serif;color:#39332e">' +
+          emailLineText(descriptionShort) +
+          (descriptionChars.length > 360
+            ? '<br><a href="' +
+              emailSafeHref(objectDescriptionUrl(o)) +
+              '" style="display:inline-block;padding-top:8px;color:#b0432a;font:12px Arial,Helvetica,sans-serif;text-decoration:underline">Подробнее</a>'
+            : "") +
+          "</td></tr>"
+        : "";
+      const notes =
+        (o.comment
+          ? '<tr><td style="padding:12px 24px;background:#fffaf0;font:13px/1.6 Arial,Helvetica,sans-serif;color:#665532"><strong>Комментарий менеджера</strong><br>' +
+            emailLineText(o.comment) +
+            "</td></tr>"
+          : "") +
+        (o.cancellation
+          ? '<tr><td style="padding:12px 24px;font:13px/1.6 Arial,Helvetica,sans-serif;color:#756c61"><strong>Условия:</strong> ' +
+            emailLineText(o.cancellation) +
+            "</td></tr>"
+          : "");
+      return (
+        '<tr><td id="journal-email-' +
+        i +
+        '" style="padding:28px 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background:#fff"><tr><td colspan="2" style="padding:16px 24px 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td width="48" valign="top" style="font:italic 52px/1 Georgia,serif;color:#b0432a">' +
+        (i + 1) +
+        '</td><td valign="top"><div style="font:10px Arial,Helvetica,sans-serif;letter-spacing:2px;color:#b0432a">ВАРИАНТ ' +
+        (i + 1) +
+        '</div><div style="padding-top:5px;font:25px/1.2 Georgia,Times New Roman,serif;color:#231f1c">' +
+        esc(hotel) +
+        "</div>" +
+        (o.location
+          ? '<div style="padding-top:6px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#756c61">' +
+            esc(o.location) +
+            "</div>"
+          : "") +
+        "</td></tr></table></td></tr>" +
+        photo +
+        desc +
+        '<tr><td colspan="2" style="padding:14px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border-top:1px solid #231f1c">' +
+        detailRows +
+        "</table></td></tr>" +
+        notes +
+        '<tr><td colspan="2" style="padding:16px 24px;border-top:1px solid #231f1c;border-bottom:3px double #231f1c"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td valign="middle"><div style="font:30px/1.2 Georgia,Times New Roman,serif;color:#231f1c">' +
+        formatOfferPriceMarkup(o) +
+        '</div><div style="font:10px Arial,Helvetica,sans-serif;color:#756c61">СТОИМОСТЬ ВСЕГО ПРЕДЛОЖЕНИЯ</div></td><td align="right" valign="middle"><a href="' +
+        emailSafeHref(bookingInquiryUrl(i)) +
+        '" style="display:inline-block;padding:12px 14px;background:#b0432a;color:#fff;text-decoration:none;font:12px Arial,Helvetica,sans-serif;text-transform:uppercase">Забронировать</a></td></tr></table></td></tr></table></td></tr>'
+      );
+    })
+    .join("");
+  const contacts =
+    (phone
+      ? '<a href="' +
+        emailSafeHref("tel:" + phone.replace(/[^+\d]/g, "")) +
+        '" style="display:block;color:#231f1c;text-decoration:none;font:13px/1.5 Arial,Helvetica,sans-serif">' +
+        esc(phone) +
+        "</a>"
+      : "") +
+    (email
+      ? '<a href="' +
+        emailSafeHref("mailto:" + email) +
+        '" style="display:block;color:#b0432a;text-decoration:none;font:12px/1.5 Arial,Helvetica,sans-serif">' +
+        esc(email) +
+        "</a>"
+      : "");
+  return (
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" align="center" style="width:100%;max-width:600px;margin:0 auto;border-collapse:collapse;background:#f6f1e7;color:#231f1c;font-family:Arial,Helvetica,sans-serif"><tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:18px 22px;border-bottom:1px solid #231f1c">' +
+    (logo
+      ? '<img src="' +
+        logo +
+        '" width="130" alt="' +
+        esc(company) +
+        '" style="display:block;width:130px;max-width:100%;height:auto;border:0">'
+      : '<strong style="font:16px Arial,Helvetica,sans-serif">' + esc(company) + "</strong>") +
+    '</td><td align="right" style="padding:18px 22px 18px 0;border-bottom:1px solid #231f1c">' +
+    contacts +
+    '</td></tr></table></td></tr><tr><td style="padding:38px 26px 26px;text-align:center"><div style="font:10px Arial,Helvetica,sans-serif;letter-spacing:3px;color:#b0432a">ПОДБОРКА ТУРОВ</div><div style="padding:14px 0 18px;font:italic 38px/1.1 Georgia,Times New Roman,serif;color:#231f1c">' +
+    esc(value(collection.title, "Подборка отдыха")) +
+    "</div>" +
+    (meta
+      ? '<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0"><tr>' +
+        meta +
+        "</tr></table>"
+      : "") +
+    "</td></tr>" +
+    managerRow +
+    '<tr><td style="padding:0 26px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">' +
+    offerRows +
+    '</table></td></tr><tr><td style="padding:28px 26px;text-align:center"><div style="font:italic 24px/1.3 Georgia,Times New Roman,serif">Не нашли подходящий вариант?</div><p style="font:14px/1.6 Georgia,Times New Roman,serif">Напишите менеджеру — подберём отдых под ваши пожелания.</p><a href="' +
+    emailSafeHref(primaryContact()) +
+    '" style="display:inline-block;padding:12px 22px;border:1px solid #231f1c;color:#231f1c;text-decoration:none;font:13px Arial,Helvetica,sans-serif">Связаться с менеджером</a></td></tr><tr><td style="padding:18px;text-align:center;border-top:1px solid #231f1c;font:11px/1.6 Arial,Helvetica,sans-serif;color:#756c61"><strong style="color:#231f1c">' +
+    esc(company) +
+    "</strong>" +
+    (address ? "<br>" + esc(address) : "") +
+    (website
+      ? '<br><a href="' +
+        emailSafeHref(website) +
+        '" style="color:#b0432a;text-decoration:none">' +
+        esc(website.replace(/^https?:\/\//, "")) +
+        "</a>"
+      : "") +
+    "</td></tr></table>"
+  );
 }
-function premiumCollectionHtml(collection,offers){const html=journalCollectionHtml(collection,offers,premiumOfferPriceMarkup).replaceAll("journal-","premium-");const reordered=html.replace(/(<article class="premium-offer"[^>]*>)(<a class="premium-photo-link"[\s\S]*?<\/a>|<div class="premium-no-photo"[\s\S]*?<\/div>)(<div class="premium-offer-content"><div class="premium-offer-kicker">[\s\S]*?<\/div><h2>[\s\S]*?<\/h2>(?:<div class="premium-location">[\s\S]*?<\/div>)?)/g,"$1$3$2").replace(/<div class="premium-manager-links">[\s\S]*?<\/div>/,`<div class="premium-manager-links">${premiumManagerContactLinks()}</div>`);return recolorPremiumMarkup(reordered);}
-function premiumEmailBodyHtml(collection){
- let html=recolorPremiumMarkup(journalEmailBodyHtml(collection));
- html=html.replace(/max-width:600px/g,"max-width:620px").replace(/width:600px/g,"width:100%");
- html=html.replace(/border-top:3px double #f3eee2;border-bottom:3px double #f3eee2/g,"border-top:1px solid #365049;border-bottom:1px solid #365049");
- html=html.replace(/<td style="padding:22px 26px;background:#0a1815;color:#10231f">/g,'<td align="center" style="padding:40px 30px;background:#0a1815;color:#f3eee2;border:1px solid #cfae6d;text-align:center">');
- html=html.replace(/font:italic 18px\/1\.55 Georgia,Times New Roman,serif/g,'font:400 27px\/1.2 Georgia,"Times New Roman",serif;text-align:center');
- html=html.replace(/font:13px\/1\.5 Arial,Helvetica,sans-serif/g,'font:13px\/1.5 Arial,Helvetica,sans-serif;text-align:center');
- html=html.replace(/(<strong>[^<]*<\/strong>)(<a href="[^"]+" style="display:inline-block;margin:7px 10px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none">)/g,'$1<br>$2');
- html=html.replace(/margin:7px 10px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none/g,"margin:10px 8px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none");
- const managerMarker='<td align="center" style="padding:40px 30px;background:#0a1815;color:#f3eee2;border:1px solid #cfae6d;text-align:center">';
- const managerStart=html.indexOf(managerMarker);
- if(managerStart>=0){
-  const managerEnd=html.indexOf('</td>',managerStart);
-  if(managerEnd>managerStart){
-   const managerBlock=html.slice(managerStart,managerEnd+5);
-   const inner=managerBlock.slice(managerMarker.length,-5);
-   const firstDivEnd=inner.indexOf('</div>');
-   const welcome=firstDivEnd>=0?inner.slice(inner.indexOf('>')+1,firstDivEnd):"";
-   const strongStart=inner.indexOf('<strong>');
-   const strongEnd=inner.indexOf('</strong>',strongStart);
-   const name=strongStart>=0&&strongEnd>strongStart?inner.slice(strongStart+8,strongEnd):"";
-   const socialStart=strongEnd>=0?inner.indexOf('<a href=',strongEnd):-1;
-   const socialEnd=inner.lastIndexOf('</div>');
-   const socialHtml=socialStart>=0&&socialEnd>socialStart?inner.slice(socialStart,socialEnd).replaceAll('<br>','').replaceAll('margin:10px 8px 0 0;','margin:0 8px;'):"";
-   const managerHtml=managerMarker+'<div style="font:400 27px/1.2 Georgia,Times New Roman,serif;color:#f3eee2">'+name+'</div><div style="margin-top:14px;font:14px/1.6 Arial,Helvetica,sans-serif;color:#f3eee2">'+welcome+'</div>'+(socialHtml?'<div style="margin-top:12px;text-align:center">'+socialHtml+'</div>':'')+'</td>';
-   html=html.slice(0,managerStart)+managerHtml+html.slice(managerEnd+5);
+function premiumManagerContactLinks() {
+  const entries = [
+    ["telegram", "Telegram"],
+    ["whatsapp", "WhatsApp"],
+    ["max", "MAX"],
+    ["vk", "ВКонтакте"]
+  ];
+  return entries
+    .filter(([key]) => /^https?:\/\//i.test(String(managerSettings[key] || "").trim()))
+    .map(
+      ([key, label]) =>
+        `<a class="client-social-link" href="${esc(String(managerSettings[key]).trim())}" target="_blank" rel="noopener">${socialIcon(key)}<span>${label}</span></a>`
+    )
+    .join("");
+}
+function premiumOfferPriceMarkup(o) {
+  const percent = discountPercent(o);
+  if (!percent) return formatOfferPriceMarkup(o);
+  const premiumOffer = { ...o, currency: String(o?.currency || "").trim() || "RUB" };
+  const original = formatOfferPrice({ ...premiumOffer, discountPercent: 0 }),
+    current = formatOfferPrice(premiumOffer);
+  return (
+    '<span class="tb-discount-price" style="display:inline-flex;align-items:baseline;gap:7px;flex-wrap:wrap"><s style="color:#85818c;font-size:.82em;font-weight:400;text-decoration:line-through">' +
+    esc(original) +
+    '</s><strong style="font-weight:750;color:#b3261e">' +
+    esc(current) +
+    '</strong><span style="display:inline-block;padding:2px 7px;border-radius:999px;background:#fce8e6;color:#b3261e;font-size:.72em;font-weight:700;white-space:nowrap">−' +
+    percent +
+    "%</span></span>"
+  );
+}
+function premiumCollectionHtml(collection, offers) {
+  const html = journalCollectionHtml(collection, offers, premiumOfferPriceMarkup).replaceAll("journal-", "premium-");
+  const reordered = html
+    .replace(
+      /(<article class="premium-offer"[^>]*>)(<a class="premium-photo-link"[\s\S]*?<\/a>|<div class="premium-no-photo"[\s\S]*?<\/div>)(<div class="premium-offer-content"><div class="premium-offer-kicker">[\s\S]*?<\/div><h2>[\s\S]*?<\/h2>(?:<div class="premium-location">[\s\S]*?<\/div>)?)/g,
+      "$1$3$2"
+    )
+    .replace(
+      /<div class="premium-manager-links">[\s\S]*?<\/div>/,
+      `<div class="premium-manager-links">${premiumManagerContactLinks()}</div>`
+    );
+  return recolorPremiumMarkup(reordered);
+}
+function premiumEmailBodyHtml(collection) {
+  let html = recolorPremiumMarkup(journalEmailBodyHtml(collection));
+  html = html.replace(/max-width:600px/g, "max-width:620px").replace(/width:600px/g, "width:100%");
+  html = html.replace(
+    /border-top:3px double #f3eee2;border-bottom:3px double #f3eee2/g,
+    "border-top:1px solid #365049;border-bottom:1px solid #365049"
+  );
+  html = html.replace(
+    /<td style="padding:22px 26px;background:#0a1815;color:#10231f">/g,
+    '<td align="center" style="padding:40px 30px;background:#0a1815;color:#f3eee2;border:1px solid #cfae6d;text-align:center">'
+  );
+  html = html.replace(
+    /font:italic 18px\/1\.55 Georgia,Times New Roman,serif/g,
+    'font:400 27px\/1.2 Georgia,"Times New Roman",serif;text-align:center'
+  );
+  html = html.replace(
+    /font:13px\/1\.5 Arial,Helvetica,sans-serif/g,
+    "font:13px\/1.5 Arial,Helvetica,sans-serif;text-align:center"
+  );
+  html = html.replace(
+    /(<strong>[^<]*<\/strong>)(<a href="[^"]+" style="display:inline-block;margin:7px 10px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none">)/g,
+    "$1<br>$2"
+  );
+  html = html.replace(
+    /margin:7px 10px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none/g,
+    "margin:10px 8px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none"
+  );
+  const managerMarker =
+    '<td align="center" style="padding:40px 30px;background:#0a1815;color:#f3eee2;border:1px solid #cfae6d;text-align:center">';
+  const managerStart = html.indexOf(managerMarker);
+  if (managerStart >= 0) {
+    const managerEnd = html.indexOf("</td>", managerStart);
+    if (managerEnd > managerStart) {
+      const managerBlock = html.slice(managerStart, managerEnd + 5);
+      const inner = managerBlock.slice(managerMarker.length, -5);
+      const firstDivEnd = inner.indexOf("</div>");
+      const welcome = firstDivEnd >= 0 ? inner.slice(inner.indexOf(">") + 1, firstDivEnd) : "";
+      const strongStart = inner.indexOf("<strong>");
+      const strongEnd = inner.indexOf("</strong>", strongStart);
+      const name = strongStart >= 0 && strongEnd > strongStart ? inner.slice(strongStart + 8, strongEnd) : "";
+      const socialStart = strongEnd >= 0 ? inner.indexOf("<a href=", strongEnd) : -1;
+      const socialEnd = inner.lastIndexOf("</div>");
+      const socialHtml =
+        socialStart >= 0 && socialEnd > socialStart
+          ? inner
+              .slice(socialStart, socialEnd)
+              .replaceAll("<br>", "")
+              .replaceAll("margin:10px 8px 0 0;", "margin:0 8px;")
+          : "";
+      const managerHtml =
+        managerMarker +
+        '<div style="font:400 27px/1.2 Georgia,Times New Roman,serif;color:#f3eee2">' +
+        name +
+        '</div><div style="margin-top:14px;font:14px/1.6 Arial,Helvetica,sans-serif;color:#f3eee2">' +
+        welcome +
+        "</div>" +
+        (socialHtml ? '<div style="margin-top:12px;text-align:center">' + socialHtml + "</div>" : "") +
+        "</td>";
+      html = html.slice(0, managerStart) + managerHtml + html.slice(managerEnd + 5);
+    }
   }
- }
- html=html.replaceAll('<div style="padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1">','<div style="padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:left">');
+  html = html.replaceAll(
+    '<div style="padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1">',
+    '<div style="padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:left">'
+  );
 
- html=html.replace(/padding:22px 24px 16px;text-align:center/g,"padding:22px 24px 16px;text-align:left");
- html=html.replace(/letter-spacing:2px;color:#cfae6d;text-align:center;text-transform:uppercase/g,"letter-spacing:2px;color:#cfae6d;text-align:left;text-transform:uppercase");
- html=html.replaceAll('max-width:30ch;margin:0 auto;font:25px/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center','max-width:30ch;margin:0;font:25px/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:left');
- html=html.replaceAll('padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:center','padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:left');
- html=html.replace(/padding:16px 24px 10px/g,"padding:22px 24px 16px;text-align:center");
- html=html.replace(/font:10px Arial,Helvetica,sans-serif;letter-spacing:2px;color:#cfae6d/g,'font:10px Arial,Helvetica,sans-serif;letter-spacing:2px;color:#cfae6d;text-align:center;text-transform:uppercase');
- html=html.replace(/padding-top:5px;font:25px\/1\.2 Georgia,Times New Roman,serif;color:#f3eee2/g,'padding-top:8px;max-width:30ch;margin:0 auto;font:25px\/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center');
- html=html.replace(/padding-top:6px;font:12px\/1\.5 Arial,Helvetica,sans-serif;color:#a9b8b1/g,'padding-top:7px;font:12px\/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:center');
- html=html.replace(/<td style="padding:0"><a href=/g,'<td align="center" style="padding:8px"><a href=');
- html=html.replace(/max-width:620px;height:auto;border:0/g,'max-width:100%;height:auto;border:1px solid #cfae6d');
- html=html.replace(/padding:0 24px 16px;font:15px\/1\.7 Georgia,Times New Roman,serif;color:#f3eee2/g,'padding:8px 24px 18px;font:15px\/1.7 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center');
- html=html.replace(/font:14px\/1\.5 Georgia,Times New Roman,serif;color:#f3eee2/g,'font:14px\/1.5 Arial,Helvetica,sans-serif;color:#f3eee2;text-align:right');
- html=html.replace(/font:30px\/1\.2 Georgia,Times New Roman,serif;color:#f3eee2/g,'font:30px\/1.2 Georgia,"Times New Roman",serif;color:#cfae6d');
- html=html.replace(/background:#cfae6d;color:#fff;text-decoration:none;font:12px Arial,Helvetica,sans-serif;text-transform:uppercase/g,'background:#cfae6d;color:#10231f;text-decoration:none;font:12px Arial,Helvetica,sans-serif;text-transform:uppercase;border-radius:0');
- html=html.replace(/font:italic 24px\/1\.3 Georgia,Times New Roman,serif/g,'font:italic 24px\/1.3 Georgia,"Times New Roman",serif;text-align:center');
- html=html.replace(/font:14px\/1\.6 Georgia,Times New Roman,serif/g,'font:14px\/1.6 Arial,Helvetica,sans-serif;text-align:center');
- html=html.replace(/border:1px solid #f3eee2;color:#f3eee2;text-decoration:none;font:13px Arial,Helvetica,sans-serif/g,'border:0;background:#cfae6d;color:#10231f;text-decoration:none;font:13px Arial,Helvetica,sans-serif;border-radius:0');
- html=html.replace(/border-top:1px solid #f3eee2;font:11px\/1\.6 Arial,Helvetica,sans-serif;color:#a9b8b1/g,'border-top:1px solid #365049;font:11px\/1.6 Arial,Helvetica,sans-serif;color:#a9b8b1');
- html=html.replace(/padding:22px 24px 16px;text-align:center/g,"padding:22px 24px 16px;text-align:left");
- html=html.replace(/letter-spacing:2px;color:#cfae6d;text-align:center;text-transform:uppercase/g,"letter-spacing:2px;color:#cfae6d;text-align:left;text-transform:uppercase");
- html=html.replaceAll('max-width:30ch;margin:0 auto;font:25px/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center','max-width:30ch;margin:0;font:25px/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:left');
+  html = html.replace(/padding:22px 24px 16px;text-align:center/g, "padding:22px 24px 16px;text-align:left");
+  html = html.replace(
+    /letter-spacing:2px;color:#cfae6d;text-align:center;text-transform:uppercase/g,
+    "letter-spacing:2px;color:#cfae6d;text-align:left;text-transform:uppercase"
+  );
+  html = html.replaceAll(
+    'max-width:30ch;margin:0 auto;font:25px/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center',
+    'max-width:30ch;margin:0;font:25px/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:left'
+  );
+  html = html.replaceAll(
+    "padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:center",
+    "padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:left"
+  );
+  html = html.replace(/padding:16px 24px 10px/g, "padding:22px 24px 16px;text-align:center");
+  html = html.replace(
+    /font:10px Arial,Helvetica,sans-serif;letter-spacing:2px;color:#cfae6d/g,
+    "font:10px Arial,Helvetica,sans-serif;letter-spacing:2px;color:#cfae6d;text-align:center;text-transform:uppercase"
+  );
+  html = html.replace(
+    /padding-top:5px;font:25px\/1\.2 Georgia,Times New Roman,serif;color:#f3eee2/g,
+    'padding-top:8px;max-width:30ch;margin:0 auto;font:25px\/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center'
+  );
+  html = html.replace(
+    /padding-top:6px;font:12px\/1\.5 Arial,Helvetica,sans-serif;color:#a9b8b1/g,
+    "padding-top:7px;font:12px\/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:center"
+  );
+  html = html.replace(/<td style="padding:0"><a href=/g, '<td align="center" style="padding:8px"><a href=');
+  html = html.replace(/max-width:620px;height:auto;border:0/g, "max-width:100%;height:auto;border:1px solid #cfae6d");
+  html = html.replace(
+    /padding:0 24px 16px;font:15px\/1\.7 Georgia,Times New Roman,serif;color:#f3eee2/g,
+    'padding:8px 24px 18px;font:15px\/1.7 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center'
+  );
+  html = html.replace(
+    /font:14px\/1\.5 Georgia,Times New Roman,serif;color:#f3eee2/g,
+    "font:14px\/1.5 Arial,Helvetica,sans-serif;color:#f3eee2;text-align:right"
+  );
+  html = html.replace(
+    /font:30px\/1\.2 Georgia,Times New Roman,serif;color:#f3eee2/g,
+    'font:30px\/1.2 Georgia,"Times New Roman",serif;color:#cfae6d'
+  );
+  html = html.replace(
+    /background:#cfae6d;color:#fff;text-decoration:none;font:12px Arial,Helvetica,sans-serif;text-transform:uppercase/g,
+    "background:#cfae6d;color:#10231f;text-decoration:none;font:12px Arial,Helvetica,sans-serif;text-transform:uppercase;border-radius:0"
+  );
+  html = html.replace(
+    /font:italic 24px\/1\.3 Georgia,Times New Roman,serif/g,
+    'font:italic 24px\/1.3 Georgia,"Times New Roman",serif;text-align:center'
+  );
+  html = html.replace(
+    /font:14px\/1\.6 Georgia,Times New Roman,serif/g,
+    "font:14px\/1.6 Arial,Helvetica,sans-serif;text-align:center"
+  );
+  html = html.replace(
+    /border:1px solid #f3eee2;color:#f3eee2;text-decoration:none;font:13px Arial,Helvetica,sans-serif/g,
+    "border:0;background:#cfae6d;color:#10231f;text-decoration:none;font:13px Arial,Helvetica,sans-serif;border-radius:0"
+  );
+  html = html.replace(
+    /border-top:1px solid #f3eee2;font:11px\/1\.6 Arial,Helvetica,sans-serif;color:#a9b8b1/g,
+    "border-top:1px solid #365049;font:11px\/1.6 Arial,Helvetica,sans-serif;color:#a9b8b1"
+  );
+  html = html.replace(/padding:22px 24px 16px;text-align:center/g, "padding:22px 24px 16px;text-align:left");
+  html = html.replace(
+    /letter-spacing:2px;color:#cfae6d;text-align:center;text-transform:uppercase/g,
+    "letter-spacing:2px;color:#cfae6d;text-align:left;text-transform:uppercase"
+  );
+  html = html.replaceAll(
+    'max-width:30ch;margin:0 auto;font:25px/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center',
+    'max-width:30ch;margin:0;font:25px/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:left'
+  );
 
- // Final override: object address must be left-aligned after all shared email transformations.
- html=html.replaceAll('padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:center','padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:left');
- // Premium email already has a large numbered marker; remove duplicate variant captions regardless of inline styling.
- html=html.replace(/<div\b[^>]*>\s*ВАРИАНТ\s+\d+\s*<\/div>/gi,"");
- return html;
+  // Final override: object address must be left-aligned after all shared email transformations.
+  html = html.replaceAll(
+    "padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:center",
+    "padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:left"
+  );
+  // Premium email already has a large numbered marker; remove duplicate variant captions regardless of inline styling.
+  html = html.replace(/<div\b[^>]*>\s*ВАРИАНТ\s+\d+\s*<\/div>/gi, "");
+  return html;
 }
-function recolorPremiumMarkup(markup){let html=String(markup).replace(/background:\s*#231f1c/gi,"background:#0a1815").replace(/background:\s*#fffaf0/gi,"background:#0a1815").replace(/background:\s*#fff\b/gi,"background:#10231f").replace(/color:\s*#fff\b/gi,"color:#10231f");const colors={"#f6f1e7":"#10231f","#231f1c":"#f3eee2","#b0432a":"#cfae6d","#756c61":"#a9b8b1","#e8dfd1":"#365049","#e6ded2":"#365049","#eee8df":"#365049","#f0a58f":"#cfae6d","#39332e":"#f3eee2","#665532":"#a9b8b1"};return html.replace(/#(?:f6f1e7|231f1c|b0432a|756c61|e8dfd1|e6ded2|eee8df|f0a58f|39332e|665532)/gi,color=>colors[color.toLowerCase()]||color);}
-function detailedEmailBodyHtml(){
- const app=document.getElementById("app"),abs=u=>{if(u==null||String(u).trim()==="")return "";try{const x=new URL(String(u),location.href);return /^https?:$/.test(x.protocol)?x.href:""}catch{return ""}},textOf=e=>String(e?.dataset?.full||e?.textContent||"").trim();
- const logo=abs(document.getElementById("clientOrgLogo")?.src),mail=document.querySelector(".client-header-contacts a[href^='mailto:']")?.getAttribute("href")||"";
- const title=textOf(app.querySelector(".client-hero h1"))||value(currentCollection?.title,"Подборка отдыха"),manager=app.querySelector(".client-manager-intro");
- const mName=textOf(manager?.querySelector(".client-manager-copy>strong"))||"Ваш менеджер",welcome=textOf(manager?.querySelector(".client-manager-copy>p")),avatar=abs(managerSettings?.managerPhoto);
- const socials=[...(manager?.querySelectorAll(".client-manager-buttons a")||[])].map(a=>({href:abs(a.href),label:textOf(a.querySelector("span"))||textOf(a),icon:abs(a.querySelector("img")?.src)})).filter(x=>x.href);
- const socialTable=socials.length?'<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin-top:12px"><tr>'+socials.map(s=>'<td style="padding:0 7px 0 0"><a href="'+esc(s.href)+'" style="display:inline-block;padding:7px 10px;background:#eef2f7;border:1px solid #e2eaf2;border-radius:18px;color:#315b83;text-decoration:none;font:700 12px/1.2 Arial,sans-serif;white-space:nowrap">'+(s.icon?'<img src="'+esc(s.icon)+'" width="18" height="18" alt="" style="display:inline-block;width:18px;height:18px;vertical-align:middle;border:0;margin-right:5px">':"")+esc(s.label)+'</a></td>').join("")+'</tr></table>':"";
- const managerBlock=manager?'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:0 0 22px"><tr><td style="padding:16px;background:#f5f7fa;border:1px solid #e3e8ef;border-radius:10px">'+(avatar?'<img src="'+esc(avatar)+'" width="52" height="52" alt="" style="display:block;width:52px;height:52px;border-radius:50%;border:0;margin:0 0 10px">':"")+'<div style="font:700 18px/1.35 Arial,sans-serif;color:#263b59;margin:0 0 6px">'+esc(mName)+'</div>'+(welcome?'<div style="font:14px/1.55 Arial,sans-serif;color:#68788c">'+esc(welcome)+'</div>':"")+socialTable+'</td></tr></table>':"";
- const cards=[...app.querySelectorAll(".universal-offer")].map(card=>{
-  const head=card.querySelector(".universal-offer-heading"),hotel=textOf(head?.querySelector("h2"))||"Вариант размещения",address=textOf(head?.querySelector(".client-location"));
-  const img=card.querySelector(".universal-image-link img"),src=abs(img?.getAttribute("src")||img?.getAttribute("data-src")),photoLink=abs(card.querySelector(".universal-image-link")?.href)||src;
-  const rows=[...card.querySelectorAll(".universal-details tr")].map(tr=>{const td=tr.querySelectorAll("td");if(td.length<2)return "";const a=textOf(td[0]),b=textOf(td[1]);return a&&b?'<tr><td width="42%" valign="top" style="width:42%;padding:9px 8px 9px 0;border-bottom:1px solid #e3e8ef;color:#68788c;font:700 12px/1.4 Arial,sans-serif">'+esc(a)+'</td><td width="58%" align="right" valign="top" style="width:58%;padding:9px 0;border-bottom:1px solid #e3e8ef;color:#263b59;font:13px/1.45 Arial,sans-serif;text-align:right;overflow-wrap:anywhere;word-break:break-word">'+esc(b)+'</td></tr>':""}).join("");
-  const fullDesc=textOf(card.querySelector(".universal-description")),descChars=Array.from(fullDesc),desc=descChars.length>360?descChars.slice(0,359).join("").trimEnd()+"…":fullDesc,comment=textOf(card.querySelector(".universal-comment>div:not(.universal-section-label)")),terms=textOf(card.querySelector(".universal-terms")),priceHtml=card.querySelector(".universal-price")?.innerHTML||esc(textOf(card.querySelector(".universal-price"))),cta=abs(card.querySelector(".universal-cta")?.href)||abs(primaryContact());
-  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:separate;border-spacing:0;margin:0 0 20px;background:#fff;border:1px solid #e1e6ec;border-radius:10px"><tr><td style="padding:18px 16px"><div style="font:26px/1.25 Georgia,serif;color:#14243b;margin:0 0 6px">'+esc(hotel)+'</div>'+(address?'<div style="font:13px/1.5 Arial,sans-serif;color:#68788c;margin:0 0 16px">'+esc(address)+'</div>':'<div style="height:10px;font-size:10px;line-height:10px">&nbsp;</div>')+(src?'<a href="'+esc(photoLink)+'" style="display:block;width:100%;margin:0 0 14px"><img src="'+esc(src)+'" width="600" alt="'+esc(hotel)+'" style="display:block;width:100%;max-width:600px;height:auto;border:0;border-radius:7px"></a>':"")+(rows?'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;border-collapse:collapse;margin:0 0 16px">'+rows+'</table>':"")+(desc?'<div style="margin:0 0 16px"><div style="font:700 11px/1.4 Arial,sans-serif;letter-spacing:.08em;color:#68788c;margin:0 0 8px">ОБ ОБЪЕКТЕ</div><div style="font:14px/1.65 Arial,sans-serif;color:#536477">'+esc(desc)+'</div></div>':"")+(comment?'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 16px"><tr><td style="padding:12px 13px;background:#f5f7fa;border-left:3px solid #315b83;font:13px/1.6 Arial,sans-serif;color:#536477"><div style="font:700 11px/1.4 Arial,sans-serif;color:#315b83;margin:0 0 7px">КОММЕНТАРИЙ МЕНЕДЖЕРА</div>'+esc(comment)+'</td></tr></table>':"")+(terms?'<div style="font:13px/1.55 Arial,sans-serif;color:#68788c;margin:0 0 14px">'+esc(terms)+'</div>':"")+'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border-top:1px solid #dce2e9"><tr><td style="padding:14px 0 12px"><div style="font:30px/1.2 Georgia,serif;color:#14243b">'+priceHtml+'</div><div style="font:12px/1.4 Arial,sans-serif;color:#68788c;margin-top:4px">Стоимость всего предложения</div></td></tr>'+(cta?'<tr><td><a href="'+esc(cta)+'" style="display:block;padding:13px 16px;background:#14243b;border-radius:6px;color:#fff;text-decoration:none;text-align:center;font:700 13px/1.3 Arial,sans-serif">Забронировать</a></td></tr>':"")+'</table></td></tr></table>';
- }).join("");
- const org=textOf(document.getElementById("clientOrgName")),address=textOf(document.getElementById("clientOrgAddress")),site=document.getElementById("clientOrgWebsite"),siteUrl=abs(site?.href);
- const footer=(org||address||siteUrl)?'<tr><td align="center" style="padding:18px 12px;border-top:1px solid #e3e8ef;font:12px/1.6 Arial,sans-serif;color:#8190a0">'+(org?'<b>'+esc(org)+'</b><br>':"")+(address?esc(address)+'<br>':"")+(siteUrl?'<a href="'+esc(siteUrl)+'" style="color:#315b83">'+esc(site.textContent.trim())+'</a>':"")+'</td></tr>':"";
- return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0;padding:0;border-collapse:collapse;background:#f3f5f8"><tr><td align="center" style="padding:0 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:680px;margin:0 auto;border-collapse:collapse;background:#fff;font-family:Arial,sans-serif;color:#263b59"><tr><td style="height:5px;background:#14243b;font-size:0;line-height:5px">&nbsp;</td></tr><tr><td style="padding:18px;background:#fff"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>'+(logo?'<td valign="middle"><img src="'+esc(logo)+'" width="170" alt="Логотип" style="display:block;width:170px;max-width:100%;height:auto;border:0"></td>':'<td></td>')+(mail?'<td align="right" valign="middle" style="font:12px/1.4 Arial,sans-serif;color:#315b83;overflow-wrap:anywhere"><a href="'+esc(mail)+'" style="color:#315b83;text-decoration:none">'+esc(mail.replace(/^mailto:/i,""))+'</a></td>':"")+'</tr></table></td></tr><tr><td style="padding:22px 18px 26px"><div style="font:32px/1.2 Georgia,serif;color:#14243b;text-align:center;margin:0 0 22px;overflow-wrap:anywhere">'+esc(title)+'</div>'+managerBlock+'<div style="height:2px;line-height:2px;font-size:2px">&nbsp;</div>'+(cards||'<div style="font:14px/1.5 Arial,sans-serif;color:#68788c">В подборке пока нет предложений.</div>')+footer+'</td></tr></table></td></tr></table>';
+function recolorPremiumMarkup(markup) {
+  let html = String(markup)
+    .replace(/background:\s*#231f1c/gi, "background:#0a1815")
+    .replace(/background:\s*#fffaf0/gi, "background:#0a1815")
+    .replace(/background:\s*#fff\b/gi, "background:#10231f")
+    .replace(/color:\s*#fff\b/gi, "color:#10231f");
+  const colors = {
+    "#f6f1e7": "#10231f",
+    "#231f1c": "#f3eee2",
+    "#b0432a": "#cfae6d",
+    "#756c61": "#a9b8b1",
+    "#e8dfd1": "#365049",
+    "#e6ded2": "#365049",
+    "#eee8df": "#365049",
+    "#f0a58f": "#cfae6d",
+    "#39332e": "#f3eee2",
+    "#665532": "#a9b8b1"
+  };
+  return html.replace(
+    /#(?:f6f1e7|231f1c|b0432a|756c61|e8dfd1|e6ded2|eee8df|f0a58f|39332e|665532)/gi,
+    (color) => colors[color.toLowerCase()] || color
+  );
 }
-function defaultEmailBodyHtml(){
- if(currentTemplate==="detailed"&&currentCollection)return detailedEmailBodyHtml();
- if(currentTemplate==="journal"&&currentCollection)return journalEmailBodyHtml(currentCollection);
- if(currentTemplate==="premium"&&currentCollection)return premiumEmailBodyHtml(currentCollection);
- if(currentTemplate==="modern"&&currentCollection)return modernEmailBodyHtml(currentCollection);
- if(currentTemplate==="travel"&&currentCollection)return travelEmailBodyHtml(currentCollection);
- const shell=document.querySelector(".client-shell");
- if(!shell)return `<div style="font-family:Arial,sans-serif">${esc(value(currentCollection?.title,"Подборка отдыха"))}</div>`;
- const clone=shell.cloneNode(true);
- const originals=[shell,...shell.querySelectorAll("*")],clones=[clone,...clone.querySelectorAll("*")];
- const styleProps=["display","box-sizing","width","max-width","min-width","height","min-height","max-height","margin","padding","background","background-color","background-image","color","font-family","font-size","font-weight","font-style","line-height","letter-spacing","text-align","text-decoration","text-transform","vertical-align","border","border-top","border-right","border-bottom","border-left","border-radius","box-shadow","flex","flex-direction","flex-wrap","flex-grow","flex-shrink","align-items","align-content","align-self","justify-content","gap","grid-template-columns","grid-template-rows","grid-column","grid-row","position","top","right","bottom","left","overflow","white-space","object-fit","object-position","opacity"];
- originals.forEach((source,index)=>{
-  const target=clones[index];if(!target)return;const computed=getComputedStyle(source);
-  styleProps.forEach(prop=>{const val=computed.getPropertyValue(prop);if(val)target.style.setProperty(prop,val)});
- });
- clone.querySelector("#collectionControlBar")?.remove();clone.querySelector("#emailPreviewModal")?.remove();
- clone.querySelectorAll(".client-description-toggle,.cards-description-toggle").forEach(button=>button.remove());
- // Keep the Strict template description within 360 characters in preview and sent email.
- // Other templates retain their existing 400-character email limit.
- clone.querySelectorAll(".client-description,.cards-description").forEach(paragraph=>{
-  const full=String(paragraph.dataset.full||paragraph.textContent||"").trim();
-  const limit=currentTemplate==="simple"?360:400;
-  const chars=Array.from(full);
-  paragraph.textContent=chars.length>limit?chars.slice(0,limit-1).join("").trimEnd()+"…":full;
-  paragraph.removeAttribute("data-full");
- });
- clone.querySelectorAll("#offersPrev,#offersNext").forEach(button=>button.remove());
- clone.querySelectorAll(".client-offers-scroll").forEach(el=>{el.style.display="block";el.style.overflow="visible";el.style.width="100%";el.style.padding="0"});
- clone.querySelectorAll(".cards-scroll-offer").forEach(el=>{el.style.width="100%";el.style.minWidth="0";el.style.maxWidth="100%";el.style.margin="0 0 16px"});
- clone.querySelectorAll("img").forEach(img=>{img.removeAttribute("onerror");img.removeAttribute("loading");const src=img.getAttribute("src");if(!src)return;if(/^data:|^blob:/i.test(src)){img.removeAttribute("src");return;}try{const url=new URL(src,location.origin);if(/^https?:$/i.test(url.protocol)){url.protocol="https:";img.setAttribute("src",url.href);}else img.removeAttribute("src");}catch{img.removeAttribute("src");}});
- clone.querySelectorAll("a[href]").forEach(a=>{const href=a.getAttribute("href");if(href&&!/^(?:https?:|mailto:|tel:|#)/i.test(href)){try{a.setAttribute("href",new URL(href,location.href).href)}catch{}}});
- // Social icons must have explicit HTML dimensions: Gmail often ignores the
- // stylesheet class and otherwise renders the source PNG at its native size.
- clone.querySelectorAll("img.client-social-icon").forEach(img=>{
-  img.setAttribute("width","18");img.setAttribute("height","18");
-  img.setAttribute("style","display:inline-block;width:18px;height:18px;max-width:18px;max-height:18px;object-fit:contain;border:0;vertical-align:middle");
- });
- const emailMaxWidth=(currentTemplate==="simple"||currentTemplate==="modern")?"600px":currentTemplate==="detailed"?"700px":"880px";
- clone.style.cssText=`width:100%;max-width:${emailMaxWidth};margin:0 auto;padding:0;background:#fff;color:#263b59;font-family:Arial,sans-serif;box-sizing:border-box`;
- const emailShell=clone.querySelector(".client-shell");if(emailShell){emailShell.style.setProperty("width","100%","important");emailShell.style.setProperty("max-width",(currentTemplate==="simple"||currentTemplate==="modern")?"600px":currentTemplate==="detailed"?"700px":"880px","important");emailShell.style.setProperty("margin-left","auto","important");emailShell.style.setProperty("margin-right","auto","important");emailShell.style.setProperty("box-sizing","border-box","important");}const emailMain=clone.querySelector(".client-main");if(emailMain){emailMain.style.setProperty("margin-left","auto","important");emailMain.style.setProperty("margin-right","auto","important");emailMain.style.setProperty("width","100%","important");}
- // Universal template email normalization: padded manager panel, stacked address,
+function detailedEmailBodyHtml() {
+  const app = document.getElementById("app"),
+    abs = (u) => {
+      if (u == null || String(u).trim() === "") return "";
+      try {
+        const x = new URL(String(u), location.href);
+        return /^https?:$/.test(x.protocol) ? x.href : "";
+      } catch {
+        return "";
+      }
+    },
+    textOf = (e) => String(e?.dataset?.full || e?.textContent || "").trim();
+  const logo = abs(document.getElementById("clientOrgLogo")?.src),
+    mail = document.querySelector(".client-header-contacts a[href^='mailto:']")?.getAttribute("href") || "";
+  const title = textOf(app.querySelector(".client-hero h1")) || value(currentCollection?.title, "Подборка отдыха"),
+    manager = app.querySelector(".client-manager-intro");
+  const mName = textOf(manager?.querySelector(".client-manager-copy>strong")) || "Ваш менеджер",
+    welcome = textOf(manager?.querySelector(".client-manager-copy>p")),
+    avatar = abs(managerSettings?.managerPhoto);
+  const socials = [...(manager?.querySelectorAll(".client-manager-buttons a") || [])]
+    .map((a) => ({
+      href: abs(a.href),
+      label: textOf(a.querySelector("span")) || textOf(a),
+      icon: abs(a.querySelector("img")?.src)
+    }))
+    .filter((x) => x.href);
+  const socialTable = socials.length
+    ? '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin-top:12px"><tr>' +
+      socials
+        .map(
+          (s) =>
+            '<td style="padding:0 7px 0 0"><a href="' +
+            esc(s.href) +
+            '" style="display:inline-block;padding:7px 10px;background:#eef2f7;border:1px solid #e2eaf2;border-radius:18px;color:#315b83;text-decoration:none;font:700 12px/1.2 Arial,sans-serif;white-space:nowrap">' +
+            (s.icon
+              ? '<img src="' +
+                esc(s.icon) +
+                '" width="18" height="18" alt="" style="display:inline-block;width:18px;height:18px;vertical-align:middle;border:0;margin-right:5px">'
+              : "") +
+            esc(s.label) +
+            "</a></td>"
+        )
+        .join("") +
+      "</tr></table>"
+    : "";
+  const managerBlock = manager
+    ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:0 0 22px"><tr><td style="padding:16px;background:#f5f7fa;border:1px solid #e3e8ef;border-radius:10px">' +
+      (avatar
+        ? '<img src="' +
+          esc(avatar) +
+          '" width="52" height="52" alt="" style="display:block;width:52px;height:52px;border-radius:50%;border:0;margin:0 0 10px">'
+        : "") +
+      '<div style="font:700 18px/1.35 Arial,sans-serif;color:#263b59;margin:0 0 6px">' +
+      esc(mName) +
+      "</div>" +
+      (welcome ? '<div style="font:14px/1.55 Arial,sans-serif;color:#68788c">' + esc(welcome) + "</div>" : "") +
+      socialTable +
+      "</td></tr></table>"
+    : "";
+  const cards = [...app.querySelectorAll(".universal-offer")]
+    .map((card) => {
+      const head = card.querySelector(".universal-offer-heading"),
+        hotel = textOf(head?.querySelector("h2")) || "Вариант размещения",
+        address = textOf(head?.querySelector(".client-location"));
+      const img = card.querySelector(".universal-image-link img"),
+        src = abs(img?.getAttribute("src") || img?.getAttribute("data-src")),
+        photoLink = abs(card.querySelector(".universal-image-link")?.href) || src;
+      const rows = [...card.querySelectorAll(".universal-details tr")]
+        .map((tr) => {
+          const td = tr.querySelectorAll("td");
+          if (td.length < 2) return "";
+          const a = textOf(td[0]),
+            b = textOf(td[1]);
+          return a && b
+            ? '<tr><td width="42%" valign="top" style="width:42%;padding:9px 8px 9px 0;border-bottom:1px solid #e3e8ef;color:#68788c;font:700 12px/1.4 Arial,sans-serif">' +
+                esc(a) +
+                '</td><td width="58%" align="right" valign="top" style="width:58%;padding:9px 0;border-bottom:1px solid #e3e8ef;color:#263b59;font:13px/1.45 Arial,sans-serif;text-align:right;overflow-wrap:anywhere;word-break:break-word">' +
+                esc(b) +
+                "</td></tr>"
+            : "";
+        })
+        .join("");
+      const fullDesc = textOf(card.querySelector(".universal-description")),
+        descChars = Array.from(fullDesc),
+        desc = descChars.length > 360 ? descChars.slice(0, 359).join("").trimEnd() + "…" : fullDesc,
+        comment = textOf(card.querySelector(".universal-comment>div:not(.universal-section-label)")),
+        terms = textOf(card.querySelector(".universal-terms")),
+        priceHtml =
+          card.querySelector(".universal-price")?.innerHTML || esc(textOf(card.querySelector(".universal-price"))),
+        cta = abs(card.querySelector(".universal-cta")?.href) || abs(primaryContact());
+      return (
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:separate;border-spacing:0;margin:0 0 20px;background:#fff;border:1px solid #e1e6ec;border-radius:10px"><tr><td style="padding:18px 16px"><div style="font:26px/1.25 Georgia,serif;color:#14243b;margin:0 0 6px">' +
+        esc(hotel) +
+        "</div>" +
+        (address
+          ? '<div style="font:13px/1.5 Arial,sans-serif;color:#68788c;margin:0 0 16px">' + esc(address) + "</div>"
+          : '<div style="height:10px;font-size:10px;line-height:10px">&nbsp;</div>') +
+        (src
+          ? '<a href="' +
+            esc(photoLink) +
+            '" style="display:block;width:100%;margin:0 0 14px"><img src="' +
+            esc(src) +
+            '" width="600" alt="' +
+            esc(hotel) +
+            '" style="display:block;width:100%;max-width:600px;height:auto;border:0;border-radius:7px"></a>'
+          : "") +
+        (rows
+          ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;border-collapse:collapse;margin:0 0 16px">' +
+            rows +
+            "</table>"
+          : "") +
+        (desc
+          ? '<div style="margin:0 0 16px"><div style="font:700 11px/1.4 Arial,sans-serif;letter-spacing:.08em;color:#68788c;margin:0 0 8px">ОБ ОБЪЕКТЕ</div><div style="font:14px/1.65 Arial,sans-serif;color:#536477">' +
+            esc(desc) +
+            "</div></div>"
+          : "") +
+        (comment
+          ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 16px"><tr><td style="padding:12px 13px;background:#f5f7fa;border-left:3px solid #315b83;font:13px/1.6 Arial,sans-serif;color:#536477"><div style="font:700 11px/1.4 Arial,sans-serif;color:#315b83;margin:0 0 7px">КОММЕНТАРИЙ МЕНЕДЖЕРА</div>' +
+            esc(comment) +
+            "</td></tr></table>"
+          : "") +
+        (terms
+          ? '<div style="font:13px/1.55 Arial,sans-serif;color:#68788c;margin:0 0 14px">' + esc(terms) + "</div>"
+          : "") +
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border-top:1px solid #dce2e9"><tr><td style="padding:14px 0 12px"><div style="font:30px/1.2 Georgia,serif;color:#14243b">' +
+        priceHtml +
+        '</div><div style="font:12px/1.4 Arial,sans-serif;color:#68788c;margin-top:4px">Стоимость всего предложения</div></td></tr>' +
+        (cta
+          ? '<tr><td><a href="' +
+            esc(cta) +
+            '" style="display:block;padding:13px 16px;background:#14243b;border-radius:6px;color:#fff;text-decoration:none;text-align:center;font:700 13px/1.3 Arial,sans-serif">Забронировать</a></td></tr>'
+          : "") +
+        "</table></td></tr></table>"
+      );
+    })
+    .join("");
+  const org = textOf(document.getElementById("clientOrgName")),
+    address = textOf(document.getElementById("clientOrgAddress")),
+    site = document.getElementById("clientOrgWebsite"),
+    siteUrl = abs(site?.href);
+  const footer =
+    org || address || siteUrl
+      ? '<tr><td align="center" style="padding:18px 12px;border-top:1px solid #e3e8ef;font:12px/1.6 Arial,sans-serif;color:#8190a0">' +
+        (org ? "<b>" + esc(org) + "</b><br>" : "") +
+        (address ? esc(address) + "<br>" : "") +
+        (siteUrl
+          ? '<a href="' + esc(siteUrl) + '" style="color:#315b83">' + esc(site.textContent.trim()) + "</a>"
+          : "") +
+        "</td></tr>"
+      : "";
+  return (
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0;padding:0;border-collapse:collapse;background:#f3f5f8"><tr><td align="center" style="padding:0 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:680px;margin:0 auto;border-collapse:collapse;background:#fff;font-family:Arial,sans-serif;color:#263b59"><tr><td style="height:5px;background:#14243b;font-size:0;line-height:5px">&nbsp;</td></tr><tr><td style="padding:18px;background:#fff"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
+    (logo
+      ? '<td valign="middle"><img src="' +
+        esc(logo) +
+        '" width="170" alt="Логотип" style="display:block;width:170px;max-width:100%;height:auto;border:0"></td>'
+      : "<td></td>") +
+    (mail
+      ? '<td align="right" valign="middle" style="font:12px/1.4 Arial,sans-serif;color:#315b83;overflow-wrap:anywhere"><a href="' +
+        esc(mail) +
+        '" style="color:#315b83;text-decoration:none">' +
+        esc(mail.replace(/^mailto:/i, "")) +
+        "</a></td>"
+      : "") +
+    '</tr></table></td></tr><tr><td style="padding:22px 18px 26px"><div style="font:32px/1.2 Georgia,serif;color:#14243b;text-align:center;margin:0 0 22px;overflow-wrap:anywhere">' +
+    esc(title) +
+    "</div>" +
+    managerBlock +
+    '<div style="height:2px;line-height:2px;font-size:2px">&nbsp;</div>' +
+    (cards || '<div style="font:14px/1.5 Arial,sans-serif;color:#68788c">В подборке пока нет предложений.</div>') +
+    footer +
+    "</td></tr></table></td></tr></table>"
+  );
+}
+function defaultEmailBodyHtml() {
+  if (currentTemplate === "detailed" && currentCollection) return detailedEmailBodyHtml();
+  if (currentTemplate === "journal" && currentCollection) return journalEmailBodyHtml(currentCollection);
+  if (currentTemplate === "premium" && currentCollection) return premiumEmailBodyHtml(currentCollection);
+  if (currentTemplate === "modern" && currentCollection) return modernEmailBodyHtml(currentCollection);
+  if (currentTemplate === "travel" && currentCollection) return travelEmailBodyHtml(currentCollection);
+  const shell = document.querySelector(".client-shell");
+  if (!shell)
+    return `<div style="font-family:Arial,sans-serif">${esc(value(currentCollection?.title, "Подборка отдыха"))}</div>`;
+  const clone = shell.cloneNode(true);
+  const originals = [shell, ...shell.querySelectorAll("*")],
+    clones = [clone, ...clone.querySelectorAll("*")];
+  const styleProps = [
+    "display",
+    "box-sizing",
+    "width",
+    "max-width",
+    "min-width",
+    "height",
+    "min-height",
+    "max-height",
+    "margin",
+    "padding",
+    "background",
+    "background-color",
+    "background-image",
+    "color",
+    "font-family",
+    "font-size",
+    "font-weight",
+    "font-style",
+    "line-height",
+    "letter-spacing",
+    "text-align",
+    "text-decoration",
+    "text-transform",
+    "vertical-align",
+    "border",
+    "border-top",
+    "border-right",
+    "border-bottom",
+    "border-left",
+    "border-radius",
+    "box-shadow",
+    "flex",
+    "flex-direction",
+    "flex-wrap",
+    "flex-grow",
+    "flex-shrink",
+    "align-items",
+    "align-content",
+    "align-self",
+    "justify-content",
+    "gap",
+    "grid-template-columns",
+    "grid-template-rows",
+    "grid-column",
+    "grid-row",
+    "position",
+    "top",
+    "right",
+    "bottom",
+    "left",
+    "overflow",
+    "white-space",
+    "object-fit",
+    "object-position",
+    "opacity"
+  ];
+  originals.forEach((source, index) => {
+    const target = clones[index];
+    if (!target) return;
+    const computed = getComputedStyle(source);
+    styleProps.forEach((prop) => {
+      const val = computed.getPropertyValue(prop);
+      if (val) target.style.setProperty(prop, val);
+    });
+  });
+  clone.querySelector("#collectionControlBar")?.remove();
+  clone.querySelector("#emailPreviewModal")?.remove();
+  clone.querySelectorAll(".client-description-toggle,.cards-description-toggle").forEach((button) => button.remove());
+  // Keep the Strict template description within 360 characters in preview and sent email.
+  // Other templates retain their existing 400-character email limit.
+  clone.querySelectorAll(".client-description,.cards-description").forEach((paragraph) => {
+    const full = String(paragraph.dataset.full || paragraph.textContent || "").trim();
+    const limit = currentTemplate === "simple" ? 360 : 400;
+    const chars = Array.from(full);
+    paragraph.textContent =
+      chars.length > limit
+        ? chars
+            .slice(0, limit - 1)
+            .join("")
+            .trimEnd() + "…"
+        : full;
+    paragraph.removeAttribute("data-full");
+  });
+  clone.querySelectorAll("#offersPrev,#offersNext").forEach((button) => button.remove());
+  clone.querySelectorAll(".client-offers-scroll").forEach((el) => {
+    el.style.display = "block";
+    el.style.overflow = "visible";
+    el.style.width = "100%";
+    el.style.padding = "0";
+  });
+  clone.querySelectorAll(".cards-scroll-offer").forEach((el) => {
+    el.style.width = "100%";
+    el.style.minWidth = "0";
+    el.style.maxWidth = "100%";
+    el.style.margin = "0 0 16px";
+  });
+  clone.querySelectorAll("img").forEach((img) => {
+    img.removeAttribute("onerror");
+    img.removeAttribute("loading");
+    const src = img.getAttribute("src");
+    if (!src) return;
+    if (/^data:|^blob:/i.test(src)) {
+      img.removeAttribute("src");
+      return;
+    }
+    try {
+      const url = new URL(src, location.origin);
+      if (/^https?:$/i.test(url.protocol)) {
+        url.protocol = "https:";
+        img.setAttribute("src", url.href);
+      } else img.removeAttribute("src");
+    } catch {
+      img.removeAttribute("src");
+    }
+  });
+  clone.querySelectorAll("a[href]").forEach((a) => {
+    const href = a.getAttribute("href");
+    if (href && !/^(?:https?:|mailto:|tel:|#)/i.test(href)) {
+      try {
+        a.setAttribute("href", new URL(href, location.href).href);
+      } catch {}
+    }
+  });
+  // Social icons must have explicit HTML dimensions: Gmail often ignores the
+  // stylesheet class and otherwise renders the source PNG at its native size.
+  clone.querySelectorAll("img.client-social-icon").forEach((img) => {
+    img.setAttribute("width", "18");
+    img.setAttribute("height", "18");
+    img.setAttribute(
+      "style",
+      "display:inline-block;width:18px;height:18px;max-width:18px;max-height:18px;object-fit:contain;border:0;vertical-align:middle"
+    );
+  });
+  const emailMaxWidth =
+    currentTemplate === "simple" || currentTemplate === "modern"
+      ? "600px"
+      : currentTemplate === "detailed"
+        ? "700px"
+        : "880px";
+  clone.style.cssText = `width:100%;max-width:${emailMaxWidth};margin:0 auto;padding:0;background:#fff;color:#263b59;font-family:Arial,sans-serif;box-sizing:border-box`;
+  const emailShell = clone.querySelector(".client-shell");
+  if (emailShell) {
+    emailShell.style.setProperty("width", "100%", "important");
+    emailShell.style.setProperty(
+      "max-width",
+      currentTemplate === "simple" || currentTemplate === "modern"
+        ? "600px"
+        : currentTemplate === "detailed"
+          ? "700px"
+          : "880px",
+      "important"
+    );
+    emailShell.style.setProperty("margin-left", "auto", "important");
+    emailShell.style.setProperty("margin-right", "auto", "important");
+    emailShell.style.setProperty("box-sizing", "border-box", "important");
+  }
+  const emailMain = clone.querySelector(".client-main");
+  if (emailMain) {
+    emailMain.style.setProperty("margin-left", "auto", "important");
+    emailMain.style.setProperty("margin-right", "auto", "important");
+    emailMain.style.setProperty("width", "100%", "important");
+  }
+  // Universal template email normalization: padded manager panel, stacked address,
   // and image height matched to the rendered parameter column.
-  if(currentTemplate==="detailed"){
-   clone.querySelectorAll(".universal-offer-heading").forEach(header=>{
-    header.style.cssText="display:block;width:100%;margin:0 0 18px;padding:0;clear:both;box-sizing:border-box";
-    const title=header.querySelector("h2");if(title)title.style.cssText="display:block;width:100%;margin:0 0 6px;padding:0;color:#14243b;font:26px/1.25 Georgia,'Times New Roman',serif;white-space:normal;overflow-wrap:anywhere;box-sizing:border-box";
-    const address=header.querySelector(".client-location");if(address)address.style.cssText="display:block;width:100%;max-width:100%;clear:both;margin:0;padding:0;color:#68788c;font:13px/1.5 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;word-break:break-word;box-sizing:border-box";
-   });
-   const manager=clone.querySelector(".client-manager-intro");
-   if(manager){
-    // Use auto width and symmetric margins: email clients may ignore box-sizing.
-    manager.style.cssText="display:block;width:auto;max-width:none;min-width:0;margin:0 16px 18px;padding:16px 14px;background:#f5f7fa;border:1px solid #e3e8ef;border-radius:10px;overflow:hidden";
-    const avatar=manager.querySelector(".client-manager-avatar");
-    if(avatar){avatar.style.cssText="display:block;width:48px;height:48px;margin:0 0 10px;padding:0";const avatarImg=avatar.querySelector("img");if(avatarImg)avatarImg.style.cssText="display:block;width:48px;height:48px;max-width:48px;border:0;border-radius:50%;object-fit:cover";}
-    const copy=manager.querySelector(".client-manager-copy");
-    if(copy)copy.style.cssText="display:block;width:auto;max-width:100%;min-width:0;margin:0;padding:0";
-    const name=manager.querySelector(".client-manager-copy>strong");
-    if(name)name.style.cssText="display:block;width:auto;margin:0 0 6px;padding:0;color:#263b59;font:700 18px/1.35 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere";
-    const welcome=manager.querySelector(".client-manager-copy>p");
-    if(welcome)welcome.style.cssText="display:block;width:auto;margin:0;padding:0;color:#68788c;font:14px/1.6 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;word-wrap:break-word;word-break:break-word";
-    const socials=manager.querySelector(".client-manager-buttons");
-    if(socials){
-     const links=[...socials.querySelectorAll("a")].filter(a=>{const href=a.getAttribute("href")||"";return href.startsWith("https://")||href.startsWith("http://")});
-     if(links.length){
-      const contactTable=document.createElement("table");contactTable.setAttribute("role","presentation");contactTable.setAttribute("cellpadding","0");contactTable.setAttribute("cellspacing","0");contactTable.setAttribute("border","0");contactTable.setAttribute("align","left");contactTable.setAttribute("width","auto");
-      contactTable.style.cssText="width:auto;max-width:100%;border-collapse:collapse;table-layout:auto;margin:12px 0 0";
-      const row=document.createElement("tr");
-      links.forEach((link,index)=>{
-       const td=document.createElement("td");td.setAttribute("align","left");td.setAttribute("valign","middle");
-       td.style.cssText="padding:0 "+(index===links.length-1?"0":"8px")+" 0 0;text-align:left;vertical-align:middle;white-space:nowrap";
-       const a=link.cloneNode(true);a.style.cssText="display:inline-block;width:auto;max-width:100%;margin:0;padding:7px 10px;background:#eef2f7;border:1px solid #e2eaf2;border-radius:18px;color:#315b83;text-decoration:none;font:700 12px/1.3 Arial,Helvetica,sans-serif;white-space:nowrap";
-       a.querySelectorAll("img").forEach(img=>{img.setAttribute("width","18");img.setAttribute("height","18");img.style.cssText="display:inline-block;width:18px;height:18px;max-width:18px;max-height:18px;border:0;vertical-align:middle;margin-right:5px"});
-       td.appendChild(a);row.appendChild(td);
+  if (currentTemplate === "detailed") {
+    clone.querySelectorAll(".universal-offer-heading").forEach((header) => {
+      header.style.cssText = "display:block;width:100%;margin:0 0 18px;padding:0;clear:both;box-sizing:border-box";
+      const title = header.querySelector("h2");
+      if (title)
+        title.style.cssText =
+          "display:block;width:100%;margin:0 0 6px;padding:0;color:#14243b;font:26px/1.25 Georgia,'Times New Roman',serif;white-space:normal;overflow-wrap:anywhere;box-sizing:border-box";
+      const address = header.querySelector(".client-location");
+      if (address)
+        address.style.cssText =
+          "display:block;width:100%;max-width:100%;clear:both;margin:0;padding:0;color:#68788c;font:13px/1.5 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;word-break:break-word;box-sizing:border-box";
+    });
+    const manager = clone.querySelector(".client-manager-intro");
+    if (manager) {
+      // Use auto width and symmetric margins: email clients may ignore box-sizing.
+      manager.style.cssText =
+        "display:block;width:auto;max-width:none;min-width:0;margin:0 16px 18px;padding:16px 14px;background:#f5f7fa;border:1px solid #e3e8ef;border-radius:10px;overflow:hidden";
+      const avatar = manager.querySelector(".client-manager-avatar");
+      if (avatar) {
+        avatar.style.cssText = "display:block;width:48px;height:48px;margin:0 0 10px;padding:0";
+        const avatarImg = avatar.querySelector("img");
+        if (avatarImg)
+          avatarImg.style.cssText =
+            "display:block;width:48px;height:48px;max-width:48px;border:0;border-radius:50%;object-fit:cover";
+      }
+      const copy = manager.querySelector(".client-manager-copy");
+      if (copy) copy.style.cssText = "display:block;width:auto;max-width:100%;min-width:0;margin:0;padding:0";
+      const name = manager.querySelector(".client-manager-copy>strong");
+      if (name)
+        name.style.cssText =
+          "display:block;width:auto;margin:0 0 6px;padding:0;color:#263b59;font:700 18px/1.35 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere";
+      const welcome = manager.querySelector(".client-manager-copy>p");
+      if (welcome)
+        welcome.style.cssText =
+          "display:block;width:auto;margin:0;padding:0;color:#68788c;font:14px/1.6 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;word-wrap:break-word;word-break:break-word";
+      const socials = manager.querySelector(".client-manager-buttons");
+      if (socials) {
+        const links = [...socials.querySelectorAll("a")].filter((a) => {
+          const href = a.getAttribute("href") || "";
+          return href.startsWith("https://") || href.startsWith("http://");
+        });
+        if (links.length) {
+          const contactTable = document.createElement("table");
+          contactTable.setAttribute("role", "presentation");
+          contactTable.setAttribute("cellpadding", "0");
+          contactTable.setAttribute("cellspacing", "0");
+          contactTable.setAttribute("border", "0");
+          contactTable.setAttribute("align", "left");
+          contactTable.setAttribute("width", "auto");
+          contactTable.style.cssText =
+            "width:auto;max-width:100%;border-collapse:collapse;table-layout:auto;margin:12px 0 0";
+          const row = document.createElement("tr");
+          links.forEach((link, index) => {
+            const td = document.createElement("td");
+            td.setAttribute("align", "left");
+            td.setAttribute("valign", "middle");
+            td.style.cssText =
+              "padding:0 " +
+              (index === links.length - 1 ? "0" : "8px") +
+              " 0 0;text-align:left;vertical-align:middle;white-space:nowrap";
+            const a = link.cloneNode(true);
+            a.style.cssText =
+              "display:inline-block;width:auto;max-width:100%;margin:0;padding:7px 10px;background:#eef2f7;border:1px solid #e2eaf2;border-radius:18px;color:#315b83;text-decoration:none;font:700 12px/1.3 Arial,Helvetica,sans-serif;white-space:nowrap";
+            a.querySelectorAll("img").forEach((img) => {
+              img.setAttribute("width", "18");
+              img.setAttribute("height", "18");
+              img.style.cssText =
+                "display:inline-block;width:18px;height:18px;max-width:18px;max-height:18px;border:0;vertical-align:middle;margin-right:5px";
+            });
+            td.appendChild(a);
+            row.appendChild(td);
+          });
+          const tbody = document.createElement("tbody");
+          tbody.appendChild(row);
+          contactTable.appendChild(tbody);
+          socials.replaceWith(contactTable);
+        } else socials.remove();
+      }
+    }
+    clone.querySelectorAll(".universal-comment .universal-section-label").forEach((label) => {
+      label.style.cssText =
+        "display:block;width:100%;margin:0 0 8px;padding:0;text-align:left;color:#315b83;font:700 12px/1.4 Arial,Helvetica,sans-serif;letter-spacing:.04em";
+    });
+    clone.querySelectorAll(".universal-comment").forEach((comment) => {
+      comment.style.setProperty("width", "100%", "important");
+      comment.style.setProperty("max-width", "100%", "important");
+      comment.style.setProperty("min-width", "0", "important");
+      comment.style.setProperty("box-sizing", "border-box", "important");
+    });
+    clone.querySelectorAll(".universal-layout").forEach((oldTable) => {
+      // Rebuild as a clean two-row email table. Reparenting existing TD nodes
+      // and forcing display:block on TDs can make Gmail/Outlook drop the photo.
+      const imageCell = oldTable.querySelector(".universal-image-cell");
+      const paramsCell = oldTable.querySelector(".universal-params-cell");
+      const imageLink = imageCell?.querySelector(".universal-image-link");
+      const image = imageLink?.querySelector("img");
+      const emailTable = document.createElement("table");
+      emailTable.setAttribute("role", "presentation");
+      emailTable.setAttribute("cellpadding", "0");
+      emailTable.setAttribute("cellspacing", "0");
+      emailTable.setAttribute("border", "0");
+      emailTable.setAttribute("width", "100%");
+      emailTable.setAttribute("class", "universal-layout");
+      emailTable.style.cssText =
+        "width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 18px";
+      const body = document.createElement("tbody");
+      if (imageCell) {
+        const imageRow = document.createElement("tr"),
+          imageTd = document.createElement("td");
+        imageTd.setAttribute("width", "100%");
+        imageTd.setAttribute("valign", "top");
+        imageTd.style.cssText = "width:100%;padding:0 0 14px;vertical-align:top";
+        if (imageLink && image) {
+          // Do not copy the original universal-image-link class/styles into email.
+          // On the client page it can inherit positioning/width rules that make
+          // the anchor escape its TD and collapse the table row in the email editor.
+          const link = document.createElement("a");
+          const href = imageLink.getAttribute("href");
+          if (href) link.setAttribute("href", href);
+          link.setAttribute("target", "_blank");
+          link.setAttribute("rel", "noopener");
+          link.style.cssText =
+            "position:static!important;display:block!important;width:100%!important;max-width:600px!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;overflow:hidden!important;border-radius:8px;text-decoration:none;box-sizing:border-box!important";
+          const picture = image.cloneNode(true);
+          let source =
+            picture.getAttribute("src") ||
+            picture.getAttribute("data-src") ||
+            picture.getAttribute("data-original") ||
+            "";
+          try {
+            if (source) {
+              const resolved = new URL(source, location.href);
+              if (resolved.protocol === "http:") resolved.protocol = "https:";
+              if (resolved.protocol === "https:") source = resolved.href;
+            }
+          } catch {}
+          if (source) picture.setAttribute("src", source);
+          picture.removeAttribute("class");
+          picture.removeAttribute("id");
+          picture.removeAttribute("srcset");
+          picture.removeAttribute("sizes");
+          picture.removeAttribute("loading");
+          picture.removeAttribute("onerror");
+          picture.setAttribute("width", "600");
+          picture.removeAttribute("height");
+          picture.style.cssText =
+            "position:static!important;display:block!important;width:100%!important;max-width:600px!important;height:auto!important;max-height:none!important;min-width:0!important;margin:0!important;padding:0!important;border:0!important;outline:none;text-decoration:none;object-fit:cover;box-sizing:border-box!important";
+          link.appendChild(picture);
+          imageTd.appendChild(link);
+        } else {
+          const placeholder = imageCell.querySelector(".universal-image-placeholder");
+          if (placeholder) imageTd.appendChild(placeholder.cloneNode(true));
+        }
+        imageRow.appendChild(imageTd);
+        body.appendChild(imageRow);
+      }
+      if (paramsCell) {
+        const paramsRow = document.createElement("tr"),
+          paramsTd = document.createElement("td");
+        paramsTd.setAttribute("width", "100%");
+        paramsTd.setAttribute("valign", "top");
+        paramsTd.style.cssText = "width:100%;padding:0;vertical-align:top";
+        const details = paramsCell.querySelector(".universal-details");
+        if (details) {
+          const detailsCopy = details.cloneNode(true);
+          detailsCopy.setAttribute("width", "100%");
+          detailsCopy.style.cssText = "width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed";
+          detailsCopy.querySelectorAll("td").forEach((td) => {
+            td.style.setProperty("max-width", "100%", "important");
+            td.style.setProperty("overflow-wrap", "anywhere", "important");
+            td.style.setProperty("word-break", "break-word", "important");
+          });
+          paramsTd.appendChild(detailsCopy);
+        }
+        paramsRow.appendChild(paramsTd);
+        body.appendChild(paramsRow);
+      }
+      emailTable.appendChild(body);
+      oldTable.replaceWith(emailTable);
+      const descriptionLabel = emailTable.parentElement?.querySelector(
+        ".universal-description-block .universal-section-label"
+      );
+      if (descriptionLabel) descriptionLabel.style.textAlign = "left";
+    });
+  }
+  if (currentTemplate === "detailed") {
+    // Keep the universal email layout inside its 700px canvas. Some mail
+    // editors preserve source table widths and ignore the responsive CSS,
+    // which can otherwise push the price/action column beyond the right edge.
+    clone
+      .querySelectorAll(
+        ".universal-offer,.universal-offer-inner,.universal-description-block,.universal-comment,.universal-terms"
+      )
+      .forEach((el) => {
+        el.style.setProperty("display", "block", "important");
+        el.style.setProperty("width", "auto", "important");
+        el.style.setProperty("max-width", "100%", "important");
+        el.style.setProperty("min-width", "0", "important");
+        el.style.setProperty("box-sizing", "border-box", "important");
+        el.style.setProperty("margin-left", "0", "important");
+        el.style.setProperty("margin-right", "0", "important");
       });
-      const tbody=document.createElement("tbody");tbody.appendChild(row);contactTable.appendChild(tbody);
-      socials.replaceWith(contactTable);
-     }else socials.remove();
-    }
-   }
-   clone.querySelectorAll(".universal-comment .universal-section-label").forEach(label=>{label.style.cssText="display:block;width:100%;margin:0 0 8px;padding:0;text-align:left;color:#315b83;font:700 12px/1.4 Arial,Helvetica,sans-serif;letter-spacing:.04em"});
-   clone.querySelectorAll(".universal-comment").forEach(comment=>{comment.style.setProperty("width","100%","important");comment.style.setProperty("max-width","100%","important");comment.style.setProperty("min-width","0","important");comment.style.setProperty("box-sizing","border-box","important")});
-   clone.querySelectorAll(".universal-layout").forEach(oldTable=>{
-    // Rebuild as a clean two-row email table. Reparenting existing TD nodes
-    // and forcing display:block on TDs can make Gmail/Outlook drop the photo.
-    const imageCell=oldTable.querySelector(".universal-image-cell");
-    const paramsCell=oldTable.querySelector(".universal-params-cell");
-    const imageLink=imageCell?.querySelector(".universal-image-link");
-    const image=imageLink?.querySelector("img");
-    const emailTable=document.createElement("table");
-    emailTable.setAttribute("role","presentation");emailTable.setAttribute("cellpadding","0");emailTable.setAttribute("cellspacing","0");emailTable.setAttribute("border","0");emailTable.setAttribute("width","100%");
-    emailTable.setAttribute("class","universal-layout");
-    emailTable.style.cssText="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 18px";
-    const body=document.createElement("tbody");
-    if(imageCell){
-     const imageRow=document.createElement("tr"),imageTd=document.createElement("td");
-     imageTd.setAttribute("width","100%");imageTd.setAttribute("valign","top");
-     imageTd.style.cssText="width:100%;padding:0 0 14px;vertical-align:top";
-     if(imageLink&&image){
-      // Do not copy the original universal-image-link class/styles into email.
-      // On the client page it can inherit positioning/width rules that make
-      // the anchor escape its TD and collapse the table row in the email editor.
-      const link=document.createElement("a");
-      const href=imageLink.getAttribute("href");
-      if(href)link.setAttribute("href",href);
-      link.setAttribute("target","_blank");
-      link.setAttribute("rel","noopener");
-      link.style.cssText="position:static!important;display:block!important;width:100%!important;max-width:600px!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;overflow:hidden!important;border-radius:8px;text-decoration:none;box-sizing:border-box!important";
-      const picture=image.cloneNode(true);
-      let source=picture.getAttribute("src")||picture.getAttribute("data-src")||picture.getAttribute("data-original")||"";
-      try{if(source){const resolved=new URL(source,location.href);if(resolved.protocol==="http:")resolved.protocol="https:";if(resolved.protocol==="https:")source=resolved.href;}}catch{}
-      if(source)picture.setAttribute("src",source);
-      picture.removeAttribute("class");picture.removeAttribute("id");
-      picture.removeAttribute("srcset");picture.removeAttribute("sizes");picture.removeAttribute("loading");picture.removeAttribute("onerror");
-      picture.setAttribute("width","600");picture.removeAttribute("height");
-      picture.style.cssText="position:static!important;display:block!important;width:100%!important;max-width:600px!important;height:auto!important;max-height:none!important;min-width:0!important;margin:0!important;padding:0!important;border:0!important;outline:none;text-decoration:none;object-fit:cover;box-sizing:border-box!important";
-      link.appendChild(picture);
-      imageTd.appendChild(link);
-     }else{
-      const placeholder=imageCell.querySelector(".universal-image-placeholder");
-      if(placeholder)imageTd.appendChild(placeholder.cloneNode(true));
-     }
-     imageRow.appendChild(imageTd);body.appendChild(imageRow);
-    }
-    if(paramsCell){
-     const paramsRow=document.createElement("tr"),paramsTd=document.createElement("td");
-     paramsTd.setAttribute("width","100%");paramsTd.setAttribute("valign","top");
-     paramsTd.style.cssText="width:100%;padding:0;vertical-align:top";
-     const details=paramsCell.querySelector(".universal-details");
-     if(details){
-      const detailsCopy=details.cloneNode(true);
-      detailsCopy.setAttribute("width","100%");
-      detailsCopy.style.cssText="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed";
-      detailsCopy.querySelectorAll("td").forEach(td=>{td.style.setProperty("max-width","100%","important");td.style.setProperty("overflow-wrap","anywhere","important");td.style.setProperty("word-break","break-word","important")});
-      paramsTd.appendChild(detailsCopy);
-     }
-     paramsRow.appendChild(paramsTd);body.appendChild(paramsRow);
-    }
-    emailTable.appendChild(body);
-    oldTable.replaceWith(emailTable);
-    const descriptionLabel=emailTable.parentElement?.querySelector(".universal-description-block .universal-section-label");
-    if(descriptionLabel)descriptionLabel.style.textAlign="left";
-   });
+    clone.querySelectorAll(".universal-price-row").forEach((table) => {
+      table.setAttribute("width", "100%");
+      table.style.cssText =
+        "display:table;width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;box-sizing:border-box";
+    });
+    clone.querySelectorAll(".universal-price-cell,.universal-cta-cell").forEach((cell) => {
+      cell.style.setProperty("max-width", "100%", "important");
+      cell.style.setProperty("min-width", "0", "important");
+      cell.style.setProperty("box-sizing", "border-box", "important");
+      cell.style.setProperty("overflow", "hidden", "important");
+    });
+    clone.querySelectorAll(".universal-price-cell").forEach((cell) => {
+      cell.setAttribute("width", "58%");
+      cell.style.setProperty("width", "58%", "important");
+      cell.style.setProperty("text-align", "left", "important");
+      cell.style.setProperty("padding-right", "8px", "important");
+    });
+    clone.querySelectorAll(".universal-cta-cell").forEach((cell) => {
+      cell.setAttribute("width", "42%");
+      cell.style.setProperty("width", "42%", "important");
+      cell.style.setProperty("text-align", "right", "important");
+      cell.style.setProperty("padding-left", "4px", "important");
+    });
+    clone.querySelectorAll(".universal-cta").forEach((button) => {
+      button.style.setProperty("display", "inline-block", "important");
+      button.style.setProperty("width", "auto", "important");
+      button.style.setProperty("max-width", "100%", "important");
+      button.style.setProperty("min-width", "0", "important");
+      button.style.setProperty("padding", "11px 10px", "important");
+      button.style.setProperty("white-space", "normal", "important");
+      button.style.setProperty("overflow-wrap", "anywhere", "important");
+      button.style.setProperty("word-break", "break-word", "important");
+      button.style.setProperty("box-sizing", "border-box", "important");
+    });
   }
-  if(currentTemplate==="detailed"){
-   // Keep the universal email layout inside its 700px canvas. Some mail
-   // editors preserve source table widths and ignore the responsive CSS,
-   // which can otherwise push the price/action column beyond the right edge.
-   clone.querySelectorAll(".universal-offer,.universal-offer-inner,.universal-description-block,.universal-comment,.universal-terms").forEach(el=>{
-    el.style.setProperty("display","block","important");
-    el.style.setProperty("width","auto","important");
-    el.style.setProperty("max-width","100%","important");
-    el.style.setProperty("min-width","0","important");
-    el.style.setProperty("box-sizing","border-box","important");
-    el.style.setProperty("margin-left","0","important");
-    el.style.setProperty("margin-right","0","important");
-   });
-   clone.querySelectorAll(".universal-price-row").forEach(table=>{
-    table.setAttribute("width","100%");
-    table.style.cssText="display:table;width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;box-sizing:border-box";
-   });
-   clone.querySelectorAll(".universal-price-cell,.universal-cta-cell").forEach(cell=>{
-    cell.style.setProperty("max-width","100%","important");
-    cell.style.setProperty("min-width","0","important");
-    cell.style.setProperty("box-sizing","border-box","important");
-    cell.style.setProperty("overflow","hidden","important");
-   });
-   clone.querySelectorAll(".universal-price-cell").forEach(cell=>{
-    cell.setAttribute("width","58%");
-    cell.style.setProperty("width","58%","important");
-    cell.style.setProperty("text-align","left","important");
-    cell.style.setProperty("padding-right","8px","important");
-   });
-   clone.querySelectorAll(".universal-cta-cell").forEach(cell=>{
-    cell.setAttribute("width","42%");
-    cell.style.setProperty("width","42%","important");
-    cell.style.setProperty("text-align","right","important");
-    cell.style.setProperty("padding-left","4px","important");
-   });
-   clone.querySelectorAll(".universal-cta").forEach(button=>{
-    button.style.setProperty("display","inline-block","important");
-    button.style.setProperty("width","auto","important");
-    button.style.setProperty("max-width","100%","important");
-    button.style.setProperty("min-width","0","important");
-    button.style.setProperty("padding","11px 10px","important");
-    button.style.setProperty("white-space","normal","important");
-    button.style.setProperty("overflow-wrap","anywhere","important");
-    button.style.setProperty("word-break","break-word","important");
-    button.style.setProperty("box-sizing","border-box","important");
-   });
+  if (currentTemplate === "simple") {
+    // The template contains inline fixed widths (often 600px) copied from the
+    // live page. Those widths keep cards/photo/body pinned to the left in the
+    // email editor even when the outer shell is centered. Normalize the whole
+    // strict layout to a single centered, fluid column in the email HTML.
+    clone.style.setProperty("display", "block", "important");
+    clone.style.setProperty("width", "100%", "important");
+    clone.style.setProperty("max-width", "600px", "important");
+    clone.style.setProperty("margin-left", "auto", "important");
+    clone.style.setProperty("margin-right", "auto", "important");
+    clone.style.setProperty("float", "none", "important");
+    clone.style.setProperty("position", "relative", "important");
+    clone.style.setProperty("box-sizing", "border-box", "important");
+    const strictShell = clone.querySelector(".client-shell");
+    if (strictShell) {
+      strictShell.style.setProperty("display", "block", "important");
+      strictShell.style.setProperty("width", "100%", "important");
+      strictShell.style.setProperty("max-width", "600px", "important");
+      strictShell.style.setProperty("margin", "0 auto", "important");
+      strictShell.style.setProperty("padding", "12px 0 22px", "important");
+      strictShell.style.setProperty("float", "none", "important");
+      strictShell.style.setProperty("box-sizing", "border-box", "important");
+    }
+    const strictHeader = clone.querySelector(".client-header");
+    if (strictHeader) {
+      strictHeader.style.setProperty("width", "100%", "important");
+      strictHeader.style.setProperty("max-width", "600px", "important");
+      strictHeader.style.setProperty("margin", "0 auto", "important");
+      strictHeader.style.setProperty("box-sizing", "border-box", "important");
+    }
+    const strictMain = clone.querySelector(".client-main");
+    if (strictMain) {
+      strictMain.style.setProperty("display", "block", "important");
+      strictMain.style.setProperty("width", "100%", "important");
+      strictMain.style.setProperty("max-width", "600px", "important");
+      strictMain.style.setProperty("margin", "24px auto", "important");
+      strictMain.style.setProperty("padding", "0", "important");
+      strictMain.style.setProperty("overflow", "visible", "important");
+      strictMain.style.setProperty("box-sizing", "border-box", "important");
+    }
+    clone
+      .querySelectorAll(
+        ".client-hero,.client-hero h1,.client-hero-meta,.client-offers,.strict-offer,.strict-offer-body,.strict-photo,.strict-photo .client-photo-link,.strict-photo .client-photo,.client-manager-intro,.client-footer"
+      )
+      .forEach((el) => {
+        el.style.setProperty("width", "100%", "important");
+        el.style.setProperty("max-width", "100%", "important");
+        el.style.setProperty("margin-left", "auto", "important");
+        el.style.setProperty("margin-right", "auto", "important");
+        el.style.setProperty("box-sizing", "border-box", "important");
+      });
+    // Keep the offer information (not its photo) and footer at the same 600px
+    // centered width as the strict email header. Explicit inline styles survive
+    // HTML email preview/editor serialization where stylesheet rules may not.
+    clone.querySelectorAll(".strict-offer").forEach((el) => {
+      el.style.setProperty("width", "100%", "important");
+      el.style.setProperty("max-width", "600px", "important");
+    });
+    clone.querySelectorAll(".strict-offer-body").forEach((el) => {
+      el.style.setProperty("width", "100%", "important");
+      el.style.setProperty("max-width", "600px", "important");
+      el.style.setProperty("padding", "24px 32px 28px", "important");
+      el.style.setProperty("box-sizing", "border-box", "important");
+    });
+    const strictFooter = clone.querySelector(".client-footer");
+    if (strictFooter) {
+      strictFooter.style.setProperty("width", "100%", "important");
+      strictFooter.style.setProperty("max-width", "600px", "important");
+      strictFooter.style.setProperty("margin-left", "auto", "important");
+      strictFooter.style.setProperty("margin-right", "auto", "important");
+      strictFooter.style.setProperty("box-sizing", "border-box", "important");
+    }
+    const strictManager = clone.querySelector(".client-manager-intro");
+    if (strictManager) {
+      strictManager.style.setProperty("width", "100%", "important");
+      strictManager.style.setProperty("max-width", "600px", "important");
+      strictManager.style.setProperty("margin-left", "auto", "important");
+      strictManager.style.setProperty("margin-right", "auto", "important");
+      strictManager.style.setProperty("box-sizing", "border-box", "important");
+    }
+    const strictOffers = clone.querySelector(".client-offers");
+    if (strictOffers) {
+      strictOffers.style.setProperty("display", "block", "important");
+      strictOffers.style.setProperty("padding", "0", "important");
+      strictOffers.style.setProperty("margin", "0 auto", "important");
+    }
+    clone.querySelectorAll(".strict-offer").forEach((card) => {
+      card.style.setProperty("display", "block", "important");
+      card.style.setProperty("margin-top", "0", "important");
+      card.style.setProperty("margin-bottom", "0", "important");
+      card.style.setProperty("box-sizing", "border-box", "important");
+    });
+    clone.querySelectorAll(".strict-photo .client-photo,.strict-photo .client-photo-link").forEach((el) => {
+      el.style.setProperty("display", "block", "important");
+      el.style.setProperty("width", "100%", "important");
+      el.style.setProperty("height", "auto", "important");
+      el.style.setProperty("max-width", "100%", "important");
+    });
+    clone.querySelectorAll(".strict-photo .client-photo").forEach((el) => {
+      el.style.setProperty("object-fit", "cover", "important");
+    });
+    // Keep arrival and nights on the same desktop row and prevent the hero
+    // divider from crossing the nights text in the email preview.
+    clone.querySelectorAll(".client-hero").forEach((hero) => {
+      hero.style.setProperty("height", "auto", "important");
+      hero.style.setProperty("min-height", "0", "important");
+      hero.style.setProperty("overflow", "visible", "important");
+      hero.style.setProperty("padding-bottom", "18px", "important");
+      hero.style.setProperty("box-sizing", "border-box", "important");
+    });
+    clone.querySelectorAll(".client-hero-meta").forEach((meta) => {
+      meta.style.cssText =
+        "display:block;width:100%;max-width:100%;height:auto;min-height:0;margin:8px 0 0;padding:0 0 8px;line-height:1.5;white-space:nowrap;overflow:visible;position:static;float:none;clear:both;box-sizing:border-box";
+      meta.querySelectorAll(".travel-meta-arrival,.travel-meta-nights").forEach((span) => {
+        span.style.cssText =
+          "display:inline-block;width:auto;max-width:none;height:auto;min-height:0;margin:0 18px 0 0;padding:0;white-space:nowrap;position:static;float:none;vertical-align:middle;line-height:1.5;box-sizing:border-box";
+      });
+    });
   }
-  if(currentTemplate==="simple"){
-  // The template contains inline fixed widths (often 600px) copied from the
-  // live page. Those widths keep cards/photo/body pinned to the left in the
-  // email editor even when the outer shell is centered. Normalize the whole
-  // strict layout to a single centered, fluid column in the email HTML.
-  clone.style.setProperty("display","block","important");
-  clone.style.setProperty("width","100%","important");
-  clone.style.setProperty("max-width","600px","important");
-  clone.style.setProperty("margin-left","auto","important");
-  clone.style.setProperty("margin-right","auto","important");
-  clone.style.setProperty("float","none","important");
-  clone.style.setProperty("position","relative","important");
-  clone.style.setProperty("box-sizing","border-box","important");
-  const strictShell=clone.querySelector(".client-shell");if(strictShell){strictShell.style.setProperty("display","block","important");strictShell.style.setProperty("width","100%","important");strictShell.style.setProperty("max-width","600px","important");strictShell.style.setProperty("margin","0 auto","important");strictShell.style.setProperty("padding","12px 0 22px","important");strictShell.style.setProperty("float","none","important");strictShell.style.setProperty("box-sizing","border-box","important");}
-  const strictHeader=clone.querySelector(".client-header");if(strictHeader){strictHeader.style.setProperty("width","100%","important");strictHeader.style.setProperty("max-width","600px","important");strictHeader.style.setProperty("margin","0 auto","important");strictHeader.style.setProperty("box-sizing","border-box","important");}
-  const strictMain=clone.querySelector(".client-main");if(strictMain){strictMain.style.setProperty("display","block","important");strictMain.style.setProperty("width","100%","important");strictMain.style.setProperty("max-width","600px","important");strictMain.style.setProperty("margin","24px auto","important");strictMain.style.setProperty("padding","0","important");strictMain.style.setProperty("overflow","visible","important");strictMain.style.setProperty("box-sizing","border-box","important");}
-  clone.querySelectorAll(".client-hero,.client-hero h1,.client-hero-meta,.client-offers,.strict-offer,.strict-offer-body,.strict-photo,.strict-photo .client-photo-link,.strict-photo .client-photo,.client-manager-intro,.client-footer").forEach(el=>{
-   el.style.setProperty("width","100%","important");
-   el.style.setProperty("max-width","100%","important");
-   el.style.setProperty("margin-left","auto","important");
-   el.style.setProperty("margin-right","auto","important");
-   el.style.setProperty("box-sizing","border-box","important");
-  });
-  // Keep the offer information (not its photo) and footer at the same 600px
-  // centered width as the strict email header. Explicit inline styles survive
-  // HTML email preview/editor serialization where stylesheet rules may not.
-  clone.querySelectorAll(".strict-offer").forEach(el=>{el.style.setProperty("width","100%","important");el.style.setProperty("max-width","600px","important");});
-  clone.querySelectorAll(".strict-offer-body").forEach(el=>{el.style.setProperty("width","100%","important");el.style.setProperty("max-width","600px","important");el.style.setProperty("padding","24px 32px 28px","important");el.style.setProperty("box-sizing","border-box","important");});
-  const strictFooter=clone.querySelector(".client-footer");if(strictFooter){strictFooter.style.setProperty("width","100%","important");strictFooter.style.setProperty("max-width","600px","important");strictFooter.style.setProperty("margin-left","auto","important");strictFooter.style.setProperty("margin-right","auto","important");strictFooter.style.setProperty("box-sizing","border-box","important");}
-  const strictManager=clone.querySelector(".client-manager-intro");if(strictManager){strictManager.style.setProperty("width","100%","important");strictManager.style.setProperty("max-width","600px","important");strictManager.style.setProperty("margin-left","auto","important");strictManager.style.setProperty("margin-right","auto","important");strictManager.style.setProperty("box-sizing","border-box","important");}
-  const strictOffers=clone.querySelector(".client-offers");if(strictOffers){strictOffers.style.setProperty("display","block","important");strictOffers.style.setProperty("padding","0","important");strictOffers.style.setProperty("margin","0 auto","important");}
-  clone.querySelectorAll(".strict-offer").forEach(card=>{card.style.setProperty("display","block","important");card.style.setProperty("margin-top","0","important");card.style.setProperty("margin-bottom","0","important");card.style.setProperty("box-sizing","border-box","important");});
-  clone.querySelectorAll(".strict-photo .client-photo,.strict-photo .client-photo-link").forEach(el=>{el.style.setProperty("display","block","important");el.style.setProperty("width","100%","important");el.style.setProperty("height","auto","important");el.style.setProperty("max-width","100%","important");});
-  clone.querySelectorAll(".strict-photo .client-photo").forEach(el=>{el.style.setProperty("object-fit","cover","important");});
-  // Keep arrival and nights on the same desktop row and prevent the hero
-  // divider from crossing the nights text in the email preview.
-  clone.querySelectorAll(".client-hero").forEach(hero=>{
-   hero.style.setProperty("height","auto","important");
-   hero.style.setProperty("min-height","0","important");
-   hero.style.setProperty("overflow","visible","important");
-   hero.style.setProperty("padding-bottom","18px","important");
-   hero.style.setProperty("box-sizing","border-box","important");
-  });
-  clone.querySelectorAll(".client-hero-meta").forEach(meta=>{
-   meta.style.cssText="display:block;width:100%;max-width:100%;height:auto;min-height:0;margin:8px 0 0;padding:0 0 8px;line-height:1.5;white-space:nowrap;overflow:visible;position:static;float:none;clear:both;box-sizing:border-box";
-   meta.querySelectorAll(".travel-meta-arrival,.travel-meta-nights").forEach(span=>{
-    span.style.cssText="display:inline-block;width:auto;max-width:none;height:auto;min-height:0;margin:0 18px 0 0;padding:0;white-space:nowrap;position:static;float:none;vertical-align:middle;line-height:1.5;box-sizing:border-box";
-   });
-  });
- }
- if(currentTemplate==="modern"){
-  const brand=clone.querySelector(".client-brand"),contacts=clone.querySelector(".client-header-contacts");
-  if(brand)brand.style.marginLeft="12px";
-  if(contacts)contacts.style.marginRight="12px";
- }
- // Strict template email compatibility: use table-based layout instead of
- // flexbox. Gmail/Outlook may ignore flex sizing and margins copied from CSS.
- if(currentTemplate==="simple"){
-  const header=clone.querySelector(".client-header");
-  if(header){
-   const brand=header.querySelector(".client-brand"),logo=brand?.querySelector("img"),contacts=header.querySelector(".client-header-contacts"),links=[...(contacts?.querySelectorAll("a")||[])];
-   const logoHtml=brand?brand.outerHTML:"";
-   const contactRows=links.map(a=>{const link=a.cloneNode(true);link.setAttribute("style","display:inline-block;color:#14243d;text-decoration:none;font:14px/1.45 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere");return `<tr><td align="right" style="padding:0 0 5px;text-align:right;white-space:normal;overflow-wrap:anywhere;font:14px/1.45 Arial,Helvetica,sans-serif;color:#14243d">${link.outerHTML}</td></tr>`}).join("");
-   header.innerHTML=`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed"><tr><td class="strict-header-brand-cell" width="40%" valign="middle" align="left" style="width:40%;padding:8px 8px 18px 0;vertical-align:middle;box-sizing:border-box">${logoHtml}</td><td class="strict-header-contact-cell" width="60%" valign="middle" align="right" style="width:60%;padding:8px 0 18px 8px;vertical-align:middle;box-sizing:border-box"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse">${contactRows}</table></td></tr></table>`;
-   header.style.cssText="display:block;width:100%;max-width:600px;margin:0 auto;padding:0 0 12px;border-bottom:1px solid #d9dce1;box-sizing:border-box";
-   const newLogo=header.querySelector(".client-brand img");if(newLogo)newLogo.style.cssText="display:block;width:150px;max-width:100%;height:auto;border:0";
+  if (currentTemplate === "modern") {
+    const brand = clone.querySelector(".client-brand"),
+      contacts = clone.querySelector(".client-header-contacts");
+    if (brand) brand.style.marginLeft = "12px";
+    if (contacts) contacts.style.marginRight = "12px";
   }
-  clone.querySelectorAll(".client-offer-title-row").forEach(row=>{row.style.cssText="display:block;width:100%;margin:0;padding:0;clear:both";const h=row.querySelector("h2");if(h)h.style.cssText="display:block;margin:0 0 7px;padding:0;font:21px/1.35 Georgia,'Times New Roman',serif;color:#14243d;white-space:normal;overflow-wrap:anywhere";});
-  clone.querySelectorAll(".client-offer-title-row h2 a").forEach(a=>{a.style.setProperty("display","inline","important");a.style.setProperty("max-width","100%","important");a.style.setProperty("white-space","normal","important");a.style.setProperty("overflow-wrap","anywhere","important");});
-  clone.querySelectorAll(".client-location").forEach(el=>{el.style.cssText="display:block;width:100%;max-width:100%;clear:both;margin:0 0 12px;padding:0;font:13px/1.5 Arial,Helvetica,sans-serif;color:#666d78;text-decoration:none;white-space:normal;overflow-wrap:anywhere;word-break:break-word;box-sizing:border-box";});
-  clone.querySelectorAll(".client-hero h1").forEach(h=>{h.style.setProperty("display","block","important");h.style.setProperty("width","100%","important");h.style.setProperty("max-width","100%","important");h.style.setProperty("white-space","normal","important");h.style.setProperty("overflow-wrap","anywhere","important");h.style.setProperty("word-break","break-word","important");h.style.setProperty("box-sizing","border-box","important");});
-  clone.querySelectorAll(".client-hero").forEach(hero=>{hero.style.setProperty("width","100%","important");hero.style.setProperty("max-width","100%","important");hero.style.setProperty("box-sizing","border-box","important");hero.style.setProperty("overflow","hidden","important");});
-  clone.querySelectorAll(".client-location").forEach(el=>el.style.cssText="display:block;width:100%;max-width:100%;clear:both;margin:0 0 12px;padding:0;font:13px/1.5 Arial,Helvetica,sans-serif;color:#666d78;text-decoration:none;white-space:normal;overflow-wrap:anywhere;word-break:break-word;box-sizing:border-box");
-  clone.querySelectorAll(".strict-details").forEach(table=>{table.style.cssText="width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;overflow-wrap:anywhere;word-break:break-word";table.querySelectorAll("td").forEach((td,index)=>{td.style.setProperty("max-width","100%","important");td.style.setProperty("overflow-wrap","anywhere","important");td.style.setProperty("word-break","break-word","important");td.style.setProperty("box-sizing","border-box","important");td.style.setProperty("width",index%2===0?"30%":"70%","important");});});
-  clone.querySelectorAll(".strict-price-panel").forEach(panel=>{
-   const priceBox=panel.firstElementChild,cta=panel.querySelector(".client-cta");if(!priceBox||!cta)return;
-   const priceHtml=priceBox.outerHTML.replace(/ style="[^"]*"/g,'');
-   const ctaHtml=cta.outerHTML.replace(/ style="[^"]*"/g,'');
-   panel.innerHTML=`<table class="strict-price-layout" role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed"><tr><td class="strict-price-info-cell" width="60%" valign="middle" align="left" style="width:60%;max-width:100%;padding:14px 12px 12px 0;vertical-align:middle;text-align:left;overflow-wrap:anywhere;word-break:break-word;box-sizing:border-box">${priceHtml}</td><td class="strict-price-cta-cell" width="40%" valign="middle" align="right" style="width:40%;max-width:100%;padding:14px 0 12px 8px;vertical-align:middle;text-align:right;box-sizing:border-box">${ctaHtml}</td></tr></table>`;
-   panel.style.cssText="display:block;width:100%;max-width:100%;margin:16px 0 0;padding:0;border-top:1px solid #d9dce1;background:#fff;box-shadow:none;box-sizing:border-box;overflow:hidden";
-   const button=panel.querySelector(".client-cta");if(button){button.textContent="Забронировать";button.style.cssText="display:inline-block;width:auto;max-width:100%;padding:13px 14px;background:#14243d;border:1px solid #14243d;color:#fff;text-decoration:none;font:700 14px/1.35 Arial,Helvetica,sans-serif;text-align:center;white-space:nowrap;overflow-wrap:normal;word-break:normal;box-sizing:border-box";}
-  });
-  const manager=clone.querySelector(".client-manager-intro");if(manager){manager.style.cssText="display:block;width:100%;max-width:600px;margin:0;padding:18px 12px;background:#f3f4f6;border-top:2px solid #14243d;box-sizing:border-box;overflow:hidden";const avatar=manager.querySelector(".client-manager-avatar");if(avatar)avatar.style.display="none";const copy=manager.querySelector(".client-manager-copy");if(copy)copy.style.cssText="display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box";const buttons=manager.querySelector(".client-manager-buttons");if(buttons){const links=[...buttons.querySelectorAll("a")].filter(a=>!a.hidden&&/^https?:\/\//i.test(a.getAttribute("href")||""));if(links.length){const cells=links.map((a,index)=>{const link=a.cloneNode(true);link.setAttribute("style","display:inline-block;width:auto!important;max-width:none!important;margin:0;padding:0;background:transparent;color:#14243d;text-decoration:none;font:700 11px/1.35 Arial,Helvetica,sans-serif;white-space:nowrap!important;word-break:keep-all;overflow-wrap:normal;vertical-align:middle");link.querySelectorAll("img").forEach(img=>img.setAttribute("style","display:inline-block;width:16px;height:16px;max-width:16px;max-height:16px;object-fit:contain;border:0;vertical-align:middle;margin-right:3px"));return `<td align="left" valign="middle" style="width:auto;padding:3px ${index===links.length-1?0:8}px 3px 0;white-space:nowrap!important;text-align:left;vertical-align:middle">${link.outerHTML}</td>`;}).join("");buttons.innerHTML=`<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="left" width="auto" style="width:auto;max-width:100%;table-layout:auto;border-collapse:collapse;margin:8px 0 0"><tr>${cells}</tr></table>`;}else buttons.remove();buttons.style.cssText="display:block;width:100%;max-width:100%;margin:8px 0 0;padding:0;box-sizing:border-box;overflow:hidden";}}
-  const footer=clone.querySelector(".client-footer");if(footer){footer.style.cssText="display:block;visibility:visible;width:100%;max-width:600px;margin:0 auto;padding:22px 8px 24px;text-align:center;color:#666d78;font:12px/1.8 Arial,Helvetica,sans-serif;box-sizing:border-box";footer.querySelectorAll("div").forEach(el=>{el.style.setProperty("display","block","important");el.style.setProperty("visibility","visible","important");el.style.setProperty("max-width","100%","important")});}
-  const main=clone.querySelector(".client-main");if(main){main.style.setProperty("overflow","visible","important");main.style.setProperty("width","100%","important");main.style.setProperty("max-width","600px","important");main.style.setProperty("box-sizing","border-box","important");}
-  // Remove fixed-width remnants copied from the live page. They are the source
-  // of horizontal clipping in Gmail mobile; retain small fixed image/icon sizes.
-  clone.querySelectorAll(".client-template-simple *").forEach(el=>{
-   el.style.setProperty("box-sizing","border-box","important");
-   el.style.setProperty("min-width","0","important");
-   el.style.setProperty("overflow-wrap","anywhere","important");
-   el.style.setProperty("max-width","100%","important");
-   const width=el.style.getPropertyValue("width").trim();
-   const match=width.match(/^(\d+(?:\.\d+)?)px$/i);
-   if(match&&Number(match[1])>160)el.style.setProperty("width","100%","important");
-   const attrWidth=Number.parseFloat(el.getAttribute("width")||"");
-   if(Number.isFinite(attrWidth)&&attrWidth>160)el.setAttribute("width","100%");
-   el.style.setProperty("min-width","0","important");
-   if(el.style.getPropertyValue("max-width")==="none")el.style.setProperty("max-width","100%","important");
-  });
- }
+  // Strict template email compatibility: use table-based layout instead of
+  // flexbox. Gmail/Outlook may ignore flex sizing and margins copied from CSS.
+  if (currentTemplate === "simple") {
+    const header = clone.querySelector(".client-header");
+    if (header) {
+      const brand = header.querySelector(".client-brand"),
+        logo = brand?.querySelector("img"),
+        contacts = header.querySelector(".client-header-contacts"),
+        links = [...(contacts?.querySelectorAll("a") || [])];
+      const logoHtml = brand ? brand.outerHTML : "";
+      const contactRows = links
+        .map((a) => {
+          const link = a.cloneNode(true);
+          link.setAttribute(
+            "style",
+            "display:inline-block;color:#14243d;text-decoration:none;font:14px/1.45 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere"
+          );
+          return `<tr><td align="right" style="padding:0 0 5px;text-align:right;white-space:normal;overflow-wrap:anywhere;font:14px/1.45 Arial,Helvetica,sans-serif;color:#14243d">${link.outerHTML}</td></tr>`;
+        })
+        .join("");
+      header.innerHTML = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed"><tr><td class="strict-header-brand-cell" width="40%" valign="middle" align="left" style="width:40%;padding:8px 8px 18px 0;vertical-align:middle;box-sizing:border-box">${logoHtml}</td><td class="strict-header-contact-cell" width="60%" valign="middle" align="right" style="width:60%;padding:8px 0 18px 8px;vertical-align:middle;box-sizing:border-box"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse">${contactRows}</table></td></tr></table>`;
+      header.style.cssText =
+        "display:block;width:100%;max-width:600px;margin:0 auto;padding:0 0 12px;border-bottom:1px solid #d9dce1;box-sizing:border-box";
+      const newLogo = header.querySelector(".client-brand img");
+      if (newLogo) newLogo.style.cssText = "display:block;width:150px;max-width:100%;height:auto;border:0";
+    }
+    clone.querySelectorAll(".client-offer-title-row").forEach((row) => {
+      row.style.cssText = "display:block;width:100%;margin:0;padding:0;clear:both";
+      const h = row.querySelector("h2");
+      if (h)
+        h.style.cssText =
+          "display:block;margin:0 0 7px;padding:0;font:21px/1.35 Georgia,'Times New Roman',serif;color:#14243d;white-space:normal;overflow-wrap:anywhere";
+    });
+    clone.querySelectorAll(".client-offer-title-row h2 a").forEach((a) => {
+      a.style.setProperty("display", "inline", "important");
+      a.style.setProperty("max-width", "100%", "important");
+      a.style.setProperty("white-space", "normal", "important");
+      a.style.setProperty("overflow-wrap", "anywhere", "important");
+    });
+    clone.querySelectorAll(".client-location").forEach((el) => {
+      el.style.cssText =
+        "display:block;width:100%;max-width:100%;clear:both;margin:0 0 12px;padding:0;font:13px/1.5 Arial,Helvetica,sans-serif;color:#666d78;text-decoration:none;white-space:normal;overflow-wrap:anywhere;word-break:break-word;box-sizing:border-box";
+    });
+    clone.querySelectorAll(".client-hero h1").forEach((h) => {
+      h.style.setProperty("display", "block", "important");
+      h.style.setProperty("width", "100%", "important");
+      h.style.setProperty("max-width", "100%", "important");
+      h.style.setProperty("white-space", "normal", "important");
+      h.style.setProperty("overflow-wrap", "anywhere", "important");
+      h.style.setProperty("word-break", "break-word", "important");
+      h.style.setProperty("box-sizing", "border-box", "important");
+    });
+    clone.querySelectorAll(".client-hero").forEach((hero) => {
+      hero.style.setProperty("width", "100%", "important");
+      hero.style.setProperty("max-width", "100%", "important");
+      hero.style.setProperty("box-sizing", "border-box", "important");
+      hero.style.setProperty("overflow", "hidden", "important");
+    });
+    clone
+      .querySelectorAll(".client-location")
+      .forEach(
+        (el) =>
+          (el.style.cssText =
+            "display:block;width:100%;max-width:100%;clear:both;margin:0 0 12px;padding:0;font:13px/1.5 Arial,Helvetica,sans-serif;color:#666d78;text-decoration:none;white-space:normal;overflow-wrap:anywhere;word-break:break-word;box-sizing:border-box")
+      );
+    clone.querySelectorAll(".strict-details").forEach((table) => {
+      table.style.cssText =
+        "width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;overflow-wrap:anywhere;word-break:break-word";
+      table.querySelectorAll("td").forEach((td, index) => {
+        td.style.setProperty("max-width", "100%", "important");
+        td.style.setProperty("overflow-wrap", "anywhere", "important");
+        td.style.setProperty("word-break", "break-word", "important");
+        td.style.setProperty("box-sizing", "border-box", "important");
+        td.style.setProperty("width", index % 2 === 0 ? "30%" : "70%", "important");
+      });
+    });
+    clone.querySelectorAll(".strict-price-panel").forEach((panel) => {
+      const priceBox = panel.firstElementChild,
+        cta = panel.querySelector(".client-cta");
+      if (!priceBox || !cta) return;
+      const priceHtml = priceBox.outerHTML.replace(/ style="[^"]*"/g, "");
+      const ctaHtml = cta.outerHTML.replace(/ style="[^"]*"/g, "");
+      panel.innerHTML = `<table class="strict-price-layout" role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed"><tr><td class="strict-price-info-cell" width="60%" valign="middle" align="left" style="width:60%;max-width:100%;padding:14px 12px 12px 0;vertical-align:middle;text-align:left;overflow-wrap:anywhere;word-break:break-word;box-sizing:border-box">${priceHtml}</td><td class="strict-price-cta-cell" width="40%" valign="middle" align="right" style="width:40%;max-width:100%;padding:14px 0 12px 8px;vertical-align:middle;text-align:right;box-sizing:border-box">${ctaHtml}</td></tr></table>`;
+      panel.style.cssText =
+        "display:block;width:100%;max-width:100%;margin:16px 0 0;padding:0;border-top:1px solid #d9dce1;background:#fff;box-shadow:none;box-sizing:border-box;overflow:hidden";
+      const button = panel.querySelector(".client-cta");
+      if (button) {
+        button.textContent = "Забронировать";
+        button.style.cssText =
+          "display:inline-block;width:auto;max-width:100%;padding:13px 14px;background:#14243d;border:1px solid #14243d;color:#fff;text-decoration:none;font:700 14px/1.35 Arial,Helvetica,sans-serif;text-align:center;white-space:nowrap;overflow-wrap:normal;word-break:normal;box-sizing:border-box";
+      }
+    });
+    const manager = clone.querySelector(".client-manager-intro");
+    if (manager) {
+      manager.style.cssText =
+        "display:block;width:100%;max-width:600px;margin:0;padding:18px 12px;background:#f3f4f6;border-top:2px solid #14243d;box-sizing:border-box;overflow:hidden";
+      const avatar = manager.querySelector(".client-manager-avatar");
+      if (avatar) avatar.style.display = "none";
+      const copy = manager.querySelector(".client-manager-copy");
+      if (copy) copy.style.cssText = "display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box";
+      const buttons = manager.querySelector(".client-manager-buttons");
+      if (buttons) {
+        const links = [...buttons.querySelectorAll("a")].filter(
+          (a) => !a.hidden && /^https?:\/\//i.test(a.getAttribute("href") || "")
+        );
+        if (links.length) {
+          const cells = links
+            .map((a, index) => {
+              const link = a.cloneNode(true);
+              link.setAttribute(
+                "style",
+                "display:inline-block;width:auto!important;max-width:none!important;margin:0;padding:0;background:transparent;color:#14243d;text-decoration:none;font:700 11px/1.35 Arial,Helvetica,sans-serif;white-space:nowrap!important;word-break:keep-all;overflow-wrap:normal;vertical-align:middle"
+              );
+              link
+                .querySelectorAll("img")
+                .forEach((img) =>
+                  img.setAttribute(
+                    "style",
+                    "display:inline-block;width:16px;height:16px;max-width:16px;max-height:16px;object-fit:contain;border:0;vertical-align:middle;margin-right:3px"
+                  )
+                );
+              return `<td align="left" valign="middle" style="width:auto;padding:3px ${index === links.length - 1 ? 0 : 8}px 3px 0;white-space:nowrap!important;text-align:left;vertical-align:middle">${link.outerHTML}</td>`;
+            })
+            .join("");
+          buttons.innerHTML = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="left" width="auto" style="width:auto;max-width:100%;table-layout:auto;border-collapse:collapse;margin:8px 0 0"><tr>${cells}</tr></table>`;
+        } else buttons.remove();
+        buttons.style.cssText =
+          "display:block;width:100%;max-width:100%;margin:8px 0 0;padding:0;box-sizing:border-box;overflow:hidden";
+      }
+    }
+    const footer = clone.querySelector(".client-footer");
+    if (footer) {
+      footer.style.cssText =
+        "display:block;visibility:visible;width:100%;max-width:600px;margin:0 auto;padding:22px 8px 24px;text-align:center;color:#666d78;font:12px/1.8 Arial,Helvetica,sans-serif;box-sizing:border-box";
+      footer.querySelectorAll("div").forEach((el) => {
+        el.style.setProperty("display", "block", "important");
+        el.style.setProperty("visibility", "visible", "important");
+        el.style.setProperty("max-width", "100%", "important");
+      });
+    }
+    const main = clone.querySelector(".client-main");
+    if (main) {
+      main.style.setProperty("overflow", "visible", "important");
+      main.style.setProperty("width", "100%", "important");
+      main.style.setProperty("max-width", "600px", "important");
+      main.style.setProperty("box-sizing", "border-box", "important");
+    }
+    // Remove fixed-width remnants copied from the live page. They are the source
+    // of horizontal clipping in Gmail mobile; retain small fixed image/icon sizes.
+    clone.querySelectorAll(".client-template-simple *").forEach((el) => {
+      el.style.setProperty("box-sizing", "border-box", "important");
+      el.style.setProperty("min-width", "0", "important");
+      el.style.setProperty("overflow-wrap", "anywhere", "important");
+      el.style.setProperty("max-width", "100%", "important");
+      const width = el.style.getPropertyValue("width").trim();
+      const match = width.match(/^(\d+(?:\.\d+)?)px$/i);
+      if (match && Number(match[1]) > 160) el.style.setProperty("width", "100%", "important");
+      const attrWidth = Number.parseFloat(el.getAttribute("width") || "");
+      if (Number.isFinite(attrWidth) && attrWidth > 160) el.setAttribute("width", "100%");
+      el.style.setProperty("min-width", "0", "important");
+      if (el.style.getPropertyValue("max-width") === "none") el.style.setProperty("max-width", "100%", "important");
+    });
+  }
 
- // Strict description wrapping is also set inline for the editor preview and
- // for clients that ignore the stylesheet (Mail.ru, Gmail, Yandex Mail).
- if(currentTemplate==="simple"){
-  clone.querySelectorAll(".strict-description,.strict-comment").forEach(el=>{
-   el.style.setProperty("display","block","important");
-   el.style.setProperty("width","100%","important");
-   el.style.setProperty("max-width","100%","important");
-   el.style.setProperty("min-width","0","important");
-   el.style.setProperty("white-space","pre-wrap","important");
-   el.style.setProperty("overflow-wrap","anywhere","important");
-   el.style.setProperty("word-break","break-word","important");
-   el.style.setProperty("box-sizing","border-box","important");
-  });
-  clone.querySelectorAll(".strict-offer-body").forEach(el=>{
-   el.style.setProperty("width","100%","important");
-   el.style.setProperty("max-width","100%","important");
-   el.style.setProperty("min-width","0","important");
-   el.style.setProperty("box-sizing","border-box","important");
-  });
- }
- // Modern template: use email-safe tables for the price panel and manager socials.
- // Some mobile mail clients ignore flex/grid and retain fixed heights from page CSS.
- if(currentTemplate==="modern"){
-  // Normalize the Modern email to the same 600px canvas at every level.
-  // Computed desktop styles copied above can contain wide pixel dimensions;
-  // email clients may ignore max-width on nested divs and expand the message.
-  clone.style.cssText="display:block;width:100%;max-width:600px;margin:0 auto;padding:0;background:#fff;color:#263b59;font-family:Arial,Helvetica,sans-serif;box-sizing:border-box";
-  const modernShell=clone.querySelector(".client-shell");if(modernShell)modernShell.style.cssText="display:block;width:100%;max-width:600px;margin:0 auto;padding:12px 0 22px;box-sizing:border-box";
-  const modernMain=clone.querySelector(".client-main");if(modernMain)modernMain.style.cssText="display:block;width:100%;max-width:600px;margin:0 auto;padding:0;background:#fff;border-radius:0;box-sizing:border-box;overflow:hidden";
-  const modernHeader=clone.querySelector(".client-header"),modernBrand=modernHeader?.querySelector(".client-brand"),modernLogo=modernBrand?.querySelector("img"),modernContacts=modernHeader?.querySelector(".client-header-contacts");
-  if(modernHeader){
-   if(modernLogo){modernLogo.setAttribute("width","168");modernLogo.removeAttribute("height");modernLogo.style.cssText="display:block;width:168px;max-width:100%;height:auto;border:0";}
-   if(modernBrand)modernBrand.style.cssText="display:block;width:168px;max-width:40%;margin:0;padding:0;box-sizing:border-box";
-   if(modernContacts){modernContacts.style.cssText="display:block;width:100%;max-width:100%;margin:0;padding:0;text-align:right;font:14px/1.4 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;word-break:break-word;box-sizing:border-box";modernContacts.querySelectorAll("a").forEach(a=>a.style.cssText="display:block;width:100%;max-width:100%;margin:2px 0;color:#176d9f;text-decoration:none;font:14px/1.4 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;word-break:break-word;box-sizing:border-box");}
-   modernHeader.innerHTML=`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:600px;border-collapse:collapse;table-layout:fixed"><tr><td width="42%" valign="middle" align="left" style="width:42%;padding:8px 8px 18px 0;vertical-align:middle;box-sizing:border-box">${modernBrand?.outerHTML||""}</td><td width="58%" valign="middle" align="right" style="width:58%;padding:8px 0 18px 8px;vertical-align:middle;box-sizing:border-box">${modernContacts?.outerHTML||""}</td></tr></table>`;
-   modernHeader.style.cssText="display:block;width:100%;max-width:600px;margin:0 auto;padding:0 12px 12px;border-bottom:1px solid #e1e7ef;box-sizing:border-box";
+  // Strict description wrapping is also set inline for the editor preview and
+  // for clients that ignore the stylesheet (Mail.ru, Gmail, Yandex Mail).
+  if (currentTemplate === "simple") {
+    clone.querySelectorAll(".strict-description,.strict-comment").forEach((el) => {
+      el.style.setProperty("display", "block", "important");
+      el.style.setProperty("width", "100%", "important");
+      el.style.setProperty("max-width", "100%", "important");
+      el.style.setProperty("min-width", "0", "important");
+      el.style.setProperty("white-space", "pre-wrap", "important");
+      el.style.setProperty("overflow-wrap", "anywhere", "important");
+      el.style.setProperty("word-break", "break-word", "important");
+      el.style.setProperty("box-sizing", "border-box", "important");
+    });
+    clone.querySelectorAll(".strict-offer-body").forEach((el) => {
+      el.style.setProperty("width", "100%", "important");
+      el.style.setProperty("max-width", "100%", "important");
+      el.style.setProperty("min-width", "0", "important");
+      el.style.setProperty("box-sizing", "border-box", "important");
+    });
   }
-  clone.querySelectorAll(".client-hero,.client-manager-intro,.client-offers-heading,.client-offers,.client-offer,.client-offer-body,.client-last-cta,.client-footer").forEach(el=>{el.style.setProperty("width","100%","important");el.style.setProperty("max-width","600px","important");el.style.setProperty("min-width","0","important");el.style.setProperty("box-sizing","border-box","important");});
-  clone.querySelectorAll(".client-photo-wrap,.client-photo-wrap a,.client-photo").forEach(el=>{el.style.setProperty("display","block","important");el.style.setProperty("width","100%","important");el.style.setProperty("max-width","600px","important");el.style.setProperty("height","auto","important");el.style.setProperty("box-sizing","border-box","important");});
-  clone.querySelectorAll("img").forEach(img=>{if(img===modernLogo)return;if(img.classList.contains("client-social-icon"))return;img.style.setProperty("max-width","100%","important");img.style.setProperty("height","auto","important");});
-  clone.querySelectorAll(".client-price-panel").forEach(panel=>{
-   const priceBlock=panel.querySelector(".client-price-block"),cta=panel.querySelector(".client-cta");if(!priceBlock||!cta)return;
-   const price=priceBlock.querySelector(".client-price"),caption=priceBlock.querySelector(".client-price-caption");
-   if(price)price.style.cssText="display:block;margin:0;color:#173b5b;font:700 30px/1.15 Arial,Helvetica,sans-serif;white-space:nowrap;overflow-wrap:normal;word-break:normal;box-sizing:border-box";
-   if(caption)caption.style.cssText="display:block;margin:8px 0 0;color:#657487;font:14px/1.45 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;word-break:break-word;box-sizing:border-box";
-   const priceHtml=priceBlock.outerHTML;
-   const button=cta.cloneNode(true);button.textContent="Забронировать";
-   button.style.cssText="display:block;width:100%;max-width:100%;height:auto;min-height:0;margin:0;padding:18px 12px;background:#206eb0;border:1px solid #206eb0;border-radius:12px;color:#fff;text-decoration:none;font:700 15px/1.35 Arial,Helvetica,sans-serif;text-align:center;white-space:normal;overflow-wrap:anywhere;word-break:normal;box-sizing:border-box";
-   panel.innerHTML=`<table class="modern-email-price-layout" role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed"><tr><td class="modern-email-price-cell" width="50%" valign="middle" align="center" style="width:50%;max-width:100%;padding:14px 8px 14px 0;vertical-align:middle;text-align:center;box-sizing:border-box;overflow-wrap:anywhere">${priceHtml}</td><td class="modern-email-cta-cell" width="50%" valign="stretch" align="center" style="width:50%;max-width:100%;padding:14px 0 14px 8px;vertical-align:middle;text-align:center;box-sizing:border-box">${button.outerHTML}</td></tr></table>`;
-   panel.style.cssText="display:block;width:100%;max-width:100%;min-width:0;height:auto;min-height:0;margin:16px 0 0;padding:0;background:#f1f7fc;border:1px solid #dce8f2;border-radius:16px;box-shadow:none;box-sizing:border-box;overflow:hidden";
-  });
-  const manager=clone.querySelector(".client-manager-intro"),socials=manager?.querySelector(".client-manager-buttons");
-  if(socials){
-   const links=[...socials.querySelectorAll("a")].filter(a=>!a.hidden&&/^https?:\/\//i.test(a.getAttribute("href")||""));
-   if(links.length){const cells=links.map((a,i)=>{const link=a.cloneNode(true);link.style.cssText="display:inline-block;max-width:100%;margin:0;padding:7px 5px;background:#f4f8fc;border:1px solid #e0eaf2;border-radius:20px;color:#176d9f;text-decoration:none;font:700 12px/1.25 Arial,Helvetica,sans-serif;text-align:center;white-space:normal;overflow-wrap:anywhere;word-break:break-word;box-sizing:border-box";link.querySelectorAll("img").forEach(img=>img.style.cssText="display:inline-block;width:20px;height:20px;max-width:20px;max-height:20px;object-fit:contain;border:0;vertical-align:middle;margin-right:3px");return `<td class="modern-email-social-cell" width="${Math.floor(100/links.length)}%" valign="middle" align="center" style="width:${Math.floor(100/links.length)}%;padding:3px 3px;vertical-align:middle;text-align:center;box-sizing:border-box;overflow-wrap:anywhere">${link.outerHTML}</td>`;}).join("");socials.innerHTML=`<table class="modern-email-social-layout" role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;margin:8px 0"><tr>${cells}</tr></table>`;}
-   socials.style.cssText="display:block;width:100%;max-width:100%;margin:8px 0 0;padding:0;box-sizing:border-box;overflow:visible";
+  // Modern template: use email-safe tables for the price panel and manager socials.
+  // Some mobile mail clients ignore flex/grid and retain fixed heights from page CSS.
+  if (currentTemplate === "modern") {
+    // Normalize the Modern email to the same 600px canvas at every level.
+    // Computed desktop styles copied above can contain wide pixel dimensions;
+    // email clients may ignore max-width on nested divs and expand the message.
+    clone.style.cssText =
+      "display:block;width:100%;max-width:600px;margin:0 auto;padding:0;background:#fff;color:#263b59;font-family:Arial,Helvetica,sans-serif;box-sizing:border-box";
+    const modernShell = clone.querySelector(".client-shell");
+    if (modernShell)
+      modernShell.style.cssText =
+        "display:block;width:100%;max-width:600px;margin:0 auto;padding:12px 0 22px;box-sizing:border-box";
+    const modernMain = clone.querySelector(".client-main");
+    if (modernMain)
+      modernMain.style.cssText =
+        "display:block;width:100%;max-width:600px;margin:0 auto;padding:0;background:#fff;border-radius:0;box-sizing:border-box;overflow:hidden";
+    const modernHeader = clone.querySelector(".client-header"),
+      modernBrand = modernHeader?.querySelector(".client-brand"),
+      modernLogo = modernBrand?.querySelector("img"),
+      modernContacts = modernHeader?.querySelector(".client-header-contacts");
+    if (modernHeader) {
+      if (modernLogo) {
+        modernLogo.setAttribute("width", "168");
+        modernLogo.removeAttribute("height");
+        modernLogo.style.cssText = "display:block;width:168px;max-width:100%;height:auto;border:0";
+      }
+      if (modernBrand)
+        modernBrand.style.cssText = "display:block;width:168px;max-width:40%;margin:0;padding:0;box-sizing:border-box";
+      if (modernContacts) {
+        modernContacts.style.cssText =
+          "display:block;width:100%;max-width:100%;margin:0;padding:0;text-align:right;font:14px/1.4 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;word-break:break-word;box-sizing:border-box";
+        modernContacts
+          .querySelectorAll("a")
+          .forEach(
+            (a) =>
+              (a.style.cssText =
+                "display:block;width:100%;max-width:100%;margin:2px 0;color:#176d9f;text-decoration:none;font:14px/1.4 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;word-break:break-word;box-sizing:border-box")
+          );
+      }
+      modernHeader.innerHTML = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:600px;border-collapse:collapse;table-layout:fixed"><tr><td width="42%" valign="middle" align="left" style="width:42%;padding:8px 8px 18px 0;vertical-align:middle;box-sizing:border-box">${modernBrand?.outerHTML || ""}</td><td width="58%" valign="middle" align="right" style="width:58%;padding:8px 0 18px 8px;vertical-align:middle;box-sizing:border-box">${modernContacts?.outerHTML || ""}</td></tr></table>`;
+      modernHeader.style.cssText =
+        "display:block;width:100%;max-width:600px;margin:0 auto;padding:0 12px 12px;border-bottom:1px solid #e1e7ef;box-sizing:border-box";
+    }
+    clone
+      .querySelectorAll(
+        ".client-hero,.client-manager-intro,.client-offers-heading,.client-offers,.client-offer,.client-offer-body,.client-last-cta,.client-footer"
+      )
+      .forEach((el) => {
+        el.style.setProperty("width", "100%", "important");
+        el.style.setProperty("max-width", "600px", "important");
+        el.style.setProperty("min-width", "0", "important");
+        el.style.setProperty("box-sizing", "border-box", "important");
+      });
+    clone.querySelectorAll(".client-photo-wrap,.client-photo-wrap a,.client-photo").forEach((el) => {
+      el.style.setProperty("display", "block", "important");
+      el.style.setProperty("width", "100%", "important");
+      el.style.setProperty("max-width", "600px", "important");
+      el.style.setProperty("height", "auto", "important");
+      el.style.setProperty("box-sizing", "border-box", "important");
+    });
+    clone.querySelectorAll("img").forEach((img) => {
+      if (img === modernLogo) return;
+      if (img.classList.contains("client-social-icon")) return;
+      img.style.setProperty("max-width", "100%", "important");
+      img.style.setProperty("height", "auto", "important");
+    });
+    clone.querySelectorAll(".client-price-panel").forEach((panel) => {
+      const priceBlock = panel.querySelector(".client-price-block"),
+        cta = panel.querySelector(".client-cta");
+      if (!priceBlock || !cta) return;
+      const price = priceBlock.querySelector(".client-price"),
+        caption = priceBlock.querySelector(".client-price-caption");
+      if (price)
+        price.style.cssText =
+          "display:block;margin:0;color:#173b5b;font:700 30px/1.15 Arial,Helvetica,sans-serif;white-space:nowrap;overflow-wrap:normal;word-break:normal;box-sizing:border-box";
+      if (caption)
+        caption.style.cssText =
+          "display:block;margin:8px 0 0;color:#657487;font:14px/1.45 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;word-break:break-word;box-sizing:border-box";
+      const priceHtml = priceBlock.outerHTML;
+      const button = cta.cloneNode(true);
+      button.textContent = "Забронировать";
+      button.style.cssText =
+        "display:block;width:100%;max-width:100%;height:auto;min-height:0;margin:0;padding:18px 12px;background:#206eb0;border:1px solid #206eb0;border-radius:12px;color:#fff;text-decoration:none;font:700 15px/1.35 Arial,Helvetica,sans-serif;text-align:center;white-space:normal;overflow-wrap:anywhere;word-break:normal;box-sizing:border-box";
+      panel.innerHTML = `<table class="modern-email-price-layout" role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed"><tr><td class="modern-email-price-cell" width="50%" valign="middle" align="center" style="width:50%;max-width:100%;padding:14px 8px 14px 0;vertical-align:middle;text-align:center;box-sizing:border-box;overflow-wrap:anywhere">${priceHtml}</td><td class="modern-email-cta-cell" width="50%" valign="stretch" align="center" style="width:50%;max-width:100%;padding:14px 0 14px 8px;vertical-align:middle;text-align:center;box-sizing:border-box">${button.outerHTML}</td></tr></table>`;
+      panel.style.cssText =
+        "display:block;width:100%;max-width:100%;min-width:0;height:auto;min-height:0;margin:16px 0 0;padding:0;background:#f1f7fc;border:1px solid #dce8f2;border-radius:16px;box-shadow:none;box-sizing:border-box;overflow:hidden";
+    });
+    const manager = clone.querySelector(".client-manager-intro"),
+      socials = manager?.querySelector(".client-manager-buttons");
+    if (socials) {
+      const links = [...socials.querySelectorAll("a")].filter(
+        (a) => !a.hidden && /^https?:\/\//i.test(a.getAttribute("href") || "")
+      );
+      if (links.length) {
+        const cells = links
+          .map((a, i) => {
+            const link = a.cloneNode(true);
+            link.style.cssText =
+              "display:inline-block;max-width:100%;margin:0;padding:7px 5px;background:#f4f8fc;border:1px solid #e0eaf2;border-radius:20px;color:#176d9f;text-decoration:none;font:700 12px/1.25 Arial,Helvetica,sans-serif;text-align:center;white-space:normal;overflow-wrap:anywhere;word-break:break-word;box-sizing:border-box";
+            link
+              .querySelectorAll("img")
+              .forEach(
+                (img) =>
+                  (img.style.cssText =
+                    "display:inline-block;width:20px;height:20px;max-width:20px;max-height:20px;object-fit:contain;border:0;vertical-align:middle;margin-right:3px")
+              );
+            return `<td class="modern-email-social-cell" width="${Math.floor(100 / links.length)}%" valign="middle" align="center" style="width:${Math.floor(100 / links.length)}%;padding:3px 3px;vertical-align:middle;text-align:center;box-sizing:border-box;overflow-wrap:anywhere">${link.outerHTML}</td>`;
+          })
+          .join("");
+        socials.innerHTML = `<table class="modern-email-social-layout" role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;margin:8px 0"><tr>${cells}</tr></table>`;
+      }
+      socials.style.cssText =
+        "display:block;width:100%;max-width:100%;margin:8px 0 0;padding:0;box-sizing:border-box;overflow:visible";
+    }
   }
- }
- // Email social/contact links: keep them in one email-safe table row for every template.
- const emailFooter=clone.querySelector(".client-footer");
- if(emailFooter){
-  emailFooter.style.setProperty("display","block","important");
-  emailFooter.style.setProperty("visibility","visible","important");
-  const linkContainer=emailFooter.querySelector(".client-footer-links");
-  if(linkContainer){
-   const anchors=[...linkContainer.querySelectorAll("a")].filter(a=>!a.hidden&&/^https?:\/\//i.test(a.getAttribute("href")||""));
-   linkContainer.querySelectorAll("a").forEach(a=>{if(a.hidden||!/^https?:\/\//i.test(a.getAttribute("href")||""))a.remove();});
-   if(anchors.length){
-    const cells=anchors.map(a=>{
-     const link=a.cloneNode(true);
-     link.setAttribute("style","display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:break-word;margin:0;color:#14243d;text-decoration:none;font:12px/1.7 Arial,Helvetica,sans-serif;box-sizing:border-box");
-     link.querySelectorAll("span").forEach(span=>span.setAttribute("style","display:inline!important;visibility:visible!important;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:break-word;font:12px/1.7 Arial,Helvetica,sans-serif;vertical-align:middle"));
-     link.querySelectorAll("img").forEach(img=>{
-      img.setAttribute("width","18");img.setAttribute("height","18");
-      img.setAttribute("style","display:inline-block;width:18px;height:18px;max-width:18px;max-height:18px;object-fit:contain;border:0;vertical-align:middle");
-     });
-     return `<td class="strict-footer-social-cell" width="${Math.floor(100/anchors.length)}%" valign="middle" align="center" style="width:${Math.floor(100/anchors.length)}%;padding:0 2px;white-space:normal;text-align:center;vertical-align:middle;overflow:hidden;box-sizing:border-box">${link.outerHTML}</td>`;
-    }).join("");
-    linkContainer.innerHTML=`<table class="strict-footer-socials-layout" role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" width="100%" style="width:100%;max-width:100%;border-collapse:collapse;margin:6px auto;table-layout:fixed"><tr>${cells}</tr></table>`;
-   }
-   linkContainer.style.cssText="display:block;margin:6px 0;text-align:center";
+  // Email social/contact links: keep them in one email-safe table row for every template.
+  const emailFooter = clone.querySelector(".client-footer");
+  if (emailFooter) {
+    emailFooter.style.setProperty("display", "block", "important");
+    emailFooter.style.setProperty("visibility", "visible", "important");
+    const linkContainer = emailFooter.querySelector(".client-footer-links");
+    if (linkContainer) {
+      const anchors = [...linkContainer.querySelectorAll("a")].filter(
+        (a) => !a.hidden && /^https?:\/\//i.test(a.getAttribute("href") || "")
+      );
+      linkContainer.querySelectorAll("a").forEach((a) => {
+        if (a.hidden || !/^https?:\/\//i.test(a.getAttribute("href") || "")) a.remove();
+      });
+      if (anchors.length) {
+        const cells = anchors
+          .map((a) => {
+            const link = a.cloneNode(true);
+            link.setAttribute(
+              "style",
+              "display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:break-word;margin:0;color:#14243d;text-decoration:none;font:12px/1.7 Arial,Helvetica,sans-serif;box-sizing:border-box"
+            );
+            link
+              .querySelectorAll("span")
+              .forEach((span) =>
+                span.setAttribute(
+                  "style",
+                  "display:inline!important;visibility:visible!important;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:break-word;font:12px/1.7 Arial,Helvetica,sans-serif;vertical-align:middle"
+                )
+              );
+            link.querySelectorAll("img").forEach((img) => {
+              img.setAttribute("width", "18");
+              img.setAttribute("height", "18");
+              img.setAttribute(
+                "style",
+                "display:inline-block;width:18px;height:18px;max-width:18px;max-height:18px;object-fit:contain;border:0;vertical-align:middle"
+              );
+            });
+            return `<td class="strict-footer-social-cell" width="${Math.floor(100 / anchors.length)}%" valign="middle" align="center" style="width:${Math.floor(100 / anchors.length)}%;padding:0 2px;white-space:normal;text-align:center;vertical-align:middle;overflow:hidden;box-sizing:border-box">${link.outerHTML}</td>`;
+          })
+          .join("");
+        linkContainer.innerHTML = `<table class="strict-footer-socials-layout" role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" width="100%" style="width:100%;max-width:100%;border-collapse:collapse;margin:6px auto;table-layout:fixed"><tr>${cells}</tr></table>`;
+      }
+      linkContainer.style.cssText = "display:block;margin:6px 0;text-align:center";
+    }
   }
- }
 
- // «Морской бриз»: заголовок и счетчик вариантов не включаем в письмо.
- if(currentTemplate==="travel") clone.querySelector(".client-offers-heading")?.remove();
- const rootClass=esc(document.body.className||"client-page");
- const outerMax=(currentTemplate==="simple"||currentTemplate==="modern")?"600px":currentTemplate==="detailed"?"700px":"880px";
- const emailStyle=(currentTemplate==="simple"||currentTemplate==="modern"||currentTemplate==="detailed")?`<style>
+  // «Морской бриз»: заголовок и счетчик вариантов не включаем в письмо.
+  if (currentTemplate === "travel") clone.querySelector(".client-offers-heading")?.remove();
+  const rootClass = esc(document.body.className || "client-page");
+  const outerMax =
+    currentTemplate === "simple" || currentTemplate === "modern"
+      ? "600px"
+      : currentTemplate === "detailed"
+        ? "700px"
+        : "880px";
+  const emailStyle =
+    currentTemplate === "simple" || currentTemplate === "modern" || currentTemplate === "detailed"
+      ? `<style>
 @media only screen and (max-width:600px){
  .email-outer-canvas{width:100%!important;max-width:600px!important}
  .client-template-simple,.client-template-simple .client-shell,.client-template-simple .client-main,.client-template-simple .strict-offer,.client-template-simple .strict-offer-body,.client-template-simple .client-manager-intro,.client-template-simple .client-footer{width:100%!important;max-width:100%!important;min-width:0!important;margin-left:0!important;margin-right:0!important;box-sizing:border-box!important}
@@ -955,324 +2499,755 @@ function defaultEmailBodyHtml(){
  .client-template-detailed .universal-cta{display:block!important;padding:11px 6px!important;font-size:12px!important;white-space:normal!important}
 }
 
-</style>`:"";
- return `${emailStyle}<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" width="100%" class="email-outer-canvas" style="width:100%;max-width:${outerMax};margin:0 auto;border-collapse:collapse;table-layout:fixed;background:#fff"><tr><td align="center" style="width:100%;max-width:100%;padding:0;text-align:center;box-sizing:border-box"><div class="${rootClass}" style="display:block;width:100%;max-width:${outerMax};min-width:0;margin:0 auto;padding:0;background:#fff;font-family:Arial,Helvetica,sans-serif;text-align:left;overflow:visible;box-sizing:border-box">${clone.outerHTML}</div></td></tr></table>`;
+</style>`
+      : "";
+  return `${emailStyle}<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" width="100%" class="email-outer-canvas" style="width:100%;max-width:${outerMax};margin:0 auto;border-collapse:collapse;table-layout:fixed;background:#fff"><tr><td align="center" style="width:100%;max-width:100%;padding:0;text-align:center;box-sizing:border-box"><div class="${rootClass}" style="display:block;width:100%;max-width:${outerMax};min-width:0;margin:0 auto;padding:0;background:#fff;font-family:Arial,Helvetica,sans-serif;text-align:left;overflow:visible;box-sizing:border-box">${clone.outerHTML}</div></td></tr></table>`;
 }
-function sanitizeEmailHtml(html){
- const doc=new DOMParser().parseFromString(String(html||""),"text/html");
- doc.querySelectorAll("script,iframe,frame,object,embed,form,meta,base,link").forEach(el=>el.remove());
- doc.querySelectorAll("*").forEach(el=>{
-  [...el.attributes].forEach(attr=>{
-   const name=attr.name.toLowerCase(),val=attr.value.trim();
-   if(name.startsWith("on")||name==="srcdoc")el.removeAttribute(attr.name);
-   else if(["href","src","xlink:href","action","formaction"].includes(name)&&/^\s*javascript:/i.test(val))el.removeAttribute(attr.name);
+function sanitizeEmailHtml(html) {
+  const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
+  doc.querySelectorAll("script,iframe,frame,object,embed,form,meta,base,link").forEach((el) => el.remove());
+  doc.querySelectorAll("*").forEach((el) => {
+    [...el.attributes].forEach((attr) => {
+      const name = attr.name.toLowerCase(),
+        val = attr.value.trim();
+      if (name.startsWith("on") || name === "srcdoc") el.removeAttribute(attr.name);
+      else if (["href", "src", "xlink:href", "action", "formaction"].includes(name) && /^\s*javascript:/i.test(val))
+        el.removeAttribute(attr.name);
+    });
   });
- });
- return doc.body.innerHTML;
+  return doc.body.innerHTML;
 }
-function normalizeStrictEmailForMobile(html){
- const doc=new DOMParser().parseFromString(String(html||""),"text/html");
- const page=doc.querySelector(".client-template-simple");if(!page)return html;
- // Explicitly wrap strict-template descriptions in the email/editor HTML.
- // The copied page styles can otherwise retain a fixed desktop text width.
- page.querySelectorAll(".strict-description,.strict-comment").forEach(el=>{
-  el.style.setProperty("display","block","important");
-  el.style.setProperty("width","100%","important");
-  el.style.setProperty("max-width","100%","important");
-  el.style.setProperty("min-width","0","important");
-  el.style.setProperty("white-space","pre-wrap","important");
-  el.style.setProperty("overflow-wrap","anywhere","important");
-  el.style.setProperty("word-break","break-word","important");
-  el.style.setProperty("box-sizing","border-box","important");
- });
- page.querySelectorAll(".strict-offer-body").forEach(el=>{
-  el.style.setProperty("width","100%","important");
-  el.style.setProperty("max-width","100%","important");
-  el.style.setProperty("min-width","0","important");
-  el.style.setProperty("box-sizing","border-box","important");
- });
- page.style.setProperty("width","100%","important");page.style.setProperty("max-width","100%","important");page.style.setProperty("margin","0 auto","important");page.style.setProperty("overflow","visible","important");
- const shell=page.querySelector(".client-shell");if(shell){shell.style.setProperty("width","100%","important");shell.style.setProperty("max-width","600px","important");shell.style.setProperty("padding","12px 0 22px","important");}
- const main=page.querySelector(".client-main");if(main){main.style.setProperty("width","100%","important");main.style.setProperty("max-width","600px","important");main.style.setProperty("margin","18px auto","important");main.style.setProperty("padding","0","important");}
- // Reset computed desktop pixel widths copied from the live preview. They cause
- // Gmail mobile to shrink the whole message to a narrow strip.
- page.querySelectorAll(".strict-offer-number,.strict-description,.strict-details,.strict-details tbody,.strict-details tr,.strict-details td,.client-manager-intro,.client-manager-copy > p,.client-manager-copy > strong,.client-footer,.client-footer *,.client-hero-meta,.client-hero-meta *").forEach(el=>{
-  const w=el.style.getPropertyValue("width");if(/^-?\d+(?:\.\d+)?px$/i.test(w))el.style.setProperty("width","100%","important");
-  const ml=el.style.getPropertyValue("margin-left");if(/^-?\d+(?:\.\d+)?px$/i.test(ml))el.style.setProperty("margin-left","0","important");
-  const max=el.style.getPropertyValue("max-width");if(max==="none")el.style.setProperty("max-width","100%","important");
- });
- page.querySelectorAll(".client-hero").forEach(hero=>{
-  hero.style.setProperty("height","auto","important");
-  hero.style.setProperty("min-height","0","important");
-  hero.style.setProperty("overflow","visible","important");
-  hero.style.setProperty("padding-bottom","18px","important");
-  hero.style.setProperty("box-sizing","border-box","important");
- });
- page.querySelectorAll(".client-hero-meta").forEach(el=>{
-  el.style.cssText="display:block;width:100%;max-width:100%;height:auto;min-height:0;margin:8px 0 0;padding:0 0 8px;line-height:1.5;white-space:nowrap;overflow:visible;position:static;float:none;clear:both;box-sizing:border-box";
-  el.querySelectorAll(".travel-meta-arrival,.travel-meta-nights").forEach(span=>{
-   span.style.cssText="display:inline-block;width:auto;max-width:none;height:auto;min-height:0;margin:0 18px 0 0;padding:0;white-space:nowrap;position:static;float:none;vertical-align:middle;line-height:1.5;box-sizing:border-box";
+function normalizeStrictEmailForMobile(html) {
+  const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
+  const page = doc.querySelector(".client-template-simple");
+  if (!page) return html;
+  // Explicitly wrap strict-template descriptions in the email/editor HTML.
+  // The copied page styles can otherwise retain a fixed desktop text width.
+  page.querySelectorAll(".strict-description,.strict-comment").forEach((el) => {
+    el.style.setProperty("display", "block", "important");
+    el.style.setProperty("width", "100%", "important");
+    el.style.setProperty("max-width", "100%", "important");
+    el.style.setProperty("min-width", "0", "important");
+    el.style.setProperty("white-space", "pre-wrap", "important");
+    el.style.setProperty("overflow-wrap", "anywhere", "important");
+    el.style.setProperty("word-break", "break-word", "important");
+    el.style.setProperty("box-sizing", "border-box", "important");
   });
- });
- page.querySelectorAll(".strict-details").forEach(table=>{table.style.setProperty("display","table","important");table.style.setProperty("width","100%","important");table.style.setProperty("max-width","100%","important");table.style.setProperty("table-layout","fixed","important");table.style.setProperty("border-collapse","collapse","important");table.querySelectorAll("td").forEach((td,i)=>{td.style.setProperty("width",i%2===0?"30%":"70%","important");td.style.setProperty("max-width","100%","important");td.style.setProperty("overflow-wrap","anywhere","important");td.style.setProperty("word-break","break-word","important");});});
- page.querySelectorAll(".client-offer,.strict-offer-body,.client-offer-title-row,.client-offer-title-row h2,.client-location,.strict-description,.strict-comment,.strict-details,.strict-price-panel,.strict-price-copy,.client-price,.client-price-caption,.client-manager-note,.client-terms").forEach(el=>{
-  el.style.setProperty("width","100%","important");el.style.setProperty("max-width","100%","important");el.style.setProperty("min-width","0","important");el.style.setProperty("box-sizing","border-box","important");el.style.setProperty("white-space","normal","important");el.style.setProperty("overflow-wrap","anywhere","important");el.style.setProperty("word-break","break-word","important");
- });
- page.querySelectorAll(".strict-price-panel").forEach(panel=>{panel.style.setProperty("display","block","important");panel.style.setProperty("overflow","visible","important");});
- page.querySelectorAll(".strict-price-copy,.client-cta").forEach(el=>{el.style.setProperty("display","block","important");el.style.setProperty("width","100%","important");el.style.setProperty("max-width","100%","important");});
- page.querySelectorAll(".client-header .client-brand").forEach(el=>{el.style.setProperty("width","auto","important");el.style.setProperty("max-width","100%","important");});
- page.querySelectorAll(".client-social-icon").forEach(img=>{img.setAttribute("width","20");img.setAttribute("height","20");img.setAttribute("style","display:inline-block;width:20px;height:20px;max-width:20px;max-height:20px;object-fit:contain;border:0;vertical-align:middle");});
- page.querySelectorAll(".client-manager-buttons a,.client-footer-links a").forEach(a=>{a.style.setProperty("display","inline-block","important");a.style.setProperty("width","auto","important");a.style.setProperty("max-width","none","important");a.style.setProperty("white-space","nowrap","important");a.style.setProperty("overflow-wrap","normal","important");a.style.setProperty("word-break","keep-all","important");a.querySelectorAll("img").forEach(img=>{img.setAttribute("width","20");img.setAttribute("height","20");img.setAttribute("style","display:inline-block;width:20px;height:20px;max-width:20px;max-height:20px;object-fit:contain;border:0;vertical-align:middle");});});
- page.querySelectorAll(".client-manager-buttons table").forEach(table=>{table.style.setProperty("width","auto","important");table.style.setProperty("max-width","100%","important");table.style.setProperty("table-layout","auto","important");});
- page.querySelectorAll(".client-manager-buttons td,.client-footer-links td").forEach(td=>td.style.setProperty("white-space","nowrap","important"));
- page.querySelectorAll(".client-footer,.client-footer div").forEach(el=>{el.style.setProperty("width","100%","important");el.style.setProperty("max-width","100%","important");});
- page.querySelectorAll("*").forEach(el=>{
-  el.style.setProperty("box-sizing","border-box","important");
-  el.style.setProperty("max-width","100%","important");
-  el.style.setProperty("min-width","0","important");
-  const width=el.style.getPropertyValue("width").trim().match(/^(\d+(?:\.\d+)?)px$/i);
-  if(width&&Number(width[1])>160)el.style.setProperty("width","100%","important");
-  const attrWidth=Number.parseFloat(el.getAttribute("width")||"");
-  if(Number.isFinite(attrWidth)&&attrWidth>160)el.setAttribute("width","100%");
- });
- doc.querySelectorAll("img").forEach(img=>{if(img.classList.contains("client-social-icon")){img.setAttribute("width","20");img.setAttribute("height","20");}});
- // Final mobile-safe overrides for Strict email cards. Avoid width:100% plus
- // horizontal padding on content-box clients (notably Gmail mobile), which makes
- // the offer body exceed the message viewport.
- page.querySelectorAll(".strict-offer").forEach(card=>{
-  card.style.setProperty("display","block","important");
-  card.style.setProperty("width","100%","important");
-  card.style.setProperty("max-width","100%","important");
-  card.style.setProperty("min-width","0","important");
-  card.style.setProperty("margin","0 0 16px","important");
-  card.style.setProperty("padding","0","important");
-  card.style.setProperty("box-sizing","border-box","important");
-  card.style.setProperty("overflow","hidden","important");
- });
- page.querySelectorAll(".strict-photo,.strict-photo a,.strict-photo img").forEach(el=>{
-  el.style.setProperty("display","block","important");
-  el.style.setProperty("width","100%","important");
-  el.style.setProperty("max-width","100%","important");
-  el.style.setProperty("height","auto","important");
-  el.style.setProperty("margin","0","important");
-  el.style.setProperty("box-sizing","border-box","important");
- });
- page.querySelectorAll(".strict-offer-body").forEach(body=>{
-  // auto width leaves room for left/right padding even when box-sizing is ignored.
-  body.style.setProperty("display","block","important");
-  body.style.setProperty("width","auto","important");
-  body.style.setProperty("max-width","100%","important");
-  body.style.setProperty("min-width","0","important");
-  body.style.setProperty("margin","0","important");
-  body.style.setProperty("padding","18px 14px 22px","important");
-  body.style.setProperty("box-sizing","border-box","important");
-  body.style.setProperty("overflow","hidden","important");
-  body.style.setProperty("white-space","normal","important");
-  body.style.setProperty("overflow-wrap","anywhere","important");
-  body.style.setProperty("word-break","break-word","important");
- });
- page.querySelectorAll(".strict-offer-body .client-offer-title-row,.strict-offer-body .client-offer-title-row h2,.strict-offer-body .client-offer-title-row a,.strict-offer-body .client-location,.strict-offer-body .strict-description,.strict-offer-body .strict-comment,.strict-offer-body .strict-terms,.strict-offer-body .strict-price-copy,.strict-offer-body .client-price,.strict-offer-body .client-price-caption").forEach(el=>{
-  el.style.setProperty("display","block","important");
-  el.style.setProperty("width","auto","important");
-  el.style.setProperty("max-width","100%","important");
-  el.style.setProperty("min-width","0","important");
-  el.style.setProperty("white-space","normal","important");
-  el.style.setProperty("overflow-wrap","anywhere","important");
-  el.style.setProperty("word-wrap","break-word","important");
-  el.style.setProperty("word-break","break-word","important");
-  el.style.setProperty("box-sizing","border-box","important");
- });
- page.querySelectorAll(".strict-details").forEach(table=>{
-  table.setAttribute("width","100%");
-  table.style.setProperty("display","table","important");
-  table.style.setProperty("width","100%","important");
-  table.style.setProperty("max-width","100%","important");
-  table.style.setProperty("min-width","0","important");
-  table.style.setProperty("table-layout","fixed","important");
-  table.style.setProperty("border-collapse","collapse","important");
-  table.querySelectorAll("td").forEach((td,index)=>{
-   td.style.setProperty("width",index%2===0?"30%":"70%","important");
-   td.style.setProperty("max-width","100%","important");
-   td.style.setProperty("min-width","0","important");
-   td.style.setProperty("white-space","normal","important");
-   td.style.setProperty("overflow-wrap","anywhere","important");
-   td.style.setProperty("word-wrap","break-word","important");
-   td.style.setProperty("word-break","break-word","important");
-   td.style.setProperty("box-sizing","border-box","important");
+  page.querySelectorAll(".strict-offer-body").forEach((el) => {
+    el.style.setProperty("width", "100%", "important");
+    el.style.setProperty("max-width", "100%", "important");
+    el.style.setProperty("min-width", "0", "important");
+    el.style.setProperty("box-sizing", "border-box", "important");
   });
- });
- page.querySelectorAll(".strict-price-panel").forEach(panel=>{
-  panel.style.setProperty("display","block","important");
-  panel.style.setProperty("width","auto","important");
-  panel.style.setProperty("max-width","100%","important");
-  panel.style.setProperty("min-width","0","important");
-  panel.style.setProperty("margin","16px 0 0","important");
-  panel.style.setProperty("padding","12px 0 0","important");
-  panel.style.setProperty("box-sizing","border-box","important");
-  panel.style.setProperty("overflow","hidden","important");
- });
- page.querySelectorAll(".strict-price-copy,.strict-price-panel .client-cta").forEach(el=>{
-  el.style.setProperty("display","block","important");
-  el.style.setProperty("width","auto","important");
-  el.style.setProperty("max-width","100%","important");
-  el.style.setProperty("min-width","0","important");
-  el.style.setProperty("margin","0","important");
-  el.style.setProperty("white-space","normal","important");
-  el.style.setProperty("overflow-wrap","anywhere","important");
-  el.style.setProperty("word-break","break-word","important");
-  el.style.setProperty("box-sizing","border-box","important");
- });
- page.querySelectorAll(".strict-price-panel .client-cta").forEach(button=>{
-  button.style.setProperty("padding","13px 12px","important");
-  button.style.setProperty("text-align","center","important");
- });
- // Put embedded responsive styles in the document head, like the reference email.
- doc.body.querySelectorAll("style").forEach(style=>doc.head.appendChild(style));
- return doc.head.innerHTML+doc.body.innerHTML;
+  page.style.setProperty("width", "100%", "important");
+  page.style.setProperty("max-width", "100%", "important");
+  page.style.setProperty("margin", "0 auto", "important");
+  page.style.setProperty("overflow", "visible", "important");
+  const shell = page.querySelector(".client-shell");
+  if (shell) {
+    shell.style.setProperty("width", "100%", "important");
+    shell.style.setProperty("max-width", "600px", "important");
+    shell.style.setProperty("padding", "12px 0 22px", "important");
+  }
+  const main = page.querySelector(".client-main");
+  if (main) {
+    main.style.setProperty("width", "100%", "important");
+    main.style.setProperty("max-width", "600px", "important");
+    main.style.setProperty("margin", "18px auto", "important");
+    main.style.setProperty("padding", "0", "important");
+  }
+  // Reset computed desktop pixel widths copied from the live preview. They cause
+  // Gmail mobile to shrink the whole message to a narrow strip.
+  page
+    .querySelectorAll(
+      ".strict-offer-number,.strict-description,.strict-details,.strict-details tbody,.strict-details tr,.strict-details td,.client-manager-intro,.client-manager-copy > p,.client-manager-copy > strong,.client-footer,.client-footer *,.client-hero-meta,.client-hero-meta *"
+    )
+    .forEach((el) => {
+      const w = el.style.getPropertyValue("width");
+      if (/^-?\d+(?:\.\d+)?px$/i.test(w)) el.style.setProperty("width", "100%", "important");
+      const ml = el.style.getPropertyValue("margin-left");
+      if (/^-?\d+(?:\.\d+)?px$/i.test(ml)) el.style.setProperty("margin-left", "0", "important");
+      const max = el.style.getPropertyValue("max-width");
+      if (max === "none") el.style.setProperty("max-width", "100%", "important");
+    });
+  page.querySelectorAll(".client-hero").forEach((hero) => {
+    hero.style.setProperty("height", "auto", "important");
+    hero.style.setProperty("min-height", "0", "important");
+    hero.style.setProperty("overflow", "visible", "important");
+    hero.style.setProperty("padding-bottom", "18px", "important");
+    hero.style.setProperty("box-sizing", "border-box", "important");
+  });
+  page.querySelectorAll(".client-hero-meta").forEach((el) => {
+    el.style.cssText =
+      "display:block;width:100%;max-width:100%;height:auto;min-height:0;margin:8px 0 0;padding:0 0 8px;line-height:1.5;white-space:nowrap;overflow:visible;position:static;float:none;clear:both;box-sizing:border-box";
+    el.querySelectorAll(".travel-meta-arrival,.travel-meta-nights").forEach((span) => {
+      span.style.cssText =
+        "display:inline-block;width:auto;max-width:none;height:auto;min-height:0;margin:0 18px 0 0;padding:0;white-space:nowrap;position:static;float:none;vertical-align:middle;line-height:1.5;box-sizing:border-box";
+    });
+  });
+  page.querySelectorAll(".strict-details").forEach((table) => {
+    table.style.setProperty("display", "table", "important");
+    table.style.setProperty("width", "100%", "important");
+    table.style.setProperty("max-width", "100%", "important");
+    table.style.setProperty("table-layout", "fixed", "important");
+    table.style.setProperty("border-collapse", "collapse", "important");
+    table.querySelectorAll("td").forEach((td, i) => {
+      td.style.setProperty("width", i % 2 === 0 ? "30%" : "70%", "important");
+      td.style.setProperty("max-width", "100%", "important");
+      td.style.setProperty("overflow-wrap", "anywhere", "important");
+      td.style.setProperty("word-break", "break-word", "important");
+    });
+  });
+  page
+    .querySelectorAll(
+      ".client-offer,.strict-offer-body,.client-offer-title-row,.client-offer-title-row h2,.client-location,.strict-description,.strict-comment,.strict-details,.strict-price-panel,.strict-price-copy,.client-price,.client-price-caption,.client-manager-note,.client-terms"
+    )
+    .forEach((el) => {
+      el.style.setProperty("width", "100%", "important");
+      el.style.setProperty("max-width", "100%", "important");
+      el.style.setProperty("min-width", "0", "important");
+      el.style.setProperty("box-sizing", "border-box", "important");
+      el.style.setProperty("white-space", "normal", "important");
+      el.style.setProperty("overflow-wrap", "anywhere", "important");
+      el.style.setProperty("word-break", "break-word", "important");
+    });
+  page.querySelectorAll(".strict-price-panel").forEach((panel) => {
+    panel.style.setProperty("display", "block", "important");
+    panel.style.setProperty("overflow", "visible", "important");
+  });
+  page.querySelectorAll(".strict-price-copy,.client-cta").forEach((el) => {
+    el.style.setProperty("display", "block", "important");
+    el.style.setProperty("width", "100%", "important");
+    el.style.setProperty("max-width", "100%", "important");
+  });
+  page.querySelectorAll(".client-header .client-brand").forEach((el) => {
+    el.style.setProperty("width", "auto", "important");
+    el.style.setProperty("max-width", "100%", "important");
+  });
+  page.querySelectorAll(".client-social-icon").forEach((img) => {
+    img.setAttribute("width", "20");
+    img.setAttribute("height", "20");
+    img.setAttribute(
+      "style",
+      "display:inline-block;width:20px;height:20px;max-width:20px;max-height:20px;object-fit:contain;border:0;vertical-align:middle"
+    );
+  });
+  page.querySelectorAll(".client-manager-buttons a,.client-footer-links a").forEach((a) => {
+    a.style.setProperty("display", "inline-block", "important");
+    a.style.setProperty("width", "auto", "important");
+    a.style.setProperty("max-width", "none", "important");
+    a.style.setProperty("white-space", "nowrap", "important");
+    a.style.setProperty("overflow-wrap", "normal", "important");
+    a.style.setProperty("word-break", "keep-all", "important");
+    a.querySelectorAll("img").forEach((img) => {
+      img.setAttribute("width", "20");
+      img.setAttribute("height", "20");
+      img.setAttribute(
+        "style",
+        "display:inline-block;width:20px;height:20px;max-width:20px;max-height:20px;object-fit:contain;border:0;vertical-align:middle"
+      );
+    });
+  });
+  page.querySelectorAll(".client-manager-buttons table").forEach((table) => {
+    table.style.setProperty("width", "auto", "important");
+    table.style.setProperty("max-width", "100%", "important");
+    table.style.setProperty("table-layout", "auto", "important");
+  });
+  page
+    .querySelectorAll(".client-manager-buttons td,.client-footer-links td")
+    .forEach((td) => td.style.setProperty("white-space", "nowrap", "important"));
+  page.querySelectorAll(".client-footer,.client-footer div").forEach((el) => {
+    el.style.setProperty("width", "100%", "important");
+    el.style.setProperty("max-width", "100%", "important");
+  });
+  page.querySelectorAll("*").forEach((el) => {
+    el.style.setProperty("box-sizing", "border-box", "important");
+    el.style.setProperty("max-width", "100%", "important");
+    el.style.setProperty("min-width", "0", "important");
+    const width = el.style
+      .getPropertyValue("width")
+      .trim()
+      .match(/^(\d+(?:\.\d+)?)px$/i);
+    if (width && Number(width[1]) > 160) el.style.setProperty("width", "100%", "important");
+    const attrWidth = Number.parseFloat(el.getAttribute("width") || "");
+    if (Number.isFinite(attrWidth) && attrWidth > 160) el.setAttribute("width", "100%");
+  });
+  doc.querySelectorAll("img").forEach((img) => {
+    if (img.classList.contains("client-social-icon")) {
+      img.setAttribute("width", "20");
+      img.setAttribute("height", "20");
+    }
+  });
+  // Final mobile-safe overrides for Strict email cards. Avoid width:100% plus
+  // horizontal padding on content-box clients (notably Gmail mobile), which makes
+  // the offer body exceed the message viewport.
+  page.querySelectorAll(".strict-offer").forEach((card) => {
+    card.style.setProperty("display", "block", "important");
+    card.style.setProperty("width", "100%", "important");
+    card.style.setProperty("max-width", "100%", "important");
+    card.style.setProperty("min-width", "0", "important");
+    card.style.setProperty("margin", "0 0 16px", "important");
+    card.style.setProperty("padding", "0", "important");
+    card.style.setProperty("box-sizing", "border-box", "important");
+    card.style.setProperty("overflow", "hidden", "important");
+  });
+  page.querySelectorAll(".strict-photo,.strict-photo a,.strict-photo img").forEach((el) => {
+    el.style.setProperty("display", "block", "important");
+    el.style.setProperty("width", "100%", "important");
+    el.style.setProperty("max-width", "100%", "important");
+    el.style.setProperty("height", "auto", "important");
+    el.style.setProperty("margin", "0", "important");
+    el.style.setProperty("box-sizing", "border-box", "important");
+  });
+  page.querySelectorAll(".strict-offer-body").forEach((body) => {
+    // auto width leaves room for left/right padding even when box-sizing is ignored.
+    body.style.setProperty("display", "block", "important");
+    body.style.setProperty("width", "auto", "important");
+    body.style.setProperty("max-width", "100%", "important");
+    body.style.setProperty("min-width", "0", "important");
+    body.style.setProperty("margin", "0", "important");
+    body.style.setProperty("padding", "18px 14px 22px", "important");
+    body.style.setProperty("box-sizing", "border-box", "important");
+    body.style.setProperty("overflow", "hidden", "important");
+    body.style.setProperty("white-space", "normal", "important");
+    body.style.setProperty("overflow-wrap", "anywhere", "important");
+    body.style.setProperty("word-break", "break-word", "important");
+  });
+  page
+    .querySelectorAll(
+      ".strict-offer-body .client-offer-title-row,.strict-offer-body .client-offer-title-row h2,.strict-offer-body .client-offer-title-row a,.strict-offer-body .client-location,.strict-offer-body .strict-description,.strict-offer-body .strict-comment,.strict-offer-body .strict-terms,.strict-offer-body .strict-price-copy,.strict-offer-body .client-price,.strict-offer-body .client-price-caption"
+    )
+    .forEach((el) => {
+      el.style.setProperty("display", "block", "important");
+      el.style.setProperty("width", "auto", "important");
+      el.style.setProperty("max-width", "100%", "important");
+      el.style.setProperty("min-width", "0", "important");
+      el.style.setProperty("white-space", "normal", "important");
+      el.style.setProperty("overflow-wrap", "anywhere", "important");
+      el.style.setProperty("word-wrap", "break-word", "important");
+      el.style.setProperty("word-break", "break-word", "important");
+      el.style.setProperty("box-sizing", "border-box", "important");
+    });
+  page.querySelectorAll(".strict-details").forEach((table) => {
+    table.setAttribute("width", "100%");
+    table.style.setProperty("display", "table", "important");
+    table.style.setProperty("width", "100%", "important");
+    table.style.setProperty("max-width", "100%", "important");
+    table.style.setProperty("min-width", "0", "important");
+    table.style.setProperty("table-layout", "fixed", "important");
+    table.style.setProperty("border-collapse", "collapse", "important");
+    table.querySelectorAll("td").forEach((td, index) => {
+      td.style.setProperty("width", index % 2 === 0 ? "30%" : "70%", "important");
+      td.style.setProperty("max-width", "100%", "important");
+      td.style.setProperty("min-width", "0", "important");
+      td.style.setProperty("white-space", "normal", "important");
+      td.style.setProperty("overflow-wrap", "anywhere", "important");
+      td.style.setProperty("word-wrap", "break-word", "important");
+      td.style.setProperty("word-break", "break-word", "important");
+      td.style.setProperty("box-sizing", "border-box", "important");
+    });
+  });
+  page.querySelectorAll(".strict-price-panel").forEach((panel) => {
+    panel.style.setProperty("display", "block", "important");
+    panel.style.setProperty("width", "auto", "important");
+    panel.style.setProperty("max-width", "100%", "important");
+    panel.style.setProperty("min-width", "0", "important");
+    panel.style.setProperty("margin", "16px 0 0", "important");
+    panel.style.setProperty("padding", "12px 0 0", "important");
+    panel.style.setProperty("box-sizing", "border-box", "important");
+    panel.style.setProperty("overflow", "hidden", "important");
+  });
+  page.querySelectorAll(".strict-price-copy,.strict-price-panel .client-cta").forEach((el) => {
+    el.style.setProperty("display", "block", "important");
+    el.style.setProperty("width", "auto", "important");
+    el.style.setProperty("max-width", "100%", "important");
+    el.style.setProperty("min-width", "0", "important");
+    el.style.setProperty("margin", "0", "important");
+    el.style.setProperty("white-space", "normal", "important");
+    el.style.setProperty("overflow-wrap", "anywhere", "important");
+    el.style.setProperty("word-break", "break-word", "important");
+    el.style.setProperty("box-sizing", "border-box", "important");
+  });
+  page.querySelectorAll(".strict-price-panel .client-cta").forEach((button) => {
+    button.style.setProperty("padding", "13px 12px", "important");
+    button.style.setProperty("text-align", "center", "important");
+  });
+  // Put embedded responsive styles in the document head, like the reference email.
+  doc.body.querySelectorAll("style").forEach((style) => doc.head.appendChild(style));
+  return doc.head.innerHTML + doc.body.innerHTML;
 }
-function setEmailHtmlMode(enabled){
- const visual=document.getElementById("emailBodyVisual"),source=document.getElementById("emailBodySource"),actions=document.getElementById("emailHtmlActions"),toolbar=document.getElementById("emailEditorToolbar");
- if(enabled){source.value=visual.innerHTML;visual.hidden=true;source.hidden=false;actions.hidden=false;toolbar.querySelectorAll("button,select,input[type=\"color\"]").forEach(b=>b.disabled=true);document.getElementById("emailHtmlMode").disabled=true;source.focus();}
- else{visual.innerHTML=sanitizeEmailHtml(source.value);visual.hidden=false;source.hidden=true;actions.hidden=true;toolbar.querySelectorAll("button,select,input[type=\"color\"]").forEach(b=>b.disabled=false);document.getElementById("emailHtmlMode").disabled=false;visual.focus();}
+function setEmailHtmlMode(enabled) {
+  const visual = document.getElementById("emailBodyVisual"),
+    source = document.getElementById("emailBodySource"),
+    actions = document.getElementById("emailHtmlActions"),
+    toolbar = document.getElementById("emailEditorToolbar");
+  if (enabled) {
+    source.value = visual.innerHTML;
+    visual.hidden = true;
+    source.hidden = false;
+    actions.hidden = false;
+    toolbar.querySelectorAll('button,select,input[type="color"]').forEach((b) => (b.disabled = true));
+    document.getElementById("emailHtmlMode").disabled = true;
+    source.focus();
+  } else {
+    visual.innerHTML = sanitizeEmailHtml(source.value);
+    visual.hidden = false;
+    source.hidden = true;
+    actions.hidden = true;
+    toolbar.querySelectorAll('button,select,input[type="color"]').forEach((b) => (b.disabled = false));
+    document.getElementById("emailHtmlMode").disabled = false;
+    visual.focus();
+  }
 }
-function initEmailPreview(){
- const modalRoot=document.getElementById("emailPreviewModal");
- // Keep the fixed dialog outside the transformed/clipped client shell.
- // Otherwise some browsers can paint its editable image content as a standalone layer.
- if(modalRoot&&modalRoot.parentElement!==document.body)document.body.appendChild(modalRoot);
- const sendButton=document.getElementById("sendCollectionEmail");
- if(sendButton&&!sendButton.dataset.emailPreviewBound){
-  sendButton.dataset.emailPreviewBound="1";
-  sendButton.addEventListener("click",event=>{
-   event.preventDefault();event.stopPropagation();
-   openEmailPreview();
-  },true);
- }
- const modal=document.getElementById("emailPreviewModal"),recipient=document.getElementById("emailPreviewRecipient"),form=document.getElementById("emailPreviewForm"),visual=document.getElementById("emailBodyVisual"),toolbar=document.getElementById("emailEditorToolbar"),imageFile=document.getElementById("emailImageFile");
- document.getElementById("closeEmailPreview").onclick=closeEmailPreview;document.getElementById("cancelEmailPreview").onclick=closeEmailPreview;
- modal.addEventListener("click",event=>{if(event.target===modal)closeEmailPreview()});
- document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!modal.hidden)closeEmailPreview()});
- recipient.addEventListener("blur",()=>saveCollectionClientEmail(true));
- const runEmailCommand=(command,valueArg=null)=>{visual.focus();document.execCommand(command,false,valueArg);};
- toolbar.querySelectorAll("[data-command]").forEach(button=>button.addEventListener("mousedown",event=>event.preventDefault()));
- toolbar.querySelectorAll("[data-command]").forEach(button=>button.addEventListener("click",()=>runEmailCommand(button.dataset.command)));
- document.getElementById("emailBlockFormat").addEventListener("change",event=>runEmailCommand("formatBlock",event.target.value));
- document.getElementById("emailFontName").addEventListener("change",event=>runEmailCommand("fontName",event.target.value));
- document.getElementById("emailFontSize").addEventListener("change",event=>runEmailCommand("fontSize",event.target.value));
- document.getElementById("emailTextColor").addEventListener("input",event=>runEmailCommand("foreColor",event.target.value));
- document.getElementById("emailHighlightColor").addEventListener("input",event=>runEmailCommand("hiliteColor",event.target.value));
- document.getElementById("emailInsertLink").onclick=()=>{const url=prompt("Введите URL ссылки:","https://");if(url&&/^https?:\/\//i.test(url)){visual.focus();document.execCommand("createLink",false,url)}};
- document.getElementById("emailInsertImage").onclick=()=>imageFile.click();
- imageFile.addEventListener("change",()=>{const file=imageFile.files?.[0];if(!file)return;if(!file.type.startsWith("image/")){document.getElementById("emailPreviewStatus").textContent="Выберите файл изображения.";imageFile.value="";return;}if(file.size>5*1024*1024){document.getElementById("emailPreviewStatus").textContent="Изображение должно быть не больше 5 МБ.";imageFile.value="";return;}const reader=new FileReader();reader.onload=()=>{visual.focus();document.execCommand("insertHTML",false,`<img src="${reader.result}" alt="" style="max-width:100%;height:auto">`);};reader.readAsDataURL(file);imageFile.value="";});
- document.getElementById("emailHtmlMode").onclick=()=>setEmailHtmlMode(true);
- document.getElementById("emailApplyHtml").onclick=()=>setEmailHtmlMode(false);
- document.getElementById("emailBackToVisual").onclick=()=>setEmailHtmlMode(false);
- form.addEventListener("submit",async event=>{
-  event.preventDefault();const status=document.getElementById("emailPreviewStatus"),submit=form.querySelector('button[type="submit"]'),to=recipient.value.trim(),subject=document.getElementById("emailPreviewSubject").value.trim();let html=document.getElementById("emailBodySource").hidden?visual.innerHTML:document.getElementById("emailBodySource").value;
-  if(!to||!subject){status.textContent="Заполните Email получателя и тему письма.";return;}
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)){status.textContent="Проверьте Email получателя.";return;}
-  submit.disabled=true;submit.textContent="Отправляем…";status.textContent="Отправляем письмо через SMTP…";
-  try{
-   if(currentCollection?.clientId){const saved=await saveCollectionClientEmail(false);if(!saved)throw Error("Не удалось сохранить Email клиента.");}
-   if(currentTemplate==="simple")html=normalizeStrictEmailForMobile(html);
-   const response=await fetch("/api/collections/"+encodeURIComponent(id)+"/email",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({to,subject,html})}),data=await response.json();
-   if(!response.ok)throw Error(data.error||"Не удалось отправить письмо.");
-   status.textContent=data.warning||("Письмо успешно отправлено на "+to+".");
-  }catch(error){status.textContent=error.message||"Ошибка отправки письма.";}
-  finally{submit.disabled=false;submit.textContent="Отправить";}
- });
+function initEmailPreview() {
+  const modalRoot = document.getElementById("emailPreviewModal");
+  // Keep the fixed dialog outside the transformed/clipped client shell.
+  // Otherwise some browsers can paint its editable image content as a standalone layer.
+  if (modalRoot && modalRoot.parentElement !== document.body) document.body.appendChild(modalRoot);
+  const sendButton = document.getElementById("sendCollectionEmail");
+  if (sendButton && !sendButton.dataset.emailPreviewBound) {
+    sendButton.dataset.emailPreviewBound = "1";
+    sendButton.addEventListener(
+      "click",
+      (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        openEmailPreview();
+      },
+      true
+    );
+  }
+  const modal = document.getElementById("emailPreviewModal"),
+    recipient = document.getElementById("emailPreviewRecipient"),
+    form = document.getElementById("emailPreviewForm"),
+    visual = document.getElementById("emailBodyVisual"),
+    toolbar = document.getElementById("emailEditorToolbar"),
+    imageFile = document.getElementById("emailImageFile");
+  document.getElementById("closeEmailPreview").onclick = closeEmailPreview;
+  document.getElementById("cancelEmailPreview").onclick = closeEmailPreview;
+  modal.addEventListener("click", (event) => {
+    if (event.target === modal) closeEmailPreview();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !modal.hidden) closeEmailPreview();
+  });
+  recipient.addEventListener("blur", () => saveCollectionClientEmail(true));
+  const runEmailCommand = (command, valueArg = null) => {
+    visual.focus();
+    document.execCommand(command, false, valueArg);
+  };
+  toolbar
+    .querySelectorAll("[data-command]")
+    .forEach((button) => button.addEventListener("mousedown", (event) => event.preventDefault()));
+  toolbar
+    .querySelectorAll("[data-command]")
+    .forEach((button) => button.addEventListener("click", () => runEmailCommand(button.dataset.command)));
+  document
+    .getElementById("emailBlockFormat")
+    .addEventListener("change", (event) => runEmailCommand("formatBlock", event.target.value));
+  document
+    .getElementById("emailFontName")
+    .addEventListener("change", (event) => runEmailCommand("fontName", event.target.value));
+  document
+    .getElementById("emailFontSize")
+    .addEventListener("change", (event) => runEmailCommand("fontSize", event.target.value));
+  document
+    .getElementById("emailTextColor")
+    .addEventListener("input", (event) => runEmailCommand("foreColor", event.target.value));
+  document
+    .getElementById("emailHighlightColor")
+    .addEventListener("input", (event) => runEmailCommand("hiliteColor", event.target.value));
+  document.getElementById("emailInsertLink").onclick = () => {
+    const url = prompt("Введите URL ссылки:", "https://");
+    if (url && /^https?:\/\//i.test(url)) {
+      visual.focus();
+      document.execCommand("createLink", false, url);
+    }
+  };
+  document.getElementById("emailInsertImage").onclick = () => imageFile.click();
+  imageFile.addEventListener("change", () => {
+    const file = imageFile.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      document.getElementById("emailPreviewStatus").textContent = "Выберите файл изображения.";
+      imageFile.value = "";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      document.getElementById("emailPreviewStatus").textContent = "Изображение должно быть не больше 5 МБ.";
+      imageFile.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      visual.focus();
+      document.execCommand(
+        "insertHTML",
+        false,
+        `<img src="${reader.result}" alt="" style="max-width:100%;height:auto">`
+      );
+    };
+    reader.readAsDataURL(file);
+    imageFile.value = "";
+  });
+  document.getElementById("emailHtmlMode").onclick = () => setEmailHtmlMode(true);
+  document.getElementById("emailApplyHtml").onclick = () => setEmailHtmlMode(false);
+  document.getElementById("emailBackToVisual").onclick = () => setEmailHtmlMode(false);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const status = document.getElementById("emailPreviewStatus"),
+      submit = form.querySelector('button[type="submit"]'),
+      to = recipient.value.trim(),
+      subject = document.getElementById("emailPreviewSubject").value.trim();
+    let html = document.getElementById("emailBodySource").hidden
+      ? visual.innerHTML
+      : document.getElementById("emailBodySource").value;
+    if (!to || !subject) {
+      status.textContent = "Заполните Email получателя и тему письма.";
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+      status.textContent = "Проверьте Email получателя.";
+      return;
+    }
+    submit.disabled = true;
+    submit.textContent = "Отправляем…";
+    status.textContent = "Отправляем письмо через SMTP…";
+    try {
+      if (currentCollection?.clientId) {
+        const saved = await saveCollectionClientEmail(false);
+        if (!saved) throw Error("Не удалось сохранить Email клиента.");
+      }
+      if (currentTemplate === "simple") html = normalizeStrictEmailForMobile(html);
+      const response = await fetch("/api/collections/" + encodeURIComponent(id) + "/email", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ to, subject, html })
+        }),
+        data = await response.json();
+      if (!response.ok) throw Error(data.error || "Не удалось отправить письмо.");
+      status.textContent = data.warning || "Письмо успешно отправлено на " + to + ".";
+    } catch (error) {
+      status.textContent = error.message || "Ошибка отправки письма.";
+    } finally {
+      submit.disabled = false;
+      submit.textContent = "Отправить";
+    }
+  });
 }
-function journalGuests(o){const adults=o.adults??o.adultsCount??o.adultCount??o.touristsAdults??"";const children=o.children??o.childrenCount??o.childCount??o.touristsChildren??0;const ages=Array.isArray(o.childAges)?o.childAges:Array.isArray(o.childrenAges)?o.childrenAges:Array.isArray(o.child_ages)?o.child_ages:[];return [adults?String(adults)+" взрослых":"",childrenLabel({...o,adults,children,childAges:ages})].filter(Boolean).join(" + ")}
-function journalOfferHtml(o,i,priceMarkup=formatOfferPriceMarkup){
- const hotel=value(o.hotel,"Вариант размещения"),image=value(o.customImage||o.image||o.sourceImage),description=value(o.description),descriptionChars=Array.from(description),descriptionExcerpt=descriptionChars.length>360?descriptionChars.slice(0,359).join("").trimEnd()+"…":description,guests=journalGuests(o);
- const detail=[["Даты заезда",o.date],["Ночей",o.nights],["Состав отдыхающих",guests],["Номер",o.room],["Питание",o.meal],["Город вылета",o.departureCity],["Перелёт",o.flightIncluded==="yes"?"Включён":o.flightIncluded==="no"?"Не включён":""],["Тариф",o.tariff]].filter(x=>value(x[1]));
- const rows=detail.map(x=>"<div class=\"journal-detail\"><span>"+esc(x[0])+"</span><strong>"+esc(value(x[1]))+"</strong></div>").join("");
- return "<article class=\"journal-offer\" id=\"journal-offer-"+i+"\">"+(image?"<a class=\"journal-photo-link\" href=\""+esc(objectDescriptionUrl(o))+"\" target=\"_blank\"><img class=\"journal-photo\" src=\""+esc(image)+"\" alt=\""+esc(hotel)+"\"></a>":"<div class=\"journal-no-photo\">Фотография объекта не добавлена</div>")+"<div class=\"journal-offer-content\"><div class=\"journal-offer-kicker\">ВАРИАНТ "+(i+1)+"</div><h2>"+objectTitleLink(o,hotel)+"</h2>"+(o.location?"<div class=\"journal-location\">"+esc(o.location)+"</div>":"")+(description?"<div class=\"journal-description\" data-full=\""+esc(description)+"\">"+esc(descriptionExcerpt)+"</div>"+(descriptionChars.length>360?"<button type=\"button\" class=\"client-description-toggle journal-description-toggle\" aria-expanded=\"false\">Подробнее ↓</button>":""):"")+"<div class=\"journal-details\">"+rows+"</div>"+(o.comment?"<div class=\"journal-note\"><strong>Комментарий менеджера</strong><div>"+esc(o.comment)+"</div></div>":"")+(o.cancellation?"<div class=\"journal-note journal-terms\"><strong>Условия</strong><div>"+esc(o.cancellation)+"</div></div>":"")+"<div class=\"journal-price-row\"><div><div class=\"journal-price\">"+priceMarkup(o)+"</div><div class=\"journal-price-caption\">Стоимость всего предложения</div></div><a class=\"client-cta journal-cta\" href=\""+bookingInquiryUrl(i)+"\">Забронировать</a></div></div></article>";
+function journalGuests(o) {
+  const adults = o.adults ?? o.adultsCount ?? o.adultCount ?? o.touristsAdults ?? "";
+  const children = o.children ?? o.childrenCount ?? o.childCount ?? o.touristsChildren ?? 0;
+  const ages = Array.isArray(o.childAges)
+    ? o.childAges
+    : Array.isArray(o.childrenAges)
+      ? o.childrenAges
+      : Array.isArray(o.child_ages)
+        ? o.child_ages
+        : [];
+  return [adults ? String(adults) + " взрослых" : "", childrenLabel({ ...o, adults, children, childAges: ages })]
+    .filter(Boolean)
+    .join(" + ");
 }
-function journalCollectionHtml(collection,offers,priceMarkup=formatOfferPriceMarkup){
- const first=offers[0]||{},settings=managerSettings||{},company=value(settings.companyName,"Туристическая компания"),logo=value(settings.logo),manager=value(settings.name,"Ваш менеджер"),guests=journalGuests(first);
- const toc=offers.map((o,i)=>"<tr><td class=\"journal-index\">"+(i+1)+"</td><td><a href=\"#journal-offer-"+i+"\">"+esc(value(o.hotel,"Вариант размещения"))+"</a></td><td class=\"journal-content-price\">"+priceMarkup(o)+"</td></tr>").join("");
- const managerBlock="<section class=\"journal-manager\">"+(settings.managerPhoto?"<img src=\""+esc(settings.managerPhoto)+"\" alt=\"\">":"")+"<div><strong>"+esc(manager)+"</strong><p>"+esc(value(settings.welcomeText,"Я ваш персональный менеджер. Помогу выбрать подходящий вариант и отвечу на вопросы."))+"</p><div class=\"journal-manager-links\">"+managerContactLinks()+"</div></div></section>";
- return "<div class=\"journal-page\"><header class=\"journal-header\"><div class=\"journal-brand\">"+(logo?"<a href=\""+esc(settings.website||"https://tourboard.online")+"\"><img src=\""+esc(logo)+"\" alt=\""+esc(company)+"\"></a>":"<strong>"+esc(company)+"</strong>")+"</div><div class=\"journal-contacts\">"+(settings.phone?"<a href=\"tel:"+esc(String(settings.phone).replace(/[^+\d]/g,""))+"\">"+esc(settings.phone)+"</a>":"")+(settings.email?"<a href=\"mailto:"+esc(settings.email)+"\">"+esc(settings.email)+"</a>":"")+"</div></header><section class=\"journal-hero\"><div class=\"journal-eyebrow\">ПОДБОРКА ДЛЯ ВАС</div><h1>"+esc(value(collection.title,"Подборка отдыха"))+"</h1><div class=\"journal-trip-meta\">"+(first.date?"<span>ЗАЕЗД&nbsp;"+esc(first.date)+"</span>":"")+(first.nights?"<span>"+esc(first.nights)+" НОЧЕЙ</span>":"")+(guests?"<span>"+esc(guests)+"</span>":"")+"</div></section>"+managerBlock+"<section class=\"journal-offers\">"+(offers.length?offers.map((o,i)=>journalOfferHtml(o,i,priceMarkup)).join(""):"<p>В подборке пока нет предложений.</p>")+"</section><section class=\"journal-final\"><h2>Не нашли подходящий вариант?</h2><p>Напишите менеджеру — подберём отдых под ваши пожелания.</p><a href=\""+primaryContact()+"\">Связаться с менеджером</a></section></div>";
+function journalOfferHtml(o, i, priceMarkup = formatOfferPriceMarkup) {
+  const hotel = value(o.hotel, "Вариант размещения"),
+    image = value(o.customImage || o.image || o.sourceImage),
+    description = value(o.description),
+    descriptionChars = Array.from(description),
+    descriptionExcerpt =
+      descriptionChars.length > 360 ? descriptionChars.slice(0, 359).join("").trimEnd() + "…" : description,
+    guests = journalGuests(o);
+  const detail = [
+    ["Даты заезда", o.date],
+    ["Ночей", o.nights],
+    ["Состав отдыхающих", guests],
+    ["Номер", o.room],
+    ["Питание", o.meal],
+    ["Город вылета", o.departureCity],
+    ["Перелёт", o.flightIncluded === "yes" ? "Включён" : o.flightIncluded === "no" ? "Не включён" : ""],
+    ["Тариф", o.tariff]
+  ].filter((x) => value(x[1]));
+  const rows = detail
+    .map(
+      (x) => '<div class="journal-detail"><span>' + esc(x[0]) + "</span><strong>" + esc(value(x[1])) + "</strong></div>"
+    )
+    .join("");
+  return (
+    '<article class="journal-offer" id="journal-offer-' +
+    i +
+    '">' +
+    (image
+      ? '<a class="journal-photo-link" href="' +
+        esc(objectDescriptionUrl(o)) +
+        '" target="_blank"><img class="journal-photo" src="' +
+        esc(image) +
+        '" alt="' +
+        esc(hotel) +
+        '"></a>'
+      : '<div class="journal-no-photo">Фотография объекта не добавлена</div>') +
+    '<div class="journal-offer-content"><div class="journal-offer-kicker">ВАРИАНТ ' +
+    (i + 1) +
+    "</div><h2>" +
+    objectTitleLink(o, hotel) +
+    "</h2>" +
+    (o.location ? '<div class="journal-location">' + esc(o.location) + "</div>" : "") +
+    (description
+      ? '<div class="journal-description" data-full="' +
+        esc(description) +
+        '">' +
+        esc(descriptionExcerpt) +
+        "</div>" +
+        (descriptionChars.length > 360
+          ? '<button type="button" class="client-description-toggle journal-description-toggle" aria-expanded="false">Подробнее ↓</button>'
+          : "")
+      : "") +
+    '<div class="journal-details">' +
+    rows +
+    "</div>" +
+    (o.comment
+      ? '<div class="journal-note"><strong>Комментарий менеджера</strong><div>' + esc(o.comment) + "</div></div>"
+      : "") +
+    (o.cancellation
+      ? '<div class="journal-note journal-terms"><strong>Условия</strong><div>' + esc(o.cancellation) + "</div></div>"
+      : "") +
+    '<div class="journal-price-row"><div><div class="journal-price">' +
+    priceMarkup(o) +
+    '</div><div class="journal-price-caption">Стоимость всего предложения</div></div><a class="client-cta journal-cta" href="' +
+    bookingInquiryUrl(i) +
+    '">Забронировать</a></div></div></article>'
+  );
 }
-function render(c){
- document.title=value(c.title,"Подбор отдыха");
- const offers=c.offers||[];
- const rawTemplate=c.template||"modern";
- const template=["detailed","simple","cards-scroll","modern","travel","journal","premium"].includes(rawTemplate)?rawTemplate:"modern";
- document.body.className="client-page client-template-"+template;
- const first=offers[0]||{};
- const heading=value(c.title,"Подбор отдыха");
- const rawDate=value(first.date);
- const arrival=rawDate?rawDate.split(/\s+(?:по|–|—|-)\s+/i)[0].replace(/^с\s*/i,"").trim(): "";
- const nightCount=Number.parseInt(first.nights,10);
- const nightWord=Number.isFinite(nightCount)?(nightCount%10===1&&nightCount%100!==11?"ночь":nightCount%10>=2&&nightCount%10<=4&&(nightCount%100<12||nightCount%100>14)?"ночи":"ночей"):"ночей";
- const travelMeta=template==="detailed"?[]:[arrival?{kind:"arrival",text:`🗓️ Заезд: ${arrival}`} : null,first.nights?{kind:"nights",text:`🌙 ${first.nights} ${nightWord}`} : null].filter(Boolean);
- const offersHeading=(template==="simple"||template==="travel") ? "" : template==="cards-scroll"
-  ? `<div class="client-offers-heading"><div><h2>Предложения для вас</h2><span class="cards-scroll-subtitle">Листайте вправо — все варианты ниже</span></div><div class="cards-scroll-controls"><button type="button" class="cards-scroll-arrow" id="offersPrev" aria-label="Предыдущие предложения">←</button><button type="button" class="cards-scroll-arrow" id="offersNext" aria-label="Следующие предложения">→</button></div></div>`
-  : `<div class="client-offers-heading"><h2>Предложения для вас</h2><span>${offers.length} вариантов</span></div>`;
- const managerIntro=`<section class="client-manager-intro ${managerSettings.managerPhoto?"has-manager-photo":"no-manager-photo"}">
-  ${managerSettings.managerPhoto?`<div class="client-manager-avatar manager-photo-avatar"><img src="${esc(managerSettings.managerPhoto)}" alt="Фото ${esc(managerSettings.name||"менеджера")}"></div>`:""}
-  <div class="client-manager-copy"><strong>${esc(managerSettings.name||"Ваш менеджер")}</strong><p>${esc(String(managerSettings.welcomeText||"").trim()||"Помогу выбрать подходящий вариант и отвечу на вопросы. Если предложенные варианты не подошли, подберу другие.")}</p>
+function journalCollectionHtml(collection, offers, priceMarkup = formatOfferPriceMarkup) {
+  const first = offers[0] || {},
+    settings = managerSettings || {},
+    company = value(settings.companyName, "Туристическая компания"),
+    logo = value(settings.logo),
+    manager = value(settings.name, "Ваш менеджер"),
+    guests = journalGuests(first);
+  const toc = offers
+    .map(
+      (o, i) =>
+        '<tr><td class="journal-index">' +
+        (i + 1) +
+        '</td><td><a href="#journal-offer-' +
+        i +
+        '">' +
+        esc(value(o.hotel, "Вариант размещения")) +
+        '</a></td><td class="journal-content-price">' +
+        priceMarkup(o) +
+        "</td></tr>"
+    )
+    .join("");
+  const managerBlock =
+    '<section class="journal-manager">' +
+    (settings.managerPhoto ? '<img src="' + esc(settings.managerPhoto) + '" alt="">' : "") +
+    "<div><strong>" +
+    esc(manager) +
+    "</strong><p>" +
+    esc(
+      value(settings.welcomeText, "Я ваш персональный менеджер. Помогу выбрать подходящий вариант и отвечу на вопросы.")
+    ) +
+    '</p><div class="journal-manager-links">' +
+    managerContactLinks() +
+    "</div></div></section>";
+  return (
+    '<div class="journal-page"><header class="journal-header"><div class="journal-brand">' +
+    (logo
+      ? '<a href="' +
+        esc(settings.website || "https://tourboard.online") +
+        '"><img src="' +
+        esc(logo) +
+        '" alt="' +
+        esc(company) +
+        '"></a>'
+      : "<strong>" + esc(company) + "</strong>") +
+    '</div><div class="journal-contacts">' +
+    (settings.phone
+      ? '<a href="tel:' + esc(String(settings.phone).replace(/[^+\d]/g, "")) + '">' + esc(settings.phone) + "</a>"
+      : "") +
+    (settings.email ? '<a href="mailto:' + esc(settings.email) + '">' + esc(settings.email) + "</a>" : "") +
+    '</div></header><section class="journal-hero"><div class="journal-eyebrow">ПОДБОРКА ДЛЯ ВАС</div><h1>' +
+    esc(value(collection.title, "Подборка отдыха")) +
+    '</h1><div class="journal-trip-meta">' +
+    (first.date ? "<span>ЗАЕЗД&nbsp;" + esc(first.date) + "</span>" : "") +
+    (first.nights ? "<span>" + esc(first.nights) + " НОЧЕЙ</span>" : "") +
+    (guests ? "<span>" + esc(guests) + "</span>" : "") +
+    "</div></section>" +
+    managerBlock +
+    '<section class="journal-offers">' +
+    (offers.length
+      ? offers.map((o, i) => journalOfferHtml(o, i, priceMarkup)).join("")
+      : "<p>В подборке пока нет предложений.</p>") +
+    '</section><section class="journal-final"><h2>Не нашли подходящий вариант?</h2><p>Напишите менеджеру — подберём отдых под ваши пожелания.</p><a href="' +
+    primaryContact() +
+    '">Связаться с менеджером</a></section></div>'
+  );
+}
+function render(c) {
+  document.title = value(c.title, "Подбор отдыха");
+  const offers = c.offers || [];
+  const rawTemplate = c.template || "modern";
+  const template = ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium"].includes(
+    rawTemplate
+  )
+    ? rawTemplate
+    : "modern";
+  document.body.className = "client-page client-template-" + template;
+  const first = offers[0] || {};
+  const heading = value(c.title, "Подбор отдыха");
+  const rawDate = value(first.date);
+  const arrival = rawDate
+    ? rawDate
+        .split(/\s+(?:по|–|—|-)\s+/i)[0]
+        .replace(/^с\s*/i, "")
+        .trim()
+    : "";
+  const nightCount = Number.parseInt(first.nights, 10);
+  const nightWord = Number.isFinite(nightCount)
+    ? nightCount % 10 === 1 && nightCount % 100 !== 11
+      ? "ночь"
+      : nightCount % 10 >= 2 && nightCount % 10 <= 4 && (nightCount % 100 < 12 || nightCount % 100 > 14)
+        ? "ночи"
+        : "ночей"
+    : "ночей";
+  const travelMeta =
+    template === "detailed"
+      ? []
+      : [
+          arrival ? { kind: "arrival", text: `🗓️ Заезд: ${arrival}` } : null,
+          first.nights ? { kind: "nights", text: `🌙 ${first.nights} ${nightWord}` } : null
+        ].filter(Boolean);
+  const offersHeading =
+    template === "simple" || template === "travel"
+      ? ""
+      : template === "cards-scroll"
+        ? `<div class="client-offers-heading"><div><h2>Предложения для вас</h2><span class="cards-scroll-subtitle">Листайте вправо — все варианты ниже</span></div><div class="cards-scroll-controls"><button type="button" class="cards-scroll-arrow" id="offersPrev" aria-label="Предыдущие предложения">←</button><button type="button" class="cards-scroll-arrow" id="offersNext" aria-label="Следующие предложения">→</button></div></div>`
+        : `<div class="client-offers-heading"><h2>Предложения для вас</h2><span>${offers.length} вариантов</span></div>`;
+  const managerIntro = `<section class="client-manager-intro ${managerSettings.managerPhoto ? "has-manager-photo" : "no-manager-photo"}">
+  ${managerSettings.managerPhoto ? `<div class="client-manager-avatar manager-photo-avatar"><img src="${esc(managerSettings.managerPhoto)}" alt="Фото ${esc(managerSettings.name || "менеджера")}"></div>` : ""}
+  <div class="client-manager-copy"><strong>${esc(managerSettings.name || "Ваш менеджер")}</strong><p>${esc(String(managerSettings.welcomeText || "").trim() || "Помогу выбрать подходящий вариант и отвечу на вопросы. Если предложенные варианты не подошли, подберу другие.")}</p>
    <div class="client-manager-buttons">${managerContactLinks()}</div>
   </div>
  </section>`;
- app.innerHTML=`<section class="client-hero">
+  app.innerHTML = `<section class="client-hero">
   <h1>${esc(heading)}</h1>
-  ${travelMeta.length?`<div class="client-hero-meta cards-hero-meta">${travelMeta.map(x=>`<span class="travel-meta-${x.kind}">${esc(x.text)}</span>`).join("")}</div>`:""}
+  ${travelMeta.length ? `<div class="client-hero-meta cards-hero-meta">${travelMeta.map((x) => `<span class="travel-meta-${x.kind}">${esc(x.text)}</span>`).join("")}</div>` : ""}
  </section>
  ${managerIntro}
  ${offersHeading}
- <section class="client-offers ${template==="cards-scroll"?"client-offers-scroll":""}">${offers.length?offers.map(template==="cards-scroll"?cardsScrollOffer:template==="simple"?strictOffer:template==="detailed"?universalOffer:template==="travel"?travelOffer:offerCard).join(""):'<div class="client-empty">В подборке пока нет предложений.</div>'}</section>
+ <section class="client-offers ${template === "cards-scroll" ? "client-offers-scroll" : ""}">${offers.length ? offers.map(template === "cards-scroll" ? cardsScrollOffer : template === "simple" ? strictOffer : template === "detailed" ? universalOffer : template === "travel" ? travelOffer : offerCard).join("") : '<div class="client-empty">В подборке пока нет предложений.</div>'}</section>
  <section class="client-last-cta"><h2>Не нашли подходящий вариант?</h2><p>Напишите менеджеру — подберём отдых под ваши пожелания.</p><a href="${primaryContact()}" target="_blank" rel="noopener">Связаться с менеджером</a></section>`;
- if(template==="journal")app.innerHTML=journalCollectionHtml(c,offers);
- if(template==="premium")app.innerHTML=premiumCollectionHtml(c,offers);
- app.querySelectorAll(".client-offer").forEach((article,index)=>{const button=article.querySelector(".client-cta");if(button){button.href=location.origin+"/booking?collectionId="+encodeURIComponent(id)+"&offerIndex="+index;button.target="_blank";button.rel="noopener noreferrer";}});
- if(template!=="cards-scroll"){
-  app.querySelectorAll(".client-description-toggle").forEach(button=>button.addEventListener("click",()=>{
-   const paragraph=button.previousElementSibling,full=paragraph.dataset.full,expanded=button.getAttribute("aria-expanded")==="true";
-   paragraph.textContent=expanded?(full.length>360?full.slice(0,357).trimEnd()+"…":full):full;
-   button.textContent=expanded?"подробное описание":"Свернуть";button.setAttribute("aria-expanded",String(!expanded));
-  }));
- }
- if(template==="cards-scroll"){
-  const rail=app.querySelector(".client-offers-scroll");
-  app.querySelector("#offersPrev")?.addEventListener("click",()=>rail?.scrollBy({left:-Math.max(rail.clientWidth*.8,300),behavior:"smooth"}));
-  app.querySelector("#offersNext")?.addEventListener("click",()=>rail?.scrollBy({left:Math.max(rail.clientWidth*.8,300),behavior:"smooth"}));
-  app.querySelectorAll(".cards-description-toggle").forEach(button=>button.addEventListener("click",()=>{
-   const paragraph=button.previousElementSibling,full=paragraph.dataset.full,expanded=button.getAttribute("aria-expanded")==="true";
-   paragraph.textContent=expanded?(full.length>176?full.slice(0,173).trimEnd()+"…":full):full;
-   button.textContent=expanded?"Подробнее ↓":"Свернуть ↑";button.setAttribute("aria-expanded",String(!expanded));
-  }));
-  equalizeCardsPricePanels();
-  if(!window.cardsPricePanelsResizeBound){
-   window.cardsPricePanelsResizeBound=true;
-   window.addEventListener("resize",equalizeCardsPricePanels);
-   if(document.fonts?.ready)document.fonts.ready.then(equalizeCardsPricePanels);
+  if (template === "journal") app.innerHTML = journalCollectionHtml(c, offers);
+  if (template === "premium") app.innerHTML = premiumCollectionHtml(c, offers);
+  app.querySelectorAll(".client-offer").forEach((article, index) => {
+    const button = article.querySelector(".client-cta");
+    if (button) {
+      button.href = location.origin + "/booking?collectionId=" + encodeURIComponent(id) + "&offerIndex=" + index;
+      button.target = "_blank";
+      button.rel = "noopener noreferrer";
+    }
+  });
+  if (template !== "cards-scroll") {
+    app.querySelectorAll(".client-description-toggle").forEach((button) =>
+      button.addEventListener("click", () => {
+        const paragraph = button.previousElementSibling,
+          full = paragraph.dataset.full,
+          expanded = button.getAttribute("aria-expanded") === "true";
+        paragraph.textContent = expanded ? (full.length > 360 ? full.slice(0, 357).trimEnd() + "…" : full) : full;
+        button.textContent = expanded ? "подробное описание" : "Свернуть";
+        button.setAttribute("aria-expanded", String(!expanded));
+      })
+    );
   }
- }
+  if (template === "cards-scroll") {
+    const rail = app.querySelector(".client-offers-scroll");
+    app
+      .querySelector("#offersPrev")
+      ?.addEventListener("click", () =>
+        rail?.scrollBy({ left: -Math.max(rail.clientWidth * 0.8, 300), behavior: "smooth" })
+      );
+    app
+      .querySelector("#offersNext")
+      ?.addEventListener("click", () =>
+        rail?.scrollBy({ left: Math.max(rail.clientWidth * 0.8, 300), behavior: "smooth" })
+      );
+    app.querySelectorAll(".cards-description-toggle").forEach((button) =>
+      button.addEventListener("click", () => {
+        const paragraph = button.previousElementSibling,
+          full = paragraph.dataset.full,
+          expanded = button.getAttribute("aria-expanded") === "true";
+        paragraph.textContent = expanded ? (full.length > 176 ? full.slice(0, 173).trimEnd() + "…" : full) : full;
+        button.textContent = expanded ? "Подробнее ↓" : "Свернуть ↑";
+        button.setAttribute("aria-expanded", String(!expanded));
+      })
+    );
+    equalizeCardsPricePanels();
+    if (!window.cardsPricePanelsResizeBound) {
+      window.cardsPricePanelsResizeBound = true;
+      window.addEventListener("resize", equalizeCardsPricePanels);
+      if (document.fonts?.ready) document.fonts.ready.then(equalizeCardsPricePanels);
+    }
+  }
 }
 initEmailPreview();
-Promise.all([fetch("/api/collections/"+encodeURIComponent(id)).then(r=>{if(!r.ok)throw Error("Подборка не найдена или ссылка устарела");return r.json()}),fetch("/api/public/settings?collectionId="+encodeURIComponent(id)).then(r=>r.ok?r.json():{}).catch(()=>({})),fetch("/api/auth/me").then(r=>r.ok?r.json():null).catch(()=>null)]).then(([collection,settings,auth])=>{if(trackingToken)fetch("/api/analytics/view",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:trackingToken,collectionId:collection.id})}).catch(()=>{});managerSettings={...managerSettings,...settings};managerMode=!!auth&&["admin","manager"].includes(auth.user?.role);updateHeaderContacts();initCollectionControls(collection);render(collection)}).catch(e=>{app.innerHTML=`<div class="client-error"><h1>Не удалось открыть подборку</h1><p>${esc(e.message)}</p><a href="https://bagtravels.ru/">Перейти на сайт туроператора</a></div>`});
+Promise.all([
+  fetch("/api/collections/" + encodeURIComponent(id)).then((r) => {
+    if (!r.ok) throw Error("Подборка не найдена или ссылка устарела");
+    return r.json();
+  }),
+  fetch("/api/public/settings?collectionId=" + encodeURIComponent(id))
+    .then((r) => (r.ok ? r.json() : {}))
+    .catch(() => ({})),
+  fetch("/api/auth/me")
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null)
+])
+  .then(([collection, settings, auth]) => {
+    if (trackingToken)
+      fetch("/api/analytics/view", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: trackingToken, collectionId: collection.id })
+      }).catch(() => {});
+    managerSettings = { ...managerSettings, ...settings };
+    managerMode = !!auth && ["admin", "manager"].includes(auth.user?.role);
+    updateHeaderContacts();
+    initCollectionControls(collection);
+    render(collection);
+  })
+  .catch((e) => {
+    app.innerHTML = `<div class="client-error"><h1>Не удалось открыть подборку</h1><p>${esc(e.message)}</p><a href="https://bagtravels.ru/">Перейти на сайт туроператора</a></div>`;
+  });
 
-document.addEventListener("click",event=>{
- if(!trackingToken)return;
- const anchor=event.target.closest?.("a[href]");if(!anchor)return;
- let action="outbound_click";
- if(anchor.matches(".client-cta")||(anchor.getAttribute("href")||"").includes("/booking"))action="booking_click";
- else if(anchor.matches(".client-object-link"))action="object_link_click";
- else if(/^(?:tel:|mailto:)/i.test(anchor.getAttribute("href")||"")||/contact|social|telegram|whatsapp|footer/i.test((anchor.id||"")+" "+(anchor.className||"")))action="contact_click";
- fetch("/api/analytics/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:trackingToken,collectionId:id,action}),keepalive:true}).catch(()=>{});
+document.addEventListener("click", (event) => {
+  if (!trackingToken) return;
+  const anchor = event.target.closest?.("a[href]");
+  if (!anchor) return;
+  let action = "outbound_click";
+  if (anchor.matches(".client-cta") || (anchor.getAttribute("href") || "").includes("/booking"))
+    action = "booking_click";
+  else if (anchor.matches(".client-object-link")) action = "object_link_click";
+  else if (
+    /^(?:tel:|mailto:)/i.test(anchor.getAttribute("href") || "") ||
+    /contact|social|telegram|whatsapp|footer/i.test((anchor.id || "") + " " + (anchor.className || ""))
+  )
+    action = "contact_click";
+  fetch("/api/analytics/action", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token: trackingToken, collectionId: id, action }),
+    keepalive: true
+  }).catch(() => {});
 });
 
 // Booking inquiry page: open the selected offer in a separate tab/page.
-app.addEventListener("click",event=>{
- const button=event.target.closest(".client-offer .client-cta");
- if(!button)return;
- event.preventDefault();
- const article=button.closest(".client-offer");
- const offerIndex=Array.from(app.querySelectorAll(".client-offer")).indexOf(article);
- if(offerIndex<0)return;
- const target="/booking?collectionId="+encodeURIComponent(id)+"&offerIndex="+offerIndex;
- window.open(target,"_blank","noopener,noreferrer");
+app.addEventListener("click", (event) => {
+  const button = event.target.closest(".client-offer .client-cta");
+  if (!button) return;
+  event.preventDefault();
+  const article = button.closest(".client-offer");
+  const offerIndex = Array.from(app.querySelectorAll(".client-offer")).indexOf(article);
+  if (offerIndex < 0) return;
+  const target = "/booking?collectionId=" + encodeURIComponent(id) + "&offerIndex=" + offerIndex;
+  window.open(target, "_blank", "noopener,noreferrer");
 });
