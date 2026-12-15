@@ -185,29 +185,10 @@ a {
 .collection-row .meta {
   font-size: 12px;
 }
-.collection-actions {
-  display: flex;
-  gap: 7px;
-  flex-wrap: wrap;
-}
-.collection-actions button {
-  padding: 9px 12px;
-  font-size: 13px;
-}
-.danger {
-  background: #fff0f0;
-  color: #b42318;
-}
 .actions {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
-}
-.empty {
-  padding: 16px;
-  background: #f5f8fc;
-  border-radius: 10px;
-  color: #718096;
 }
 .result {
   overflow-wrap: anywhere;
@@ -474,13 +455,6 @@ a {
   background: #0088cc;
   background-image: linear-gradient(135deg, #0077b6 0%, #00a2e0 100%);
 }
-.client-hero-kicker {
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #dff4ff;
-}
 .client-hero h1 {
   margin: 10px 0 0;
   font-size: 32px;
@@ -493,16 +467,6 @@ a {
   font-size: 16px;
   line-height: 1.5;
   color: #e6f4fb;
-}
-.client-hero-badge {
-  display: inline-block;
-  margin-top: 20px;
-  padding: 11px 20px;
-  background: #fff;
-  border-radius: 30px;
-  color: #0a5a85;
-  font-size: 14px;
-  font-weight: 700;
 }
 .client-manager-intro {
   display: flex;
@@ -621,15 +585,6 @@ a {
 }
 .client-offer-body {
   padding: 20px 22px 22px;
-}
-.client-offer-number {
-  display: block;
-  margin-bottom: 6px;
-  color: #8a93a6;
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 .client-offer-title-row h2 {
   margin: 0;
@@ -792,10 +747,6 @@ a {
   color: #0088cc;
 }
 @media (max-width: 620px) {
-  .client-shell {
-    width: 100%;
-    padding: 0;
-  }
   .client-header {
     padding: 14px 16px 16px;
     gap: 12px;
@@ -824,10 +775,6 @@ a {
   }
   .client-hero-meta {
     font-size: 14px;
-  }
-  .client-hero-badge {
-    font-size: 12px;
-    padding: 10px 16px;
   }
   .client-manager-intro {
     padding: 20px 18px;
@@ -957,18 +904,6 @@ a {
     0 0 0 70px rgba(255, 255, 255, 0.025);
   pointer-events: none;
 }
-.client-hero-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 24px;
-  background: rgba(255, 255, 255, 0.08);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  color: #e1f2ff;
-}
 .client-hero h1 {
   max-width: 680px;
   margin: 18px 0 0;
@@ -980,15 +915,6 @@ a {
   margin-top: 15px;
   font-size: 15px;
   color: #d9eafa;
-}
-.client-hero-badge {
-  position: relative;
-  z-index: 1;
-  margin-top: 24px;
-  padding: 10px 15px;
-  background: #fff;
-  color: #24547e;
-  font-size: 12px;
 }
 .client-manager-intro {
   margin: 0 28px;
@@ -1075,12 +1001,6 @@ a {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-}
-.client-offer-number {
-  margin-bottom: 8px;
-  color: #6483a5;
-  font-size: 10px;
-  letter-spacing: 0.12em;
 }
 .client-offer-title-row h2 {
   font-size: 24px;
@@ -1232,14 +1152,8 @@ a {
   .client-hero {
     padding: 30px 20px 27px;
   }
-  .client-hero h1 {
-    font-size: 28px;
-  }
   .client-hero-meta {
     font-size: 13px;
-  }
-  .client-hero-badge {
-    margin-top: 19px;
   }
   .client-manager-intro {
     margin: 0 18px;
@@ -1332,9 +1246,6 @@ a {
   width: calc(100% + 44px);
   border-radius: 25px 25px 0 0;
 }
-.client-offer-number {
-  display: none !important;
-}
 .client-offer-title-row h2 {
   margin-top: 0;
 }
@@ -1392,10 +1303,6 @@ a {
 }
 .client-hero-meta {
   margin-top: 16px;
-}
-.client-hero-kicker,
-.client-hero-badge {
-  display: none !important;
 }
 .client-manager-buttons a {
   display: inline-flex;
@@ -1717,9 +1624,6 @@ header {
   border-radius: 7px;
   font-size: 12px;
 }
-.client-template-simple .client-last-cta {
-  display: none;
-}
 
 /* Client template: tear-off — offer cards resemble detachable travel vouchers */
 .client-template-cards-scroll {
@@ -1867,53 +1771,6 @@ header {
   }
 }
 
-.preview-cards-scroll {
-  background: #f3f6f9;
-  border-radius: 18px;
-  padding: 12px;
-  overflow: hidden;
-}
-.preview-cards-scroll .tp-heading {
-  background: #10283b;
-  color: #fff;
-  border-radius: 12px;
-  padding: 12px;
-  margin-bottom: 12px;
-  border: 0;
-}
-.preview-cards-scroll .tp-offer {
-  display: flex;
-  gap: 0;
-  flex-direction: column;
-  min-width: 220px;
-  max-width: 270px;
-  margin: 0;
-  border: 1px solid #e2e9ef;
-  border-radius: 18px;
-  overflow: hidden;
-  box-shadow: 0 8px 20px rgba(16, 40, 59, 0.1);
-}
-.preview-cards-scroll .tp-photo {
-  height: 110px;
-  background-color: #1c6d86;
-  color: #fff;
-}
-.preview-cards-scroll .tp-body {
-  padding: 12px;
-  background: #fff;
-}
-.preview-cards-scroll .tp-body h5 {
-  font-size: 16px;
-  color: #10283b;
-}
-.preview-cards-scroll .tp-price {
-  background: #fffaf0;
-  border-top: 1px solid #f0dfb8;
-  padding: 10px;
-  margin: 10px -12px -12px;
-  color: #4a3200;
-}
-
 /* Authentication and role-aware cabinet */
 .cabinet-user-area {
   display: flex;
@@ -2004,15 +1861,6 @@ header {
   text-align: center;
   overflow: visible;
   white-space: normal;
-}
-#currentUserBadge.admin-user-badge strong {
-  font-size: 13px;
-  color: #20314a;
-  font-weight: 700;
-}
-#currentUserBadge.admin-user-badge span {
-  font-size: 12px;
-  color: #52647e;
 }
 .collection-manager {
   margin-top: 3px;
@@ -2315,10 +2163,6 @@ header {
   font-size: 29px;
   color: #fff;
   font-weight: 700;
-}
-.client-template-cards-scroll .cards-price-panel .client-price .cards-currency {
-  font-size: 0.65em;
-  color: #fbb829;
 }
 .client-template-cards-scroll .cards-offer-details {
   display: grid;
@@ -2639,16 +2483,12 @@ header {
   height: 18px;
   flex: 0 0 auto;
 }
-.creator-create-box,
 .organization-create {
   margin-top: 24px;
   padding: 18px;
   border: 1px solid var(--line, #dbe4ef);
   border-radius: 14px;
   background: #f8fafc;
-}
-.creator-create-box h4 {
-  margin: 0 0 8px;
 }
 .organization-row {
   padding: 18px;
@@ -3089,10 +2929,6 @@ header {
   }
   .social-template-card {
     padding: 13px;
-  }
-  .social-template-card-head {
-    align-items: flex-start;
-    flex-direction: column;
   }
 }
 
@@ -3869,9 +3705,6 @@ header {
   width: 120px;
   padding-right: 12px;
 }
-.client-template-simple .strict-details td + td {
-  color: #14243d;
-}
 .client-template-simple .strict-details strong {
   font-weight: 700;
 }
@@ -3910,9 +3743,6 @@ header {
   padding: 13px 18px;
   text-decoration: none;
   white-space: normal;
-}
-.client-template-simple .strict-price-panel .client-cta:hover {
-  background: #263c5c;
 }
 .client-template-simple .client-manager-intro {
   display: flex;
@@ -3966,9 +3796,6 @@ header {
   font-weight: 400;
   padding: 0 6px;
 }
-.client-template-simple .client-last-cta {
-  display: none;
-}
 .client-template-simple .client-footer {
   padding: 18px 24px 0;
   font:
@@ -4011,83 +3838,19 @@ header {
   .client-template-simple .client-brand img {
     width: 120px;
   }
-  .client-template-simple .client-header-contacts .client-phone {
-    font-size: 13px;
-  }
-  .client-template-simple .client-hero {
-    padding: 22px 18px 18px;
-  }
   .client-template-simple .client-hero h1 {
     font-size: 24px;
   }
   .client-template-simple .client-offers-heading {
     margin: 0 18px;
   }
-  .client-template-simple .strict-offer-body {
-    padding: 20px 18px 24px;
-  }
   .client-template-simple .strict-price-panel {
     flex-direction: column;
     align-items: stretch;
     text-align: left;
   }
-  .client-template-simple .strict-price-panel .client-cta {
-    width: 100%;
-    text-align: center;
-  }
-  .client-template-simple .client-manager-intro {
-    padding: 20px 18px;
-  }
-  .client-template-simple .client-footer {
-    padding: 18px 16px 24px;
-  }
 }
 /* Cabinet mini-preview for «Строгий» */
-.preview-simple {
-  background: #e9eaed !important;
-  border-radius: 0 !important;
-  padding: 8px !important;
-  font-family: Arial, Helvetica, sans-serif !important;
-  color: #14243d !important;
-}
-.preview-simple .tp-offer {
-  border: 0 !important;
-  border-top: 1px solid #d9dce1 !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-  background: #fff !important;
-}
-.preview-simple .tp-body {
-  padding: 9px 12px !important;
-}
-.preview-simple .tp-body h5 {
-  font:
-    16px/1.3 Georgia,
-    "Times New Roman",
-    serif !important;
-  color: #14243d !important;
-}
-.preview-simple .tp-description {
-  display: block !important;
-  font:
-    11px/1.45 Arial,
-    Helvetica,
-    sans-serif !important;
-  color: #333 !important;
-}
-.preview-simple .tp-price {
-  font:
-    18px/1.3 Georgia,
-    "Times New Roman",
-    serif !important;
-  color: #14243d !important;
-}
-.preview-simple .tp-photo {
-  display: block !important;
-  min-height: 55px !important;
-  background-size: cover !important;
-  background-position: center !important;
-}
 
 /* v0.16.11 — Strict template header and clean price block */
 .client-template-simple .client-hero-meta {
@@ -4240,12 +4003,6 @@ header {
   box-sizing: border-box;
 }
 @media (max-width: 620px) {
-  .client-template-simple .strict-offer-body {
-    padding: 20px 18px 24px;
-  }
-  .client-template-simple .client-manager-intro {
-    padding: 20px 18px;
-  }
   .client-template-simple .client-footer {
     padding: 18px 16px 24px;
   }
@@ -5654,13 +5411,11 @@ header {
   overflow-wrap: anywhere;
   word-break: break-word;
 }
-.client-template-travel .client-details,
 .client-template-travel .strict-details {
   width: 100%;
   max-width: 100%;
   table-layout: fixed;
 }
-.client-template-travel .client-details td,
 .client-template-travel .strict-details td {
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -7464,79 +7219,10 @@ body.subscription-readonly #editor .actions {
     padding: 34px 18px;
   }
 }
-.preview-journal {
-  background: #f6f1e7 !important;
-  border-color: #b0432a !important;
-  font-family: Arial, Helvetica, sans-serif !important;
-}
 
 /* Desktop: distribute Manager and Administrator navigation tabs across the full tab bar. */
-@media (min-width: 901px) {
-  .header-tabs.stretch-role-tabs {
-    display: flex;
-    flex-wrap: nowrap;
-  }
-  .header-tabs.stretch-role-tabs .cabinet-tab {
-    flex: 1 1 0;
-    min-width: 0;
-    white-space: normal;
-    text-align: center;
-    justify-content: center;
-  }
-}
 
 /* Match the tariff auto-renewal section to the organization usage information card. */
-.organization-auto-renewal {
-  margin: 0 0 0;
-  padding: 18px;
-  border: 1px solid #dbe4ef;
-  border-radius: 14px;
-  background: #f8fafc;
-}
-.organization-auto-renewal > .toolbar {
-  margin-bottom: 14px;
-}
-.organization-auto-renewal > .toolbar h3 {
-  margin: 0;
-  color: #20314a;
-  font-size: 18px;
-}
-.organization-auto-renewal .field-grid {
-  gap: 14px 18px;
-  align-items: center;
-}
-.organization-auto-renewal .field-grid > div {
-  align-self: center;
-}
-.organization-auto-renewal #autoRenewPrice,
-.organization-auto-renewal #autoRenewDate {
-  display: inline-block;
-  margin-left: 5px;
-  color: #20314a;
-  font-size: 16px;
-}
-.organization-auto-renewal #autoRenewStatus {
-  margin: 12px 0;
-}
-.organization-auto-renewal .checkbox-setting {
-  margin: 12px 0;
-  color: #52647a;
-  line-height: 1.45;
-}
-.organization-auto-renewal .actions {
-  margin-top: 12px;
-}
-.organization-auto-renewal .result:empty {
-  display: none;
-}
-@media (max-width: 650px) {
-  .organization-auto-renewal {
-    padding: 14px;
-  }
-  .organization-auto-renewal .field-grid {
-    grid-template-columns: 1fr;
-  }
-}
 
 /* v0.23.4 — Премиум шаблон */
 /* v0.23.3 — Премиум шаблон */
@@ -8066,11 +7752,6 @@ body.subscription-readonly #editor .actions {
   .client-template-premium .premium-final {
     padding: 34px 18px;
   }
-}
-.preview-journal {
-  background: #10231f !important;
-  border-color: #cfae6d !important;
-  font-family: Arial, Helvetica, sans-serif !important;
 }
 
 /* Desktop: distribute Manager and Administrator navigation tabs across the full tab bar. */
