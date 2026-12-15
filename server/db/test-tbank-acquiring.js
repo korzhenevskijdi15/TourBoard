@@ -1,4 +1,5 @@
 "use strict";
+const { compactSource } = require("./source-text");
 
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -82,8 +83,8 @@ async function main() {
     assert.equal(refund.finalized,false);
   }finally{global.fetch=originalFetch}
   const root=path.join(__dirname,"..");
-  const server=fs.readFileSync(path.join(root,"server.js"),"utf8");
-  const cabinet=fs.readFileSync(path.join(root,"public","cabinet.js"),"utf8");
+  const server=compactSource(path.join(root,"server.js"));
+  const cabinet=compactSource(path.join(root,"public","cabinet.js"));
   const checkout=fs.readFileSync(path.join(root,"public","tariff-request.html"),"utf8");
   const resultPage=fs.readFileSync(path.join(root,"public","payment-result.html"),"utf8");
   assert.ok(server.includes('u.pathname==="/api/payments/tbank/notification"'));

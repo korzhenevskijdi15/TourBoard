@@ -1,14 +1,15 @@
 "use strict";
+const { compactSource } = require("./source-text");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const vm=require("node:vm");
 function main(){
  const root=path.join(__dirname,"..");
- const server=fs.readFileSync(path.join(root,"server.js"),"utf8");
+ const server=compactSource(path.join(root,"server.js"));
  const page=fs.readFileSync(path.join(root,"public/cabinet.html"),"utf8");
  assert.doesNotThrow(()=>new vm.Script(server),"Server script must remain valid JavaScript");
- const client=fs.readFileSync(path.join(root,"public/cabinet.js"),"utf8");
+ const client=compactSource(path.join(root,"public/cabinet.js"));
  const style=fs.readFileSync(path.join(root,"public/expressive-cabinet.css"),"utf8");
  assert.doesNotThrow(()=>new vm.Script(client),"Cabinet script must remain valid JavaScript");
  assert.match(server,/u\.pathname===["\']\/api\/creator\/orders["\']/);

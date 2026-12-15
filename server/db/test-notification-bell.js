@@ -1,11 +1,12 @@
 "use strict";
+const { compactSource } = require("./source-text");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const vm=require("node:vm");
 const root=path.join(__dirname,"..");
-const server=fs.readFileSync(path.join(root,"server.js"),"utf8");
-const client=fs.readFileSync(path.join(root,"public/cabinet.js"),"utf8");
+const server=compactSource(path.join(root,"server.js"));
+const client=compactSource(path.join(root,"public/cabinet.js"));
 const html=fs.readFileSync(path.join(root,"public/cabinet.html"),"utf8");
 const css=fs.readFileSync(path.join(root,"public/style.css"),"utf8");
 assert.doesNotThrow(()=>new vm.Script(server));
@@ -19,7 +20,7 @@ assert.match(route,/organization_notifications WHERE organization_id=\$1 AND rea
 assert.match(route,/user\.role==="admin"\?user\.id:user\.adminId/);
 assert.match(client,/fetch\(["']\/api\/notifications\/unread-count["']/);
 assert.match(client,/notificationsBellCount/);
-assert.match(client,/setInterval\(\(\)=>\{if\(!document\.hidden\)refreshNotificationBell\(\)\},60000\)/);
+assert.match(client,/setInterval\(\(\)=>\{if\(!document\.hidden\)refreshNotificationBell\(\)\},(?:60000|6e4)\)/);
 assert.match(html,/id="notificationsBellCount"/);
 assert.match(css,/\.notifications-bell-count/);
 assert.match(css,/prefers-reduced-motion/);
