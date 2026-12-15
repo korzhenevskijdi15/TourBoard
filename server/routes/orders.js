@@ -164,16 +164,18 @@ function createOrdersRoutes(context) {
           message: "Т-Банк принял запрос на возврат. Ожидаем окончательного подтверждения от банка."
         });
       }
-      let finalization;
+      let finalization, refundedOrder;
       const finalize = await pgStore.pool.connect();
       try {
         await finalize.query("BEGIN");
+        // snapshot, tariff_id and access_expires_at are needed to restore the tariff after the refund.
         const current = await finalize.query(
-          "SELECT id,amount,status,organization_id,refund_status FROM orders WHERE id=$1 FOR UPDATE",
+          "SELECT id,amount,status,organization_id,refund_status,snapshot,access_expires_at,tariff_id FROM orders WHERE id=$1 FOR UPDATE",
           [orderId]
         );
         if (!current.rowCount) throw new Error("Заказ не найден при сохранении возврата");
-        finalization = await applyConfirmedTbankRefund(finalize, current.rows[0], "tbank_refund", user.id);
+        refundedOrder = current.rows[0];
+        finalization = await applyConfirmedTbankRefund(finalize, refundedOrder, "tbank_refund", user.id);
         await finalize.query("COMMIT");
       } catch (error) {
         await finalize.query("ROLLBACK").catch(() => {});
@@ -192,7 +194,7 @@ function createOrdersRoutes(context) {
       } finally {
         finalize.release();
       }
-      const tariffRestored = await restoreOrganizationTariffAfterTbankRefund(current.rows[0]).catch((error) => {
+      const tariffRestored = await restoreOrganizationTariffAfterTbankRefund(refundedOrder).catch((error) => {
         console.error("Refunded tariff restoration error:", error.message);
         return false;
       });
