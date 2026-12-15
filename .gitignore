@@ -7,3 +7,6 @@ rclone.conf
 
 # Dependencies
 node_modules/
+
+# Screenshots from scripts/screenshots.js
+shots/
