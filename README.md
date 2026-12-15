@@ -7,7 +7,7 @@
 | Папка | Что внутри |
 | --- | --- |
 | `server/` | Сервер на Node.js без фреймворка. `server.js` загружает `.env`, собирает модули, обрабатывает запрос (CSRF, CORS, перебор маршрутов, статика) и запускает фоновые задачи. Рядом лежат модули подписок, заказов, оплаты, почты, уведомлений и CRM (`server/crm/`). |
-| `server/services/` | Общая логика сервера по областям: `config`, `runtime` (изменяемое состояние), `data-store`, `http`, `auth`, `organizations`, `collections`, `events`, `email`, `tbank-payments`, `subscriptions`, `system-monitor`. Модули подключают друг друга через `require`, без циклов. |
+| `server/services/` | Общая логика сервера по областям: `config`, `runtime` (изменяемое состояние), `data-store`, `http`, `static-files` (файлы из `public/`: типы и кэширование), `auth`, `organizations`, `collections`, `events`, `email`, `tbank-payments`, `subscriptions`, `system-monitor`. Модули подключают друг друга через `require`, без циклов. |
 | `server/routes/` | Маршруты HTTP по областям: `auth`, `collections`, `clients`, `organizations`, `orders`, `tariffs`, `pages` и другие. Каждый модуль экспортирует `create…Routes(context)` и возвращает `NOT_HANDLED`, если запрос не его. |
 | `server/public/` | Страницы и скрипты сайта, личного кабинета, CRM и клиентской подборки. |
 | `server/db/` | Схема PostgreSQL, миграции (`migrations/`) и автотесты сервера (`test-*.js`). |
