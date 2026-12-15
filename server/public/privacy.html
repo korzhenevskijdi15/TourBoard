@@ -657,13 +657,6 @@
         <small>© <span id="year"></span> TourBoard</small>
       </div>
     </footer>
-    <script>
-      document.querySelector(".menu-toggle")?.addEventListener("click", () => {
-        const nav = document.querySelector(".main-nav"),
-          open = nav.classList.toggle("open");
-        document.querySelector(".menu-toggle").setAttribute("aria-expanded", String(open));
-      });
-      document.getElementById("year").textContent = new Date().getFullYear();
-    </script>
+    <script src="/legal-page.js"></script>
   </body>
 </html>

@@ -1,0 +1,39 @@
+/* Common styles of the sign-in pages: login, first setup, password creation and recovery. */
+.auth-card {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 22px;
+  padding: 30px;
+  box-shadow: 0 16px 45px rgba(16, 40, 59, 0.09);
+}
+.auth-card h1 {
+  margin: 0 0 8px;
+  color: #10283b;
+}
+.auth-card p {
+  color: #667789;
+  line-height: 1.5;
+}
+.auth-card label {
+  display: block;
+  margin: 16px 0;
+  font-weight: 600;
+}
+.auth-card input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 7px;
+  padding: 12px;
+  border: 1px solid #cfd8e2;
+  border-radius: 10px;
+  font: inherit;
+}
+.auth-card button {
+  width: 100%;
+  margin-top: 12px;
+}
+.auth-small {
+  font-size: 12px;
+  color: #738191;
+}

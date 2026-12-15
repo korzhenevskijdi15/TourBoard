@@ -6,45 +6,12 @@
     <meta name="robots" content="noindex, nofollow" />
     <title>Вход — TourBoard</title>
     <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/auth-pages.css" />
     <style>
       .auth-wrap {
         max-width: 440px;
         margin: 8vh auto;
         padding: 0 18px;
-      }
-      .auth-card {
-        background: #fff;
-        border: 1px solid #e2e8f0;
-        border-radius: 22px;
-        padding: 30px;
-        box-shadow: 0 16px 45px rgba(16, 40, 59, 0.09);
-      }
-      .auth-card h1 {
-        margin: 0 0 8px;
-        color: #10283b;
-      }
-      .auth-card p {
-        color: #667789;
-        line-height: 1.5;
-      }
-      .auth-card label {
-        display: block;
-        margin: 16px 0;
-        font-weight: 600;
-      }
-      .auth-card input {
-        display: block;
-        width: 100%;
-        box-sizing: border-box;
-        margin-top: 7px;
-        padding: 12px;
-        border: 1px solid #cfd8e2;
-        border-radius: 10px;
-        font: inherit;
-      }
-      .auth-card button {
-        width: 100%;
-        margin-top: 12px;
       }
       .auth-error {
         color: #a32626;
@@ -65,10 +32,6 @@
         object-fit: contain;
         border-radius: 0;
         flex: 0 0 auto;
-      }
-      .auth-small {
-        font-size: 12px;
-        color: #738191;
       }
     </style>
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
@@ -96,44 +59,6 @@
         </form>
       </section>
     </main>
-    <script>
-      try {
-        Object.keys(localStorage).forEach(function (k) {
-          if (k.indexOf("tbNav:") === 0) localStorage.removeItem(k);
-        });
-      } catch (e) {}
-    </script>
-    <script>
-      (async () => {
-        const status = await fetch("/api/auth/status").then((r) => r.json());
-        if (status.setupRequired) {
-          location.replace("/setup");
-          return;
-        }
-        const me = await fetch("/api/auth/me");
-        if (me.ok) {
-          location.replace("/cabinet");
-          return;
-        }
-        document.getElementById("loginForm").addEventListener("submit", async (e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget),
-            error = document.getElementById("error");
-          error.textContent = "Проверяем данные…";
-          try {
-            const r = await fetch("/api/auth/login", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ username: f.get("username"), password: f.get("password") })
-              }),
-              d = await r.json();
-            if (!r.ok) throw Error(d.error || "Не удалось войти");
-            location.replace("/cabinet");
-          } catch (err) {
-            error.textContent = err.message;
-          }
-        });
-      })();
-    </script>
+    <script src="/login.js"></script>
   </body>
 </html>
