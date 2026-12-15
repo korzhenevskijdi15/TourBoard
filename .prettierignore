@@ -1,0 +1,5 @@
+# Формат этих файлов задают внешние сайты или они не пишутся руками.
+extension-tests/fixtures/
+**/node_modules/
+server/public/fonts/
+*.min.js

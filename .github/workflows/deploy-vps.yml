@@ -40,35 +40,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Validate server and access-test JavaScript
-        run: |
-          node --check server/server.js
-          node --check server/creator-notifications.js
-          node --check server/order-service.js
-          node --check server/tbank-acquiring.js
-          node --check server/db/test-tbank-acquiring.js
-          node --check server/db/test-order-foundation.js
-          node --check server/db/test-creator-notifications.js
-          node --check server/creator-event-export.js
-          node --check server/db/test-creator-event-export.js
-          node --check server/organization-archive.js
-          node --check server/db/test-organization-archive.js
-          node --check server/db/test-organization-deletion.js
-          node --check server/public/cabinet.js
-          node --check server/public/crm.js
-          node --check server/public/analytics.js
-          node --check server/db/test-creator-orders.js
-          node --check server/subscription-access.js
-          node --check server/time-zone.js
-          node --check server/crm/worker.js
-          node --check server/crm/collection-sent.js
-          node --check server/crm/extended-routes.js
-          node --check server/crm/financial-snapshots.js
-          node --check server/db/test-crm-reports.js
-          node --check server/db/test-crm-extended.js
-          node --check server/db/test-migrations.js
-          node --check server/db/test-subscription-access.js
-          node --check server/db/test-time-zone.js
+      - name: Validate JavaScript syntax (all files and inline HTML scripts)
+        run: node scripts/check-js-syntax.js
       - name: Install server dependencies
         working-directory: server
         run: npm install --no-package-lock
@@ -86,23 +59,8 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Validate server and browser JavaScript
-        run: |
-          node --check server/server.js
-          node --check server/organization-archive.js
-          node --check server/db/test-organization-archive.js
-          node --check server/public/client.js
-          node --check server/public/crm.js
-          node --check server/public/cabinet.js
-          node --check server/db/test-migrations.js
-          node --check server/subscription-notifications.js
-          node --check server/db/test-subscription-notifications.js
-          node --check server/subscription-access.js
-          node --check server/db/test-subscription-access.js
-          node --check server/time-zone.js
-          node --check server/trial-period.js
-          node --check server/db/test-trial-period.js
-          node --check server/db/test-time-zone.js
+      - name: Validate JavaScript syntax (all files and inline HTML scripts)
+        run: node scripts/check-js-syntax.js
 
       - name: Create release ZIP
         run: git archive --format=zip --output=tourboard_${GITHUB_SHA}.zip ${GITHUB_SHA}

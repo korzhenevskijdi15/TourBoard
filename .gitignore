@@ -4,3 +4,6 @@ rclone.conf
 *.agekey
 *.dump
 *.dump.age
+
+# Dependencies
+node_modules/
