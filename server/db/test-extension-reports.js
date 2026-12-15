@@ -17,7 +17,7 @@ const {
 function staticChecks() {
   const root = path.join(__dirname, "..");
   const client = compactSource(path.join(root, "public/cabinet.js"));
-  const server = compactSource(path.join(root, "server.js"));
+  const server = compactSource(path.join(root, "routes/extension-reports.js"));
   const creatorStart = client.indexOf('}else if(currentUser.role==="creator"){');
   const adminBranch = client.slice(client.indexOf('if(currentUser.role==="admin"){'), creatorStart);
   const creatorBranch = client.slice(creatorStart, client.indexOf("}else{", creatorStart));

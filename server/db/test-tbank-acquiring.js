@@ -1,5 +1,5 @@
 "use strict";
-const { compactSource } = require("./source-text");
+const { compactSource, compactServerSource } = require("./source-text");
 
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -188,7 +188,7 @@ async function main() {
     global.fetch = originalFetch;
   }
   const root = path.join(__dirname, "..");
-  const server = compactSource(path.join(root, "server.js"));
+  const server = compactServerSource();
   const cabinet = compactSource(path.join(root, "public", "cabinet.js"));
   const checkout = fs.readFileSync(path.join(root, "public", "tariff-request.html"), "utf8");
   const resultPage = fs.readFileSync(path.join(root, "public", "payment-result.html"), "utf8");
