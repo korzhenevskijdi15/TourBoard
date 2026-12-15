@@ -1,24 +1,13 @@
 (() => {
   "use strict";
+  // Общие помощники из shared.js (подключается первым, см. manifest.json).
+  const { norm, text, visible, imageUrl } = TourBoard.dom;
+  const currencyFromText = TourBoard.currencyCode;
   if (!/(^|\.)tourvisor\.ru$/i.test(location.hostname)) return;
   if (document.documentElement.dataset.tourboardTourvisorLoaded) return;
   document.documentElement.dataset.tourboardTourvisorLoaded = "1";
 
   const BUTTON_CLASS = "tsp-add-button";
-  function currencyFromText(raw) {
-    const text = String(raw || "").toLowerCase();
-    if (/₽|руб|\bр\./i.test(text)) return "RUB";
-    if (/\$|\busd\b|доллар/i.test(text)) return "USD";
-    if (/€|\beur\b|евро/i.test(text)) return "EUR";
-    if (/₸|\bkzt\b|тенге/i.test(text)) return "KZT";
-    if (/\bbyn\b|белорус.*руб/i.test(text)) return "BYN";
-    if (/₺|\btry\b|лир/i.test(text)) return "TRY";
-    if (/\baed\b|د\.إ|дирхам/i.test(text)) return "AED";
-    if (/₾|\bgel\b|лари/i.test(text)) return "GEL";
-    if (/֏|\bamd\b|драм/i.test(text)) return "AMD";
-    if (/₴|\buah\b|гривн/i.test(text)) return "UAH";
-    return "";
-  }
 
   // Tourvisor's /search and /tours pages both expose the departure city
   // in the search form. /poisk-otelej remains a separate hotel-only flow.
@@ -39,30 +28,6 @@
     return /^(?:город вылета|выберите(?: город)?|укажите(?: город)?|откуда)$/i.test(city) ? "" : city;
   }
 
-  const norm = (value) =>
-    String(value || "")
-      .replace(/\u00a0/g, " ")
-      .replace(/[ \t]+/g, " ")
-      .replace(/\s*\n\s*/g, "\n")
-      .trim();
-  const text = (el) => norm(el?.innerText || el?.textContent || "");
-  const visible = (el) => {
-    if (!el) return false;
-    const r = el.getBoundingClientRect(),
-      s = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
-  };
-  const imageUrl = (raw) => {
-    if (!raw) return "";
-    try {
-      const u = new URL(raw, location.href);
-      if (!/^https?:$/.test(u.protocol)) return "";
-      u.protocol = "https:";
-      return u.href;
-    } catch {
-      return "";
-    }
-  };
   const monthMap = {
     янв: 0,
     января: 0,

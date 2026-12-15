@@ -373,8 +373,8 @@ async function syncCollection(clientId) {
   if (!offers.length) throw new Error("Добавьте хотя бы одно предложение");
   const payload = { title, offers, clientId };
   const url = serverCollectionId
-    ? `https://tourboard.online/api/collections/${encodeURIComponent(serverCollectionId)}`
-    : "https://tourboard.online/api/collections";
+    ? `${API_BASE}/api/collections/${encodeURIComponent(serverCollectionId)}`
+    : API_BASE + "/api/collections";
   const response = await fetch(url, {
     method: "POST",
     credentials: "include",
@@ -391,7 +391,7 @@ async function syncCollection(clientId) {
   });
   const collectionId = data.id || serverCollectionId;
   if (!collectionId) throw new Error("Сервер не вернул ID сохранённой подборки");
-  return { id: collectionId, url: data.url || `https://tourboard.online/c/${collectionId}`, crm: data.crm || null };
+  return { id: collectionId, url: data.url || `${API_BASE}/c/${collectionId}`, crm: data.crm || null };
 }
 function savedStatusText(crm) {
   if (crm?.dealCreated) return "Подборка сохранена, в CRM создана новая заявка.";
@@ -409,7 +409,7 @@ async function openClientModal() {
   saveStatus.textContent = "Загружаем клиентов…";
   clientModalStatus.textContent = "";
   try {
-    const r = await fetch("https://tourboard.online/api/clients", { credentials: "include" }),
+    const r = await fetch(API_BASE + "/api/clients", { credentials: "include" }),
       data = await r.json();
     if (!r.ok) throw Error(data.error || "Не удалось загрузить клиентов. Войдите в личный кабинет.");
     clientSelect.innerHTML =
@@ -451,7 +451,7 @@ createClientForm.addEventListener("submit", async (e) => {
   }
   clientModalStatus.textContent = "Создаём клиента…";
   try {
-    const r = await fetch("https://tourboard.online/api/clients", {
+    const r = await fetch(API_BASE + "/api/clients", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -494,7 +494,7 @@ confirmSave.addEventListener("click", async () => {
     await chrome.storage.local.set({ lastSaveNotice: { text: savedText, at: Date.now() } });
     await render();
     try {
-      await chrome.tabs.create({ url: `https://tourboard.online/c/${encodeURIComponent(result.id)}` });
+      await chrome.tabs.create({ url: `${API_BASE}/c/${encodeURIComponent(result.id)}` });
     } catch (tabError) {
       saveStatus.textContent = savedText + " Редактор не открылся, откройте подборку из веб-кабинета.";
     }

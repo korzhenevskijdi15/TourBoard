@@ -1,25 +1,13 @@
 (() => {
   "use strict";
+  // Общие помощники из shared.js (подключается первым, см. manifest.json).
+  const { norm, text, visible } = TourBoard.dom;
+  const currencyFromText = TourBoard.currencyCode;
   if (!/(^|\.)pegast\.ru$/i.test(location.hostname)) return;
   if (document.documentElement.dataset.tourboardPegastLoaded) return;
   document.documentElement.dataset.tourboardPegastLoaded = "1";
 
   const BUTTON_CLASS = "tsp-add-button tsp-pegast-button";
-  const norm = (value) =>
-    String(value || "")
-      .replace(/[\u00a0\u202f]/g, " ")
-      .replace(/[ \t]+/g, " ")
-      .replace(/\s*\n\s*/g, "\n")
-      .trim();
-  const text = (el) => norm(el?.innerText || el?.textContent || "");
-  const visible = (el) => {
-    if (!el) return false;
-    const r = el.getBoundingClientRect(),
-      s = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
-  };
-  const currencyFromText = (s) =>
-    /₽|руб|\bRUB\b|р\./i.test(s) ? "RUB" : /€|\bEUR\b/i.test(s) ? "EUR" : /\$|\bUSD\b/i.test(s) ? "USD" : "";
   function dateValue(s) {
     const m = norm(s).match(/(\d{1,2})[.\/](\d{1,2})(?:[.\/](\d{4}))?/);
     if (!m) return "";

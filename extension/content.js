@@ -1,35 +1,10 @@
 (() => {
   "use strict";
-  function httpsImageUrl(raw, base = location.href) {
-    if (!raw) return "";
-    const value = String(raw).trim();
-    if (!value || /^(?:data:|blob:|javascript:)/i.test(value)) return "";
-    try {
-      const url = new URL(value, base);
-      if (!/^https?:$/i.test(url.protocol)) return "";
-      url.protocol = "https:";
-      return url.href;
-    } catch {
-      return "";
-    }
-  }
-  function currencyFromText(raw) {
-    const text = String(raw || "")
-      .replace(/[\u00a0\u202f]/g, " ")
-      .trim()
-      .toLowerCase();
-    if (/\brub\b|₽|руб(?:лей|ля|ль)?\.?|р\./i.test(text)) return "RUB";
-    if (/\busd\b|\$|доллар/i.test(text)) return "USD";
-    if (/\beur\b|€|евро/i.test(text)) return "EUR";
-    if (/\bkzt\b|₸|тенге/i.test(text)) return "KZT";
-    if (/\bbyn\b|бел(?:орус)?\.?\s*руб|\bbr\b/i.test(text)) return "BYN";
-    if (/\btry\b|₺|лир/i.test(text)) return "TRY";
-    if (/\baed\b|د\.إ|дирхам/i.test(text)) return "AED";
-    if (/\bgel\b|₾|лари/i.test(text)) return "GEL";
-    if (/\bamd\b|֏|драм/i.test(text)) return "AMD";
-    if (/\buah\b|₴|гривн/i.test(text)) return "UAH";
-    return "";
-  }
+  // Общие помощники из shared.js (подключается первым, см. manifest.json).
+  const { norm, visible, ageUnit: russianAge } = TourBoard.dom;
+  const textOf = TourBoard.dom.text;
+  const httpsImageUrl = TourBoard.dom.imageUrl;
+  const currencyFromText = TourBoard.currencyCode;
   function currencyFromNode(root, fallbackText = "") {
     if (root) {
       const nodes = [
@@ -50,11 +25,6 @@
       .map(([key, value]) => ({ key, value, index: Number((key.match(/^kids\[(\d+)\]$/i) || [])[1]) }))
       .filter((x) => Number.isInteger(x.index) && x.value !== "")
       .sort((a, b) => a.index - b.index);
-    const russianAge = (n) => {
-      const n10 = n % 10,
-        n100 = n % 100;
-      return n10 === 1 && n100 !== 11 ? "год" : n10 >= 2 && n10 <= 4 && !(n100 >= 12 && n100 <= 14) ? "года" : "лет";
-    };
     let childAges = ageEntries.map((x) => {
       const raw = String(x.value).trim();
       if (/^\d+$/.test(raw)) {
@@ -93,18 +63,6 @@
       guests = delfinGuestData(params),
       queryAdults = guests.adults,
       queryChildren = guests.children;
-    const norm = (s) =>
-      (s || "")
-        .replace(/\u00a0/g, " ")
-        .replace(/[ \t]+/g, " ")
-        .replace(/\s*\n\s*/g, "\n")
-        .trim();
-    const visible = (el) => {
-      if (!el) return false;
-      const r = el.getBoundingClientRect(),
-        s = getComputedStyle(el);
-      return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
-    };
     const priceFrom = (s) => {
       const m = norm(s).match(
         /(?:\d[\d\s\u00a0\u202f]*)(?:[.,]\d{1,2})?\s*(?:₽|руб(?:лей|ля|ль)?\.?|р\.|\$|€|₸|₺|₾|֏|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)/i
@@ -336,19 +294,6 @@
   function runAleanParser() {
     const BUTTON_CLASS = "tsp-add-button";
     const params = new URL(location.href).searchParams;
-    const norm = (s) =>
-      (s || "")
-        .replace(/\u00a0/g, " ")
-        .replace(/[ \t]+/g, " ")
-        .replace(/\s*\n\s*/g, "\n")
-        .trim();
-    const textOf = (el) => norm(el?.innerText || el?.textContent || "");
-    const visible = (el) => {
-      if (!el) return false;
-      const r = el.getBoundingClientRect(),
-        st = getComputedStyle(el);
-      return r.width > 0 && r.height > 0 && st.display !== "none" && st.visibility !== "hidden";
-    };
     const getOffer = (node) =>
       node?.closest(".resultProductRoomsExpanded-offer") ||
       node?.closest(".resultProductRoomsExpanded-offerBuyCost") ||
@@ -746,19 +691,6 @@
   function runBagtravelsParser() {
     const BUTTON_CLASS = "tsp-add-button";
     const params = new URL(location.href).searchParams;
-    const norm = (s) =>
-      String(s || "")
-        .replace(/\u00a0/g, " ")
-        .replace(/[ \t]+/g, " ")
-        .replace(/\s*\n\s*/g, "\n")
-        .trim();
-    const textOf = (el) => norm(el?.innerText || el?.textContent || "");
-    const visible = (el) => {
-      if (!el) return false;
-      const r = el.getBoundingClientRect(),
-        s = getComputedStyle(el);
-      return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
-    };
     const parseData = (el) => {
       try {
         return JSON.parse(el?.getAttribute("data-value") || "");
@@ -800,11 +732,6 @@
       const checkin = String(bookingData.checkinDt || dateValue("checkIn", "checkin", "checkinDt", "date") || "");
       const checkout = String(bookingData.checkOutDt || dateValue("checkOut", "checkout", "checkoutDt") || "");
       const nights = String(bookingData.nights || dateValue("nights", "night") || "");
-      const russianAge = (n) => {
-        const n10 = n % 10,
-          n100 = n % 100;
-        return n10 === 1 && n100 !== 11 ? "год" : n10 >= 2 && n10 <= 4 && !(n100 >= 12 && n100 <= 14) ? "года" : "лет";
-      };
       const formatAge = (raw) =>
         /^\d+$/.test(String(raw).trim())
           ? String(Number(raw)).trim() + " " + russianAge(Number(raw))
@@ -996,19 +923,6 @@
   function runMultitourParser() {
     const BUTTON_CLASS = "tsp-add-button tsp-multitour-button",
       API_SOURCE = "Мультитур";
-    const norm = (s) =>
-      String(s || "")
-        .replace(/\u00a0/g, " ")
-        .replace(/[ \t]+/g, " ")
-        .replace(/\s*\n\s*/g, "\n")
-        .trim();
-    const textOf = (el) => norm(el?.innerText || el?.textContent || "");
-    const visible = (el) => {
-      if (!el) return false;
-      const r = el.getBoundingClientRect(),
-        st = getComputedStyle(el);
-      return r.width > 0 && r.height > 0 && st.display !== "none" && st.visibility !== "hidden";
-    };
     const params = new URL(location.href).searchParams;
     const cleanPrice = (s) => {
       const raw = norm(s)
@@ -1275,19 +1189,6 @@
     "a[href*='/hotels/']",
     "a[href*='/hotel/']"
   ];
-  function visible(el) {
-    if (!el) return false;
-    const r = el.getBoundingClientRect(),
-      s = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
-  }
-  function norm(s) {
-    return (s || "")
-      .replace(/\u00a0/g, " ")
-      .replace(/[ \t]+/g, " ")
-      .replace(/\s*\n\s*/g, "\n")
-      .trim();
-  }
   function priceFrom(s) {
     const m = norm(s).match(
       /(?:\d[\d\s\u00a0\u202f]*)(?:[.,]\d{1,2})?\s*(?:₽|руб(?:лей|ля|ль)?\.?|р\.|\$|€|₸|₺|₾|֏|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)/i

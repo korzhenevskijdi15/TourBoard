@@ -18,14 +18,44 @@
   const ADD_TEXT = "＋ В подборку",
     IN_TEXT = "✓ В подборке";
 
+  // ---------- Помощники для разбора страниц (TourBoard.dom) ----------
+
+  // Текст без неразрывных пробелов и лишних пробелов, переводы строк сохраняются.
+  const norm = (value) =>
+    String(value ?? "")
+      .replace(/[\u00a0\u202f]/g, " ")
+      .replace(/[ \t]+/g, " ")
+      .replace(/\s*\n\s*/g, "\n")
+      .trim();
+  const text = (el) => norm(el?.innerText || el?.textContent || "");
+  const visible = (el) => {
+    if (!el) return false;
+    const r = el.getBoundingClientRect(),
+      s = getComputedStyle(el);
+    return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
+  };
+  // Абсолютный https-адрес картинки; data:, blob: и javascript: отбрасываются.
+  const imageUrl = (raw, base = location.href) => {
+    const value = String(raw ?? "").trim();
+    if (!value || /^(?:data:|blob:|javascript:)/i.test(value)) return "";
+    try {
+      const url = new URL(value, base);
+      if (!/^https?:$/i.test(url.protocol)) return "";
+      url.protocol = "https:";
+      return url.href;
+    } catch {
+      return "";
+    }
+  };
+
   // ---------- Единый формат предложения ----------
 
   const CURRENCY_RULES = [
-    ["RUB", /^rub$|₽|руб|^р\.?$|\bр\./i],
+    ["RUB", /^rub$|₽|руб|^р\.?$|(?:^|[\s\d])р\./i],
     ["USD", /^usd$|\$|доллар/i],
     ["EUR", /^eur$|€|евро/i],
     ["KZT", /^kzt$|₸|тенге/i],
-    ["BYN", /^byn$|бел(?:орус)?\.?\s*руб|^br$/i],
+    ["BYN", /^byn$|бел(?:орус)?\.?\s*руб|(?:^|[\s\d])br(?:\s|\.|$)/i],
     ["TRY", /^try$|₺|лир/i],
     ["AED", /^aed$|د\.إ|дирхам/i],
     ["GEL", /^gel$|₾|лари/i],
@@ -323,6 +353,7 @@
   } catch {}
 
   globalThis.TourBoard = {
+    dom: { norm, text, visible, imageUrl, ageUnit },
     normalizeOffer,
     normalizePrice,
     currencyCode,

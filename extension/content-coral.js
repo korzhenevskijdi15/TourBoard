@@ -1,49 +1,13 @@
 (() => {
   "use strict";
+  // Общие помощники из shared.js (подключается первым, см. manifest.json).
+  const { norm, text, visible, imageUrl } = TourBoard.dom;
+  const currency = TourBoard.currencyCode;
   if (!/(^|\.)coral\.ru$/i.test(location.hostname)) return;
   if (document.documentElement.dataset.tourboardCoralLoaded) return;
   document.documentElement.dataset.tourboardCoralLoaded = "1";
 
   const BUTTON = "tsp-add-button tsp-coral-button";
-  const norm = (v) =>
-    String(v || "")
-      .replace(/[\u00a0\u202f]/g, " ")
-      .replace(/[ \t]+/g, " ")
-      .replace(/\s*\n\s*/g, "\n")
-      .trim();
-  const text = (el) => norm(el?.innerText || el?.textContent || "");
-  const visible = (el) => {
-    if (!el) return false;
-    const r = el.getBoundingClientRect(),
-      s = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
-  };
-  const currency = (s) =>
-    /₽|руб|\brub\b|\bр\./i.test(s)
-      ? "RUB"
-      : /\$|\busd\b|доллар/i.test(s)
-        ? "USD"
-        : /€|\beur\b|евро/i.test(s)
-          ? "EUR"
-          : /₸|\bkzt\b|тенге/i.test(s)
-            ? "KZT"
-            : /₺|\btry\b|лир/i.test(s)
-              ? "TRY"
-              : /₾|\bgel\b|лари/i.test(s)
-                ? "GEL"
-                : /د\.إ|\baed\b|дирхам/i.test(s)
-                  ? "AED"
-                  : "";
-  const imageUrl = (raw) => {
-    try {
-      const u = new URL(raw, location.href);
-      if (!/^https?:$/.test(u.protocol)) return "";
-      u.protocol = "https:";
-      return u.href;
-    } catch {
-      return "";
-    }
-  };
   const months = {
     янв: 0,
     января: 0,
