@@ -384,19 +384,6 @@
         <small>© <span id="year"></span> TourBoard</small>
       </div>
     </footer>
-    <script>
-      (() => {
-        const y = document.getElementById("year");
-        if (y) y.textContent = new Date().getFullYear();
-        const b = document.querySelector(".menu-toggle"),
-          n = document.querySelector(".main-nav");
-        if (b && n)
-          b.addEventListener("click", () => {
-            const open = n.classList.toggle("open");
-            b.setAttribute("aria-expanded", String(open));
-            b.setAttribute("aria-label", open ? "Закрыть меню" : "Открыть меню");
-          });
-      })();
-    </script>
+    <script src="/legal-page.js"></script>
   </body>
 </html>

@@ -241,6 +241,7 @@ async function shootSite({ playwright, baseUrl, outDir, collections, creatorLogi
             "password-recovery": "/password-recovery",
             "create-password": "/create-password",
             setup: "/setup",
+            "setup-form": "/setup.html",
             booking: "/booking",
             "not-found": "/no-such-page"
           };

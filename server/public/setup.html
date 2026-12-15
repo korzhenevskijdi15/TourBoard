@@ -5,45 +5,12 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Первичная настройка — TourBoard</title>
     <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/auth-pages.css" />
     <style>
       .auth-wrap {
         max-width: 480px;
         margin: 7vh auto;
         padding: 0 18px;
-      }
-      .auth-card {
-        background: #fff;
-        border: 1px solid #e2e8f0;
-        border-radius: 22px;
-        padding: 30px;
-        box-shadow: 0 16px 45px rgba(16, 40, 59, 0.09);
-      }
-      .auth-card h1 {
-        margin: 0 0 8px;
-        color: #10283b;
-      }
-      .auth-card p {
-        color: #667789;
-        line-height: 1.5;
-      }
-      .auth-card label {
-        display: block;
-        margin: 16px 0;
-        font-weight: 600;
-      }
-      .auth-card input {
-        display: block;
-        width: 100%;
-        box-sizing: border-box;
-        margin-top: 7px;
-        padding: 12px;
-        border: 1px solid #cfd8e2;
-        border-radius: 10px;
-        font: inherit;
-      }
-      .auth-card button {
-        width: 100%;
-        margin-top: 12px;
       }
       .auth-error {
         color: #a32626;
@@ -62,10 +29,6 @@
         background: #10283b;
         border-radius: 12px;
         padding: 10px;
-      }
-      .auth-small {
-        font-size: 12px;
-        color: #738191;
       }
     </style>
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
@@ -98,32 +61,6 @@
         </form>
       </section>
     </main>
-    <script>
-      (async () => {
-        const s = await fetch("/api/auth/status").then((r) => r.json());
-        if (!s.setupRequired) {
-          location.replace("/login");
-          return;
-        }
-        document.getElementById("setupForm").addEventListener("submit", async (e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget),
-            error = document.getElementById("error");
-          error.textContent = "Создаём учётную запись…";
-          try {
-            const r = await fetch("/api/auth/setup", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name: f.get("name"), username: f.get("username"), password: f.get("password") })
-              }),
-              d = await r.json();
-            if (!r.ok) throw Error(d.error || "Не удалось создать администратора");
-            location.replace("/cabinet");
-          } catch (err) {
-            error.textContent = err.message;
-          }
-        });
-      })();
-    </script>
+    <script src="/setup.js"></script>
   </body>
 </html>
