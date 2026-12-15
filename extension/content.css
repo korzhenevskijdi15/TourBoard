@@ -1,26 +1,71 @@
 .tsp-add-button {
-  display: inline-flex !important; align-items: center; justify-content: center;
-  margin: 6px 0 6px 10px !important; padding: 8px 12px !important;
-  border: 1px solid #1769e0 !important; border-radius: 8px !important;
-  background: #fff !important; color: #1769e0 !important;
-  font: 600 13px/1.2 Arial, sans-serif !important; cursor: pointer !important;
-  box-shadow: 0 1px 3px rgba(20,50,90,.12) !important; position: relative !important;
-  z-index: 5 !important; white-space: nowrap !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  margin: 6px 0 6px 10px !important;
+  padding: 8px 12px !important;
+  border: 1px solid #1769e0 !important;
+  border-radius: 8px !important;
+  background: #fff !important;
+  color: #1769e0 !important;
+  font:
+    600 13px/1.2 Arial,
+    sans-serif !important;
+  cursor: pointer !important;
+  box-shadow: 0 1px 3px rgba(20, 50, 90, 0.12) !important;
+  position: relative !important;
+  z-index: 5 !important;
+  white-space: nowrap !important;
 }
-.tsp-add-button:hover { background: #eef5ff !important; }
-.tsp-add-button.is-added { color: #167a38 !important; border-color: #167a38 !important; background: #f0fff4 !important; }
+.tsp-add-button:hover {
+  background: #eef5ff !important;
+}
+.tsp-add-button.is-added {
+  color: #167a38 !important;
+  border-color: #167a38 !important;
+  background: #f0fff4 !important;
+}
 
-.tsp-add-button.tsp-error{background:#b42318!important;border-color:#b42318!important;color:#fff!important}
+.tsp-add-button.tsp-error {
+  background: #b42318 !important;
+  border-color: #b42318 !important;
+  color: #fff !important;
+}
 
 /* v0.18.21: Multitour offer action, kept next to the exact price/availability line */
-.tsp-multitour-button{display:inline-flex!important;vertical-align:middle!important;margin:2px 8px 2px 10px!important;padding:6px 10px!important;border-radius:6px!important;font-size:12px!important;line-height:1.2!important;white-space:nowrap!important}
+.tsp-multitour-button {
+  display: inline-flex !important;
+  vertical-align: middle !important;
+  margin: 2px 8px 2px 10px !important;
+  padding: 6px 10px !important;
+  border-radius: 6px !important;
+  font-size: 12px !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+}
 
 /* Ostrovok: place the action directly below each booking button. */
-.tsp-ostrovok-button { display:flex!important; width:100%!important; box-sizing:border-box!important; justify-content:center!important; margin:8px 0 0!important; }
+.tsp-ostrovok-button {
+  display: flex !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  justify-content: center !important;
+  margin: 8px 0 0 !important;
+}
 
 /* Anex Tour: place the action immediately to the left of the selected offer price. */
-.tsp-anextour-button { display:inline-flex!important; vertical-align:middle!important; margin:6px 8px 6px 0!important; padding:8px 10px!important; }
-.tsp-anextour-button { flex:0 0 auto!important; align-self:center!important; min-width:148px!important; box-sizing:border-box!important; }
+.tsp-anextour-button {
+  display: inline-flex !important;
+  vertical-align: middle !important;
+  margin: 6px 8px 6px 0 !important;
+  padding: 8px 10px !important;
+}
+.tsp-anextour-button {
+  flex: 0 0 auto !important;
+  align-self: center !important;
+  min-width: 148px !important;
+  box-sizing: border-box !important;
+}
 
 /* TUI Online: keep the collection action to the left of the price with a clear gap. */
 .tsp-tuionline-button {
@@ -31,7 +76,6 @@
   min-width: 0 !important;
 }
 
-
 /* Coral Travel: a full-width action directly below each room's “Выбрать номер” button. */
 .tsp-coral-button {
   display: flex !important;
@@ -41,4 +85,11 @@
   margin: 8px 0 4px !important;
   padding: 9px 12px !important;
 }
-.tsp-pegast-button{display:flex!important;width:100%!important;box-sizing:border-box!important;justify-content:center!important;margin:0 0 8px!important;padding:8px 10px!important;}
+.tsp-pegast-button {
+  display: flex !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  justify-content: center !important;
+  margin: 0 0 8px !important;
+  padding: 8px 10px !important;
+}

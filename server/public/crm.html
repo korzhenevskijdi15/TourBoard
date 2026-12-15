@@ -1,19 +1,267 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f5f3fa"><title>CRM — TourBoard</title><link rel="stylesheet" href="/crm.css?v=12"><script defer src="/crm.js?v=19"></script></head>
-<body><header class="tbh"><a class="tbh-brand" href="/cabinet"><img src="/logo/tourboard-logo.png" alt="TourBoard" class="tbh-logo"><p>Личный кабинет</p></a>
-<nav id="nav" class="mainnav tbh-tabs" aria-label="Основные разделы"><button type="button" data-view="today">Сегодня</button><button type="button" data-view="deals">Сделки</button><a href="/cabinet#collectionsPanel">Мои подборки</a><button type="button" data-view="clients">Клиенты</button><a href="/cabinet#managersPanel" data-admin-only hidden>Менеджеры</a><a href="/cabinet#tariffPanel" data-admin-only hidden>Мой тариф</a><a href="/cabinet#settingsPanel" id="cabinetSettingsLink">Настройки</a></nav><script>(function(){var n=document.getElementById('nav'),k='tbNav:crm';if(!n)return;try{var s=JSON.parse(localStorage.getItem(k)||'null');if(s&&s.length===n.children.length)for(var i=0;i<s.length;i++){var c=n.children[i];c.hidden=!s[i];if(s[i])c.style.display=''}}catch(e){}addEventListener('pagehide',function(){try{localStorage.setItem(k,JSON.stringify([].map.call(n.children,function(c){return !c.hidden&&c.style.display!=='none'})))}catch(e){}})})()</script><div class="tbh-user"><span class="tbh-badge"><span id="userRole"></span><strong id="userName"></strong></span><script>(function(){var b=document.querySelector('.tbh-badge'),k='tbNav:badge-crm';if(!b)return;try{var v=localStorage.getItem(k);if(v&&!b.textContent.trim())b.innerHTML=v}catch(e){}addEventListener('pagehide',function(){try{localStorage.setItem(k,b.innerHTML)}catch(e){}})})()</script><span class="bell-wrap"><button type="button" class="tbh-bell" id="crmBell" aria-label="Уведомления" title="Уведомления"><span id="crmBellCount" class="tbh-bell-count" hidden></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></button><div id="crmBellMenu" class="bell-menu panel" hidden></div></span><button type="button" class="tbh-logout" id="logoutButton">Выйти</button></div></header>
-<nav class="subnav" aria-label="Разделы CRM"><button type="button" data-view="tasks">Задачи</button><button type="button" data-view="inbox">Входящие<span class="count-badge" id="inboxCount" hidden></span></button><button type="button" data-view="reports">Отчёты</button></nav>
-<main class="wrap"><div id="readonlyBanner" class="notice readonly" hidden>CRM работает в режиме только чтения: на текущем тарифе можно просматривать данные, но не изменять их.</div><div id="notice" class="notice" hidden></div>
-<section id="todayView" class="view"><div class="pagehead"><h1 id="todayTitle">Сегодня</h1><button class="primary" data-action="new-deal">＋ Новая заявка</button></div><div id="draftsPanel" class="panel drafts-panel" hidden></div><div class="columns today-columns"><article class="panel"><div class="panelhead"><h2>Мои задачи</h2><button class="quiet" data-view="tasks">Все задачи →</button></div><div id="todayTasks" class="tasklist">Загружаем задачи…</div></article><article class="panel"><div class="panelhead"><h2>Сигналы по подборкам</h2></div><div id="todaySignals" class="signal-list">Загружаем сигналы…</div></article></div><div class="columns today-columns today-secondary"><article class="panel"><div class="panelhead"><h2>Ближайшие оплаты туристов</h2></div><div id="todayPayments" class="compact-list"></div></article><article class="panel"><div class="panelhead"><h2>Скоро вылет</h2></div><div id="todayDepartures" class="compact-list"></div></article></div></section>
-<section id="dealsView" class="view" hidden><div class="pagehead"><div><h1>Сделки</h1><p class="muted" id="dealSummary">Загружаем…</p></div><button class="primary" data-action="new-deal">＋ Новая заявка</button></div>
-<button type="button" class="secondary filters-toggle" id="dealFiltersToggle" aria-expanded="false" aria-controls="dealFilters">Фильтры</button><form id="dealFilters" class="deal-filters"><label id="managerFilterLabel" hidden>Менеджер<select name="manager"><option value="">Все менеджеры</option><option value="none">Без ответственного</option></select></label><label>Этап<select name="stage"><option value="">Все активные</option></select></label><label>Вылет с<input type="date" name="departureFrom"></label><label>по<input type="date" name="departureTo"></label><label>Направление<input type="search" name="destination" placeholder="Например, ОАЭ"></label><label>Источник<select name="source"><option value="">Все источники</option></select></label><div class="view-toggle" role="group" aria-label="Вид"><button type="button" data-deal-mode="kanban" class="active">Канбан</button><button type="button" data-deal-mode="table">Таблица</button></div><button type="reset" class="quiet">Сбросить</button></form>
-<div id="kanban" class="kanban"></div><div id="dealTable" class="deal-table-wrap" hidden></div></section>
-<section id="clientsView" class="view" hidden><div class="pagehead"><div><p class="eyebrow">КЛИЕНТСКАЯ БАЗА</p><h1>Клиенты</h1><p class="muted">Контакты, предпочтения и история обращений</p></div><button class="primary" id="newClient">＋ Новый клиент</button></div><div id="clientCreateSlot"></div><div id="clientDetailSlot"></div><div class="panel"><input id="clientSearch" class="search" type="search" placeholder="Поиск по имени, телефону или Email"><div id="clientsList" class="client-list">Загружаем клиентов…</div></div></section>
-<section id="tasksView" class="view" hidden><div class="pagehead"><div><p class="eyebrow">ПЛАНИРОВАНИЕ</p><h1>Задачи</h1><p class="muted">Контроль следующих действий по клиентам и сделкам</p></div></div><div class="panel"><div id="tasksList" class="tasklist">Загружаем задачи…</div></div></section>
-<section id="inboxView" class="view" hidden><div class="pagehead"><div><p class="eyebrow">ОБРАБОТКА ОБРАЩЕНИЙ</p><h1>Входящие заявки</h1></div></div><div class="panel"><div id="inboxList">Загружаем входящие…</div></div></section>
-<section id="reportsView" class="view" hidden><div class="pagehead"><div><p class="eyebrow">АНАЛИТИКА</p><h1>Отчёты</h1></div></div><div class="panel" id="reports">Загружаем отчёты…</div></section>
-<section id="settingsView" class="view" hidden><div class="pagehead"><div><p class="eyebrow">УПРАВЛЕНИЕ CRM</p><h1>Настройки</h1><p class="muted">Права менеджеров, сигналы и причины отказов</p></div></div><div class="panel" id="settingsPanel">Загружаем настройки…</div></section>
-<section id="detailView" class="view" hidden><button class="quiet back" data-view="deals">← Все сделки</button><div id="dealDetail"></div></section>
-</main>
-<dialog id="dealDialog"><form id="dealForm" method="dialog"><div class="dialoghead"><div><p class="eyebrow">НОВАЯ СДЕЛКА</p><h2>Новая заявка</h2></div><button type="button" class="close" data-action="close-dialog">×</button></div><label>Клиент<select name="clientId" id="dealClient" required><option value="">Выберите клиента</option></select></label><div id="newClientFields" class="new-client-fields" hidden><label>Имя клиента<input name="newClientName" maxlength="150" autocomplete="off"></label><div class="formrow"><label>Телефон<input name="newClientPhone" maxlength="80" autocomplete="off"></label><label>Email<input name="newClientEmail" type="email" maxlength="150" autocomplete="off"></label></div></div><div id="dealDupHint"></div><label>Направление<input name="destination" placeholder="Например, Таиланд"></label><div class="formrow"><label>Дата начала/вылета<input name="dateFrom" type="date"></label><label>Возвращение<input name="dateTo" type="date"></label></div><div class="formrow"><label>Взрослые<input name="adults" type="number" min="0" value="2"></label><label>Дети<input name="children" type="number" min="0" value="0"></label></div><label>Бюджет, ₽<input name="budget" type="number" min="0" step="1" placeholder="300000"></label><p class="muted small">Черновик сохраняется автоматически, его можно продолжить позже, в том числе с другого устройства.</p><div class="dialogactions"><button type="button" class="secondary" data-action="close-dialog">Отмена</button><button class="primary" type="submit">Создать заявку</button></div><p id="dealFormError" class="error"></p></form></dialog>
-</body></html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#f5f3fa" />
+    <title>CRM — TourBoard</title>
+    <link rel="stylesheet" href="/crm.css?v=12" />
+    <script defer src="/crm.js?v=19"></script>
+  </head>
+  <body>
+    <header class="tbh">
+      <a class="tbh-brand" href="/cabinet"
+        ><img src="/logo/tourboard-logo.png" alt="TourBoard" class="tbh-logo" />
+        <p>Личный кабинет</p></a
+      >
+      <nav id="nav" class="mainnav tbh-tabs" aria-label="Основные разделы">
+        <button type="button" data-view="today">Сегодня</button><button type="button" data-view="deals">Сделки</button
+        ><a href="/cabinet#collectionsPanel">Мои подборки</a><button type="button" data-view="clients">Клиенты</button
+        ><a href="/cabinet#managersPanel" data-admin-only hidden>Менеджеры</a
+        ><a href="/cabinet#tariffPanel" data-admin-only hidden>Мой тариф</a
+        ><a href="/cabinet#settingsPanel" id="cabinetSettingsLink">Настройки</a>
+      </nav>
+      <script>
+        (function () {
+          var n = document.getElementById("nav"),
+            k = "tbNav:crm";
+          if (!n) return;
+          try {
+            var s = JSON.parse(localStorage.getItem(k) || "null");
+            if (s && s.length === n.children.length)
+              for (var i = 0; i < s.length; i++) {
+                var c = n.children[i];
+                c.hidden = !s[i];
+                if (s[i]) c.style.display = "";
+              }
+          } catch (e) {}
+          addEventListener("pagehide", function () {
+            try {
+              localStorage.setItem(
+                k,
+                JSON.stringify(
+                  [].map.call(n.children, function (c) {
+                    return !c.hidden && c.style.display !== "none";
+                  })
+                )
+              );
+            } catch (e) {}
+          });
+        })();
+      </script>
+      <div class="tbh-user">
+        <span class="tbh-badge"><span id="userRole"></span><strong id="userName"></strong></span>
+        <script>
+          (function () {
+            var b = document.querySelector(".tbh-badge"),
+              k = "tbNav:badge-crm";
+            if (!b) return;
+            try {
+              var v = localStorage.getItem(k);
+              if (v && !b.textContent.trim()) b.innerHTML = v;
+            } catch (e) {}
+            addEventListener("pagehide", function () {
+              try {
+                localStorage.setItem(k, b.innerHTML);
+              } catch (e) {}
+            });
+          })();
+        </script>
+        <span class="bell-wrap"
+          ><button type="button" class="tbh-bell" id="crmBell" aria-label="Уведомления" title="Уведомления">
+            <span id="crmBellCount" class="tbh-bell-count" hidden></span
+            ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
+            </svg>
+          </button>
+          <div id="crmBellMenu" class="bell-menu panel" hidden></div></span
+        ><button type="button" class="tbh-logout" id="logoutButton">Выйти</button>
+      </div>
+    </header>
+    <nav class="subnav" aria-label="Разделы CRM">
+      <button type="button" data-view="tasks">Задачи</button
+      ><button type="button" data-view="inbox">Входящие<span class="count-badge" id="inboxCount" hidden></span></button
+      ><button type="button" data-view="reports">Отчёты</button>
+    </nav>
+    <main class="wrap">
+      <div id="readonlyBanner" class="notice readonly" hidden>
+        CRM работает в режиме только чтения: на текущем тарифе можно просматривать данные, но не изменять их.
+      </div>
+      <div id="notice" class="notice" hidden></div>
+      <section id="todayView" class="view">
+        <div class="pagehead">
+          <h1 id="todayTitle">Сегодня</h1>
+          <button class="primary" data-action="new-deal">＋ Новая заявка</button>
+        </div>
+        <div id="draftsPanel" class="panel drafts-panel" hidden></div>
+        <div class="columns today-columns">
+          <article class="panel">
+            <div class="panelhead">
+              <h2>Мои задачи</h2>
+              <button class="quiet" data-view="tasks">Все задачи →</button>
+            </div>
+            <div id="todayTasks" class="tasklist">Загружаем задачи…</div>
+          </article>
+          <article class="panel">
+            <div class="panelhead"><h2>Сигналы по подборкам</h2></div>
+            <div id="todaySignals" class="signal-list">Загружаем сигналы…</div>
+          </article>
+        </div>
+        <div class="columns today-columns today-secondary">
+          <article class="panel">
+            <div class="panelhead"><h2>Ближайшие оплаты туристов</h2></div>
+            <div id="todayPayments" class="compact-list"></div>
+          </article>
+          <article class="panel">
+            <div class="panelhead"><h2>Скоро вылет</h2></div>
+            <div id="todayDepartures" class="compact-list"></div>
+          </article>
+        </div>
+      </section>
+      <section id="dealsView" class="view" hidden>
+        <div class="pagehead">
+          <div>
+            <h1>Сделки</h1>
+            <p class="muted" id="dealSummary">Загружаем…</p>
+          </div>
+          <button class="primary" data-action="new-deal">＋ Новая заявка</button>
+        </div>
+        <button
+          type="button"
+          class="secondary filters-toggle"
+          id="dealFiltersToggle"
+          aria-expanded="false"
+          aria-controls="dealFilters"
+        >
+          Фильтры
+        </button>
+        <form id="dealFilters" class="deal-filters">
+          <label id="managerFilterLabel" hidden
+            >Менеджер<select name="manager">
+              <option value="">Все менеджеры</option>
+              <option value="none">Без ответственного</option>
+            </select></label
+          ><label
+            >Этап<select name="stage">
+              <option value="">Все активные</option>
+            </select></label
+          ><label>Вылет с<input type="date" name="departureFrom" /></label
+          ><label>по<input type="date" name="departureTo" /></label
+          ><label>Направление<input type="search" name="destination" placeholder="Например, ОАЭ" /></label
+          ><label
+            >Источник<select name="source">
+              <option value="">Все источники</option>
+            </select></label
+          >
+          <div class="view-toggle" role="group" aria-label="Вид">
+            <button type="button" data-deal-mode="kanban" class="active">Канбан</button
+            ><button type="button" data-deal-mode="table">Таблица</button>
+          </div>
+          <button type="reset" class="quiet">Сбросить</button>
+        </form>
+        <div id="kanban" class="kanban"></div>
+        <div id="dealTable" class="deal-table-wrap" hidden></div>
+      </section>
+      <section id="clientsView" class="view" hidden>
+        <div class="pagehead">
+          <div>
+            <p class="eyebrow">КЛИЕНТСКАЯ БАЗА</p>
+            <h1>Клиенты</h1>
+            <p class="muted">Контакты, предпочтения и история обращений</p>
+          </div>
+          <button class="primary" id="newClient">＋ Новый клиент</button>
+        </div>
+        <div id="clientCreateSlot"></div>
+        <div id="clientDetailSlot"></div>
+        <div class="panel">
+          <input id="clientSearch" class="search" type="search" placeholder="Поиск по имени, телефону или Email" />
+          <div id="clientsList" class="client-list">Загружаем клиентов…</div>
+        </div>
+      </section>
+      <section id="tasksView" class="view" hidden>
+        <div class="pagehead">
+          <div>
+            <p class="eyebrow">ПЛАНИРОВАНИЕ</p>
+            <h1>Задачи</h1>
+            <p class="muted">Контроль следующих действий по клиентам и сделкам</p>
+          </div>
+        </div>
+        <div class="panel"><div id="tasksList" class="tasklist">Загружаем задачи…</div></div>
+      </section>
+      <section id="inboxView" class="view" hidden>
+        <div class="pagehead">
+          <div>
+            <p class="eyebrow">ОБРАБОТКА ОБРАЩЕНИЙ</p>
+            <h1>Входящие заявки</h1>
+          </div>
+        </div>
+        <div class="panel"><div id="inboxList">Загружаем входящие…</div></div>
+      </section>
+      <section id="reportsView" class="view" hidden>
+        <div class="pagehead">
+          <div>
+            <p class="eyebrow">АНАЛИТИКА</p>
+            <h1>Отчёты</h1>
+          </div>
+        </div>
+        <div class="panel" id="reports">Загружаем отчёты…</div>
+      </section>
+      <section id="settingsView" class="view" hidden>
+        <div class="pagehead">
+          <div>
+            <p class="eyebrow">УПРАВЛЕНИЕ CRM</p>
+            <h1>Настройки</h1>
+            <p class="muted">Права менеджеров, сигналы и причины отказов</p>
+          </div>
+        </div>
+        <div class="panel" id="settingsPanel">Загружаем настройки…</div>
+      </section>
+      <section id="detailView" class="view" hidden>
+        <button class="quiet back" data-view="deals">← Все сделки</button>
+        <div id="dealDetail"></div>
+      </section>
+    </main>
+    <dialog id="dealDialog">
+      <form id="dealForm" method="dialog">
+        <div class="dialoghead">
+          <div>
+            <p class="eyebrow">НОВАЯ СДЕЛКА</p>
+            <h2>Новая заявка</h2>
+          </div>
+          <button type="button" class="close" data-action="close-dialog">×</button>
+        </div>
+        <label
+          >Клиент<select name="clientId" id="dealClient" required>
+            <option value="">Выберите клиента</option>
+          </select></label
+        >
+        <div id="newClientFields" class="new-client-fields" hidden>
+          <label>Имя клиента<input name="newClientName" maxlength="150" autocomplete="off" /></label>
+          <div class="formrow">
+            <label>Телефон<input name="newClientPhone" maxlength="80" autocomplete="off" /></label
+            ><label>Email<input name="newClientEmail" type="email" maxlength="150" autocomplete="off" /></label>
+          </div>
+        </div>
+        <div id="dealDupHint"></div>
+        <label>Направление<input name="destination" placeholder="Например, Таиланд" /></label>
+        <div class="formrow">
+          <label>Дата начала/вылета<input name="dateFrom" type="date" /></label
+          ><label>Возвращение<input name="dateTo" type="date" /></label>
+        </div>
+        <div class="formrow">
+          <label>Взрослые<input name="adults" type="number" min="0" value="2" /></label
+          ><label>Дети<input name="children" type="number" min="0" value="0" /></label>
+        </div>
+        <label>Бюджет, ₽<input name="budget" type="number" min="0" step="1" placeholder="300000" /></label>
+        <p class="muted small">
+          Черновик сохраняется автоматически, его можно продолжить позже, в том числе с другого устройства.
+        </p>
+        <div class="dialogactions">
+          <button type="button" class="secondary" data-action="close-dialog">Отмена</button
+          ><button class="primary" type="submit">Создать заявку</button>
+        </div>
+        <p id="dealFormError" class="error"></p>
+      </form>
+    </dialog>
+  </body>
+</html>

@@ -1,191 +1,1104 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TourBoard — кабинет</title><link rel="stylesheet" href="/style.css?v=0.14.3"><link rel="stylesheet" href="/expressive-cabinet.css?v=1.0.6"><link rel="stylesheet" href="/vps-monitor.css?v=1.0.1"> <link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"></head><body class="cabinet-expressive">
-<header><div class="cabinet-header-copy cabinet-brand"><img src="/logo/tourboard-logo.png" alt="TourBoard" class="cabinet-brand-logo"><p>Личный кабинет</p></div><nav class="cabinet-tabs header-tabs" id="cabinetTabs" aria-label="Основные разделы"><a class="cabinet-tab" href="/crm#today" id="crmTodayTab" hidden style="display:none;text-decoration:none">Сегодня</a><a class="cabinet-tab" href="/crm#deals" id="crmDealsTab" hidden style="display:none;text-decoration:none">Сделки</a><button type="button" class="cabinet-tab active" data-tab="collectionsPanel" id="collectionsTab">Мои подборки</button><button type="button" class="cabinet-tab" data-tab="clientsPanel" id="clientsTab" hidden>Клиенты</button><button type="button" class="cabinet-tab" data-tab="managersPanel" id="managersTab" hidden>Менеджеры</button><button type="button" class="cabinet-tab" data-tab="tariffPanel" id="adminTariffTab" hidden>Мой тариф</button><button type="button" class="cabinet-tab" data-tab="settingsPanel" id="adminSettingsTab" hidden>Настройки</button><button type="button" class="cabinet-tab" data-tab="managerSettings" id="managerSettingsTab"><span>Персональные<br>настройки</span></button><button type="button" class="cabinet-tab" data-tab="organizationSettings" id="organizationTab"><span>Настройки<br>организации</span></button><button type="button" class="cabinet-tab" data-tab="organizationsPanel" id="organizationsTab" hidden>Организации</button><button type="button" class="cabinet-tab" data-tab="creatorOrdersPanel" id="creatorOrdersTab" hidden>Заказы</button><button type="button" class="cabinet-tab" data-tab="tariffsPanel" id="tariffsTab" hidden>Тарифы</button><button type="button" class="cabinet-tab" data-tab="creatorEventsPanel" id="creatorEventsTab" hidden>Журнал событий</button><button type="button" class="cabinet-tab" data-tab="databaseControlPanel" id="databaseControlTab" hidden style="display:none">Контроль VPS</button><button type="button" class="cabinet-tab" data-tab="userCreationPanel" id="userCreationTab" hidden>Создание пользователей</button></nav><script>(function(){var n=document.getElementById('cabinetTabs'),k='tbNav:cabinet';if(!n)return;try{var s=JSON.parse(localStorage.getItem(k)||'null');if(s&&s.length===n.children.length)for(var i=0;i<s.length;i++){var c=n.children[i];c.hidden=!s[i];if(s[i])c.style.display=''}}catch(e){}addEventListener('pagehide',function(){try{localStorage.setItem(k,JSON.stringify([].map.call(n.children,function(c){return !c.hidden&&c.style.display!=='none'})))}catch(e){}})})()</script><div class="cabinet-user-area"><span id="currentUserBadge"></span><script>(function(){var b=document.querySelector('#currentUserBadge'),k='tbNav:badge-cabinet';if(!b)return;try{var v=localStorage.getItem(k);if(v&&!b.textContent.trim())b.innerHTML=v}catch(e){}addEventListener('pagehide',function(){try{localStorage.setItem(k,b.innerHTML)}catch(e){}})})()</script><button type="button" id="notificationsBell" class="notifications-bell" aria-label="Уведомления" title="Уведомления"><span id="notificationsBellCount" class="notifications-bell-count" hidden></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></button><button type="button" id="logoutButton" class="secondary">Выйти</button></div><a id="backToCabinet" class="secondary edit-back" href="/cabinet" hidden>← К подборкам</a></header>
-<main><section class="subscription-access-notice" id="subscriptionAccessNotice" hidden role="status" aria-live="polite"></section><section class="subscription-access-notice organization-notifications" id="organizationNotificationsNotice" hidden aria-live="polite"></section><section class="hero"><p>Создавайте подборки, редактируйте предложения и проверяйте клиентскую страницу перед отправкой.</p></section>
-<section class="panel" id="tariffPanel" hidden><section class="subscription-access-notice" id="organizationSubscriptionInfo" hidden aria-live="polite"></section><div id="orgUserUsage" class="organization-user-usage" aria-live="polite"></div>
-<div class="organization-tariff-switcher" id="organizationTariffSwitcher">
- <div class="toolbar"><div><h3>Сменить тариф</h3><p class="settings-hint">Выберите подходящий тариф. После выбора будет создан заказ; онлайн-оплата пока не подключена.</p></div></div>
- <div id="tariffSwitchOptions" class="tariff-switch-options" aria-live="polite"><p class="settings-hint">Загрузка доступных тарифов…</p></div>
- <p class="settings-hint" id="tariffSwitchCurrent"></p>
- <div class="actions"><button type="button" id="createTariffChangeOrder" disabled>Создать заказ</button></div>
- <div class="result" id="tariffSwitchResult" aria-live="polite"></div>
- <div id="tariffSwitchPending" class="tariff-switch-pending" hidden></div>
-</div>
-<div class="organization-auto-renewal">
-<div class="toolbar"><div><h3>Автопродление тарифа</h3><p class="settings-hint">По вашему согласию будет подготовлен повторный заказ на тот же период по актуальной цене тарифа. Реальные списания пока не подключены.</p></div></div>
-<div class="field-grid settings-grid"><label>Период продления<select id="autoRenewPeriod"><option value="1">1 месяц</option><option value="3">3 месяца</option><option value="6">6 месяцев</option><option value="12">12 месяцев</option></select></label><div><span class="settings-hint">Стоимость следующего продления</span><strong id="autoRenewPrice">—</strong></div><div><span class="settings-hint">Следующая дата продления</span><strong id="autoRenewDate">—</strong></div></div>
-<p class="settings-hint" id="autoRenewStatus" aria-live="polite">Загрузка настроек…</p>
-<label class="checkbox-setting"><input type="checkbox" id="autoRenewConsent">Я согласен на автоматическое продление выбранного периода по актуальной цене тарифа. Об изменении стоимости меня уведомят до списания.</label>
-<div class="actions"><button type="button" id="saveAutoRenew">Включить автопродление</button><button type="button" class="secondary" id="disableAutoRenew" hidden>Отключить автопродление</button></div><div class="result" id="autoRenewResult" aria-live="polite"></div>
-</div></section>
-<section class="panel manager-settings" id="managerSettings" hidden><details class="admin-personal-settings"><summary>Персональные настройки</summary><div class="toolbar"><div><h3>Персональные настройки</h3><p class="settings-hint">Контакты будут отображаться на клиентских страницах всех подборок.</p></div></div>
-<form id="settingsForm">
-<div class="field-grid settings-grid">
-<label>Имя менеджера<input id="managerName" name="name" maxlength="150" required placeholder="Имя и фамилия"></label>
-<label class="welcome-text-field">Приветственный текст<textarea id="managerWelcomeText" name="welcomeText" rows="3" maxlength="2000" placeholder="Введите приветственный текст для подборок"></textarea><small class="settings-hint">Если оставить пустым, будет использоваться текст организации.</small></label>
-<label>Телефон<input id="managerPhone" name="phone" type="tel" maxlength="80" placeholder="+7 …"></label>
-<label>Email<input id="managerEmail" name="email" type="email" maxlength="150" placeholder="manager@example.ru"></label>
-<label class="manager-social-field">Telegram — ссылка<input id="managerTelegram" name="telegram" type="url" placeholder="https://t.me/username"></label>
-<label class="manager-social-field">WhatsApp — ссылка<input id="managerWhatsapp" name="whatsapp" type="url" placeholder="https://wa.me/…"></label>
-<label class="manager-social-field">MAX — ссылка<input id="managerMax" name="max" type="url" placeholder="https://max.ru/…"></label>
-<label class="manager-social-field">VK — ссылка<input id="managerVk" name="vk" type="url" placeholder="https://vk.com/…"></label>
-</div>
-<div class="manager-photo-settings">
- <label for="managerPhotoFile">Фото менеджера</label>
- <div class="manager-photo-controls"><input id="managerPhotoFile" type="file" accept="image/*"><button type="button" class="secondary" id="removeManagerPhoto" hidden>Удалить фото</button></div>
- <div class="manager-photo-preview" id="managerPhotoPreview" hidden><img id="managerPhotoPreviewImg" alt="Фото менеджера"><span>Фото будет отображаться в клиентской подборке</span></div>
- <small class="settings-hint">Изображение автоматически уменьшается перед сохранением.</small>
-</div>
-<div class="actions"><button type="submit" id="saveSettings">Сохранить настройки</button></div><div id="settingsResult" class="result" aria-live="polite"></div>
-</form>
-<div class="account-password-settings" id="passwordChangeSettings" hidden>
- <div class="toolbar"><div><h4>Изменение пароля</h4><p class="settings-hint">Для безопасности подтвердите текущий пароль. Новый пароль нужно ввести дважды.</p></div></div>
- <form id="passwordChangeForm"><div class="field-grid settings-grid">
-  <label>Текущий пароль<input name="currentPassword" type="password" required autocomplete="current-password"></label>
-  <label>Новый пароль<input name="newPassword" type="password" required minlength="10" maxlength="200" autocomplete="new-password" placeholder="Не менее 10 символов"></label>
-  <label>Повторите новый пароль<input name="confirmPassword" type="password" required minlength="10" maxlength="200" autocomplete="new-password" placeholder="Введите новый пароль ещё раз"></label>
- </div><div class="actions"><button type="submit">Изменить пароль</button></div><div id="passwordChangeResult" class="result" aria-live="polite"></div></form>
-</div>
-<div class="creator-account-settings" id="creatorAccountSettings" hidden>
- <div class="toolbar"><div><h4>Учётная запись Создателя</h4><p class="settings-hint">Можно изменить логин и пароль. Для подтверждения изменений введите текущий пароль.</p></div></div>
- <form id="creatorAccountForm"><div class="field-grid settings-grid">
-  <label>Логин<input id="creatorAccountUsername" name="username" type="text" required maxlength="120" value="korzhenevskij.d.i15@gmail.com"></label>
-  <label>Текущий пароль<input name="currentPassword" type="password" required autocomplete="current-password"></label>
-  <label>Новый пароль<input name="newPassword" type="password" minlength="10" autocomplete="new-password" placeholder="Оставьте пустым, чтобы не менять"></label>
- </div><div class="actions"><button type="submit">Изменить логин / пароль</button></div><div id="creatorAccountResult" class="result" aria-live="polite"></div></form>
- <div class="toolbar"><div><h4>Уведомления по организациям</h4><p class="settings-hint">Уведомления отправляются на указанный email. Критические события отправляются всегда.</p></div></div>
- <form id="creatorNotificationSettingsForm">
-  <div class="field-grid settings-grid">
-   <label>Email для уведомлений<input id="creatorNotificationEmail" name="email" type="email" required maxlength="150" placeholder="you@example.com"></label>
-   <label class="checkbox-setting"><input id="creatorNotifyPaidPeriodEnded" type="checkbox" checked>Окончание оплаченного периода</label>
-   <label class="checkbox-setting"><input id="creatorNotifyPaymentFailed" type="checkbox" checked>Неудачная оплата</label>
-   <label class="checkbox-setting"><input id="creatorNotifyNewOrganization" type="checkbox" checked>Создание новой организации / тестового доступа</label>
-   <label class="checkbox-setting"><input id="creatorNotifyNewOrder" type="checkbox" checked>Создание нового заказа</label>
-   <label class="checkbox-setting"><input id="creatorNotifyPaymentReceived" type="checkbox" checked>Успешная оплата заказа</label>
-  </div>
-  <p class="settings-hint">Всегда отправляются: переход в статус «Доступ приостановлен», досрочное прекращение доступа, восстановление доступа и удаление организации.</p>
-  <div class="actions"><button type="submit">Сохранить настройки уведомлений</button></div>
-  <div id="creatorNotificationSettingsResult" class="result" aria-live="polite"></div>
- </form>
-</div></details></section>
-<section class="panel manager-settings" id="organizationSettings" hidden><details class="admin-personal-settings settings-collapsible" id="organizationDetails"><summary>Настройки организации</summary><div class="toolbar"><div><h3>Настройки организации</h3><p class="settings-hint">Эти данные будут отображаться на клиентских страницах подборок.</p></div></div>
-<form id="orgSettingsForm"><div class="field-grid settings-grid">
-<label>Название компании<input id="orgName" maxlength="180" placeholder="Название организации"></label>
-<label>Часовой пояс организации<input id="orgTimeZone" list="organizationTimeZones" maxlength="100" placeholder="Europe/Moscow"><datalist id="organizationTimeZones"><option value="Europe/Kaliningrad"><option value="Europe/Moscow"><option value="Europe/Samara"><option value="Asia/Yekaterinburg"><option value="Asia/Omsk"><option value="Asia/Krasnoyarsk"><option value="Asia/Irkutsk"><option value="Asia/Yakutsk"><option value="Asia/Vladivostok"><option value="Asia/Magadan"><option value="Asia/Kamchatka"></datalist><small class="settings-hint">Укажите часовой пояс в формате IANA. По умолчанию — Europe/Moscow.</small></label>
-<label>URL логотипа<input id="orgLogo" type="url" placeholder="https://example.com/logo.png"></label>
-<label>Телефон<input id="orgPhone" type="tel" maxlength="100" placeholder="+7 …"></label>
-<div class="org-email-settings"><label for="orgEmail">Email организации</label><input id="orgEmail" type="email" maxlength="150" placeholder="info@example.ru"><label class="checkbox-setting org-bcc-setting"><input id="emailCollectionBcc" type="checkbox">Отправлять скрытые копии подборок на указанную почту</label><p class="org-email-note">Письма отправляются от имени TourBoard. Если клиент ответит на письмо, его ответ будет направлен на Email организации, указанный выше.</p></div>
-<label>Telegram<input id="orgTelegram" placeholder="https://t.me/username"></label>
-<label>WhatsApp<input id="orgWhatsapp" placeholder="https://wa.me/…"></label>
-<label>MAX<input id="orgMax" placeholder="https://max.ru/…"></label>
-<label>VK<input id="orgVk" placeholder="https://vk.com/…"></label>
-<label>Адрес офиса<input id="orgAddress" maxlength="300" placeholder="Город, улица, дом"></label>
-<label>Сайт<input id="orgWebsite" placeholder="https://example.ru"></label>
-<label class="welcome-text-field">Приветственный текст <span class="tooltip-icon" tabindex="0" role="img" aria-label="Приветственный текст, который указывается в подборках, под именем менеджера" title="Приветственный текст, который указывается в подборках, под именем менеджера">ⓘ</span><textarea id="orgWelcomeText" rows="3" maxlength="2000" placeholder="Введите приветственный текст организации"></textarea></label>
-<label class="checkbox-setting"><input id="allowManagerWelcomeText" type="checkbox">Разрешить менеджерам менять приветственный текст в своих подборках</label>
-<label class="checkbox-setting"><input id="allowManagerSocials" type="checkbox">Разрешить менеджерам указывать личные соц. сети</label>
-
-</div><div class="actions"><button type="submit">Сохранить настройки организации</button></div><div id="orgResult" class="result" aria-live="polite"></div></form></details></section>
-<section class="panel manager-settings" id="crmSettingsSection" hidden><details class="admin-personal-settings settings-collapsible" id="crmSettingsDetails"><summary>Настройки CRM</summary><div class="toolbar"><div><h3>Настройки CRM</h3><p class="settings-hint">Права менеджеров в CRM, сигнал о долге перед вылетом и причины отказа.</p></div></div><div id="crmSettingsMount"><p class="settings-hint">Загружаем настройки…</p></div></details></section>
-<section class="panel" id="clientsPanel" hidden><div class="toolbar"><div><h3>Клиенты</h3><p class="settings-hint">Клиенты вашей организации. Менеджеры и администратор видят общий список.</p></div><button type="button" id="createClientButton">+ Создать</button></div>
-<form id="clientCreateForm" class="client-create-form" hidden><div class="field-grid settings-grid"><label>Имя клиента<input name="name" maxlength="150" placeholder="Имя клиента"></label><label>Телефон<input name="phone" type="tel" maxlength="80" placeholder="+7 …"></label><label>Email<input name="email" type="email" maxlength="150" placeholder="client@example.ru"></label></div><div class="actions"><button type="submit">Сохранить клиента</button><button type="button" class="secondary" id="cancelClientCreate">Отмена</button></div><div id="clientCreateResult" class="result" aria-live="polite"></div></form>
-<label class="client-search-label">Поиск клиента<input id="clientSearch" type="search" placeholder="Имя, телефон или Email"></label><div id="clientList" class="collection-list">Загружаем клиентов…</div></section>
-<div class="client-edit-modal" id="clientEditModal" hidden>
- <section class="client-edit-dialog" role="dialog" aria-modal="true" aria-labelledby="clientEditTitle">
-  <div class="client-edit-heading"><h3 id="clientEditTitle">Изменить клиента</h3><button type="button" class="secondary client-edit-close" id="clientEditClose" aria-label="Закрыть">×</button></div>
-  <form id="clientEditForm"><input type="hidden" name="clientId"><div class="field-grid settings-grid"><label>Имя клиента<input name="name" maxlength="150" placeholder="Имя клиента"></label><label>Email<input name="email" type="email" maxlength="150" placeholder="client@example.ru"></label><label>Телефон<input name="phone" type="tel" maxlength="80" placeholder="+7 …"></label></div><div class="actions"><button type="submit" id="clientEditSave">Сохранить изменения</button><button type="button" class="secondary" id="clientEditCancel">Отмена</button></div><div id="clientEditResult" class="result" aria-live="polite"></div></form>
- </section>
-</div>
-<section class="panel manager-settings" id="managersPanel" hidden><div class="toolbar"><div><h3>Менеджеры</h3><p class="settings-hint">Создавайте учётные записи менеджеров, привязанных к вашему аккаунту администратора.</p></div><button type="button" class="secondary" id="refreshManagers">Обновить</button></div>
-<form id="managerCreateForm"><div class="field-grid settings-grid"><label>Имя менеджера<input name="name" required maxlength="150" placeholder="Имя и фамилия"></label><label>Логин<input name="username" required minlength="3" maxlength="40" placeholder="manager.login"></label><label>Пароль<input name="password" type="password" required minlength="10" placeholder="Не менее 10 символов"></label></div><div class="actions"><button type="submit">Создать менеджера</button></div><div id="managerCreateResult" class="result" aria-live="polite"></div></form><div id="managerList" class="collection-list"></div></section>
-<section class="panel" id="organizationsPanel" hidden><div class="toolbar"><div><h3>Организации</h3><p class="settings-hint">Реестр клиентов проекта, их администраторов и контактных данных.</p></div><button type="button" class="secondary" id="refreshOrganizations">Обновить</button></div>
-<label>Поиск по названию клиента<input id="organizationSearch" type="search" placeholder="Введите название…"></label>
-<details class="organization-create"><summary>Создать организацию и администратора</summary><form id="organizationCreateForm"><div class="field-grid settings-grid"><label>Название организации<input name="companyName" required maxlength="180"></label><label>Имя администратора<input name="adminName" required maxlength="150"></label><label>Логин администратора<input name="username" required minlength="3" maxlength="40"></label><label>Пароль администратора<input name="password" type="password" required minlength="10"></label><label class="checkbox-setting"><input name="trialPeriod" type="checkbox" checked>Предоставить пробный период на 7 дней (максимум 14 дней с продлением)</label><label>Тариф<select name="tariffId" id="organizationCreateTariff" required><option value="">Загрузка тарифов…</option></select></label><label>Оплачен до (необязательно)<input name="accessExpiresAt" type="date"></label><label id="organizationCreatePeriodField">Оплаченный период<select name="periodMonths" required><option value="1">1 месяц</option><option value="3">3 месяца</option><option value="6">6 месяцев</option><option value="12">12 месяцев</option></select></label><label>Часовой пояс<input name="timeZone" list="creatorOrganizationTimeZones" maxlength="100" value="Europe/Moscow" placeholder="Europe/Moscow"><datalist id="creatorOrganizationTimeZones"><option value="Europe/Kaliningrad"><option value="Europe/Moscow"><option value="Europe/Samara"><option value="Asia/Yekaterinburg"><option value="Asia/Omsk"><option value="Asia/Krasnoyarsk"><option value="Asia/Irkutsk"><option value="Asia/Yakutsk"><option value="Asia/Vladivostok"><option value="Asia/Magadan"><option value="Asia/Kamchatka"></datalist></label><label>Телефон<input name="phone" type="tel"></label><label>Email организации (для пробного периода, если логин не email)<input name="email" type="email"></label><label>Сайт<input name="website" type="url" placeholder="https://"></label><label>Telegram<input name="telegram" type="url" placeholder="https://t.me/"></label><label>WhatsApp<input name="whatsapp" type="url" placeholder="https://wa.me/"></label><label>MAX<input name="max" type="url" placeholder="https://max.ru/"></label><label>VK<input name="vk" type="url" placeholder="https://vk.com/"></label></div><div class="actions"><button type="submit">Создать организацию</button></div><div id="organizationCreateResult" class="result" aria-live="polite"></div></form></details>
-<div id="organizationList" class="collection-list">Загружаем организации…</div></section>
-<section class="panel" id="tariffsPanel" hidden>
- <div class="toolbar"><div><h3>Тарифы</h3><p class="settings-hint">Создавайте тарифы и управляйте их доступностью. Изменения условий будут применяться к организациям, которым назначен тариф.</p></div><button type="button" class="secondary" id="refreshTariffs">Обновить</button></div>
- <form id="tariffForm" class="tariff-form">
-  <input type="hidden" name="id">
-  <div class="field-grid settings-grid">
-   <label>Название тарифа<input name="name" required maxlength="100" placeholder="Например, Старт 0.2"></label>
-   <div class="field-grid settings-grid tariff-period-prices"><label>Цена за 1 месяц, ₽<input name="price1" type="number" min="0" max="100000000" step="1" required value="0"></label><label>Цена за 3 месяца, ₽<input name="price3" type="number" min="0" max="100000000" step="1" required value="0"></label><label>Цена за 6 месяцев, ₽<input name="price6" type="number" min="0" max="100000000" step="1" required value="0"></label><label>Цена за 12 месяцев, ₽<input name="price12" type="number" min="0" max="100000000" step="1" required value="0"></label></div>
-   <label>Количество пользователей<input name="userLimit" type="number" min="1" max="10000" step="1" required value="2"></label>
-   <label>Уровень аналитики<select name="analyticsLevel"><option value="basic">Базовая аналитика</option><option value="advanced">Расширенная аналитика</option></select></label>
-   <label class="checkbox-setting tariff-publish-setting"><input name="crmEnabled" type="checkbox">CRM включена в тариф</label>
-   <label class="checkbox-setting tariff-publish-setting"><input name="publishOnSite" type="checkbox">Выгружать на сайт</label>
-  </div>
-  <fieldset class="tariff-template-fieldset"><legend>Доступные шаблоны подборок</legend><div class="tariff-template-options"><label class="checkbox-setting"><input type="checkbox" name="templates" value="detailed">Универсальный</label><label class="checkbox-setting"><input type="checkbox" name="templates" value="simple">Строгий</label><label class="checkbox-setting"><input type="checkbox" name="templates" value="cards-scroll">Карточки с прокруткой</label><label class="checkbox-setting"><input type="checkbox" name="templates" value="modern">Современный</label><label class="checkbox-setting"><input type="checkbox" name="templates" value="travel">Морской бриз</label><label class="checkbox-setting"><input type="checkbox" name="templates" value="journal">Журнал</label><label class="checkbox-setting"><input type="checkbox" name="templates" value="premium">Премиум</label></div></fieldset>
-  <div class="actions"><button type="submit" id="saveTariffButton">Создать тариф</button><button type="button" class="secondary" id="cancelTariffEdit" hidden>Отменить редактирование</button></div>
-  <div class="result" id="tariffFormResult" aria-live="polite"></div>
- </form>
- <div class="tariff-list-heading"><h4>Список тарифов</h4><span class="settings-hint">Архивные тарифы сохраняются у действующих организаций, но не доступны для нового назначения.</span></div>
- <div id="tariffList" class="collection-list">Загружаем тарифы…</div>
-</section>
-<section class="panel" id="creatorOrdersPanel" hidden>
- <div class="toolbar"><div><h3>Заказы</h3><p class="settings-hint">Заказы с публичной страницы тарифов. Создатель вручную подтверждает оплату; после подтверждения организация и доступ создаются автоматически.</p></div><button type="button" class="secondary" id="refreshCreatorOrders">Обновить</button></div>
- <div class="field-grid settings-grid creator-order-filters">
-  <label>Поиск по номеру, Email или тарифу<input id="creatorOrderSearch" type="search" maxlength="200" placeholder="Например, buyer@example.com"></label>
-  <label>Статус<select id="creatorOrderStatus"><option value="">Все статусы</option><option value="pending">Ожидает оплаты</option><option value="paid">Оплачен</option><option value="failed">Ошибка оплаты</option><option value="cancelled">Отменён</option></select></label>
-  <label>Дата с<input id="creatorOrderFrom" type="date"></label><label>Дата по<input id="creatorOrderTo" type="date"></label>
- </div>
- <div class="actions"><button type="button" id="applyCreatorOrderFilters">Применить фильтры</button><button type="button" class="secondary" id="clearCreatorOrderFilters">Сбросить</button></div>
- <p class="settings-hint" id="creatorOrdersSummary" aria-live="polite"></p>
- <div id="creatorOrdersList" class="collection-list"><div class="empty">Загрузка заказов…</div></div>
- <div class="actions" id="creatorOrdersPagination" hidden><button type="button" class="secondary" id="creatorOrdersPrev">← Назад</button><span class="settings-hint" id="creatorOrdersPageLabel"></span><button type="button" class="secondary" id="creatorOrdersNext">Вперёд →</button></div>
- <div class="result" id="creatorOrdersResult" aria-live="polite" hidden></div>
-</section>
-<section class="panel" id="creatorEventsPanel" hidden>
- <div class="toolbar"><div><h3>Журнал событий</h3><p class="settings-hint">История значимых административных действий. Записи доступны только для просмотра и не могут быть изменены или удалены.</p></div><button type="button" class="secondary" id="refreshCreatorEvents">Обновить</button></div>
- <div class="field-grid settings-grid creator-event-filters">
-  <label>Организация<select id="creatorEventOrganization"><option value="">Все организации</option></select></label>
-  <label>Тип события<select id="creatorEventType"><option value="">Все типы событий</option></select></label>
-  <label>Дата с<input id="creatorEventFrom" type="date"></label>
-  <label>Дата по<input id="creatorEventTo" type="date"></label>
- </div>
- <div class="actions"><button type="button" id="applyCreatorEventFilters">Применить фильтры</button><button type="button" class="secondary" id="clearCreatorEventFilters">Сбросить</button><button type="button" class="secondary" id="exportCreatorEvents">Экспорт XLSX</button></div>
- <p class="settings-hint" id="creatorEventsSummary" aria-live="polite"></p>
- <div id="creatorEventsList" class="collection-list"><div class="empty">Загрузка журнала событий…</div></div>
- <div class="actions" id="creatorEventsPagination" hidden><button type="button" class="secondary" id="creatorEventsPrev">← Назад</button><span class="settings-hint" id="creatorEventsPageLabel"></span><button type="button" class="secondary" id="creatorEventsNext">Вперёд →</button></div>
- <div class="result" id="creatorEventsResult" aria-live="polite" hidden></div>
-</section>
-<section class="panel" id="databaseControlPanel" hidden><div class="toolbar"><div><h3>Контроль VPS</h3><p class="settings-hint">Мониторинг VPS, состояние PostgreSQL и общая статистика проекта.</p></div><button type="button" class="secondary" id="refreshDatabaseControl">Обновить</button></div>
-<div class="vps-monitor" id="vpsMonitor">
- <div class="vps-monitor-heading"><div><h4>Состояние VPS</h4><p>Обновление каждые 15 секунд · системные показатели сервера</p></div><span class="vps-status-pill is-loading" id="vpsMonitorStatus">Проверяем…</span></div>
- <div class="vps-monitor-grid">
-  <article class="vps-metric-card" id="vpsCpuCard"><div class="vps-metric-top"><span>Процессор</span><span class="vps-metric-icon">CPU</span></div><strong id="vpsCpuValue">—%</strong><small id="vpsCpuCaption">3 виртуальных ядра</small><div class="vps-meter"><span id="vpsCpuMeter"></span></div><div class="vps-mini-bars" id="vpsCpuHistory" aria-label="История загрузки CPU"></div></article>
-  <article class="vps-metric-card" id="vpsRamCard"><div class="vps-metric-top"><span>Оперативная память</span><span class="vps-metric-icon">RAM</span></div><strong id="vpsRamValue">—</strong><small id="vpsRamCaption">Загрузка —%</small><div class="vps-meter"><span id="vpsRamMeter"></span></div><div class="vps-mini-bars" id="vpsRamHistory" aria-label="История использования RAM"></div></article>
-  <article class="vps-metric-card" id="vpsDiskCard"><div class="vps-metric-top"><span>Дисковое пространство</span><span class="vps-metric-icon">SSD</span></div><strong id="vpsDiskValue">—</strong><small id="vpsDiskCaption">Свободно —</small><div class="vps-meter"><span id="vpsDiskMeter"></span></div><div class="vps-mini-bars" id="vpsDiskHistory" aria-label="История заполнения диска"></div></article>
-  <article class="vps-metric-card" id="vpsSwapCard"><div class="vps-metric-top"><span>Swap</span><span class="vps-metric-icon">SWAP</span></div><strong id="vpsSwapValue">—</strong><small id="vpsSwapCaption">Использование —</small><div class="vps-meter"><span id="vpsSwapMeter"></span></div><small class="vps-metric-foot" id="vpsLoadCaption">Load average: —</small></article>
- </div>
- <div class="vps-monitor-footer"><div class="vps-service-list"><span id="vpsTourboardStatus">TourBoard · проверка</span><span id="vpsPostgresStatus">PostgreSQL · проверка</span><span id="vpsNetdataStatus">Netdata · проверка</span></div><p id="vpsMonitorUpdated" aria-live="polite">Ожидание данных…</p></div>
- <div class="result" id="vpsMonitorResult" hidden aria-live="polite"></div>
-</div>
-<div class="database-control-layout"><div class="database-usage-chart"><div class="database-usage-ring" id="databaseUsageRing"><div class="database-usage-center"><strong id="databaseUsagePercent">—%</strong><span>занято</span></div></div><div class="database-usage-legend"><span><i class="database-legend-used"></i>Занято</span><span><i class="database-legend-free"></i>Свободно</span></div></div><div class="database-control-metrics"><div class="database-primary-metric"><span>Размер базы</span><strong id="databaseSizeValue">— МБ</strong><small id="databaseSizeCaption">Лимит 2048 МБ</small></div><div class="database-metric"><span>Количество подборок</span><strong id="databaseCollectionsCount">—</strong></div><div class="database-metric"><span>Количество организаций</span><strong id="databaseOrganizationsCount">—</strong></div><div class="database-metric"><span>Количество пользователей</span><strong id="databaseUsersCount">—</strong></div><div class="database-metric"><span>Отправленные подборки по Email</span><strong id="databaseEmailsCount">—</strong></div></div></div><p class="settings-hint" id="databaseControlUpdated"></p><div class="result" id="databaseControlResult" aria-live="polite" hidden></div></section>
-<section class="panel" id="creatorOrderDetailPanel" hidden><div class="toolbar"><div><h3>Карточка заказа</h3></div><button type="button" class="secondary" id="closeCreatorOrderDetail">← К списку заказов</button></div><div id="creatorOrderDetailContent" class="creator-order-detail-content"></div></section>
-<section class="panel" id="notificationReviewPanel" hidden><div class="toolbar"><div><h3>История уведомлений</h3><p class="settings-hint">Последние отправленные, ожидающие и требующие проверки системные письма. Повторная отправка доступна только для уведомлений с неопределённым результатом.</p></div><button type="button" class="secondary" id="refreshNotificationReview">Обновить</button></div><div class="field-grid settings-grid notification-history-filters"><label>Дата с<input type="date" id="notificationDateFrom"></label><label>Дата по<input type="date" id="notificationDateTo"></label><label class="notification-organization-field">Организация<input type="text" id="notificationOrganizationFilter" autocomplete="off" placeholder="Введите название организации" aria-autocomplete="list" aria-controls="notificationOrganizationSuggestions"><div id="notificationOrganizationSuggestions" class="notification-organization-suggestions" hidden></div></label><div class="actions"><button type="button" class="secondary" id="applyNotificationFilters">Применить</button><button type="button" class="secondary" id="resetNotificationFilters">Сбросить</button></div></div><div id="notificationReviewList" class="collection-list">Загружаем историю уведомлений…</div><p class="settings-hint" id="notificationReviewUpdated"></p></section>
-<section class="panel" id="userCreationPanel" hidden><div class="toolbar"><div><h3>Создание пользователей</h3><p class="settings-hint">Создатель может добавлять Администраторов и Менеджеров. Менеджеру необходимо указать ID администратора.</p></div><button type="button" class="secondary" id="refreshUsers">Обновить список</button></div>
-<form id="userCreateForm"><div class="field-grid settings-grid">
-<label>Права доступа<select name="role" id="newUserRole"><option value="admin">Администратор</option><option value="manager">Менеджер</option></select></label>
-<label>Имя пользователя<input name="name" required maxlength="150"></label>
-<label>Логин<input name="username" required minlength="3" maxlength="40"></label>
-<label>Пароль<input name="password" type="password" required minlength="10"></label>
-<label id="newUserCompanyField">Название организации<input name="companyName" required maxlength="180" placeholder="Название клиента"></label><label id="newUserTariffField">Тариф<select name="tariffId" id="newUserTariffId" required><option value="">Загрузка тарифов…</option></select></label><label id="newUserExpiryField">Оплачен до (необязательно)<input name="accessExpiresAt" type="date"></label><label id="newUserPeriodField">Оплаченный период<select name="periodMonths" required><option value="1">1 месяц</option><option value="3">3 месяца</option><option value="6">6 месяцев</option><option value="12">12 месяцев</option></select></label><label id="newUserTimeZoneField">Часовой пояс организации<input name="timeZone" maxlength="100" value="Europe/Moscow" placeholder="Europe/Moscow"></label>
-<label id="newUserAdminField" hidden> ID администратора<select name="adminId" id="newUserAdminId"><option value="">Выберите администратора…</option></select></label>
-</div><div class="actions"><button type="submit">Создать пользователя</button></div><div id="userCreateResult" class="result" aria-live="polite"></div></form>
-<h4>Пользователи проекта</h4><div id="userList" class="collection-list">Загружаем…</div></section>
-<section class="panel" id="collectionsPanel"><div class="toolbar"><h3>Мои подборки</h3><div class="collection-toolbar-actions"><button id="startNewCollection">+ Новая подборка</button><button type="button" class="secondary" id="archiveToggleButton">Архив подборок</button><button id="refresh" class="secondary">Обновить список</button></div></div><section id="archivedPanel" hidden><div class="toolbar"><div><h3>Архив подборок</h3><p class="settings-hint">Подборки хранятся здесь 90 дней с момента архивирования, затем удаляются автоматически.</p></div><button type="button" class="secondary" id="backToActiveCollections">← К моим подборкам</button></div><div id="archivedCollections" class="collection-list">Загружаем архив…</div></section><div id="activeCollectionsContent"><div class="collection-filters"><div class="collection-filter-row collection-filter-row-top"><label>Создана с<input id="collectionDateFrom" type="date"></label><label>по<input id="collectionDateTo" type="date"></label><label>Название подборки<input id="collectionTitleSearch" type="search" placeholder="Введите название"></label></div><div class="collection-filter-row collection-filter-row-bottom"><label>Клиент (имя, телефон, Email)<input id="collectionClientSearch" type="search" placeholder="Поиск по контактам"></label><button type="button" class="secondary" id="clearCollectionFilters">Сбросить фильтры</button></div></div><div id="collections" class="collection-list">Загружаем…</div><nav id="collectionPagination" class="collection-pagination" aria-label="Страницы подборок" hidden></nav></div></section>
-<section class="panel" id="archivedPanel" hidden><div class="toolbar"><div><h3>Архив подборок</h3><p class="settings-hint">Подборки хранятся здесь 90 дней с момента архивирования, затем удаляются автоматически.</p></div><button type="button" class="secondary" id="refreshArchive">Обновить</button></div><div id="archivedCollections" class="collection-list">Загружаем архив…</div></section>
-<section class="panel" id="editor" hidden><div class="toolbar"><h3 id="formTitle">Новая подборка</h3><button id="new" class="secondary">Новая</button></div>
-<label>Название подборки<input id="title" value="Моя подборка" maxlength="150"></label><label>Клиент подборки<select id="collectionClientSelect"><option value="">Клиент не выбран</option></select></label>
-<label class="template-select-label">Шаблон подборки
-<select id="collectionTemplate">
-<option value="detailed">Универсальный</option>
-<option value="simple">Строгий</option>
-<option value="cards-scroll">Карточки с прокруткой</option>
-<option value="modern" selected>Современный</option>
-<option value="journal">Журнал</option>
-</select>
-<small class="settings-hint">Шаблон определяет оформление клиентской страницы.</small>
-</label>
-<div class="offers-toolbar"><h3>Предложения <span id="offerCount">0</span></h3><div class="offers-toolbar-actions"><label for="offerSort">Сортировка</label><select id="offerSort" class="offers-sort-select"><option value="">Не выбрана</option><option value="price-asc">По возрастанию цены</option><option value="price-desc">По убыванию цены</option><option value="name-asc">По названию</option></select><button id="addOffer" class="secondary">+ Добавить предложение</button></div></div>
-<div id="offerCards" class="offer-editor-list"></div><div class="actions"><button id="create">Создать подборку</button><button id="save" class="secondary" hidden>Сохранить изменения</button><a id="backToCabinetBottom" class="secondary back-bottom" href="/cabinet" hidden>← К подборкам</a></div><div id="result" class="result"></div></section>
-<p class="note">TourBoard · защищённый кабинет с ролями.</p></main><script src="/cabinet.js?v=0.16.12"></script></body></html>
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>TourBoard — кабинет</title>
+    <link rel="stylesheet" href="/style.css?v=0.14.3" />
+    <link rel="stylesheet" href="/expressive-cabinet.css?v=1.0.6" />
+    <link rel="stylesheet" href="/vps-monitor.css?v=1.0.1" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  </head>
+  <body class="cabinet-expressive">
+    <header>
+      <div class="cabinet-header-copy cabinet-brand">
+        <img src="/logo/tourboard-logo.png" alt="TourBoard" class="cabinet-brand-logo" />
+        <p>Личный кабинет</p>
+      </div>
+      <nav class="cabinet-tabs header-tabs" id="cabinetTabs" aria-label="Основные разделы">
+        <a class="cabinet-tab" href="/crm#today" id="crmTodayTab" hidden style="display: none; text-decoration: none"
+          >Сегодня</a
+        ><a class="cabinet-tab" href="/crm#deals" id="crmDealsTab" hidden style="display: none; text-decoration: none"
+          >Сделки</a
+        ><button type="button" class="cabinet-tab active" data-tab="collectionsPanel" id="collectionsTab">
+          Мои подборки</button
+        ><button type="button" class="cabinet-tab" data-tab="clientsPanel" id="clientsTab" hidden>Клиенты</button
+        ><button type="button" class="cabinet-tab" data-tab="managersPanel" id="managersTab" hidden>Менеджеры</button
+        ><button type="button" class="cabinet-tab" data-tab="tariffPanel" id="adminTariffTab" hidden>Мой тариф</button
+        ><button type="button" class="cabinet-tab" data-tab="settingsPanel" id="adminSettingsTab" hidden>
+          Настройки</button
+        ><button type="button" class="cabinet-tab" data-tab="managerSettings" id="managerSettingsTab">
+          <span>Персональные<br />настройки</span></button
+        ><button type="button" class="cabinet-tab" data-tab="organizationSettings" id="organizationTab">
+          <span>Настройки<br />организации</span></button
+        ><button type="button" class="cabinet-tab" data-tab="organizationsPanel" id="organizationsTab" hidden>
+          Организации</button
+        ><button type="button" class="cabinet-tab" data-tab="creatorOrdersPanel" id="creatorOrdersTab" hidden>
+          Заказы</button
+        ><button type="button" class="cabinet-tab" data-tab="tariffsPanel" id="tariffsTab" hidden>Тарифы</button
+        ><button type="button" class="cabinet-tab" data-tab="creatorEventsPanel" id="creatorEventsTab" hidden>
+          Журнал событий</button
+        ><button
+          type="button"
+          class="cabinet-tab"
+          data-tab="databaseControlPanel"
+          id="databaseControlTab"
+          hidden
+          style="display: none"
+        >
+          Контроль VPS</button
+        ><button type="button" class="cabinet-tab" data-tab="userCreationPanel" id="userCreationTab" hidden>
+          Создание пользователей
+        </button>
+      </nav>
+      <script>
+        (function () {
+          var n = document.getElementById("cabinetTabs"),
+            k = "tbNav:cabinet";
+          if (!n) return;
+          try {
+            var s = JSON.parse(localStorage.getItem(k) || "null");
+            if (s && s.length === n.children.length)
+              for (var i = 0; i < s.length; i++) {
+                var c = n.children[i];
+                c.hidden = !s[i];
+                if (s[i]) c.style.display = "";
+              }
+          } catch (e) {}
+          addEventListener("pagehide", function () {
+            try {
+              localStorage.setItem(
+                k,
+                JSON.stringify(
+                  [].map.call(n.children, function (c) {
+                    return !c.hidden && c.style.display !== "none";
+                  })
+                )
+              );
+            } catch (e) {}
+          });
+        })();
+      </script>
+      <div class="cabinet-user-area">
+        <span id="currentUserBadge"></span>
+        <script>
+          (function () {
+            var b = document.querySelector("#currentUserBadge"),
+              k = "tbNav:badge-cabinet";
+            if (!b) return;
+            try {
+              var v = localStorage.getItem(k);
+              if (v && !b.textContent.trim()) b.innerHTML = v;
+            } catch (e) {}
+            addEventListener("pagehide", function () {
+              try {
+                localStorage.setItem(k, b.innerHTML);
+              } catch (e) {}
+            });
+          })();
+        </script>
+        <button
+          type="button"
+          id="notificationsBell"
+          class="notifications-bell"
+          aria-label="Уведомления"
+          title="Уведомления"
+        >
+          <span id="notificationsBellCount" class="notifications-bell-count" hidden></span
+          ><svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
+          </svg></button
+        ><button type="button" id="logoutButton" class="secondary">Выйти</button>
+      </div>
+      <a id="backToCabinet" class="secondary edit-back" href="/cabinet" hidden>← К подборкам</a>
+    </header>
+    <main>
+      <section
+        class="subscription-access-notice"
+        id="subscriptionAccessNotice"
+        hidden
+        role="status"
+        aria-live="polite"
+      ></section>
+      <section
+        class="subscription-access-notice organization-notifications"
+        id="organizationNotificationsNotice"
+        hidden
+        aria-live="polite"
+      ></section>
+      <section class="hero">
+        <p>Создавайте подборки, редактируйте предложения и проверяйте клиентскую страницу перед отправкой.</p>
+      </section>
+      <section class="panel" id="tariffPanel" hidden>
+        <section
+          class="subscription-access-notice"
+          id="organizationSubscriptionInfo"
+          hidden
+          aria-live="polite"
+        ></section>
+        <div id="orgUserUsage" class="organization-user-usage" aria-live="polite"></div>
+        <div class="organization-tariff-switcher" id="organizationTariffSwitcher">
+          <div class="toolbar">
+            <div>
+              <h3>Сменить тариф</h3>
+              <p class="settings-hint">
+                Выберите подходящий тариф. После выбора будет создан заказ; онлайн-оплата пока не подключена.
+              </p>
+            </div>
+          </div>
+          <div id="tariffSwitchOptions" class="tariff-switch-options" aria-live="polite">
+            <p class="settings-hint">Загрузка доступных тарифов…</p>
+          </div>
+          <p class="settings-hint" id="tariffSwitchCurrent"></p>
+          <div class="actions"><button type="button" id="createTariffChangeOrder" disabled>Создать заказ</button></div>
+          <div class="result" id="tariffSwitchResult" aria-live="polite"></div>
+          <div id="tariffSwitchPending" class="tariff-switch-pending" hidden></div>
+        </div>
+        <div class="organization-auto-renewal">
+          <div class="toolbar">
+            <div>
+              <h3>Автопродление тарифа</h3>
+              <p class="settings-hint">
+                По вашему согласию будет подготовлен повторный заказ на тот же период по актуальной цене тарифа.
+                Реальные списания пока не подключены.
+              </p>
+            </div>
+          </div>
+          <div class="field-grid settings-grid">
+            <label
+              >Период продления<select id="autoRenewPeriod">
+                <option value="1">1 месяц</option>
+                <option value="3">3 месяца</option>
+                <option value="6">6 месяцев</option>
+                <option value="12">12 месяцев</option>
+              </select></label
+            >
+            <div>
+              <span class="settings-hint">Стоимость следующего продления</span><strong id="autoRenewPrice">—</strong>
+            </div>
+            <div><span class="settings-hint">Следующая дата продления</span><strong id="autoRenewDate">—</strong></div>
+          </div>
+          <p class="settings-hint" id="autoRenewStatus" aria-live="polite">Загрузка настроек…</p>
+          <label class="checkbox-setting"
+            ><input type="checkbox" id="autoRenewConsent" />Я согласен на автоматическое продление выбранного периода по
+            актуальной цене тарифа. Об изменении стоимости меня уведомят до списания.</label
+          >
+          <div class="actions">
+            <button type="button" id="saveAutoRenew">Включить автопродление</button
+            ><button type="button" class="secondary" id="disableAutoRenew" hidden>Отключить автопродление</button>
+          </div>
+          <div class="result" id="autoRenewResult" aria-live="polite"></div>
+        </div>
+      </section>
+      <section class="panel manager-settings" id="managerSettings" hidden>
+        <details class="admin-personal-settings">
+          <summary>Персональные настройки</summary>
+          <div class="toolbar">
+            <div>
+              <h3>Персональные настройки</h3>
+              <p class="settings-hint">Контакты будут отображаться на клиентских страницах всех подборок.</p>
+            </div>
+          </div>
+          <form id="settingsForm">
+            <div class="field-grid settings-grid">
+              <label
+                >Имя менеджера<input id="managerName" name="name" maxlength="150" required placeholder="Имя и фамилия"
+              /></label>
+              <label class="welcome-text-field"
+                >Приветственный текст<textarea
+                  id="managerWelcomeText"
+                  name="welcomeText"
+                  rows="3"
+                  maxlength="2000"
+                  placeholder="Введите приветственный текст для подборок"
+                ></textarea
+                ><small class="settings-hint"
+                  >Если оставить пустым, будет использоваться текст организации.</small
+                ></label
+              >
+              <label
+                >Телефон<input id="managerPhone" name="phone" type="tel" maxlength="80" placeholder="+7 …"
+              /></label>
+              <label
+                >Email<input
+                  id="managerEmail"
+                  name="email"
+                  type="email"
+                  maxlength="150"
+                  placeholder="manager@example.ru"
+              /></label>
+              <label class="manager-social-field"
+                >Telegram — ссылка<input
+                  id="managerTelegram"
+                  name="telegram"
+                  type="url"
+                  placeholder="https://t.me/username"
+              /></label>
+              <label class="manager-social-field"
+                >WhatsApp — ссылка<input id="managerWhatsapp" name="whatsapp" type="url" placeholder="https://wa.me/…"
+              /></label>
+              <label class="manager-social-field"
+                >MAX — ссылка<input id="managerMax" name="max" type="url" placeholder="https://max.ru/…"
+              /></label>
+              <label class="manager-social-field"
+                >VK — ссылка<input id="managerVk" name="vk" type="url" placeholder="https://vk.com/…"
+              /></label>
+            </div>
+            <div class="manager-photo-settings">
+              <label for="managerPhotoFile">Фото менеджера</label>
+              <div class="manager-photo-controls">
+                <input id="managerPhotoFile" type="file" accept="image/*" /><button
+                  type="button"
+                  class="secondary"
+                  id="removeManagerPhoto"
+                  hidden
+                >
+                  Удалить фото
+                </button>
+              </div>
+              <div class="manager-photo-preview" id="managerPhotoPreview" hidden>
+                <img id="managerPhotoPreviewImg" alt="Фото менеджера" /><span
+                  >Фото будет отображаться в клиентской подборке</span
+                >
+              </div>
+              <small class="settings-hint">Изображение автоматически уменьшается перед сохранением.</small>
+            </div>
+            <div class="actions"><button type="submit" id="saveSettings">Сохранить настройки</button></div>
+            <div id="settingsResult" class="result" aria-live="polite"></div>
+          </form>
+          <div class="account-password-settings" id="passwordChangeSettings" hidden>
+            <div class="toolbar">
+              <div>
+                <h4>Изменение пароля</h4>
+                <p class="settings-hint">
+                  Для безопасности подтвердите текущий пароль. Новый пароль нужно ввести дважды.
+                </p>
+              </div>
+            </div>
+            <form id="passwordChangeForm">
+              <div class="field-grid settings-grid">
+                <label
+                  >Текущий пароль<input name="currentPassword" type="password" required autocomplete="current-password"
+                /></label>
+                <label
+                  >Новый пароль<input
+                    name="newPassword"
+                    type="password"
+                    required
+                    minlength="10"
+                    maxlength="200"
+                    autocomplete="new-password"
+                    placeholder="Не менее 10 символов"
+                /></label>
+                <label
+                  >Повторите новый пароль<input
+                    name="confirmPassword"
+                    type="password"
+                    required
+                    minlength="10"
+                    maxlength="200"
+                    autocomplete="new-password"
+                    placeholder="Введите новый пароль ещё раз"
+                /></label>
+              </div>
+              <div class="actions"><button type="submit">Изменить пароль</button></div>
+              <div id="passwordChangeResult" class="result" aria-live="polite"></div>
+            </form>
+          </div>
+          <div class="creator-account-settings" id="creatorAccountSettings" hidden>
+            <div class="toolbar">
+              <div>
+                <h4>Учётная запись Создателя</h4>
+                <p class="settings-hint">
+                  Можно изменить логин и пароль. Для подтверждения изменений введите текущий пароль.
+                </p>
+              </div>
+            </div>
+            <form id="creatorAccountForm">
+              <div class="field-grid settings-grid">
+                <label
+                  >Логин<input
+                    id="creatorAccountUsername"
+                    name="username"
+                    type="text"
+                    required
+                    maxlength="120"
+                    value="korzhenevskij.d.i15@gmail.com"
+                /></label>
+                <label
+                  >Текущий пароль<input name="currentPassword" type="password" required autocomplete="current-password"
+                /></label>
+                <label
+                  >Новый пароль<input
+                    name="newPassword"
+                    type="password"
+                    minlength="10"
+                    autocomplete="new-password"
+                    placeholder="Оставьте пустым, чтобы не менять"
+                /></label>
+              </div>
+              <div class="actions"><button type="submit">Изменить логин / пароль</button></div>
+              <div id="creatorAccountResult" class="result" aria-live="polite"></div>
+            </form>
+            <div class="toolbar">
+              <div>
+                <h4>Уведомления по организациям</h4>
+                <p class="settings-hint">
+                  Уведомления отправляются на указанный email. Критические события отправляются всегда.
+                </p>
+              </div>
+            </div>
+            <form id="creatorNotificationSettingsForm">
+              <div class="field-grid settings-grid">
+                <label
+                  >Email для уведомлений<input
+                    id="creatorNotificationEmail"
+                    name="email"
+                    type="email"
+                    required
+                    maxlength="150"
+                    placeholder="you@example.com"
+                /></label>
+                <label class="checkbox-setting"
+                  ><input id="creatorNotifyPaidPeriodEnded" type="checkbox" checked />Окончание оплаченного
+                  периода</label
+                >
+                <label class="checkbox-setting"
+                  ><input id="creatorNotifyPaymentFailed" type="checkbox" checked />Неудачная оплата</label
+                >
+                <label class="checkbox-setting"
+                  ><input id="creatorNotifyNewOrganization" type="checkbox" checked />Создание новой организации /
+                  тестового доступа</label
+                >
+                <label class="checkbox-setting"
+                  ><input id="creatorNotifyNewOrder" type="checkbox" checked />Создание нового заказа</label
+                >
+                <label class="checkbox-setting"
+                  ><input id="creatorNotifyPaymentReceived" type="checkbox" checked />Успешная оплата заказа</label
+                >
+              </div>
+              <p class="settings-hint">
+                Всегда отправляются: переход в статус «Доступ приостановлен», досрочное прекращение доступа,
+                восстановление доступа и удаление организации.
+              </p>
+              <div class="actions"><button type="submit">Сохранить настройки уведомлений</button></div>
+              <div id="creatorNotificationSettingsResult" class="result" aria-live="polite"></div>
+            </form>
+          </div>
+        </details>
+      </section>
+      <section class="panel manager-settings" id="organizationSettings" hidden>
+        <details class="admin-personal-settings settings-collapsible" id="organizationDetails">
+          <summary>Настройки организации</summary>
+          <div class="toolbar">
+            <div>
+              <h3>Настройки организации</h3>
+              <p class="settings-hint">Эти данные будут отображаться на клиентских страницах подборок.</p>
+            </div>
+          </div>
+          <form id="orgSettingsForm">
+            <div class="field-grid settings-grid">
+              <label>Название компании<input id="orgName" maxlength="180" placeholder="Название организации" /></label>
+              <label
+                >Часовой пояс организации<input
+                  id="orgTimeZone"
+                  list="organizationTimeZones"
+                  maxlength="100"
+                  placeholder="Europe/Moscow"
+                /><datalist id="organizationTimeZones">
+                  <option value="Europe/Kaliningrad"></option>
+                  <option value="Europe/Moscow"></option>
+                  <option value="Europe/Samara"></option>
+                  <option value="Asia/Yekaterinburg"></option>
+                  <option value="Asia/Omsk"></option>
+                  <option value="Asia/Krasnoyarsk"></option>
+                  <option value="Asia/Irkutsk"></option>
+                  <option value="Asia/Yakutsk"></option>
+                  <option value="Asia/Vladivostok"></option>
+                  <option value="Asia/Magadan"></option>
+                  <option value="Asia/Kamchatka"></option></datalist
+                ><small class="settings-hint"
+                  >Укажите часовой пояс в формате IANA. По умолчанию — Europe/Moscow.</small
+                ></label
+              >
+              <label>URL логотипа<input id="orgLogo" type="url" placeholder="https://example.com/logo.png" /></label>
+              <label>Телефон<input id="orgPhone" type="tel" maxlength="100" placeholder="+7 …" /></label>
+              <div class="org-email-settings">
+                <label for="orgEmail">Email организации</label
+                ><input id="orgEmail" type="email" maxlength="150" placeholder="info@example.ru" /><label
+                  class="checkbox-setting org-bcc-setting"
+                  ><input id="emailCollectionBcc" type="checkbox" />Отправлять скрытые копии подборок на указанную
+                  почту</label
+                >
+                <p class="org-email-note">
+                  Письма отправляются от имени TourBoard. Если клиент ответит на письмо, его ответ будет направлен на
+                  Email организации, указанный выше.
+                </p>
+              </div>
+              <label>Telegram<input id="orgTelegram" placeholder="https://t.me/username" /></label>
+              <label>WhatsApp<input id="orgWhatsapp" placeholder="https://wa.me/…" /></label>
+              <label>MAX<input id="orgMax" placeholder="https://max.ru/…" /></label>
+              <label>VK<input id="orgVk" placeholder="https://vk.com/…" /></label>
+              <label>Адрес офиса<input id="orgAddress" maxlength="300" placeholder="Город, улица, дом" /></label>
+              <label>Сайт<input id="orgWebsite" placeholder="https://example.ru" /></label>
+              <label class="welcome-text-field"
+                >Приветственный текст
+                <span
+                  class="tooltip-icon"
+                  tabindex="0"
+                  role="img"
+                  aria-label="Приветственный текст, который указывается в подборках, под именем менеджера"
+                  title="Приветственный текст, который указывается в подборках, под именем менеджера"
+                  >ⓘ</span
+                ><textarea
+                  id="orgWelcomeText"
+                  rows="3"
+                  maxlength="2000"
+                  placeholder="Введите приветственный текст организации"
+                ></textarea>
+              </label>
+              <label class="checkbox-setting"
+                ><input id="allowManagerWelcomeText" type="checkbox" />Разрешить менеджерам менять приветственный текст
+                в своих подборках</label
+              >
+              <label class="checkbox-setting"
+                ><input id="allowManagerSocials" type="checkbox" />Разрешить менеджерам указывать личные соц.
+                сети</label
+              >
+            </div>
+            <div class="actions"><button type="submit">Сохранить настройки организации</button></div>
+            <div id="orgResult" class="result" aria-live="polite"></div>
+          </form>
+        </details>
+      </section>
+      <section class="panel manager-settings" id="crmSettingsSection" hidden>
+        <details class="admin-personal-settings settings-collapsible" id="crmSettingsDetails">
+          <summary>Настройки CRM</summary>
+          <div class="toolbar">
+            <div>
+              <h3>Настройки CRM</h3>
+              <p class="settings-hint">Права менеджеров в CRM, сигнал о долге перед вылетом и причины отказа.</p>
+            </div>
+          </div>
+          <div id="crmSettingsMount"><p class="settings-hint">Загружаем настройки…</p></div>
+        </details>
+      </section>
+      <section class="panel" id="clientsPanel" hidden>
+        <div class="toolbar">
+          <div>
+            <h3>Клиенты</h3>
+            <p class="settings-hint">Клиенты вашей организации. Менеджеры и администратор видят общий список.</p>
+          </div>
+          <button type="button" id="createClientButton">+ Создать</button>
+        </div>
+        <form id="clientCreateForm" class="client-create-form" hidden>
+          <div class="field-grid settings-grid">
+            <label>Имя клиента<input name="name" maxlength="150" placeholder="Имя клиента" /></label
+            ><label>Телефон<input name="phone" type="tel" maxlength="80" placeholder="+7 …" /></label
+            ><label>Email<input name="email" type="email" maxlength="150" placeholder="client@example.ru" /></label>
+          </div>
+          <div class="actions">
+            <button type="submit">Сохранить клиента</button
+            ><button type="button" class="secondary" id="cancelClientCreate">Отмена</button>
+          </div>
+          <div id="clientCreateResult" class="result" aria-live="polite"></div>
+        </form>
+        <label class="client-search-label"
+          >Поиск клиента<input id="clientSearch" type="search" placeholder="Имя, телефон или Email"
+        /></label>
+        <div id="clientList" class="collection-list">Загружаем клиентов…</div>
+      </section>
+      <div class="client-edit-modal" id="clientEditModal" hidden>
+        <section class="client-edit-dialog" role="dialog" aria-modal="true" aria-labelledby="clientEditTitle">
+          <div class="client-edit-heading">
+            <h3 id="clientEditTitle">Изменить клиента</h3>
+            <button type="button" class="secondary client-edit-close" id="clientEditClose" aria-label="Закрыть">
+              ×
+            </button>
+          </div>
+          <form id="clientEditForm">
+            <input type="hidden" name="clientId" />
+            <div class="field-grid settings-grid">
+              <label>Имя клиента<input name="name" maxlength="150" placeholder="Имя клиента" /></label
+              ><label>Email<input name="email" type="email" maxlength="150" placeholder="client@example.ru" /></label
+              ><label>Телефон<input name="phone" type="tel" maxlength="80" placeholder="+7 …" /></label>
+            </div>
+            <div class="actions">
+              <button type="submit" id="clientEditSave">Сохранить изменения</button
+              ><button type="button" class="secondary" id="clientEditCancel">Отмена</button>
+            </div>
+            <div id="clientEditResult" class="result" aria-live="polite"></div>
+          </form>
+        </section>
+      </div>
+      <section class="panel manager-settings" id="managersPanel" hidden>
+        <div class="toolbar">
+          <div>
+            <h3>Менеджеры</h3>
+            <p class="settings-hint">
+              Создавайте учётные записи менеджеров, привязанных к вашему аккаунту администратора.
+            </p>
+          </div>
+          <button type="button" class="secondary" id="refreshManagers">Обновить</button>
+        </div>
+        <form id="managerCreateForm">
+          <div class="field-grid settings-grid">
+            <label>Имя менеджера<input name="name" required maxlength="150" placeholder="Имя и фамилия" /></label
+            ><label
+              >Логин<input name="username" required minlength="3" maxlength="40" placeholder="manager.login" /></label
+            ><label
+              >Пароль<input name="password" type="password" required minlength="10" placeholder="Не менее 10 символов"
+            /></label>
+          </div>
+          <div class="actions"><button type="submit">Создать менеджера</button></div>
+          <div id="managerCreateResult" class="result" aria-live="polite"></div>
+        </form>
+        <div id="managerList" class="collection-list"></div>
+      </section>
+      <section class="panel" id="organizationsPanel" hidden>
+        <div class="toolbar">
+          <div>
+            <h3>Организации</h3>
+            <p class="settings-hint">Реестр клиентов проекта, их администраторов и контактных данных.</p>
+          </div>
+          <button type="button" class="secondary" id="refreshOrganizations">Обновить</button>
+        </div>
+        <label
+          >Поиск по названию клиента<input id="organizationSearch" type="search" placeholder="Введите название…"
+        /></label>
+        <details class="organization-create">
+          <summary>Создать организацию и администратора</summary>
+          <form id="organizationCreateForm">
+            <div class="field-grid settings-grid">
+              <label>Название организации<input name="companyName" required maxlength="180" /></label
+              ><label>Имя администратора<input name="adminName" required maxlength="150" /></label
+              ><label>Логин администратора<input name="username" required minlength="3" maxlength="40" /></label
+              ><label>Пароль администратора<input name="password" type="password" required minlength="10" /></label
+              ><label class="checkbox-setting"
+                ><input name="trialPeriod" type="checkbox" checked />Предоставить пробный период на 7 дней (максимум 14
+                дней с продлением)</label
+              ><label
+                >Тариф<select name="tariffId" id="organizationCreateTariff" required>
+                  <option value="">Загрузка тарифов…</option>
+                </select></label
+              ><label>Оплачен до (необязательно)<input name="accessExpiresAt" type="date" /></label
+              ><label id="organizationCreatePeriodField"
+                >Оплаченный период<select name="periodMonths" required>
+                  <option value="1">1 месяц</option>
+                  <option value="3">3 месяца</option>
+                  <option value="6">6 месяцев</option>
+                  <option value="12">12 месяцев</option>
+                </select></label
+              ><label
+                >Часовой пояс<input
+                  name="timeZone"
+                  list="creatorOrganizationTimeZones"
+                  maxlength="100"
+                  value="Europe/Moscow"
+                  placeholder="Europe/Moscow" /><datalist id="creatorOrganizationTimeZones">
+                  <option value="Europe/Kaliningrad"></option>
+                  <option value="Europe/Moscow"></option>
+                  <option value="Europe/Samara"></option>
+                  <option value="Asia/Yekaterinburg"></option>
+                  <option value="Asia/Omsk"></option>
+                  <option value="Asia/Krasnoyarsk"></option>
+                  <option value="Asia/Irkutsk"></option>
+                  <option value="Asia/Yakutsk"></option>
+                  <option value="Asia/Vladivostok"></option>
+                  <option value="Asia/Magadan"></option>
+                  <option value="Asia/Kamchatka"></option></datalist></label
+              ><label>Телефон<input name="phone" type="tel" /></label
+              ><label
+                >Email организации (для пробного периода, если логин не email)<input name="email" type="email" /></label
+              ><label>Сайт<input name="website" type="url" placeholder="https://" /></label
+              ><label>Telegram<input name="telegram" type="url" placeholder="https://t.me/" /></label
+              ><label>WhatsApp<input name="whatsapp" type="url" placeholder="https://wa.me/" /></label
+              ><label>MAX<input name="max" type="url" placeholder="https://max.ru/" /></label
+              ><label>VK<input name="vk" type="url" placeholder="https://vk.com/" /></label>
+            </div>
+            <div class="actions"><button type="submit">Создать организацию</button></div>
+            <div id="organizationCreateResult" class="result" aria-live="polite"></div>
+          </form>
+        </details>
+        <div id="organizationList" class="collection-list">Загружаем организации…</div>
+      </section>
+      <section class="panel" id="tariffsPanel" hidden>
+        <div class="toolbar">
+          <div>
+            <h3>Тарифы</h3>
+            <p class="settings-hint">
+              Создавайте тарифы и управляйте их доступностью. Изменения условий будут применяться к организациям,
+              которым назначен тариф.
+            </p>
+          </div>
+          <button type="button" class="secondary" id="refreshTariffs">Обновить</button>
+        </div>
+        <form id="tariffForm" class="tariff-form">
+          <input type="hidden" name="id" />
+          <div class="field-grid settings-grid">
+            <label
+              >Название тарифа<input name="name" required maxlength="100" placeholder="Например, Старт 0.2"
+            /></label>
+            <div class="field-grid settings-grid tariff-period-prices">
+              <label
+                >Цена за 1 месяц, ₽<input
+                  name="price1"
+                  type="number"
+                  min="0"
+                  max="100000000"
+                  step="1"
+                  required
+                  value="0" /></label
+              ><label
+                >Цена за 3 месяца, ₽<input
+                  name="price3"
+                  type="number"
+                  min="0"
+                  max="100000000"
+                  step="1"
+                  required
+                  value="0" /></label
+              ><label
+                >Цена за 6 месяцев, ₽<input
+                  name="price6"
+                  type="number"
+                  min="0"
+                  max="100000000"
+                  step="1"
+                  required
+                  value="0" /></label
+              ><label
+                >Цена за 12 месяцев, ₽<input
+                  name="price12"
+                  type="number"
+                  min="0"
+                  max="100000000"
+                  step="1"
+                  required
+                  value="0"
+              /></label>
+            </div>
+            <label
+              >Количество пользователей<input
+                name="userLimit"
+                type="number"
+                min="1"
+                max="10000"
+                step="1"
+                required
+                value="2"
+            /></label>
+            <label
+              >Уровень аналитики<select name="analyticsLevel">
+                <option value="basic">Базовая аналитика</option>
+                <option value="advanced">Расширенная аналитика</option>
+              </select></label
+            >
+            <label class="checkbox-setting tariff-publish-setting"
+              ><input name="crmEnabled" type="checkbox" />CRM включена в тариф</label
+            >
+            <label class="checkbox-setting tariff-publish-setting"
+              ><input name="publishOnSite" type="checkbox" />Выгружать на сайт</label
+            >
+          </div>
+          <fieldset class="tariff-template-fieldset">
+            <legend>Доступные шаблоны подборок</legend>
+            <div class="tariff-template-options">
+              <label class="checkbox-setting"
+                ><input type="checkbox" name="templates" value="detailed" />Универсальный</label
+              ><label class="checkbox-setting"><input type="checkbox" name="templates" value="simple" />Строгий</label
+              ><label class="checkbox-setting"
+                ><input type="checkbox" name="templates" value="cards-scroll" />Карточки с прокруткой</label
+              ><label class="checkbox-setting"
+                ><input type="checkbox" name="templates" value="modern" />Современный</label
+              ><label class="checkbox-setting"
+                ><input type="checkbox" name="templates" value="travel" />Морской бриз</label
+              ><label class="checkbox-setting"><input type="checkbox" name="templates" value="journal" />Журнал</label
+              ><label class="checkbox-setting"><input type="checkbox" name="templates" value="premium" />Премиум</label>
+            </div>
+          </fieldset>
+          <div class="actions">
+            <button type="submit" id="saveTariffButton">Создать тариф</button
+            ><button type="button" class="secondary" id="cancelTariffEdit" hidden>Отменить редактирование</button>
+          </div>
+          <div class="result" id="tariffFormResult" aria-live="polite"></div>
+        </form>
+        <div class="tariff-list-heading">
+          <h4>Список тарифов</h4>
+          <span class="settings-hint"
+            >Архивные тарифы сохраняются у действующих организаций, но не доступны для нового назначения.</span
+          >
+        </div>
+        <div id="tariffList" class="collection-list">Загружаем тарифы…</div>
+      </section>
+      <section class="panel" id="creatorOrdersPanel" hidden>
+        <div class="toolbar">
+          <div>
+            <h3>Заказы</h3>
+            <p class="settings-hint">
+              Заказы с публичной страницы тарифов. Создатель вручную подтверждает оплату; после подтверждения
+              организация и доступ создаются автоматически.
+            </p>
+          </div>
+          <button type="button" class="secondary" id="refreshCreatorOrders">Обновить</button>
+        </div>
+        <div class="field-grid settings-grid creator-order-filters">
+          <label
+            >Поиск по номеру, Email или тарифу<input
+              id="creatorOrderSearch"
+              type="search"
+              maxlength="200"
+              placeholder="Например, buyer@example.com"
+          /></label>
+          <label
+            >Статус<select id="creatorOrderStatus">
+              <option value="">Все статусы</option>
+              <option value="pending">Ожидает оплаты</option>
+              <option value="paid">Оплачен</option>
+              <option value="failed">Ошибка оплаты</option>
+              <option value="cancelled">Отменён</option>
+            </select></label
+          >
+          <label>Дата с<input id="creatorOrderFrom" type="date" /></label
+          ><label>Дата по<input id="creatorOrderTo" type="date" /></label>
+        </div>
+        <div class="actions">
+          <button type="button" id="applyCreatorOrderFilters">Применить фильтры</button
+          ><button type="button" class="secondary" id="clearCreatorOrderFilters">Сбросить</button>
+        </div>
+        <p class="settings-hint" id="creatorOrdersSummary" aria-live="polite"></p>
+        <div id="creatorOrdersList" class="collection-list"><div class="empty">Загрузка заказов…</div></div>
+        <div class="actions" id="creatorOrdersPagination" hidden>
+          <button type="button" class="secondary" id="creatorOrdersPrev">← Назад</button
+          ><span class="settings-hint" id="creatorOrdersPageLabel"></span
+          ><button type="button" class="secondary" id="creatorOrdersNext">Вперёд →</button>
+        </div>
+        <div class="result" id="creatorOrdersResult" aria-live="polite" hidden></div>
+      </section>
+      <section class="panel" id="creatorEventsPanel" hidden>
+        <div class="toolbar">
+          <div>
+            <h3>Журнал событий</h3>
+            <p class="settings-hint">
+              История значимых административных действий. Записи доступны только для просмотра и не могут быть изменены
+              или удалены.
+            </p>
+          </div>
+          <button type="button" class="secondary" id="refreshCreatorEvents">Обновить</button>
+        </div>
+        <div class="field-grid settings-grid creator-event-filters">
+          <label
+            >Организация<select id="creatorEventOrganization">
+              <option value="">Все организации</option>
+            </select></label
+          >
+          <label
+            >Тип события<select id="creatorEventType">
+              <option value="">Все типы событий</option>
+            </select></label
+          >
+          <label>Дата с<input id="creatorEventFrom" type="date" /></label>
+          <label>Дата по<input id="creatorEventTo" type="date" /></label>
+        </div>
+        <div class="actions">
+          <button type="button" id="applyCreatorEventFilters">Применить фильтры</button
+          ><button type="button" class="secondary" id="clearCreatorEventFilters">Сбросить</button
+          ><button type="button" class="secondary" id="exportCreatorEvents">Экспорт XLSX</button>
+        </div>
+        <p class="settings-hint" id="creatorEventsSummary" aria-live="polite"></p>
+        <div id="creatorEventsList" class="collection-list"><div class="empty">Загрузка журнала событий…</div></div>
+        <div class="actions" id="creatorEventsPagination" hidden>
+          <button type="button" class="secondary" id="creatorEventsPrev">← Назад</button
+          ><span class="settings-hint" id="creatorEventsPageLabel"></span
+          ><button type="button" class="secondary" id="creatorEventsNext">Вперёд →</button>
+        </div>
+        <div class="result" id="creatorEventsResult" aria-live="polite" hidden></div>
+      </section>
+      <section class="panel" id="databaseControlPanel" hidden>
+        <div class="toolbar">
+          <div>
+            <h3>Контроль VPS</h3>
+            <p class="settings-hint">Мониторинг VPS, состояние PostgreSQL и общая статистика проекта.</p>
+          </div>
+          <button type="button" class="secondary" id="refreshDatabaseControl">Обновить</button>
+        </div>
+        <div class="vps-monitor" id="vpsMonitor">
+          <div class="vps-monitor-heading">
+            <div>
+              <h4>Состояние VPS</h4>
+              <p>Обновление каждые 15 секунд · системные показатели сервера</p>
+            </div>
+            <span class="vps-status-pill is-loading" id="vpsMonitorStatus">Проверяем…</span>
+          </div>
+          <div class="vps-monitor-grid">
+            <article class="vps-metric-card" id="vpsCpuCard">
+              <div class="vps-metric-top"><span>Процессор</span><span class="vps-metric-icon">CPU</span></div>
+              <strong id="vpsCpuValue">—%</strong><small id="vpsCpuCaption">3 виртуальных ядра</small>
+              <div class="vps-meter"><span id="vpsCpuMeter"></span></div>
+              <div class="vps-mini-bars" id="vpsCpuHistory" aria-label="История загрузки CPU"></div>
+            </article>
+            <article class="vps-metric-card" id="vpsRamCard">
+              <div class="vps-metric-top"><span>Оперативная память</span><span class="vps-metric-icon">RAM</span></div>
+              <strong id="vpsRamValue">—</strong><small id="vpsRamCaption">Загрузка —%</small>
+              <div class="vps-meter"><span id="vpsRamMeter"></span></div>
+              <div class="vps-mini-bars" id="vpsRamHistory" aria-label="История использования RAM"></div>
+            </article>
+            <article class="vps-metric-card" id="vpsDiskCard">
+              <div class="vps-metric-top">
+                <span>Дисковое пространство</span><span class="vps-metric-icon">SSD</span>
+              </div>
+              <strong id="vpsDiskValue">—</strong><small id="vpsDiskCaption">Свободно —</small>
+              <div class="vps-meter"><span id="vpsDiskMeter"></span></div>
+              <div class="vps-mini-bars" id="vpsDiskHistory" aria-label="История заполнения диска"></div>
+            </article>
+            <article class="vps-metric-card" id="vpsSwapCard">
+              <div class="vps-metric-top"><span>Swap</span><span class="vps-metric-icon">SWAP</span></div>
+              <strong id="vpsSwapValue">—</strong><small id="vpsSwapCaption">Использование —</small>
+              <div class="vps-meter"><span id="vpsSwapMeter"></span></div>
+              <small class="vps-metric-foot" id="vpsLoadCaption">Load average: —</small>
+            </article>
+          </div>
+          <div class="vps-monitor-footer">
+            <div class="vps-service-list">
+              <span id="vpsTourboardStatus">TourBoard · проверка</span
+              ><span id="vpsPostgresStatus">PostgreSQL · проверка</span
+              ><span id="vpsNetdataStatus">Netdata · проверка</span>
+            </div>
+            <p id="vpsMonitorUpdated" aria-live="polite">Ожидание данных…</p>
+          </div>
+          <div class="result" id="vpsMonitorResult" hidden aria-live="polite"></div>
+        </div>
+        <div class="database-control-layout">
+          <div class="database-usage-chart">
+            <div class="database-usage-ring" id="databaseUsageRing">
+              <div class="database-usage-center"><strong id="databaseUsagePercent">—%</strong><span>занято</span></div>
+            </div>
+            <div class="database-usage-legend">
+              <span><i class="database-legend-used"></i>Занято</span
+              ><span><i class="database-legend-free"></i>Свободно</span>
+            </div>
+          </div>
+          <div class="database-control-metrics">
+            <div class="database-primary-metric">
+              <span>Размер базы</span><strong id="databaseSizeValue">— МБ</strong
+              ><small id="databaseSizeCaption">Лимит 2048 МБ</small>
+            </div>
+            <div class="database-metric">
+              <span>Количество подборок</span><strong id="databaseCollectionsCount">—</strong>
+            </div>
+            <div class="database-metric">
+              <span>Количество организаций</span><strong id="databaseOrganizationsCount">—</strong>
+            </div>
+            <div class="database-metric">
+              <span>Количество пользователей</span><strong id="databaseUsersCount">—</strong>
+            </div>
+            <div class="database-metric">
+              <span>Отправленные подборки по Email</span><strong id="databaseEmailsCount">—</strong>
+            </div>
+          </div>
+        </div>
+        <p class="settings-hint" id="databaseControlUpdated"></p>
+        <div class="result" id="databaseControlResult" aria-live="polite" hidden></div>
+      </section>
+      <section class="panel" id="creatorOrderDetailPanel" hidden>
+        <div class="toolbar">
+          <div><h3>Карточка заказа</h3></div>
+          <button type="button" class="secondary" id="closeCreatorOrderDetail">← К списку заказов</button>
+        </div>
+        <div id="creatorOrderDetailContent" class="creator-order-detail-content"></div>
+      </section>
+      <section class="panel" id="notificationReviewPanel" hidden>
+        <div class="toolbar">
+          <div>
+            <h3>История уведомлений</h3>
+            <p class="settings-hint">
+              Последние отправленные, ожидающие и требующие проверки системные письма. Повторная отправка доступна
+              только для уведомлений с неопределённым результатом.
+            </p>
+          </div>
+          <button type="button" class="secondary" id="refreshNotificationReview">Обновить</button>
+        </div>
+        <div class="field-grid settings-grid notification-history-filters">
+          <label>Дата с<input type="date" id="notificationDateFrom" /></label
+          ><label>Дата по<input type="date" id="notificationDateTo" /></label
+          ><label class="notification-organization-field"
+            >Организация<input
+              type="text"
+              id="notificationOrganizationFilter"
+              autocomplete="off"
+              placeholder="Введите название организации"
+              aria-autocomplete="list"
+              aria-controls="notificationOrganizationSuggestions" />
+            <div id="notificationOrganizationSuggestions" class="notification-organization-suggestions" hidden></div
+          ></label>
+          <div class="actions">
+            <button type="button" class="secondary" id="applyNotificationFilters">Применить</button
+            ><button type="button" class="secondary" id="resetNotificationFilters">Сбросить</button>
+          </div>
+        </div>
+        <div id="notificationReviewList" class="collection-list">Загружаем историю уведомлений…</div>
+        <p class="settings-hint" id="notificationReviewUpdated"></p>
+      </section>
+      <section class="panel" id="userCreationPanel" hidden>
+        <div class="toolbar">
+          <div>
+            <h3>Создание пользователей</h3>
+            <p class="settings-hint">
+              Создатель может добавлять Администраторов и Менеджеров. Менеджеру необходимо указать ID администратора.
+            </p>
+          </div>
+          <button type="button" class="secondary" id="refreshUsers">Обновить список</button>
+        </div>
+        <form id="userCreateForm">
+          <div class="field-grid settings-grid">
+            <label
+              >Права доступа<select name="role" id="newUserRole">
+                <option value="admin">Администратор</option>
+                <option value="manager">Менеджер</option>
+              </select></label
+            >
+            <label>Имя пользователя<input name="name" required maxlength="150" /></label>
+            <label>Логин<input name="username" required minlength="3" maxlength="40" /></label>
+            <label>Пароль<input name="password" type="password" required minlength="10" /></label>
+            <label id="newUserCompanyField"
+              >Название организации<input
+                name="companyName"
+                required
+                maxlength="180"
+                placeholder="Название клиента" /></label
+            ><label id="newUserTariffField"
+              >Тариф<select name="tariffId" id="newUserTariffId" required>
+                <option value="">Загрузка тарифов…</option>
+              </select></label
+            ><label id="newUserExpiryField"
+              >Оплачен до (необязательно)<input name="accessExpiresAt" type="date" /></label
+            ><label id="newUserPeriodField"
+              >Оплаченный период<select name="periodMonths" required>
+                <option value="1">1 месяц</option>
+                <option value="3">3 месяца</option>
+                <option value="6">6 месяцев</option>
+                <option value="12">12 месяцев</option>
+              </select></label
+            ><label id="newUserTimeZoneField"
+              >Часовой пояс организации<input
+                name="timeZone"
+                maxlength="100"
+                value="Europe/Moscow"
+                placeholder="Europe/Moscow"
+            /></label>
+            <label id="newUserAdminField" hidden>
+              ID администратора<select name="adminId" id="newUserAdminId">
+                <option value="">Выберите администратора…</option>
+              </select></label
+            >
+          </div>
+          <div class="actions"><button type="submit">Создать пользователя</button></div>
+          <div id="userCreateResult" class="result" aria-live="polite"></div>
+        </form>
+        <h4>Пользователи проекта</h4>
+        <div id="userList" class="collection-list">Загружаем…</div>
+      </section>
+      <section class="panel" id="collectionsPanel">
+        <div class="toolbar">
+          <h3>Мои подборки</h3>
+          <div class="collection-toolbar-actions">
+            <button id="startNewCollection">+ Новая подборка</button
+            ><button type="button" class="secondary" id="archiveToggleButton">Архив подборок</button
+            ><button id="refresh" class="secondary">Обновить список</button>
+          </div>
+        </div>
+        <section id="archivedPanel" hidden>
+          <div class="toolbar">
+            <div>
+              <h3>Архив подборок</h3>
+              <p class="settings-hint">
+                Подборки хранятся здесь 90 дней с момента архивирования, затем удаляются автоматически.
+              </p>
+            </div>
+            <button type="button" class="secondary" id="backToActiveCollections">← К моим подборкам</button>
+          </div>
+          <div id="archivedCollections" class="collection-list">Загружаем архив…</div>
+        </section>
+        <div id="activeCollectionsContent">
+          <div class="collection-filters">
+            <div class="collection-filter-row collection-filter-row-top">
+              <label>Создана с<input id="collectionDateFrom" type="date" /></label
+              ><label>по<input id="collectionDateTo" type="date" /></label
+              ><label
+                >Название подборки<input id="collectionTitleSearch" type="search" placeholder="Введите название"
+              /></label>
+            </div>
+            <div class="collection-filter-row collection-filter-row-bottom">
+              <label
+                >Клиент (имя, телефон, Email)<input
+                  id="collectionClientSearch"
+                  type="search"
+                  placeholder="Поиск по контактам" /></label
+              ><button type="button" class="secondary" id="clearCollectionFilters">Сбросить фильтры</button>
+            </div>
+          </div>
+          <div id="collections" class="collection-list">Загружаем…</div>
+          <nav id="collectionPagination" class="collection-pagination" aria-label="Страницы подборок" hidden></nav>
+        </div>
+      </section>
+      <section class="panel" id="archivedPanel" hidden>
+        <div class="toolbar">
+          <div>
+            <h3>Архив подборок</h3>
+            <p class="settings-hint">
+              Подборки хранятся здесь 90 дней с момента архивирования, затем удаляются автоматически.
+            </p>
+          </div>
+          <button type="button" class="secondary" id="refreshArchive">Обновить</button>
+        </div>
+        <div id="archivedCollections" class="collection-list">Загружаем архив…</div>
+      </section>
+      <section class="panel" id="editor" hidden>
+        <div class="toolbar">
+          <h3 id="formTitle">Новая подборка</h3>
+          <button id="new" class="secondary">Новая</button>
+        </div>
+        <label>Название подборки<input id="title" value="Моя подборка" maxlength="150" /></label
+        ><label
+          >Клиент подборки<select id="collectionClientSelect">
+            <option value="">Клиент не выбран</option>
+          </select></label
+        >
+        <label class="template-select-label"
+          >Шаблон подборки
+          <select id="collectionTemplate">
+            <option value="detailed">Универсальный</option>
+            <option value="simple">Строгий</option>
+            <option value="cards-scroll">Карточки с прокруткой</option>
+            <option value="modern" selected>Современный</option>
+            <option value="journal">Журнал</option>
+          </select>
+          <small class="settings-hint">Шаблон определяет оформление клиентской страницы.</small>
+        </label>
+        <div class="offers-toolbar">
+          <h3>Предложения <span id="offerCount">0</span></h3>
+          <div class="offers-toolbar-actions">
+            <label for="offerSort">Сортировка</label
+            ><select id="offerSort" class="offers-sort-select">
+              <option value="">Не выбрана</option>
+              <option value="price-asc">По возрастанию цены</option>
+              <option value="price-desc">По убыванию цены</option>
+              <option value="name-asc">По названию</option></select
+            ><button id="addOffer" class="secondary">+ Добавить предложение</button>
+          </div>
+        </div>
+        <div id="offerCards" class="offer-editor-list"></div>
+        <div class="actions">
+          <button id="create">Создать подборку</button
+          ><button id="save" class="secondary" hidden>Сохранить изменения</button
+          ><a id="backToCabinetBottom" class="secondary back-bottom" href="/cabinet" hidden>← К подборкам</a>
+        </div>
+        <div id="result" class="result"></div>
+      </section>
+      <p class="note">TourBoard · защищённый кабинет с ролями.</p>
+    </main>
+    <script src="/cabinet.js?v=0.16.12"></script>
+  </body>
+</html>

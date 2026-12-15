@@ -15,7 +15,7 @@ assert.match(page, /fetch|send\s*=\s*async/);
 assert.match(page, /api\/public\/trial/);
 assert.match(page, /api\/public\/trial\/resend-setup-link/);
 assert.match(page, /7 дней/);
-assert.match(page, /политикой обработки персональных данных/);
+assert.match(page.replace(/\s+/g, " "), /политикой обработки персональных данных/);
 
 const site = compactSource(path.join(root, "../public/site.js"));
 assert.doesNotThrow(() => new vm.Script(site), "Public website script must remain valid JavaScript");

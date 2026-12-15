@@ -10,9 +10,12 @@ const { transformSync } = require("esbuild");
 
 const SERVER_DIR = path.join(__dirname, "..");
 
-function compactSource(file) {
-  const source = fs.readFileSync(file, "utf8");
+function compactCode(source) {
   return transformSync(source, { minifyWhitespace: true, loader: "js", charset: "utf8", legalComments: "none" }).code;
+}
+
+function compactSource(file) {
+  return compactCode(fs.readFileSync(file, "utf8"));
 }
 
 // The server code: server.js plus its modules in server/services/ and server/routes/.
@@ -30,4 +33,4 @@ function compactServerSource() {
     .join("\n");
 }
 
-module.exports = { compactSource, compactServerSource };
+module.exports = { compactCode, compactSource, compactServerSource };
