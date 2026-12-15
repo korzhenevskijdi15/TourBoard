@@ -93,3 +93,12 @@
   margin: 0 0 8px !important;
   padding: 8px 10px !important;
 }
+
+/* Предложение уже в подборке: зелёная кнопка «✓ В подборке» вместо синей «＋ В подборку». */
+.tsp-add-button.tsp-in-collection,
+.tsp-add-button.tsp-in-collection:hover {
+  background: #16a34a !important;
+  border-color: #16a34a !important;
+  color: #fff !important;
+  cursor: default !important;
+}

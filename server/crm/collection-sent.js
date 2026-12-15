@@ -225,4 +225,30 @@ async function recordCollectionSaved(pool, { organizationId, clientId, collectio
   }
 }
 
-module.exports = { recordCollectionSent, recordCollectionSaved };
+// Варианты дописаны в уже сохранённую подборку: запись в истории сделки, к которой привязана подборка
+// (последней по времени привязки), без новой сделки и задач. Возвращает id сделки или null, если привязки нет.
+async function recordCollectionOffersAdded(
+  pool,
+  { organizationId, clientId, collectionId, title, actorId, added, total }
+) {
+  const linked = await pool.query(
+    "SELECT deal_id FROM crm_deal_collections WHERE organization_id=$1 AND collection_id=$2 ORDER BY created_at DESC LIMIT 1",
+    [organizationId, collectionId]
+  );
+  const dealId = linked.rows[0]?.deal_id || null;
+  if (!dealId) return null;
+  await pool.query(
+    "INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'collection_offers_added',$5,'system',$6::jsonb)",
+    [
+      makeId("crm_event"),
+      organizationId,
+      dealId,
+      clientId,
+      actorId || null,
+      JSON.stringify({ collectionId, title: String(title || "Подборка").slice(0, 300), added, total })
+    ]
+  );
+  return dealId;
+}
+
+module.exports = { recordCollectionSent, recordCollectionSaved, recordCollectionOffersAdded };

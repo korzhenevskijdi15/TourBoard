@@ -5,6 +5,11 @@
 //   fixture  — файл из extension-tests/fixtures, который отдаётся вместо сайта
 //   buttons  — сколько кнопок «+ В подборку» должно появиться (необязательно)
 //   offers   — какие кнопки нажать ({button: номер с 0}) и какие поля ждать в предложении
+//   stored   — предложения, которые уже лежат в подборке до открытия страницы
+//   inCollection — номера кнопок (с 0), которые должны быть «✓ В подборке» без нажатия
+//   saved    — сколько предложений должно оказаться в подборке (по умолчанию — сколько нажатий;
+//              нажатие с expect: null — ожидаемый сбой)
+//   reports  — какие отчёты о сбоях парсер должен отправить (по умолчанию — никаких)
 //   before   — необязательная функция (page) => {...}, выполняется после подключения скриптов
 module.exports = [
   {
@@ -29,14 +34,14 @@ module.exports = [
           room: "Стандартный двухместный номер",
           meal: "Завтрак включён",
           cancellation: "Бесплатная отмена до 18 июня",
-          price: "84 700 ₽",
+          price: "84 700",
           currency: "RUB",
           image: "https://cdn.ostrovok.ru/t/1024x768/content/star/main.jpg"
         }
       },
       {
         button: 1,
-        expect: { meal: "Без питания", cancellation: "Невозвратный тариф", price: "71 200 ₽", currency: "RUB" }
+        expect: { meal: "Без питания", cancellation: "Невозвратный тариф", price: "71 200", currency: "RUB" }
       }
     ]
   },
@@ -62,17 +67,14 @@ module.exports = [
           room: "Standard Room Land View",
           meal: "Ultra All Inclusive",
           tariff: "Charter",
-          price: "245 300 ₽",
+          price: "245 300",
           currency: "RUB",
           departureCity: "Москва",
-          flightIncluded: "С перелётом",
+          flightIncluded: "yes",
           image: "https://files.anextour.ru/hotel/hotels/123/main.jpg"
         }
       },
-      {
-        button: 1,
-        expect: { room: "Family Room", nights: "10", endDate: "25.06.2027", price: "398 900 ₽", tariff: "" }
-      }
+      { button: 1, expect: { room: "Family Room", nights: "10", endDate: "25.06.2027", price: "398 900", tariff: "" } }
     ]
   },
   {
@@ -99,12 +101,12 @@ module.exports = [
           room: "Deluxe Room Sea View",
           meal: "Ультра всё включено",
           tariff: "Раннее бронирование",
-          price: "512 400 ₽",
+          price: "512 400",
           currency: "RUB",
           image: "https://cdn.coral.ru/content/hotels/rixos-sungate/main.jpg"
         }
       },
-      { button: 1, expect: { room: "Family Suite", tariff: "", price: "689 000 ₽" } }
+      { button: 1, expect: { room: "Family Suite", tariff: "", price: "689 000" } }
     ]
   },
   {
@@ -129,7 +131,7 @@ module.exports = [
           flightIncluded: "yes",
           room: "Superior Corridor",
           meal: "Ультра все включено",
-          price: "356 800 ₽",
+          price: "356 800",
           currency: "RUB",
           image: "https://pegast.ru/media/hotels/alva-donna.jpg"
         }
@@ -141,7 +143,7 @@ module.exports = [
           room: "Standard Room",
           meal: "Всё включено",
           nights: "10",
-          price: "249 100 ₽",
+          price: "249 100",
           image: ""
         }
       }
@@ -266,7 +268,7 @@ module.exports = [
           room: "Стандарт 2-местный",
           meal: "Завтрак",
           cancellation: "Условия отмены: бесплатно за 3 дня до заезда",
-          price: "96 450 ₽",
+          price: "96 450",
           currency: "RUB",
           image: "https://delfin-tour.ru/images/hotels/aquaLoo.jpg"
         }
@@ -278,7 +280,7 @@ module.exports = [
           room: "Семейный 4-местный",
           meal: "Полный пансион",
           cancellation: "",
-          price: "141 300 ₽"
+          price: "141 300"
         }
       }
     ]
@@ -304,7 +306,7 @@ module.exports = [
           tariff: "Санаторно-курортный",
           room: "Стандарт 2-местный",
           meal: "Трёхразовое",
-          price: "118 900 ₽",
+          price: "118 900",
           currency: "RUB",
           image: "https://delfin-tour.ru/images/hotels/rus/1.jpg"
         }
@@ -384,8 +386,8 @@ module.exports = [
           hotel: "Санаторий «Белокуриха»",
           location: "Алтайский край, Белокуриха, ул. Славского, 39",
           description: "Санаторий расположен у подножия гор, рядом с источниками радоновых вод.",
-          date: "12.09.2027 — 22.09.2027",
-          checkOutDate: "22.09.2027",
+          date: "12.09.2027",
+          endDate: "22.09.2027",
           nights: "10",
           adults: "2",
           children: "1",
@@ -393,12 +395,12 @@ module.exports = [
           room: "Стандарт двухместный",
           tariff: "Санаторно-курортная путёвка, 3-х разовое питание",
           meal: "3-х разовое питание",
-          price: "88400",
+          price: "88 400",
           currency: "RUB",
           image: "https://bagtravels.ru/upload/hotels/belokurikha/1.jpg"
         }
       },
-      { button: 1, expect: { room: "Люкс", meal: "Трёхразовое питание", price: "131200" } }
+      { button: 1, expect: { room: "Люкс", meal: "Трёхразовое питание", price: "131 200" } }
     ]
   },
   {
@@ -426,5 +428,56 @@ module.exports = [
         }
       }
     ]
+  },
+  {
+    name: "ostrovok: уже добавленный тариф после перезагрузки — «✓ В подборке»",
+    url: "https://ostrovok.ru/hotel/russia/sochi/mid123/morskaya_zvezda/?dates=20.06.2027-27.06.2027&guests=2and5",
+    fixture: "ostrovok-hotel.html",
+    buttons: 2,
+    stored: [
+      {
+        hotel: "Отель Морская Звезда",
+        price: "71 200",
+        fingerprint: [
+          "ostrovok",
+          "https://ostrovok.ru/hotel/russia/sochi/mid123/morskaya_zvezda/?dates=20.06.2027-27.06.2027&guests=2and5",
+          "Отель Морская Звезда",
+          "20.06.2027",
+          "27.06.2027",
+          "Стандартный двухместный номер",
+          "Без питания",
+          "",
+          "71 200 ₽",
+          1
+        ].join("|")
+      }
+    ],
+    inCollection: [1],
+    saved: 1
+  },
+  {
+    name: "pegast: сбой парсера — отчёт об ошибке",
+    url: "https://pegast.ru/search/tours?from=kazan",
+    fixture: "pegast-broken.html",
+    buttons: 1,
+    offers: [{ expect: null }],
+    saved: 0,
+    reports: [
+      {
+        site: "pegast.ru",
+        parser: "pegast",
+        kind: "error",
+        message: "Не удалось определить отель в выбранном предложении.",
+        page: "/search/tours"
+      }
+    ]
+  },
+  {
+    name: "tuionline: нет номера и ночей — отчёт о пустых полях",
+    url: "https://www.tuionline.ru/search/?date_from=10.08.2027",
+    fixture: "tuionline-partial.html",
+    buttons: 1,
+    offers: [{ expect: { hotel: "Kaya Palazzo Golf Resort", room: "", nights: "", price: "431 500" } }],
+    reports: [{ site: "tuionline.ru", parser: "tuionline", kind: "missing_fields", fields: ["room", "nights"] }]
   }
 ];

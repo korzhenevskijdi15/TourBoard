@@ -84,6 +84,7 @@ const { createAnalyticsRoutes } = require("./routes/analytics");
 const { createAuthRoutes } = require("./routes/auth");
 const { createNotificationsRoutes } = require("./routes/notifications");
 const { createCreatorSystemRoutes } = require("./routes/creator-system");
+const { createExtensionReportsRoutes } = require("./routes/extension-reports");
 const { createTariffsRoutes } = require("./routes/tariffs");
 const { createOrganizationsRoutes } = require("./routes/organizations");
 const { createTeamRoutes } = require("./routes/team");
@@ -198,6 +199,7 @@ const routeHandlers = [
   createAuthRoutes,
   createNotificationsRoutes,
   createCreatorSystemRoutes,
+  createExtensionReportsRoutes,
   createTariffsRoutes,
   createOrganizationsRoutes,
   createTeamRoutes,

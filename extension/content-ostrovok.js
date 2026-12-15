@@ -1,33 +1,12 @@
 (() => {
   "use strict";
+  // Общие помощники из shared.js (подключается первым, см. manifest.json).
+  const { norm, text, visible } = TourBoard.dom;
+  const currencyFromText = TourBoard.currencyCode;
   if (!/(^|\.)ostrovok\.ru$/i.test(location.hostname)) return;
   if (document.documentElement.dataset.tourboardOstrovokLoaded) return;
   document.documentElement.dataset.tourboardOstrovokLoaded = "1";
   const BUTTON_CLASS = "tsp-add-button tsp-ostrovok-button";
-  const norm = (value) =>
-    String(value || "")
-      .replace(/[\u00a0\u202f]/g, " ")
-      .replace(/[ \t]+/g, " ")
-      .replace(/\s*\n\s*/g, "\n")
-      .trim();
-  const text = (el) => norm(el?.innerText || el?.textContent || "");
-  const visible = (el) => {
-    if (!el) return false;
-    const r = el.getBoundingClientRect(),
-      s = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
-  };
-  const currencyFromText = (value) => {
-    const s = String(value || "").toLowerCase();
-    if (/₽|руб|\brub\b/i.test(s)) return "RUB";
-    if (/\$|\busd\b|доллар/i.test(s)) return "USD";
-    if (/€|\beur\b|евро/i.test(s)) return "EUR";
-    if (/₸|\bkzt\b|тенге/i.test(s)) return "KZT";
-    if (/₺|\btry\b|лир/i.test(s)) return "TRY";
-    if (/₾|\bgel\b|лари/i.test(s)) return "GEL";
-    if (/د\.إ|\baed\b|дирхам/i.test(s)) return "AED";
-    return "";
-  };
   const cleanDate = (value) => {
     const m = String(value || "").match(/\b(\d{2}\.\d{2}\.\d{4})\b/);
     return m ? m[1] : "";
@@ -234,35 +213,18 @@
     add.addEventListener("click", async (event) => {
       event.preventDefault();
       event.stopPropagation();
-      add.disabled = true;
-      add.textContent = "Добавляем…";
+      TourBoard.busy(add);
       try {
         const offer = offerData(button);
         if (!offer.price)
           throw new Error("Не удалось определить цену выбранного тарифа. Обновите страницу и попробуйте ещё раз.");
-        if (!globalThis.chrome?.storage?.local)
-          throw new Error("Chrome Storage API недоступен. Перезагрузите расширение и страницу.");
-        const { offers = [] } = await chrome.storage.local.get({ offers: [] });
-        if (!offers.some((item) => item.fingerprint === offer.fingerprint)) {
-          offers.push(offer);
-          await chrome.storage.local.set({ offers });
-        }
-        add.textContent = "✓ Добавлено";
-        add.classList.add("is-added");
+        await TourBoard.saveOffer(offer, { parser: "ostrovok" });
+        TourBoard.done(add);
       } catch (error) {
-        console.error("[TourBoard] Ostrovok save failed", error);
-        add.textContent = "Ошибка сохранения";
-        add.title = String(error?.message || error);
-        add.classList.add("tsp-error");
-      } finally {
-        add.disabled = false;
-        setTimeout(() => {
-          add.textContent = "＋ В подборку";
-          add.classList.remove("is-added", "tsp-error");
-          add.title = "";
-        }, 3500);
+        TourBoard.failed(add, error, "ostrovok");
       }
     });
+    TourBoard.track(add, () => offerData(button).fingerprint);
     button.insertAdjacentElement("afterend", add);
   }
   function scan() {

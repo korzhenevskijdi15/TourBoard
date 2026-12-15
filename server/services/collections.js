@@ -5,22 +5,39 @@
 
 const crypto = require("crypto");
 const { crmAccessState } = require("../crm/access");
-const { recordCollectionSaved } = require("../crm/collection-sent");
+const { recordCollectionSaved, recordCollectionOffersAdded } = require("../crm/collection-sent");
 const { runtime } = require("./runtime");
 const { read, write } = require("./data-store");
 const { orgIdFor } = require("./organizations");
 
 // A saved collection with a client starts (or joins) the client's deal in the CRM, when the tariff includes CRM.
-async function linkSavedCollectionToCrm(user, item) {
+// options.offersAdded — сколько туров дописано в подборку (запрос «добавить туры»):
+// тогда в историю сделки, к которой привязана подборка, пишется запись «добавлены варианты».
+// Если подборка ещё ни к какой сделке не привязана (CRM подключили позже), она привязывается как при сохранении.
+async function linkSavedCollectionToCrm(user, item, options = {}) {
   if (!item?.clientId || !["admin", "manager"].includes(user?.role)) return null;
   try {
     await runtime.pendingDbWrite;
     const state = read(),
       access = crmAccessState(state, user, { hasCrmData: true });
     if (!access?.allowed || !access.canWrite) return null;
-    const owner = state.users?.[item.ownerId];
+    const organizationId = collectionOrganizationId(state, item),
+      owner = state.users?.[item.ownerId];
+    if (options.offersAdded > 0) {
+      // Туры дописаны в подборку: новой сделки не создаём, только запись в истории сделки этой подборки.
+      const dealId = await recordCollectionOffersAdded(runtime.pgStore.pool, {
+        organizationId,
+        clientId: item.clientId,
+        collectionId: item.id,
+        title: item.title,
+        actorId: user.id,
+        added: options.offersAdded,
+        total: (item.offers || []).length
+      });
+      if (dealId) return { dealId, dealCreated: false };
+    }
     const result = await recordCollectionSaved(runtime.pgStore.pool, {
-      organizationId: collectionOrganizationId(state, item),
+      organizationId,
       clientId: item.clientId,
       collectionId: item.id,
       title: item.title,
@@ -93,6 +110,7 @@ function safeCollectionList(item, db) {
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
     archivedAt: item.archivedAt || null,
+    sent: Object.values(db.analyticsShares || {}).some((x) => x.collectionId === item.id),
     managerId: item.managerId || null,
     managerName: owner?.role === "manager" ? owner.name || owner.username : "Администратор",
     clientId: item.clientId || null,

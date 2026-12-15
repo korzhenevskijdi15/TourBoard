@@ -564,6 +564,59 @@ function createCollectionsRoutes(context) {
         items.map((item) => safeCollectionList(item, db))
       );
     }
+    // Добавить туры в конец существующей подборки (расширение): название, клиент и шаблон не меняются,
+    // туры, которые уже есть в подборке, пропускаются. В CRM — только запись в истории сделки.
+    if (req.method === "POST" && /^\/api\/collections\/[^/]+\/offers$/.test(u.pathname)) {
+      const user = requireUser(req, res);
+      if (!user) return;
+      if (!["admin", "manager"].includes(user.role))
+        return send(res, 403, { error: "Добавлять туры могут Менеджер и Администратор" });
+      const id = decodeURIComponent(u.pathname.split("/")[3] || ""),
+        item = db.collections?.[id];
+      if (!item) return send(res, 404, { error: "Подборка не найдена" });
+      if (!collectionOwnerAllowed(user, item, db)) return send(res, 403, { error: "Нет прав на эту подборку" });
+      if (item.archivedAt) return send(res, 409, { error: "Подборка в архиве. Сначала восстановите её" });
+      try {
+        const input = await body(req),
+          incoming = Array.isArray(input.offers) ? input.offers.filter((x) => x && typeof x === "object") : [];
+        if (!incoming.length) return send(res, 400, { error: "Нет туров для добавления" });
+        if (incoming.length > 50) return send(res, 400, { error: "За один раз можно добавить не больше 50 туров" });
+        const keyOf = (offer) =>
+          String(offer.fingerprint || "") ||
+          ["hotel", "date", "room", "price"]
+            .map((k) =>
+              String(offer[k] || "")
+                .trim()
+                .toLowerCase()
+            )
+            .join("|");
+        const existing = new Set((item.offers || []).map(keyOf)),
+          added = [];
+        for (const offer of incoming) {
+          const key = keyOf(offer);
+          if (existing.has(key)) continue;
+          existing.add(key);
+          added.push(offer);
+        }
+        if (added.length) {
+          item.offers = [...(item.offers || []), ...added];
+          item.updatedAt = new Date().toISOString();
+          write(db);
+        }
+        const crm = added.length ? await linkSavedCollectionToCrm(user, item, { offersAdded: added.length }) : null;
+        return send(res, 200, {
+          id,
+          url: `${PUBLIC_URL}/c/${id}`,
+          title: item.title,
+          added: added.length,
+          skipped: incoming.length - added.length,
+          total: item.offers.length,
+          crm
+        });
+      } catch (e) {
+        return send(res, 400, { error: e.message });
+      }
+    }
     if (req.method === "POST" && u.pathname.startsWith("/api/collections/") && u.pathname.endsWith("/restore")) {
       const user = requireUser(req, res);
       if (!user) return;

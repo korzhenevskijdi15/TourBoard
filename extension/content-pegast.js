@@ -1,25 +1,13 @@
 (() => {
   "use strict";
+  // Общие помощники из shared.js (подключается первым, см. manifest.json).
+  const { norm, text, visible } = TourBoard.dom;
+  const currencyFromText = TourBoard.currencyCode;
   if (!/(^|\.)pegast\.ru$/i.test(location.hostname)) return;
   if (document.documentElement.dataset.tourboardPegastLoaded) return;
   document.documentElement.dataset.tourboardPegastLoaded = "1";
 
   const BUTTON_CLASS = "tsp-add-button tsp-pegast-button";
-  const norm = (value) =>
-    String(value || "")
-      .replace(/[\u00a0\u202f]/g, " ")
-      .replace(/[ \t]+/g, " ")
-      .replace(/\s*\n\s*/g, "\n")
-      .trim();
-  const text = (el) => norm(el?.innerText || el?.textContent || "");
-  const visible = (el) => {
-    if (!el) return false;
-    const r = el.getBoundingClientRect(),
-      s = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
-  };
-  const currencyFromText = (s) =>
-    /₽|руб|\bRUB\b|р\./i.test(s) ? "RUB" : /€|\bEUR\b/i.test(s) ? "EUR" : /\$|\bUSD\b/i.test(s) ? "USD" : "";
   function dateValue(s) {
     const m = norm(s).match(/(\d{1,2})[.\/](\d{1,2})(?:[.\/](\d{4}))?/);
     if (!m) return "";
@@ -281,36 +269,19 @@
     btn.addEventListener("click", async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      btn.disabled = true;
-      btn.textContent = "Добавляем…";
+      TourBoard.busy(btn);
       try {
         const offer = offerData(row);
         if (!offer.hotel || offer.hotel === "Отель")
           throw new Error("Не удалось определить отель в выбранном предложении.");
         if (!offer.price) throw new Error("Не удалось определить цену выбранного предложения.");
-        if (!globalThis.chrome?.storage?.local)
-          throw new Error("Chrome Storage API недоступен. Перезагрузите расширение и страницу.");
-        const { offers = [] } = await chrome.storage.local.get({ offers: [] });
-        if (!offers.some((x) => x.fingerprint === offer.fingerprint)) {
-          offers.push(offer);
-          await chrome.storage.local.set({ offers });
-        }
-        btn.textContent = "✓ Добавлено";
-        btn.classList.add("is-added");
+        await TourBoard.saveOffer(offer, { parser: "pegast" });
+        TourBoard.done(btn);
       } catch (err) {
-        console.error("[TourBoard] Pegas save failed", err);
-        btn.textContent = "Ошибка сохранения";
-        btn.title = String(err?.message || err);
-        btn.classList.add("tsp-error");
-      } finally {
-        btn.disabled = false;
-        setTimeout(() => {
-          btn.textContent = "＋ В подборку";
-          btn.classList.remove("is-added", "tsp-error");
-          btn.title = "";
-        }, 3500);
+        TourBoard.failed(btn, err, "pegast");
       }
     });
+    TourBoard.track(btn, () => offerData(row).fingerprint);
     // Place directly above the price CTA in each distinct result card.
     btn.classList.add("tsp-pegast-button");
     priceButton.insertAdjacentElement("beforebegin", btn);

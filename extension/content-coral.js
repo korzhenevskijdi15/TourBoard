@@ -1,49 +1,13 @@
 (() => {
   "use strict";
+  // Общие помощники из shared.js (подключается первым, см. manifest.json).
+  const { norm, text, visible, imageUrl } = TourBoard.dom;
+  const currency = TourBoard.currencyCode;
   if (!/(^|\.)coral\.ru$/i.test(location.hostname)) return;
   if (document.documentElement.dataset.tourboardCoralLoaded) return;
   document.documentElement.dataset.tourboardCoralLoaded = "1";
 
   const BUTTON = "tsp-add-button tsp-coral-button";
-  const norm = (v) =>
-    String(v || "")
-      .replace(/[\u00a0\u202f]/g, " ")
-      .replace(/[ \t]+/g, " ")
-      .replace(/\s*\n\s*/g, "\n")
-      .trim();
-  const text = (el) => norm(el?.innerText || el?.textContent || "");
-  const visible = (el) => {
-    if (!el) return false;
-    const r = el.getBoundingClientRect(),
-      s = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
-  };
-  const currency = (s) =>
-    /₽|руб|\brub\b|\bр\./i.test(s)
-      ? "RUB"
-      : /\$|\busd\b|доллар/i.test(s)
-        ? "USD"
-        : /€|\beur\b|евро/i.test(s)
-          ? "EUR"
-          : /₸|\bkzt\b|тенге/i.test(s)
-            ? "KZT"
-            : /₺|\btry\b|лир/i.test(s)
-              ? "TRY"
-              : /₾|\bgel\b|лари/i.test(s)
-                ? "GEL"
-                : /د\.إ|\baed\b|дирхам/i.test(s)
-                  ? "AED"
-                  : "";
-  const imageUrl = (raw) => {
-    try {
-      const u = new URL(raw, location.href);
-      if (!/^https?:$/.test(u.protocol)) return "";
-      u.protocol = "https:";
-      return u.href;
-    } catch {
-      return "";
-    }
-  };
   const months = {
     янв: 0,
     января: 0,
@@ -397,36 +361,19 @@
     add.addEventListener("click", async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      add.disabled = true;
-      add.textContent = "Добавляем…";
+      TourBoard.busy(add);
       try {
         const o = offerData(btn);
         if (!o.hotel || o.hotel === "Отель") throw Error("Не удалось определить название отеля.");
         if (!o.room) throw Error("Не удалось определить категорию номера.");
         if (!o.price) throw Error("Не удалось определить цену предложения.");
-        if (!globalThis.chrome?.storage?.local)
-          throw Error("Chrome Storage API недоступен. Перезагрузите расширение и страницу.");
-        const { offers = [] } = await chrome.storage.local.get({ offers: [] });
-        if (!offers.some((x) => x.fingerprint === o.fingerprint)) {
-          offers.push(o);
-          await chrome.storage.local.set({ offers });
-        }
-        add.textContent = "✓ Добавлено";
-        add.classList.add("is-added");
+        await TourBoard.saveOffer(o, { parser: "coral" });
+        TourBoard.done(add);
       } catch (err) {
-        console.error("[TourBoard] Coral Travel save failed", err);
-        add.textContent = "Ошибка сохранения";
-        add.title = String(err?.message || err);
-        add.classList.add("tsp-error");
-      } finally {
-        add.disabled = false;
-        setTimeout(() => {
-          add.textContent = "＋ В подборку";
-          add.classList.remove("is-added", "tsp-error");
-          add.title = "";
-        }, 3500);
+        TourBoard.failed(add, err, "coral");
       }
     });
+    TourBoard.track(add, () => offerData(btn).fingerprint);
     const anchor = btn.closest(".btn-child-wrapper") || btn;
     anchor.insertAdjacentElement("afterend", add);
   }

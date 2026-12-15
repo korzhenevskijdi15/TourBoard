@@ -622,6 +622,78 @@ footer {
 .client-modal-card form[hidden] {
   display: none !important;
 }
+.save-mode {
+  display: flex;
+  gap: 4px;
+  margin: 10px 0 14px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--md-sys-color-surface-container);
+}
+.save-mode button {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 12px;
+  font-weight: 650;
+  box-shadow: none;
+}
+.save-mode button.active {
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-primary);
+  box-shadow: 0 1px 4px #17132126;
+}
+#newCollectionSection[hidden],
+#existingCollectionSection[hidden] {
+  display: none !important;
+}
+.collection-list {
+  display: grid;
+  gap: 6px;
+  max-height: 260px;
+  overflow: auto;
+}
+.collection-option {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-shape-small);
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  text-align: left;
+  box-shadow: none;
+}
+.collection-option[aria-selected="true"] {
+  border-color: var(--md-sys-color-primary);
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-primary);
+  background: var(--md-sys-color-primary-container);
+}
+.collection-option b {
+  display: block;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.collection-option small {
+  display: block;
+  margin-top: 3px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 11px;
+}
+.collection-option .sent {
+  color: #16a34a;
+}
+.collection-list-empty {
+  padding: 10px 2px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 12px;
+}
 #clientModalStatus {
   margin-top: 10px;
   color: var(--md-sys-color-on-surface-variant);

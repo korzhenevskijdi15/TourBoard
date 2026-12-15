@@ -928,6 +928,10 @@
         return "повторная заявка";
       case "collection_sent":
         return "подборка отправлена";
+      case "collection_saved":
+        return "подборка сохранена" + (p.title ? ": «" + p.title + "»" : "");
+      case "collection_offers_added":
+        return "в подборку добавлены варианты: " + (Number(p.added) || 0) + (p.total ? " (всего " + p.total + ")" : "");
       case "share_first_opened":
         return "клиент открыл подборку";
       case "contact_clicked":

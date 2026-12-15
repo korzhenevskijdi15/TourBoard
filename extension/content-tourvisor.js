@@ -1,24 +1,13 @@
 (() => {
   "use strict";
+  // Общие помощники из shared.js (подключается первым, см. manifest.json).
+  const { norm, text, visible, imageUrl } = TourBoard.dom;
+  const currencyFromText = TourBoard.currencyCode;
   if (!/(^|\.)tourvisor\.ru$/i.test(location.hostname)) return;
   if (document.documentElement.dataset.tourboardTourvisorLoaded) return;
   document.documentElement.dataset.tourboardTourvisorLoaded = "1";
 
   const BUTTON_CLASS = "tsp-add-button";
-  function currencyFromText(raw) {
-    const text = String(raw || "").toLowerCase();
-    if (/₽|руб|\bр\./i.test(text)) return "RUB";
-    if (/\$|\busd\b|доллар/i.test(text)) return "USD";
-    if (/€|\beur\b|евро/i.test(text)) return "EUR";
-    if (/₸|\bkzt\b|тенге/i.test(text)) return "KZT";
-    if (/\bbyn\b|белорус.*руб/i.test(text)) return "BYN";
-    if (/₺|\btry\b|лир/i.test(text)) return "TRY";
-    if (/\baed\b|د\.إ|дирхам/i.test(text)) return "AED";
-    if (/₾|\bgel\b|лари/i.test(text)) return "GEL";
-    if (/֏|\bamd\b|драм/i.test(text)) return "AMD";
-    if (/₴|\buah\b|гривн/i.test(text)) return "UAH";
-    return "";
-  }
 
   // Tourvisor's /search and /tours pages both expose the departure city
   // in the search form. /poisk-otelej remains a separate hotel-only flow.
@@ -39,30 +28,6 @@
     return /^(?:город вылета|выберите(?: город)?|укажите(?: город)?|откуда)$/i.test(city) ? "" : city;
   }
 
-  const norm = (value) =>
-    String(value || "")
-      .replace(/\u00a0/g, " ")
-      .replace(/[ \t]+/g, " ")
-      .replace(/\s*\n\s*/g, "\n")
-      .trim();
-  const text = (el) => norm(el?.innerText || el?.textContent || "");
-  const visible = (el) => {
-    if (!el) return false;
-    const r = el.getBoundingClientRect(),
-      s = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
-  };
-  const imageUrl = (raw) => {
-    if (!raw) return "";
-    try {
-      const u = new URL(raw, location.href);
-      if (!/^https?:$/.test(u.protocol)) return "";
-      u.protocol = "https:";
-      return u.href;
-    } catch {
-      return "";
-    }
-  };
   const monthMap = {
     янв: 0,
     января: 0,
@@ -353,32 +318,17 @@
     btn.addEventListener("click", async (event) => {
       event.preventDefault();
       event.stopPropagation();
-      btn.disabled = true;
-      btn.textContent = "Добавляем…";
+      TourBoard.busy(btn);
       try {
         const offer = offerData(row);
-        if (!globalThis.chrome?.storage?.local)
-          throw new Error("Chrome Storage API недоступен. Перезагрузите расширение и страницу.");
-        const { offers = [] } = await chrome.storage.local.get({ offers: [] });
-        if (!offers.some((item) => item.fingerprint === offer.fingerprint)) {
-          offers.push(offer);
-          await chrome.storage.local.set({ offers });
-        }
-        btn.textContent = "✓ Добавлено";
-        btn.classList.add("is-added");
+        if (!offer.price) throw new Error("Не удалось определить цену выбранного предложения.");
+        await TourBoard.saveOffer(offer, { parser: "tourvisor" });
+        TourBoard.done(btn);
       } catch (error) {
-        console.error("[TourBoard] Tourvisor save failed", error);
-        btn.textContent = "Ошибка сохранения";
-        btn.title = String(error?.message || error);
-      } finally {
-        btn.disabled = false;
-        setTimeout(() => {
-          btn.textContent = "＋ В подборку";
-          btn.classList.remove("is-added", "tsp-error");
-          btn.title = "";
-        }, 3500);
+        TourBoard.failed(btn, error, "tourvisor");
       }
     });
+    TourBoard.track(btn, () => offerData(row).fingerprint);
     priceWrap.insertAdjacentElement("afterend", btn);
   }
   function scan() {

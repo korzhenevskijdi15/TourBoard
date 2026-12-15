@@ -1,34 +1,13 @@
 (() => {
   "use strict";
+  // Общие помощники из shared.js (подключается первым, см. manifest.json).
+  const { norm, text, visible, ageUnit } = TourBoard.dom;
+  const currencyFromText = TourBoard.currencyCode;
   if (!/(^|\.)anextour\.ru$/i.test(location.hostname)) return;
   if (document.documentElement.dataset.tourboardAnexTourLoaded) return;
   document.documentElement.dataset.tourboardAnexTourLoaded = "1";
 
   const BUTTON_CLASS = "tsp-add-button tsp-anextour-button";
-  const norm = (value) =>
-    String(value || "")
-      .replace(/[\u00a0\u202f]/g, " ")
-      .replace(/[ \t]+/g, " ")
-      .replace(/\s*\n\s*/g, "\n")
-      .trim();
-  const text = (el) => norm(el?.innerText || el?.textContent || "");
-  const visible = (el) => {
-    if (!el) return false;
-    const r = el.getBoundingClientRect(),
-      s = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
-  };
-  const currencyFromText = (value) => {
-    const s = String(value || "").toLowerCase();
-    if (/₽|руб|\brub\b/i.test(s)) return "RUB";
-    if (/\$|\busd\b|доллар/i.test(s)) return "USD";
-    if (/€|\beur\b|евро/i.test(s)) return "EUR";
-    if (/₸|\bkzt\b|тенге/i.test(s)) return "KZT";
-    if (/₺|\btry\b|лир/i.test(s)) return "TRY";
-    if (/₾|\bgel\b|лари/i.test(s)) return "GEL";
-    if (/د\.إ|\baed\b|дирхам/i.test(s)) return "AED";
-    return "";
-  };
   const cleanPrice = (value) => {
     const m = norm(value).match(
       /(?:\d[\d\s\u00a0\u202f]*)(?:[.,]\d{1,2})?\s*(?:₽|руб(?:лей|ля|ль)?\.?|р\.|\$|€|₸|₺|₾|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)/i
@@ -130,11 +109,6 @@
       }
     }
     const uniqueAges = [...new Set(ageValues)];
-    const ageUnit = (n) => {
-      const n10 = n % 10,
-        n100 = n % 100;
-      return n10 === 1 && n100 !== 11 ? "год" : n10 >= 2 && n10 <= 4 && !(n100 >= 12 && n100 <= 14) ? "года" : "лет";
-    };
     return {
       adults,
       children: String(Number(childrenCount) || uniqueAges.length || 0),
@@ -401,35 +375,18 @@
     add.addEventListener("click", async (event) => {
       event.preventDefault();
       event.stopPropagation();
-      add.disabled = true;
-      add.textContent = "Добавляем…";
+      TourBoard.busy(add);
       try {
         const offer = offerData(button);
         if (!offer.price) throw new Error("Не удалось определить цену выбранного предложения.");
         if (!offer.room) throw new Error("Не удалось определить категорию номера выбранного предложения.");
-        if (!globalThis.chrome?.storage?.local)
-          throw new Error("Chrome Storage API недоступен. Перезагрузите расширение и страницу.");
-        const { offers = [] } = await chrome.storage.local.get({ offers: [] });
-        if (!offers.some((item) => item.fingerprint === offer.fingerprint)) {
-          offers.push(offer);
-          await chrome.storage.local.set({ offers });
-        }
-        add.textContent = "✓ Добавлено";
-        add.classList.add("is-added");
+        await TourBoard.saveOffer(offer, { parser: "anextour" });
+        TourBoard.done(add);
       } catch (error) {
-        console.error("[TourBoard] Anex Tour save failed", error);
-        add.textContent = "Ошибка сохранения";
-        add.title = String(error?.message || error);
-        add.classList.add("tsp-error");
-      } finally {
-        add.disabled = false;
-        setTimeout(() => {
-          add.textContent = "＋ В подборку";
-          add.classList.remove("is-added", "tsp-error");
-          add.title = "";
-        }, 3500);
+        TourBoard.failed(add, error, "anextour");
       }
     });
+    TourBoard.track(add, () => offerData(button).fingerprint);
     const priceColumn = button.closest('div[class*="lg:w-1/4"]');
     if (priceColumn?.parentElement) {
       priceColumn.parentElement.insertBefore(add, priceColumn);

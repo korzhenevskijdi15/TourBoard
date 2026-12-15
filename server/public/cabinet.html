@@ -40,6 +40,8 @@
         ><button type="button" class="cabinet-tab" data-tab="tariffsPanel" id="tariffsTab" hidden>Тарифы</button
         ><button type="button" class="cabinet-tab" data-tab="creatorEventsPanel" id="creatorEventsTab" hidden>
           Журнал событий</button
+        ><button type="button" class="cabinet-tab" data-tab="parserReportsPanel" id="parserReportsTab" hidden>
+          Сбои расширения</button
         ><button
           type="button"
           class="cabinet-tab"
@@ -815,6 +817,23 @@
           ><button type="button" class="secondary" id="creatorEventsNext">Вперёд →</button>
         </div>
         <div class="result" id="creatorEventsResult" aria-live="polite" hidden></div>
+      </section>
+      <section class="panel" id="parserReportsPanel" hidden>
+        <div class="toolbar">
+          <div>
+            <h3>Сбои расширения</h3>
+            <p class="settings-hint">
+              Расширение Chrome сообщает, когда на сайте туроператора не удалось собрать тур: не нашлась цена, номер,
+              даты или сохранение упало. Обычно это значит, что оператор поменял сайт и парсер нужно поправить. После
+              исправления отметьте сбой: если он повторится, снова появится в списке.
+            </p>
+          </div>
+          <button type="button" class="secondary" id="refreshParserReports">Обновить</button>
+        </div>
+        <label class="settings-hint"
+          ><input type="checkbox" id="parserReportsShowResolved" /> Показывать исправленные</label
+        >
+        <div id="parserReportsList" class="collection-list"><div class="empty">Загрузка…</div></div>
       </section>
       <section class="panel" id="databaseControlPanel" hidden>
         <div class="toolbar">

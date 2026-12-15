@@ -105,7 +105,28 @@ function chromeStub() {
       for (const k of [].concat(keys)) delete store[k];
     }
   };
-  window.chrome = { storage: { local, onChanged: { addListener() {} } }, runtime: { id: "tourboard-test" } };
+  const listeners = [];
+  local.set = async (values) => {
+    const changes = Object.fromEntries(
+      Object.entries(values).map(([k, v]) => [k, { oldValue: store[k], newValue: v }])
+    );
+    Object.assign(store, clone(values));
+    for (const fn of listeners) fn(changes, "local");
+  };
+  // Отчёты о сбоях, которые content-скрипт отправил бы в background.js.
+  window.__tbMessages = [];
+  window.chrome = {
+    storage: { local, onChanged: { addListener: (fn) => listeners.push(fn) } },
+    runtime: {
+      id: "tourboard-test",
+      getManifest: () => ({ version: "test" }),
+      sendMessage: async (m) => {
+        window.__tbMessages.push(m);
+      }
+    }
+  };
+  // Предложения, которые уже лежат в подборке до открытия страницы (случай c.stored).
+  if (window.__tbInitialOffers) store.offers = window.__tbInitialOffers;
 }
 
 // Сравнивает только поля из expect; строки — точно, RegExp — по шаблону.
@@ -131,6 +152,10 @@ async function runCase(browser, c) {
   const pageErrors = [];
   page.on("pageerror", (e) => pageErrors.push(e.message));
   page.on("dialog", (d) => d.dismiss());
+  if (c.stored)
+    await page.addInitScript((offers) => {
+      window.__tbInitialOffers = offers;
+    }, c.stored);
   await page.addInitScript(chromeStub);
   // Даты без года парсеры относят к ближайшему будущему, поэтому «сегодня» фиксировано.
   await page.clock.setFixedTime(new Date(c.now || "2026-12-01T12:00:00+03:00"));
@@ -167,18 +192,53 @@ async function runCase(browser, c) {
       }
       await buttons.nth(index).click();
       await page
-        .waitForFunction((n) => (window.__tbStorage.offers || []).length >= n, i + 1, { timeout: 3000 })
+        .waitForFunction((n) => (window.__tbStorage.offers || []).length >= n, (c.stored || []).length + i + 1, {
+          timeout: c.saved === undefined ? 3000 : 600
+        })
         .catch(() => {});
     }
     const offers = await page.evaluate(() => window.__tbStorage.offers || []);
     if (print) console.log(JSON.stringify(offers, null, 1));
-    if (offers.length !== clicks.length) {
+    const wantSaved = c.saved ?? clicks.length;
+    if (offers.length !== wantSaved) {
       const status = await buttons.evaluateAll((list) => list.map((b) => b.title).filter(Boolean));
       errors.push(
-        `сохранено предложений: ${offers.length}, ожидали ${clicks.length}${status.length ? " (" + status.join("; ") + ")" : ""}`
+        `сохранено предложений: ${offers.length}, ожидали ${wantSaved}${status.length ? " (" + status.join("; ") + ")" : ""}`
       );
     }
-    clicks.forEach((want, i) => errors.push(...compare(offers[i], want.expect, `предложение ${i + 1} → `)));
+    clicks.forEach((want, i) => {
+      if (want.expect) errors.push(...compare(offers[i], want.expect, `предложение ${i + 1} → `));
+    });
+
+    // После сохранения нажатые кнопки становятся «✓ В подборке», остальные остаются «＋ В подборку».
+    const pressed = new Set(clicks.filter((want) => want.expect).map((want) => want.button ?? clicks.indexOf(want)));
+    if (c.inCollection) for (const i of c.inCollection) pressed.add(i);
+    await page.waitForTimeout(400);
+    const states = await buttons.evaluateAll((list) =>
+      list.map((b) => ({ text: b.textContent, green: b.classList.contains("tsp-in-collection") }))
+    );
+    const failedButtons = new Set(
+      clicks.filter((want) => !want.expect).map((want) => want.button ?? clicks.indexOf(want))
+    );
+    states.forEach((state, i) => {
+      if (failedButtons.has(i)) {
+        if (state.text !== "Ошибка сохранения")
+          errors.push(`кнопка №${i + 1}: ожидали «Ошибка сохранения», на кнопке «${state.text}»`);
+        return;
+      }
+      const want = pressed.has(i);
+      if (state.green !== want || state.text !== (want ? "✓ В подборке" : "＋ В подборку"))
+        errors.push(
+          `кнопка №${i + 1}: ожидали «${want ? "✓ В подборке" : "＋ В подборку"}», на кнопке «${state.text}»`
+        );
+    });
+
+    // Отчёты о сбоях: по умолчанию их быть не должно.
+    const reports = await page.evaluate(() => window.__tbMessages.map((m) => m.payload));
+    const wantReports = c.reports || [];
+    if (reports.length !== wantReports.length)
+      errors.push(`отчётов о сбоях: ${reports.length}, ожидали ${wantReports.length}: ${JSON.stringify(reports)}`);
+    wantReports.forEach((want, i) => errors.push(...compare(reports[i], want, `отчёт ${i + 1} → `)));
     errors.push(...pageErrors.map((e) => "ошибка JS на странице: " + e));
     return errors;
   } finally {

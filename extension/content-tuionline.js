@@ -1,46 +1,13 @@
 (() => {
   "use strict";
+  // Общие помощники из shared.js (подключается первым, см. manifest.json).
+  const { norm, text, visible, imageUrl, ageUnit } = TourBoard.dom;
+  const currencyFromText = TourBoard.currencyCode;
   if (!/(^|\.)tuionline\.ru$/i.test(location.hostname)) return;
   if (document.documentElement.dataset.tourboardTuionlineLoaded) return;
   document.documentElement.dataset.tourboardTuionlineLoaded = "1";
 
   const BUTTON_CLASS = "tsp-add-button tsp-tuionline-button";
-  const norm = (value) =>
-    String(value || "")
-      .replace(/[\u00a0\u202f]/g, " ")
-      .replace(/[ \t]+/g, " ")
-      .replace(/\s*\n\s*/g, "\n")
-      .trim();
-  const text = (el) => norm(el?.innerText || el?.textContent || "");
-  const visible = (el) => {
-    if (!el) return false;
-    const r = el.getBoundingClientRect(),
-      s = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && s.display !== "none" && s.visibility !== "hidden";
-  };
-  function currencyFromText(value) {
-    const s = String(value || "").toLowerCase();
-    if (/₽|руб|\brub\b|\bр\./i.test(s)) return "RUB";
-    if (/\$|\busd\b|доллар/i.test(s)) return "USD";
-    if (/€|\beur\b|евро/i.test(s)) return "EUR";
-    if (/₸|\bkzt\b|тенге/i.test(s)) return "KZT";
-    if (/₺|\btry\b|лир/i.test(s)) return "TRY";
-    if (/₾|\bgel\b|лари/i.test(s)) return "GEL";
-    if (/د\.إ|\baed\b|дирхам/i.test(s)) return "AED";
-    if (/\bbyn\b|белорус.*руб/i.test(s)) return "BYN";
-    return "";
-  }
-  const imageUrl = (raw) => {
-    if (!raw) return "";
-    try {
-      const u = new URL(raw, location.href);
-      if (!/^https?:$/.test(u.protocol)) return "";
-      u.protocol = "https:";
-      return u.href;
-    } catch {
-      return "";
-    }
-  };
   const monthMap = {
     янв: 0,
     января: 0,
@@ -131,11 +98,6 @@
     const childItems = [
       ...document.querySelectorAll(".TVTouristsSelectTooltipContent .TVTouristChildItem, .TVTouristChildItem")
     ];
-    const ageUnit = (age) => {
-      const n10 = age % 10,
-        n100 = age % 100;
-      return n10 === 1 && n100 !== 11 ? "год" : n10 >= 2 && n10 <= 4 && !(n100 >= 12 && n100 <= 14) ? "года" : "лет";
-    };
     const childAges = childItems
       .map((item) => {
         const node = item.querySelector(".TVTouristChild") || item;
@@ -381,34 +343,18 @@
     btn.addEventListener("click", async (event) => {
       event.preventDefault();
       event.stopPropagation();
-      btn.disabled = true;
-      btn.textContent = "Добавляем…";
+      TourBoard.busy(btn);
       try {
         const offer = offerData(row);
-        if (!globalThis.chrome?.storage?.local)
-          throw new Error("Chrome Storage API недоступен. Перезагрузите расширение и страницу.");
         if (!offer.hotel || offer.hotel === "Отель") throw new Error("Не удалось определить название отеля.");
         if (!offer.price) throw new Error("Не удалось определить цену выбранного предложения.");
-        const { offers = [] } = await chrome.storage.local.get({ offers: [] });
-        if (!offers.some((item) => item.fingerprint === offer.fingerprint)) {
-          offers.push(offer);
-          await chrome.storage.local.set({ offers });
-        }
-        btn.textContent = "✓ Добавлено";
-        btn.classList.add("is-added");
+        await TourBoard.saveOffer(offer, { parser: "tuionline" });
+        TourBoard.done(btn);
       } catch (error) {
-        console.error("[TourBoard] TUI Online save failed", error);
-        btn.textContent = "Ошибка сохранения";
-        btn.title = String(error?.message || error);
-      } finally {
-        btn.disabled = false;
-        setTimeout(() => {
-          btn.textContent = "＋ В подборку";
-          btn.classList.remove("is-added", "tsp-error");
-          btn.title = "";
-        }, 3500);
+        TourBoard.failed(btn, error, "tuionline");
       }
     });
+    TourBoard.track(btn, () => offerData(row).fingerprint);
     // Price column is a flex row: insert the action immediately before the price button.
     priceButton.parentElement.insertBefore(btn, priceButton);
   }
