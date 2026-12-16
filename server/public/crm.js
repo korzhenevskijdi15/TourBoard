@@ -771,17 +771,6 @@
       notice(e.message);
     }
   }
-  function stageControl(d) {
-    const options = stages
-      .filter(([k]) => !(d.hasFlight === false && k === "awaiting_departure"))
-      .map(([k, n]) => '<option value="' + k + '" ' + (k === d.stage ? "selected" : "") + ">" + n + "</option>")
-      .join("");
-    return (
-      '<label class="inline-field">Этап сделки<select id="stageSelect">' +
-      options +
-      '</select></label><button class="secondary" id="saveStage">Изменить этап</button>'
-    );
-  }
   function paymentDirection(k) {
     return (
       {
@@ -924,34 +913,14 @@
       }
     });
   }
+  let financeExpanded = false;
+  function openFinanceFull() {
+    if (financeExpanded || !finance) return;
+    financeExpanded = true;
+    loadFinance(currentDeal.id);
+  }
   async function refreshDeal() {
     if (currentDeal) await openDeal(currentDeal.id);
-  }
-  const dealSteps = [
-    ["Заявка", ["new_lead"]],
-    ["Подборка", ["collection_sent"]],
-    ["Обсуждение", ["discussion"]],
-    ["Бронь", ["booking"]],
-    ["Оплата", ["payment"]],
-    ["Вылет", ["awaiting_departure"]],
-    ["Вернулись", ["completed"]]
-  ];
-  function stepsMarkup(stage, noFlight) {
-    const steps = noFlight
-      ? dealSteps.filter((s) => s[0] !== "Вылет").map((s) => (s[0] === "Вернулись" ? ["Завершено", s[1]] : s))
-      : dealSteps;
-    const idx = steps.findIndex((s) => s[1].includes(stage));
-    return (
-      '<div class="deal-steps">' +
-      steps
-        .map(([n], i) => {
-          const cls = stage === "refused" ? "" : i < idx ? "done" : i === idx ? "active" : "";
-          return '<span class="deal-step ' + cls + '">' + (cls === "done" ? "✓ " : "") + n + "</span>";
-        })
-        .join("") +
-      (stage === "refused" ? '<span class="deal-step refused">Отказ</span>' : "") +
-      "</div>"
-    );
   }
   function dayMonth(v) {
     return new Date(v).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
@@ -1083,8 +1052,12 @@
       .filter(Boolean)
       .join(" · ");
     return (
-      '<section class="panel deal-block"><div class="panelhead"><h2>Тур из подборки</h2><button class="quiet" id="editTourSnapshot">' +
-      (d.tour ? "Изменить" : "Добавить тур") +
+      '<section class="panel deal-block"><div class="panelhead"><h2>Тур</h2><button class="quiet" id="editTourSnapshot">' +
+      (d.tour
+        ? (d.collections || []).some((c) => (c.offers || []).length)
+          ? "Выбрать другой вариант / изменить"
+          : "Изменить"
+        : "Выбрать тур") +
       "</button></div>" +
       (d.tour
         ? '<p class="tour-main">' + esc(line1 || "Тур сохранён") + '</p><p class="muted">' + esc(line2) + "</p>"
@@ -1277,115 +1250,448 @@
       "</div></div>"
     );
   }
-  function nextStepMarkup(d) {
-    const open = (d.tasks || [])
+  // ---- Deal card: header, clickable steps, "Сейчас" block, tasks, history ----
+  const stageSteps = [
+    ["new_lead", "Заявка"],
+    ["collection_sent", "Подборка"],
+    ["discussion", "Обсуждение"],
+    ["booking", "Бронь"],
+    ["payment", "Оплата"],
+    ["awaiting_departure", "Ожидает вылета"],
+    ["completed", "Завершена"]
+  ];
+  const EARLY_STAGES = ["new_lead", "collection_sent", "discussion"];
+  let afterTourSave = null;
+  function phoneDigits(v) {
+    let x = String(v || "").replace(/\D/g, "");
+    if (x.length === 11 && x[0] === "8") x = "7" + x.slice(1);
+    if (x.length === 10) x = "7" + x;
+    return x;
+  }
+  const sourceNames = {
+    collection: "подборка",
+    website_request: "заявка с сайта",
+    forwarded_share_request: "заявка по пересланной ссылке",
+    manual: "вручную"
+  };
+  function dealHeadMarkup(d) {
+    const cl = d.client || {};
+    const phone = String(cl.phone || "").trim(),
+      email = String(cl.email || "").trim(),
+      digits = phoneDigits(phone);
+    const meta = [
+      d.dateFrom ? (d.hasFlight === false ? "Начало " : "Вылет ") + dateRange(d.dateFrom, d.dateTo) : "даты не указаны",
+      travellers(d),
+      d.budget != null ? "бюджет до " + money(d.budget) : "",
+      d.source ? "источник: " + (sourceNames[d.source] || d.source) : ""
+    ].filter(Boolean);
+    return (
+      '<section class="panel deal-head2"><div class="deal-head2-main"><h1>' +
+      esc(cl.name || "Клиент") +
+      " · " +
+      esc(d.destination || "Тур") +
+      '</h1><p class="deal-contacts">' +
+      (phone ? "<b>" + esc(phone) + "</b>" : '<span class="muted">телефон не указан</span>') +
+      (email ? " · " + esc(email) : "") +
+      '</p><p class="deal-meta">' +
+      meta.map(esc).join(" · ") +
+      '</p><div class="deal-contact-actions">' +
+      (digits.length >= 10
+        ? '<a class="contact-btn" href="tel:+' +
+          digits +
+          '">Позвонить</a><a class="contact-btn wa" target="_blank" rel="noopener" href="https://wa.me/' +
+          digits +
+          '">WhatsApp</a><a class="contact-btn tg" target="_blank" rel="noopener" href="https://t.me/+' +
+          digits +
+          '">Telegram</a>'
+        : "") +
+      (email ? '<a class="contact-btn" href="mailto:' + esc(email) + '">Почта</a>' : "") +
+      '<button class="contact-btn" id="editDeal">Изменить данные</button></div><div id="dealEditSlot"></div></div><div class="deal-head2-side"><div id="managerSlot"></div>' +
+      (d.clientId ? '<button class="quiet" id="openDealClient">Карточка клиента →</button>' : "") +
+      "</div></section>"
+    );
+  }
+  function dealStepsMarkup(d) {
+    const steps = stageSteps.filter(([k]) => !(d.hasFlight === false && k === "awaiting_departure"));
+    const idx = steps.findIndex(([k]) => k === d.stage);
+    const closed = d.stage === "refused" || d.stage === "completed";
+    return (
+      '<div class="deal-steps clickable">' +
+      steps
+        .map(([k, n], i) => {
+          const cls =
+            d.stage === "refused" ? "" : i < idx ? "done" : i === idx ? "active" : i === idx + 1 ? "next" : "";
+          const can = !closed && i !== idx;
+          return (
+            '<button type="button" class="deal-step ' +
+            cls +
+            '"' +
+            (can ? ' data-step="' + k + '"' : " disabled") +
+            ' title="' +
+            (can ? (i < idx ? "Вернуться на этап «" + n + "»" : "Перейти на этап «" + n + "»") : n) +
+            '">' +
+            (cls === "done" ? "✓ " : "") +
+            esc(n) +
+            "</button>"
+          );
+        })
+        .join("") +
+      (d.stage === "refused" ? '<span class="deal-step refused">Отказ</span>' : "") +
+      "</div>"
+    );
+  }
+  function nowSpec(d, f) {
+    const coll = d.collections || [],
+      sent = coll.filter((c) => c.sent_at),
+      events = d.events || [];
+    const opened = events.some((e) => e.type === "share_first_opened");
+    const chose = events.find((e) => e.type === "request_received" || e.type === "request_repeated");
+    const c = f?.customer || {},
+      op = f?.operator || {};
+    const customerPlans = (f?.plans || []).filter(
+      (p) => p.direction === "customer_to_agency" && p.status !== "cancelled"
+    );
+    switch (d.stage) {
+      case "new_lead":
+        return {
+          title: "Отправить подборку клиенту",
+          lead: coll.length
+            ? "Подборка сохранена. Отправьте ссылку клиенту: сделка сама перейдёт на этап «Подборка»."
+            : "Соберите подборку для клиента в расширении или в разделе «Мои подборки».",
+          checks: [
+            [coll.length > 0, "Подборка сохранена", coll.length ? null : ["Создать", "cabinet"]],
+            [sent.length > 0, "Подборка отправлена клиенту"]
+          ],
+          primary: coll.length ? ["Открыть подборку", "openCollection"] : ["Создать подборку", "cabinet"],
+          secondary: [["Отметить отправленной →", "stage:collection_sent"]]
+        };
+      case "collection_sent":
+        return {
+          title: "Узнать реакцию на подборку",
+          lead: chose
+            ? "Клиент выбрал вариант " + shortDate(chose.created_at) + ". Обсудите детали и переходите к бронированию."
+            : opened
+              ? "Клиент открывал подборку. Самое время позвонить и узнать, что понравилось."
+              : "Клиент ещё не открывал подборку. Напомните о ней.",
+          checks: [
+            [opened, "Клиент открыл подборку"],
+            [!!chose, "Клиент выбрал вариант"]
+          ],
+          primary: ["Перейти к обсуждению →", "stage:discussion"]
+        };
+      case "discussion": {
+        const checks = [
+          [!!d.tour, "Тур выбран" + (d.tour ? ": " + tourShort(d) : ""), d.tour ? null : ["Выбрать", "tour"]],
+          [
+            d.saleAmount != null,
+            "Стоимость продажи" + (d.saleAmount != null ? ": " + money(d.saleAmount) : ""),
+            d.saleAmount != null ? null : ["Указать", "tour"]
+          ],
+          [
+            !!d.operator,
+            "Туроператор" + (d.operator ? ": " + d.operator : ""),
+            d.operator ? null : ["Указать", "tour"]
+          ],
+          [
+            !!d.bookingNumber,
+            "Номер брони" + (d.bookingNumber ? ": " + d.bookingNumber : ""),
+            d.bookingNumber ? null : ["Указать", "tour"]
+          ]
+        ];
+        const left = checks.filter((x) => !x[0]).length;
+        return {
+          title: "Согласовать тур и забронировать",
+          lead:
+            (chose ? "Клиент выбрал вариант в подборке " + shortDate(chose.created_at) + ". " : "") +
+            (left
+              ? "Чтобы перейти на «Бронь», осталось " + left + " " + plural(left, "пункт", "пункта", "пунктов") + ":"
+              : "Всё готово для брони."),
+          checks,
+          primary: ["Забронировать →", "book"]
+        };
+      }
+      case "booking":
+        return {
+          title: "Получить оплату от туриста",
+          lead: "Этап «Оплата» поставится сам после первого платежа туриста.",
+          checks: [
+            [customerPlans.length > 0, "План платежей задан", customerPlans.length ? null : ["Задать", "plan"]],
+            [Number(c.netPaid) > 0, "Первая оплата получена", Number(c.netPaid) > 0 ? null : ["Внести", "payment"]]
+          ],
+          primary: ["Внести оплату", "payment"],
+          secondary: [["План платежей", "plan"]]
+        };
+      case "payment":
+        return {
+          title: "Получить доплату",
+          lead:
+            Number(c.balance) > 0
+              ? "Осталось получить " + money(c.balance) + ". После полной оплаты этап сменится сам."
+              : "Турист оплатил полностью.",
+          checks: [
+            [Number(c.balance) <= 0 && c.balance != null, "Турист оплатил полностью"],
+            [op.balance != null && Number(op.balance) <= 0, "Туроператор оплачен"]
+          ],
+          primary: ["Внести оплату", "payment"],
+          secondary: [["План платежей", "plan"]]
+        };
+      case "awaiting_departure":
+        return {
+          title: "Подготовить туристов к поездке",
+          lead:
+            (d.dateFrom ? "Вылет " + shortDate(d.dateFrom) + ". " : "") +
+            "Отправьте документы и памятку. После возвращения сделка завершится сама.",
+          checks: [
+            [!!(d.dateFrom && d.dateTo), "Даты поездки указаны", d.dateFrom && d.dateTo ? null : ["Указать", "params"]],
+            [op.balance != null && Number(op.balance) <= 0, "Туроператор оплачен", null]
+          ],
+          primary: ["Туристы вернулись →", "stage:completed"]
+        };
+      case "completed":
+        return {
+          title: "Сделка завершена",
+          lead: "Спросите отзыв о поездке и предложите следующий отдых.",
+          checks: [],
+          primary: ["Добавить задачу", "task"],
+          noRefuse: true
+        };
+      case "refused":
+        return {
+          title: "Сделка в отказе",
+          lead: d.lossReason ? "Причина: " + d.lossReason : "Причина не указана.",
+          checks: [],
+          noRefuse: true
+        };
+      default:
+        return { title: stageName(d.stage), lead: "", checks: [] };
+    }
+  }
+  function tourShort(d) {
+    const s = d.tour?.snapshot || {};
+    return [
+      s.hotel || s.hotelName || s.name,
+      isoStart(s.date || s.dateFrom) ? shortDate(isoStart(s.date || s.dateFrom)) : "",
+      s.nights ? s.nights + " " + plural(Number(s.nights), "ночь", "ночи", "ночей") : "",
+      s.meal
+    ]
+      .filter(Boolean)
+      .join(", ");
+  }
+  function nowMarkup(d, f) {
+    const s = nowSpec(d, f);
+    return (
+      '<section class="panel deal-now"><h2>' +
+      (["completed", "refused"].includes(d.stage) ? "" : "Сейчас: ") +
+      esc(["completed", "refused"].includes(d.stage) ? s.title : s.title.charAt(0).toLowerCase() + s.title.slice(1)) +
+      "</h2>" +
+      (s.lead ? '<p class="now-lead">' + esc(s.lead) + "</p>" : "") +
+      (s.checks.length
+        ? '<ul class="now-checks">' +
+          s.checks
+            .map(
+              ([ok, text, act]) =>
+                '<li class="' +
+                (ok ? "ok" : "todo") +
+                '"><span class="mark">' +
+                (ok ? "✓" : "○") +
+                "</span><span>" +
+                esc(text) +
+                "</span>" +
+                (act
+                  ? '<button type="button" class="link-btn" data-now="' + act[1] + '">' + esc(act[0]) + "</button>"
+                  : "") +
+                "</li>"
+            )
+            .join("") +
+          "</ul>"
+        : "") +
+      '<div class="now-actions">' +
+      (s.primary
+        ? '<button type="button" class="primary" data-now="' + s.primary[1] + '">' + esc(s.primary[0]) + "</button>"
+        : "") +
+      (s.secondary || [])
+        .map((x) => '<button type="button" class="secondary" data-now="' + x[1] + '">' + esc(x[0]) + "</button>")
+        .join("") +
+      (s.noRefuse ? "" : '<button type="button" class="quiet" data-now="refuse">Отказ</button>') +
+      '</div><div id="nowSlot"></div></section>'
+    );
+  }
+  function renderNow() {
+    const box = $("#nowBox");
+    if (!box || !currentDeal) return;
+    box.innerHTML = nowMarkup(currentDeal, finance);
+    $$("#nowBox [data-now]").forEach((b) => b.addEventListener("click", () => nowAction(b.dataset.now)));
+  }
+  async function nowAction(action) {
+    const d = currentDeal;
+    if (action.startsWith("stage:")) return changeStage(action.slice(6));
+    if (action === "tour") {
+      editTourSnapshot(d);
+      return $("#tourSnapshotForm")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    if (action === "book") {
+      if (d.tour && d.saleAmount != null && d.operator && d.bookingNumber) return changeStage("booking");
+      afterTourSave = "booking";
+      return stageHint("tour", "Заполните недостающее и нажмите «Сохранить тур»: сделка перейдёт в «Бронь».");
+    }
+    if (action === "payment") {
+      if (d.saleAmount == null) return stageHint("tour", "Сначала укажите стоимость продажи.");
+      return stageHint("payment", "Внесите оплату от туриста.");
+    }
+    if (action === "plan") {
+      openFinanceFull();
+      const det = $("#planDetails");
+      if (det) {
+        det.open = true;
+        planDetailsOpen = true;
+        det.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      return;
+    }
+    if (action === "params") return stageHint("params", "Укажите даты поездки.");
+    if (action === "task") {
+      addTaskForm();
+      return $("#dealTaskForm")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    if (action === "refuse") return refusalForm();
+    if (action === "cabinet") return (location.href = "/cabinet#collectionsPanel");
+    if (action === "openCollection") {
+      const c = (d.collections || []).find((x) => x.collection_id);
+      if (c) window.open("/c/" + encodeURIComponent(c.collection_id), "_blank", "noopener");
+    }
+  }
+  function tasksMarkup(d) {
+    const all = d.tasks || [];
+    const open = all
       .filter((t) => !t.completed_at && !t.suppressed_at)
       .sort((a, b) => (a.due_at ? new Date(a.due_at) : Infinity) - (b.due_at ? new Date(b.due_at) : Infinity));
-    const t = open[0];
-    const hint = {
-      new_lead: "Собрать и отправить подборку",
-      collection_sent: "Узнать реакцию на подборку",
-      discussion: "Согласовать тур и забронировать",
-      booking: "Получить оплату от туриста",
-      payment: "Получить доплату",
-      awaiting_departure: "Отправить документы перед вылетом",
-      completed: "Спросить отзыв о поездке"
-    }[d.stage];
+    const done = all.filter((t) => t.completed_at);
     return (
-      '<section class="panel deal-block"><h2>Следующий шаг</h2>' +
-      (t
-        ? "<p>" +
-          esc(t.text) +
-          ' · <span class="' +
-          (t.due_at && new Date(t.due_at) < new Date() ? "red-text" : "muted") +
-          '">' +
-          dueText(t.due_at) +
-          '</span></p><button class="soft wide" data-complete-task="' +
-          esc(t.id) +
-          '" data-task-version="' +
-          esc(t.version) +
-          '">Отметить выполненным</button>' +
-          (open.length > 1
-            ? '<p class="muted small">Ещё ' +
-              (open.length - 1) +
-              " " +
-              plural(open.length - 1, "задача", "задачи", "задач") +
-              "</p>"
-            : "")
-        : '<p class="muted">' + (hint ? "Подсказка: " + esc(hint.toLowerCase()) : "Открытых задач нет") + "</p>") +
-      '<button class="quiet" id="addDealTask">＋ Добавить задачу</button><div id="taskFormSlot"></div></section>'
+      '<section class="panel deal-block"><h2>Задачи</h2>' +
+      (open
+        .map(
+          (t) =>
+            '<label class="deal-task"><input type="checkbox" data-complete-task="' +
+            esc(t.id) +
+            '" data-task-version="' +
+            esc(t.version) +
+            '"><span>' +
+            esc(t.text) +
+            '<small class="' +
+            (t.due_at && new Date(t.due_at) < new Date() ? "red-text" : "muted") +
+            '">' +
+            (t.due_at && new Date(t.due_at) < new Date() ? "просрочено · " : "") +
+            dueText(t.due_at) +
+            "</small></span></label>"
+        )
+        .join("") || '<p class="muted">Открытых задач нет</p>') +
+      '<button class="quiet" id="addDealTask">＋ Добавить задачу</button><div id="taskFormSlot"></div>' +
+      (done.length
+        ? '<details class="done-tasks"><summary>Выполненные (' +
+          done.length +
+          ")</summary>" +
+          done
+            .map((t) => '<div class="event">' + esc(t.text) + "<small>" + shortDate(t.completed_at) + "</small></div>")
+            .join("") +
+          "</details>"
+        : "") +
+      "</section>"
+    );
+  }
+  function eventActor(e) {
+    if (e.actor_id) return managerNames[e.actor_id] || (crmMe && crmMe.id === e.actor_id ? crmMe.name || "Вы" : "");
+    if (["share_first_opened", "contact_clicked", "request_received", "request_repeated"].includes(e.type))
+      return "Клиент";
+    return "";
+  }
+  function historyText(e) {
+    const p = e.payload || {};
+    if (e.type === "payment_plan_updated" && p.next)
+      return "план оплаты изменён: " + money(p.next.amount) + (p.next.dueAt ? " до " + shortDate(p.next.dueAt) : "");
+    if (e.type === "request_repeated" || e.type === "request_received")
+      return "клиент нажал «Забронировать»" + (p.offer ? ": " + p.offer : "");
+    return eventText(e);
+  }
+  function historyMarkup(d) {
+    const rows = [];
+    for (const e of (d.events || []).filter((e) => e.type !== "task_updated" || (e.payload || {}).completed)) {
+      const text = historyText(e),
+        who = eventActor(e),
+        day = shortDate(e.created_at);
+      const last = rows[rows.length - 1];
+      if (last && last.text === text && last.who === who && last.day === day) last.count++;
+      else rows.push({ text, who, day, at: e.created_at, count: 1 });
+    }
+    const line = (r, i) =>
+      '<div class="hist' +
+      (i >= 8 ? " hist-more" : "") +
+      '"' +
+      (i >= 8 ? " hidden" : "") +
+      "><span>" +
+      (r.who ? "<b>" + esc(r.who) + ":</b> " : "") +
+      esc(r.text.charAt(0).toUpperCase() + r.text.slice(1)) +
+      (r.count > 1 ? " ×" + r.count : "") +
+      '</span><small class="muted">' +
+      r.day +
+      ", " +
+      new Date(r.at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) +
+      "</small></div>";
+    return (
+      '<section class="panel deal-block"><h2>История</h2><div class="history">' +
+      (rows.map(line).join("") || '<p class="muted">Событий пока нет</p>') +
+      "</div>" +
+      (rows.length > 8 ? '<button class="quiet" id="historyMore">Показать всё (' + rows.length + ") →</button>" : "") +
+      "</section>"
     );
   }
   async function openDeal(id) {
     try {
       const d = await api("/api/crm/deals/" + encodeURIComponent(id));
+      if (!currentDeal || currentDeal.id !== d.id) {
+        planDetailsOpen = false;
+        financeExpanded = false;
+        afterTourSave = null;
+      }
       currentDeal = d;
+      finance = null;
       view("detail");
-      const title =
-        esc(d.client?.name || "Клиент") +
-        " · " +
-        esc(d.destination || "Тур") +
-        (d.dateFrom ? ", " + esc(dateRange(d.dateFrom, d.dateTo)) : "");
       $("#dealDetail").innerHTML =
-        '<div class="deal-head"><h1>' +
-        title +
-        "</h1>" +
-        (d.clientId ? '<button class="quiet" id="openDealClient">Карточка клиента →</button>' : "") +
-        "</div>" +
-        stepsMarkup(d.stage, d.hasFlight === false) +
-        '<div class="deal-grid"><div class="deal-main">' +
+        dealHeadMarkup(d) +
+        dealStepsMarkup(d) +
+        '<div class="deal-grid"><div class="deal-main"><div id="nowBox"></div>' +
         tourMarkup(d) +
         '<div id="financeSlot"><div class="panel">Загружаем оплаты…</div></div></div><aside class="deal-side">' +
-        nextStepMarkup(d) +
-        '<section class="panel deal-block"><h2>История</h2><div class="history">' +
-        ((d.events || [])
-          .filter((e) => e.type !== "task_updated" || (e.payload || {}).completed)
-          .slice(0, 30)
-          .map((e) => '<div class="hist"><b>' + shortDate(e.created_at) + "</b> · " + esc(eventText(e)) + "</div>")
-          .join("") || '<p class="muted">Событий пока нет</p>') +
-        '</div></section><section class="panel deal-block"><h2>Этап и ответственный</h2><div class="stage-actions">' +
-        stageControl(d) +
-        '</div><div id="managerSlot"><div class="muted">Загружаем ответственного…</div></div></section></aside></div><details class="panel more"><summary>Параметры сделки и все задачи</summary><div class="metric-grid"><div class="metric"><small>Бюджет</small><strong>' +
-        money(d.budget) +
-        '</strong></div><div class="metric"><small>Стоимость продажи</small><strong>' +
-        money(d.saleAmount) +
-        '</strong></div><div class="metric"><small>Удержание</small><strong>' +
-        money(d.retentionAmount) +
-        '</strong></div></div><button class="quiet" id="editDeal">Изменить параметры</button><div id="dealEditSlot"></div><h3 class="sub-h">Задачи по сделке</h3><div id="dealTasks">' +
-        ((d.tasks || [])
-          .map(
-            (t) =>
-              '<div class="event">' +
-              esc(t.text) +
-              "<small>" +
-              dueText(t.due_at) +
-              " · " +
-              (t.completed_at ? "выполнена" : "открыта") +
-              "</small></div>"
-          )
-          .join("") || '<p class="muted">Задач нет</p>') +
-        "</div></details>";
-      $("#saveStage").addEventListener("click", saveStage);
+        tasksMarkup(d) +
+        historyMarkup(d) +
+        "</aside></div>";
+      renderNow();
       renderManagerControl(d);
+      $$("#dealDetail [data-step]").forEach((b) => b.addEventListener("click", () => changeStage(b.dataset.step)));
       $("#editDeal").addEventListener("click", () => editDealForm(d));
       $("#editTourSnapshot").addEventListener("click", () => editTourSnapshot(d));
       $("#addDealTask").addEventListener("click", addTaskForm);
       $("#openDealClient")?.addEventListener("click", () => openClient(d.clientId));
-      $("[data-complete-task]")?.addEventListener("click", async (e) => {
-        const b = e.currentTarget;
-        b.disabled = true;
-        try {
-          await api("/api/crm/tasks/" + encodeURIComponent(b.dataset.completeTask), {
-            method: "PATCH",
-            body: JSON.stringify({ completed: true, version: Number(b.dataset.taskVersion) })
-          });
-          await refreshDeal();
-          load();
-        } catch (err) {
-          b.disabled = false;
-          notice(err.message);
-        }
+      $("#historyMore")?.addEventListener("click", (e) => {
+        $$("#dealDetail .hist-more").forEach((x) => (x.hidden = false));
+        e.currentTarget.hidden = true;
       });
+      $$("#dealDetail [data-complete-task]").forEach((b) =>
+        b.addEventListener("change", async () => {
+          b.disabled = true;
+          try {
+            await api("/api/crm/tasks/" + encodeURIComponent(b.dataset.completeTask), {
+              method: "PATCH",
+              body: JSON.stringify({ completed: true, version: Number(b.dataset.taskVersion) })
+            });
+            await refreshDeal();
+            load();
+          } catch (err) {
+            b.disabled = false;
+            b.checked = false;
+            notice(err.message);
+          }
+        })
+      );
       await loadFinance(d.id);
     } catch (e) {
       notice(e.message);
@@ -1393,8 +1699,17 @@
   }
   async function loadFinance(id) {
     finance = await api("/api/crm/deals/" + encodeURIComponent(id) + "/finance");
+    renderNow();
     const slot = $("#financeSlot");
-    if (slot) slot.innerHTML = paymentsMarkup(currentDeal || {}, finance);
+    const d = currentDeal || {};
+    const hasMoney = (finance.payments || []).length || (finance.plans || []).some((p) => p.status !== "cancelled");
+    if (slot && EARLY_STAGES.includes(d.stage) && !hasMoney && !financeExpanded) {
+      slot.innerHTML =
+        '<section class="panel finance-collapsed"><b>Оплаты</b> · появятся после брони: план предоплаты, платежи туриста, оплата туроператору, комиссия. <button class="link-btn" id="showFinance">Открыть сейчас</button></section>';
+      $("#showFinance").addEventListener("click", openFinanceFull);
+      return;
+    }
+    if (slot) slot.innerHTML = paymentsMarkup(d, finance);
     wireFinance();
     $("#togglePaymentForm")?.addEventListener("click", () => {
       const s = $("#paymentFormSlot");
@@ -1574,13 +1889,18 @@
           });
         }
         await refreshDeal();
+        if (afterTourSave === "booking") {
+          afterTourSave = null;
+          const x = currentDeal;
+          if (x.stage === "discussion" && x.tour && x.saleAmount != null && x.operator && x.bookingNumber)
+            await changeStage("booking");
+        }
       } catch (err) {
         notice(err.message);
       }
     });
   }
   async function stageHint(kind, text) {
-    $("#stageSelect").value = currentDeal.stage;
     let form = null;
     if (kind === "tour") {
       editTourSnapshot(currentDeal);
@@ -1589,6 +1909,10 @@
       await editDealForm(currentDeal);
       form = $("#dealEditForm");
     } else if (kind === "payment") {
+      if (!$("#paymentFormSlot")) {
+        financeExpanded = true;
+        await loadFinance(currentDeal.id);
+      }
       const slot = $("#paymentFormSlot");
       if (slot && slot.hidden) $("#togglePaymentForm")?.click();
       form = $("#paymentForm");
@@ -1619,11 +1943,8 @@
           "</select>"
         : '<input name="reason" required maxlength="300">') +
       '</label><div class="formrow"><button class="primary">Перевести в отказ</button><button type="button" class="quiet" data-cancel>Отмена</button></div>';
-    $("#saveStage").insertAdjacentElement("afterend", box);
-    box.querySelector("[data-cancel]").addEventListener("click", () => {
-      box.remove();
-      $("#stageSelect").value = currentDeal.stage;
-    });
+    ($("#nowSlot") || $("#dealDetail")).appendChild(box);
+    box.querySelector("[data-cancel]").addEventListener("click", () => box.remove());
     box.addEventListener("submit", (e) => {
       e.preventDefault();
       const reason = String(new FormData(box).get("reason") || "").trim();
@@ -1661,13 +1982,20 @@
             "Турист оплатил не всю сумму. После полной оплаты этап «Ожидает вылета» поставится сам."
           );
       }
-      $("#stageSelect").value = d.stage;
       notice(e.message);
     }
   }
-  async function saveStage() {
-    const target = $("#stageSelect").value;
-    if (target === currentDeal.stage) return;
+  async function changeStage(target) {
+    if (!target || target === currentDeal.stage) return;
+    const order = stageSteps
+      .map((x) => x[0])
+      .filter((k) => !(currentDeal.hasFlight === false && k === "awaiting_departure"));
+    const from = order.indexOf(currentDeal.stage),
+      to = order.indexOf(target);
+    if (from >= 0 && to > from + 1)
+      return notice(
+        "Этапы идут по порядку. Сейчас можно перейти на «" + stageSteps.find((x) => x[0] === order[from + 1])[1] + "»."
+      );
     let reason = "",
       channel = "",
       confirm = false;
@@ -2707,7 +3035,7 @@
       let control = "";
       if (role === "admin") {
         control =
-          '<form id="managerForm" class="inline-form"><label>Сменить ответственного<select name="managerId"><option value="">Не назначен</option>' +
+          '<form id="managerForm"><select name="managerId" aria-label="Ответственный"><option value="">Не назначен</option>' +
           list
             .map(
               (m) =>
@@ -2720,16 +3048,14 @@
                 "</option>"
             )
             .join("") +
-          '</select></label><button class="primary" type="submit">Сохранить</button></form>';
+          "</select></form>";
       } else if (role === "manager" && !d.managerId) {
-        control = '<button class="primary" type="button" id="takeDeal">Взять сделку на себя</button>';
+        control = '<button class="secondary" type="button" id="takeDeal">Взять на себя</button>';
       }
       slot.innerHTML =
-        '<div class="panelhead"><h2>Ответственный</h2><span class="tag">' +
-        esc(label) +
-        "</span></div>" +
-        control +
-        '<p id="managerError" class="error"></p>';
+        '<div class="manager-inline"><small>Ответственный</small>' +
+        (control || "<b>" + esc(label) + "</b>") +
+        '</div><p id="managerError" class="error"></p>';
       const save = async (managerId) => {
         try {
           await api("/api/crm/deals/" + encodeURIComponent(d.id), {
@@ -2742,10 +3068,7 @@
           $("#managerError").textContent = e.message;
         }
       };
-      $("#managerForm")?.addEventListener("submit", (e) => {
-        e.preventDefault();
-        save(new FormData(e.target).get("managerId"));
-      });
+      $("#managerForm select")?.addEventListener("change", (e) => save(e.target.value));
       $("#takeDeal")?.addEventListener("click", () => save(crmMe.id));
     } catch (e) {
       slot.innerHTML = '<p class="error">' + esc(e.message) + "</p>";

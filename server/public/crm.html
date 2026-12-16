@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#f5f3fa" />
     <title>CRM — TourBoard</title>
-    <link rel="stylesheet" href="/crm.css?v=13" />
-    <script defer src="/crm.js?v=21"></script>
+    <link rel="stylesheet" href="/crm.css?v=14" />
+    <script defer src="/crm.js?v=22"></script>
   </head>
   <body>
     <header class="tbh">
@@ -80,7 +80,8 @@
     </header>
     <nav class="subnav" aria-label="Разделы CRM">
       <button type="button" data-view="tasks">Задачи</button
-      ><button type="button" data-view="inbox">Входящие<span class="count-badge" id="inboxCount" hidden></span></button
+      ><button type="button" data-view="inbox">
+        Заявки с сайта<span class="count-badge" id="inboxCount" hidden></span></button
       ><button type="button" data-view="reports">Отчёты</button>
     </nav>
     <main class="wrap">
@@ -192,7 +193,7 @@
         <div class="pagehead">
           <div>
             <p class="eyebrow">ОБРАБОТКА ОБРАЩЕНИЙ</p>
-            <h1>Входящие заявки</h1>
+            <h1>Заявки с сайта</h1>
           </div>
         </div>
         <div class="panel"><div id="inboxList">Загружаем входящие…</div></div>
