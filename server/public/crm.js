@@ -1262,6 +1262,7 @@
   ];
   const EARLY_STAGES = ["new_lead", "collection_sent", "discussion"];
   let afterTourSave = null;
+  let orgMessengers = {};
   function phoneDigits(v) {
     let x = String(v || "").replace(/\D/g, "");
     if (x.length === 11 && x[0] === "8") x = "7" + x.slice(1);
@@ -1299,11 +1300,22 @@
       (digits.length >= 10
         ? '<a class="contact-btn" href="tel:+' +
           digits +
-          '">Позвонить</a><a class="contact-btn wa" target="_blank" rel="noopener" href="https://wa.me/' +
-          digits +
-          '">WhatsApp</a><a class="contact-btn tg" target="_blank" rel="noopener" href="https://t.me/+' +
-          digits +
-          '">Telegram</a>'
+          '">Позвонить</a>' +
+          (orgMessengers.whatsapp
+            ? '<a class="contact-btn wa" target="_blank" rel="noopener" href="https://wa.me/' +
+              digits +
+              '">WhatsApp</a>'
+            : "") +
+          (orgMessengers.telegram
+            ? '<a class="contact-btn tg" target="_blank" rel="noopener" href="https://t.me/+' +
+              digits +
+              '">Telegram</a>'
+            : "") +
+          (orgMessengers.max
+            ? '<a class="contact-btn max" target="_blank" rel="noopener" href="https://web.max.ru/" data-copy-phone="+' +
+              digits +
+              '" title="MAX не открывает чат по номеру: номер клиента скопируется, найдите его в поиске MAX">MAX</a>'
+            : "")
         : "") +
       (email ? '<a class="contact-btn" href="mailto:' + esc(email) + '">Почта</a>' : "") +
       '<button class="contact-btn" id="editDeal">Изменить данные</button></div><div id="dealEditSlot"></div></div><div class="deal-head2-side"><div id="managerSlot"></div>' +
@@ -1668,6 +1680,10 @@
       renderManagerControl(d);
       $$("#dealDetail [data-step]").forEach((b) => b.addEventListener("click", () => changeStage(b.dataset.step)));
       $("#editDeal").addEventListener("click", () => editDealForm(d));
+      $("[data-copy-phone]")?.addEventListener("click", (e) => {
+        navigator.clipboard?.writeText(e.currentTarget.dataset.copyPhone).catch(() => {});
+        notice("Номер клиента скопирован: найдите его в поиске MAX.");
+      });
       $("#editTourSnapshot").addEventListener("click", () => editTourSnapshot(d));
       $("#addDealTask").addEventListener("click", addTaskForm);
       $("#openDealClient")?.addEventListener("click", () => openClient(d.clientId));
@@ -3079,6 +3095,7 @@
     try {
       const a = await api("/api/crm/access");
       crmRole = a.role || crmRole;
+      orgMessengers = a.messengers || {};
       $("#userRole").textContent = a.role === "admin" ? "Администратор" : "Менеджер";
       $("#userName").textContent = a.name || "";
       $$("[data-admin-only]").forEach((x) => (x.hidden = a.role !== "admin"));
