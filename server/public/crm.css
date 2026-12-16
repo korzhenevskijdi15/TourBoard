@@ -1325,6 +1325,26 @@ form select {
 #togglePaymentForm {
   margin: 12px 0;
 }
+.formrow.three {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+@media (max-width: 600px) {
+  .formrow.three {
+    grid-template-columns: 1fr;
+  }
+}
+.plan-block {
+  border-top: 1px solid #ece8f5;
+  margin-top: 16px;
+}
+.plan-form input[readonly] {
+  background: #f6f4fb;
+  color: #4a4560;
+}
+.plan-paid {
+  display: block;
+  margin: -4px 0 8px;
+}
 .sub-h {
   font-size: 14px;
   margin: 16px 0 8px;

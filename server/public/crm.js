@@ -810,6 +810,7 @@
           notice(err.message);
         }
       });
+    wireCustomerPlan();
     const pay = $("#paymentForm");
     if (pay)
       pay.addEventListener("submit", async (e) => {
@@ -855,6 +856,67 @@
         await refreshDeal();
       } catch (e) {
         notice(e.message);
+      }
+    });
+  }
+  function wireCustomerPlan() {
+    const form = $("#customerPlanForm");
+    if (!form || !currentDeal) return;
+    const sale = Number(currentDeal.saleAmount);
+    const el = form.elements;
+    const rub = (k) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(k / 100);
+    const parts = () => {
+      const raw = String(el.percent.value).trim();
+      const pct = raw === "" ? null : Number(raw);
+      if (pct == null || !Number.isFinite(pct) || pct < 0 || pct > 100) return null;
+      const prepay = Math.round((sale * pct) / 100);
+      return { pct, prepay, final: sale - prepay };
+    };
+    const recalc = () => {
+      const x = parts();
+      el.percent.setCustomValidity(x || String(el.percent.value).trim() === "" ? "" : "Процент от 0 до 100");
+      el.prepayAmount.value = x ? rub(x.prepay) : "";
+      el.finalPercent.value = x ? 100 - x.pct + " %" : "";
+      el.finalAmount.value = x ? rub(x.final) : "";
+      el.prepayDue.required = !!(x && x.prepay > 0);
+      el.prepayDue.disabled = !!(x && x.prepay === 0);
+      el.finalDue.required = !!(x && x.final > 0);
+      el.finalDue.disabled = !!(x && x.final === 0);
+    };
+    el.percent.addEventListener("input", recalc);
+    recalc();
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const x = parts();
+      if (!x) return notice("Процент предоплаты должен быть от 0 до 100.");
+      const current = customerPlanParts(finance || {});
+      const due = (v) => new Date(v + "T12:00:00").toISOString();
+      const apply = async (existing, amount, dueValue, comment) => {
+        if (amount > 0) {
+          if (!dueValue) throw new Error("Укажите дату «Оплатить до».");
+          if (existing)
+            return api("/api/crm/payment-plans/" + encodeURIComponent(existing.id), {
+              method: "PATCH",
+              body: JSON.stringify({ version: existing.version, amount, dueAt: due(dueValue), comment })
+            });
+          return api("/api/crm/deals/" + encodeURIComponent(currentDeal.id) + "/payment-plans", {
+            method: "POST",
+            body: JSON.stringify({ direction: "customer_to_agency", amount, dueAt: due(dueValue), comment })
+          });
+        }
+        if (existing)
+          return api("/api/crm/payment-plans/" + encodeURIComponent(existing.id), {
+            method: "PATCH",
+            body: JSON.stringify({ version: existing.version, cancel: true, reason: "Изменён план платежей" })
+          });
+      };
+      try {
+        await apply(current.prepay, x.prepay, el.prepayDue.value, PREPAY_MARK + " " + x.pct + "%");
+        await apply(current.final, x.final, el.finalDue.value, FINAL_MARK);
+        await refreshDeal();
+      } catch (err) {
+        notice(err.message);
+        await refreshDeal();
       }
     });
   }
@@ -1106,15 +1168,87 @@
             "</div>"
         )
         .join("") || '<p class="muted">Платежей пока нет</p>') +
-      '</div><details class="more"><summary>План платежей и расчёт с оператором</summary><div id="paymentPlans">' +
-      (f.plans || [])
+      "</div>" +
+      customerPlanMarkup(d, f) +
+      operatorPlanMarkup(f) +
+      "</section>"
+    );
+  }
+  // Customer plan = prepayment + remaining payment, stored as two customer_to_agency plans marked by comment.
+  const PREPAY_MARK = "Предоплата",
+    FINAL_MARK = "Полная оплата";
+  function customerPlanParts(f) {
+    const active = (f.plans || []).filter((p) => p.direction === "customer_to_agency" && p.status !== "cancelled");
+    const prepay = active.find((p) => String(p.comment || "").startsWith(PREPAY_MARK)) || null;
+    const final = active.find((p) => String(p.comment || "").startsWith(FINAL_MARK)) || null;
+    const other = active.filter((p) => p !== prepay && p !== final);
+    return { prepay, final, other };
+  }
+  function planStatusLine(p) {
+    return (
+      '<small class="muted plan-paid">' +
+      (p.status === "paid" ? "Оплачено полностью" : "Оплачено " + money(p.paid) + " · остаток " + money(p.balance)) +
+      "</small>"
+    );
+  }
+  function customerPlanMarkup(d, f) {
+    const { prepay, final, other } = customerPlanParts(f);
+    const sale = d.saleAmount == null ? null : Number(d.saleAmount);
+    const percent =
+      prepay && sale ? Math.round((Number(prepay.amount) / sale) * 100) : prepay ? "" : final && !prepay ? 0 : "";
+    const dateValue = (p) => (p ? isoDate(p.dueAt) : "");
+    return (
+      '<div class="plan-block"><h3 class="sub-h">План платежей от туриста</h3>' +
+      (sale == null
+        ? '<p class="muted">Сначала укажите стоимость продажи в блоке «Тур из подборки»: суммы считаются от неё.</p>'
+        : '<form id="customerPlanForm" class="inline-form plan-form"><div class="formrow three">' +
+          '<label>Процент предоплаты<input name="percent" type="number" min="0" max="100" step="1" required value="' +
+          esc(percent) +
+          '"></label><label>Сумма, ₽<input name="prepayAmount" readonly tabindex="-1"></label>' +
+          '<label>Оплатить до<input name="prepayDue" type="date" value="' +
+          esc(dateValue(prepay)) +
+          '"></label></div>' +
+          (prepay ? planStatusLine(prepay) : "") +
+          '<div class="formrow three"><label>Полная оплата<input name="finalPercent" readonly tabindex="-1"></label>' +
+          '<label>Сумма, ₽<input name="finalAmount" readonly tabindex="-1"></label>' +
+          '<label>Оплатить до<input name="finalDue" type="date" value="' +
+          esc(dateValue(final)) +
+          '"></label></div>' +
+          (final ? planStatusLine(final) : "") +
+          '<p class="muted small">Стоимость тура: ' +
+          money(sale) +
+          '</p><button class="secondary">Сохранить план</button></form>') +
+      (other.length
+        ? '<div class="plan-other"><small class="muted">Другие платежи туриста по плану:</small>' +
+          other
+            .map(
+              (p) =>
+                '<div class="event"><b>' +
+                money(p.amount) +
+                "</b> до " +
+                shortDate(p.dueAt) +
+                "<small>Оплачено " +
+                money(p.paid) +
+                " · остаток " +
+                money(p.balance) +
+                "</small></div>"
+            )
+            .join("") +
+          "</div>"
+        : "") +
+      "</div>"
+    );
+  }
+  function operatorPlanMarkup(f) {
+    const plans = (f.plans || []).filter((p) => p.direction === "agency_to_operator" && p.status !== "cancelled");
+    return (
+      '<div class="plan-block"><h3 class="sub-h">Оплата туроператору</h3><div id="paymentPlans">' +
+      plans
         .map(
           (p) =>
             '<div class="event"><b>' +
-            (p.direction === "customer_to_agency" ? "Турист → агентство" : "Агентство → оператор") +
-            "</b> · " +
             money(p.amount) +
-            " до " +
+            "</b> до " +
             shortDate(p.dueAt) +
             "<small>Оплачено " +
             money(p.paid) +
@@ -1123,7 +1257,7 @@
             "</small></div>"
         )
         .join("") +
-      '</div><form id="planForm" class="inline-form"><h3>Добавить план</h3><label>Направление<select name="direction"><option value="customer_to_agency">Турист → агентство</option><option value="agency_to_operator">Агентство → оператор</option></select></label><div class="formrow"><label>Сумма, ₽<input name="amount" type="number" min="1" step="1" required></label><label>Срок оплаты<input name="dueAt" type="date" required></label></div><button class="secondary">Добавить план</button></form><div class="settlement"><div><b>Расчёт с оператором</b><small>' +
+      '</div><form id="planForm" class="inline-form"><input type="hidden" name="direction" value="agency_to_operator"><div class="formrow"><label>Сумма, ₽<input name="amount" type="number" min="1" step="1" required></label><label>Оплатить до<input name="dueAt" type="date" required></label></div><button class="secondary">Добавить платёж оператору</button></form><div class="settlement"><div><b>Расчёт с оператором</b><small>' +
       (f.operatorSettlement?.closed ? "Закрыт" : "Открыт") +
       " · итоговая сумма: " +
       money(f.operatorSettlement?.finalAmount) +
@@ -1131,7 +1265,7 @@
       (f.operatorSettlement?.closed
         ? '<button class="secondary" id="reopenSettlement">Переоткрыть</button>'
         : '<button class="secondary" id="closeSettlement">Закрыть расчёт</button>') +
-      "</div></details></section>"
+      "</div></div>"
     );
   }
   function nextStepMarkup(d) {
