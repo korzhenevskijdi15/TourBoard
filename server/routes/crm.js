@@ -4,6 +4,7 @@
 // Маршруты перенесены из server.js без изменений; зависимости приходят из контекста сервера.
 
 const { crmAccessState } = require("../crm/access");
+const { orgSettingsFor } = require("../services/organizations");
 
 const { NOT_HANDLED } = require("./not-handled");
 
@@ -32,7 +33,13 @@ function createCrmRoutes(context) {
       } catch (error) {
         console.error("CRM access check error:", error.message);
       }
-      const access = crmAccessState(read(), user, { hasCrmData: present });
+      const state = read();
+      const access = crmAccessState(state, user, { hasCrmData: present });
+      const organization = orgSettingsFor(state, user.role === "admin" ? user : state.users?.[user.adminId] || user);
+      // Which messengers the agency uses: the deal card shows only those contact buttons.
+      const messengers = Object.fromEntries(
+        ["whatsapp", "telegram", "max"].map((k) => [k, !!String(organization?.[k] || "").trim()])
+      );
       return send(res, 200, {
         allowed: access.allowed,
         mode: access.mode,
@@ -41,7 +48,8 @@ function createCrmRoutes(context) {
         reason: access.reason,
         role: user.role,
         name: user.name || "",
-        userId: user.id
+        userId: user.id,
+        messengers
       });
     }
     if (crmHandler && u.pathname.startsWith("/api/crm/")) {

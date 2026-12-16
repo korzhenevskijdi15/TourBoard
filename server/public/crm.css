@@ -2019,6 +2019,10 @@ html {
   background: #e3f6ea;
   color: #1c7a42;
 }
+.contact-btn.max {
+  background: #ece6fd;
+  color: #4d2fb0;
+}
 .contact-btn.tg {
   background: #e4f1fb;
   color: #1f6fa8;
