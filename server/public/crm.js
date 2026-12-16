@@ -792,7 +792,11 @@
       }[k] || k
     );
   }
+  let planDetailsOpen = false;
   function wireFinance() {
+    $("#planDetails")?.addEventListener("toggle", (e) => {
+      planDetailsOpen = e.currentTarget.open;
+    });
     const pf = $("#planForm");
     if (pf)
       pf.addEventListener("submit", async (e) => {
@@ -1136,10 +1140,12 @@
       (Number(c.balance) > 0 ? "Остаток" + (cp ? " до " + shortDate(cp.dueAt) : "") : "Оплачено полностью") +
       "</small><strong>" +
       money(Math.max(0, Number(c.balance || 0))) +
-      '</strong></div></div><div class="pay-row"><span>Оператору' +
-      (op ? " до " + shortDate(op.dueAt) : "") +
+      '</strong></div></div><div class="pay-row"><span>Оплачено туроператору' +
+      (Number(o.balance) > 0
+        ? '<small class="muted"> · осталось ' + money(o.balance) + (op ? " до " + shortDate(op.dueAt) : "") + "</small>"
+        : "") +
       "</span><b>" +
-      money(o.balance ?? o.amountDue) +
+      money(o.netPaid ?? 0) +
       '</b></div><div class="pay-row"><span>' +
       (cm.actualConfirmed ? "Комиссия агентства" : "Ожидаемая комиссия") +
       '</span><b class="green-text">' +
@@ -1169,9 +1175,12 @@
         )
         .join("") || '<p class="muted">Платежей пока нет</p>') +
       "</div>" +
+      '<details class="more" id="planDetails"' +
+      (planDetailsOpen ? " open" : "") +
+      "><summary>План платежей</summary>" +
       customerPlanMarkup(d, f) +
       operatorPlanMarkup(f) +
-      "</section>"
+      "</details></section>"
     );
   }
   // Customer plan = prepayment + remaining payment, stored as two customer_to_agency plans marked by comment.
