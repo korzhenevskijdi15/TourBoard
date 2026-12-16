@@ -1974,3 +1974,197 @@ header.tbh .bell-menu {
 html {
   scrollbar-gutter: stable;
 }
+/* Deal card by stage: header with contacts, clickable steps, "Сейчас" block */
+.deal-head2 {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 14px;
+}
+.deal-head2 h1 {
+  margin: 0 0 6px;
+  font-size: 26px;
+}
+.deal-head2-main {
+  flex: 1;
+  min-width: 0;
+}
+.deal-contacts,
+.deal-meta {
+  margin: 2px 0;
+  color: var(--muted);
+}
+.deal-contacts b {
+  color: var(--ink);
+}
+.deal-contact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.contact-btn {
+  border: 0;
+  border-radius: 12px;
+  padding: 9px 14px;
+  background: #f3f1f8;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.contact-btn.wa {
+  background: #e3f6ea;
+  color: #1c7a42;
+}
+.contact-btn.tg {
+  background: #e4f1fb;
+  color: #1f6fa8;
+}
+.deal-head2-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  text-align: right;
+}
+.manager-inline small {
+  display: block;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.manager-inline select {
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+.deal-steps.clickable {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 6px;
+}
+.deal-steps.clickable .deal-step {
+  border: 2px solid transparent;
+  border-radius: 12px;
+  padding: 10px 6px;
+  text-align: center;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: default;
+}
+.deal-steps.clickable .deal-step[data-step] {
+  cursor: pointer;
+}
+.deal-steps.clickable .deal-step[data-step]:hover {
+  border-color: #c9b8f4;
+}
+.deal-steps.clickable .deal-step.next {
+  background: #fff;
+  border: 2px dashed #b9a6f2;
+  color: var(--purple);
+}
+.deal-steps.clickable .deal-step:disabled {
+  opacity: 1;
+}
+.deal-now {
+  border: 2px solid var(--purple);
+}
+.deal-now h2 {
+  margin: 0 0 8px;
+}
+.now-lead {
+  margin: 0 0 12px;
+}
+.now-checks {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 14px;
+}
+.now-checks li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: #f8f7fb;
+  margin-bottom: 6px;
+}
+.now-checks .mark {
+  font-weight: 700;
+  width: 14px;
+}
+.now-checks .ok .mark {
+  color: #1c7a42;
+}
+.now-checks .todo .mark {
+  color: #b06a00;
+}
+.link-btn {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: var(--purple);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+.finance-collapsed .link-btn {
+  margin-left: 6px;
+}
+.now-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.finance-collapsed {
+  background: #faf9fc;
+  border: 1px dashed #d8d2e8;
+  box-shadow: none;
+  color: var(--muted);
+}
+.deal-task {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.deal-task input {
+  margin-top: 4px;
+}
+.deal-task small {
+  display: block;
+}
+.done-tasks {
+  margin-top: 10px;
+  color: var(--muted);
+}
+.history .hist {
+  display: flex;
+  flex-direction: column;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.history .hist small {
+  margin: 0;
+}
+@media (max-width: 900px) {
+  .deal-head2 {
+    flex-direction: column;
+  }
+  .deal-head2-side {
+    align-items: flex-start;
+    text-align: left;
+  }
+  .deal-steps.clickable {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+  }
+}
