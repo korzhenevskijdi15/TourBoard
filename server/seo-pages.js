@@ -978,93 +978,184 @@ function crmPage() {
     ["Ожидает вылета", "автоматически, после полной оплаты"],
     ["Завершено", "автоматически, после возвращения туриста"]
   ];
-  const card = (index, title, text, media, color, reverse, extra = "") =>
-    '<article class="feature-story-card ' +
-    color +
-    (reverse ? " story-reverse" : "") +
-    '"><div class="story-copy"><span class="feature-index">' +
-    index +
-    "</span><h2>" +
+  const browser = (src, alt, w, h, priority) =>
+    '<figure class="fx-window"><div class="fx-window-bar" aria-hidden="true"><i></i><i></i><i></i><span>tourboard.online/crm</span></div><img src="' +
+    src +
+    '" width="' +
+    w +
+    '" height="' +
+    h +
+    '" alt="' +
+    esc(alt) +
+    '"' +
+    (priority ? ' fetchpriority="high"' : ' loading="lazy"') +
+    "></figure>";
+  const chip = (title, sub, cls) =>
+    '<div class="cx-chip ' +
+    cls +
+    '" aria-hidden="true"><span class="cx-chip-dot"></span><span><strong>' +
     title +
-    "</h2>" +
-    text +
-    extra +
-    '</div><div class="story-media">' +
-    media +
-    "</div></article>";
-  const shot = (src, alt) => '<img src="' + src + '" alt="' + esc(alt) + '" loading="lazy">';
+    "</strong><small>" +
+    sub +
+    "</small></span></div>";
+  const head = (kicker, title, extra = "") => '<p class="lp-eyebrow">' + kicker + "</p><h2>" + title + "</h2>" + extra;
+  const money = [
+    ["Стоимость тура", "1 412 900 ₽", ""],
+    ["Внесено туристом", "706 450 ₽", "cx-money-paid"],
+    ["Остаток до 10.03", "706 450 ₽", "cx-money-due"],
+    ["Ожидаемая комиссия", "141 290 ₽", "cx-money-fee"]
+  ];
+  const miniIcons = [
+    '<circle cx="9" cy="8" r="4"/><path d="M2 21c1-4 4-6 7-6s6 2 7 6M17 11a3 3 0 1 0 0-6M22 21c-.5-2.5-2-4-4-4.6"/>',
+    '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    '<rect x="2" y="4" width="14" height="11" rx="2"/><rect x="17" y="8" width="5" height="12" rx="1.5"/><path d="M6 19h6"/>'
+  ];
+  const mini = [
+    [
+      "Клиентская база",
+      "Контакты, предпочтения, попутчики и все поездки клиента. Клиенты появляются сами из подборок и заявок, а дубликаты CRM предложит объединить."
+    ],
+    [
+      "Права менеджеров",
+      "Администратор решает, кто видит все сделки и кто может проводить оплаты оператору, возвраты и закрывать расчёт."
+    ],
+    [
+      "С компьютера и телефона",
+      "CRM работает в браузере. Ничего не нужно устанавливать, а со смартфона удобно отметить задачу или оплату в дороге."
+    ]
+  ];
   return (
-    '<section class="features-hero crm-hero"><div class="features-hero-copy"><div class="eyebrow-pill"><span class="eyebrow-dot"></span>CRM для турагентства</div><h1>Сохранили подборку&nbsp;— <span class="hero-highlight">сделка уже в&nbsp;CRM</span></h1><p class="expressive-lead">Клиенты, сделки, оплаты и напоминания ведутся в том же кабинете, где вы собираете подборки туров. Заявки не нужно переносить вручную: CRM заполняется сама и подсказывает, кому звонить сегодня.</p><div class="hero-actions"><a class="button button-primary button-expressive" href="/trial-request">Попробовать 7 дней бесплатно</a><a class="button button-soft" href="/tariffs">Тарифы с CRM</a></div></div>' +
-    '<div class="crm-hero-showcase" aria-label="CRM TourBoard на компьютере и телефоне"><div class="features-showcase-orbit"></div><figure class="crm-hero-board"><img src="/images/crm/crm-hero-board.webp" alt="Сделки турагентства по этапам в CRM TourBoard" fetchpriority="high"><figcaption><span class="features-step-number">CRM</span><span><strong>Сделки по этапам</strong><small>От новой заявки до вылета</small></span></figcaption></figure><figure class="crm-hero-phone"><img src="/images/crm/crm-phone.webp" alt="Экран «Сегодня» в CRM TourBoard на телефоне"></figure><div class="crm-hero-chip"><span class="crm-hero-chip-dot"></span><span><strong>Новая сделка</strong><small>создана из подборки</small></span></div></div></section>' +
-    '<section class="crm-flow-section"><div class="section-kicker">Как это работает</div><h2>CRM заполняется сама, пока вы работаете с подборками</h2><ol class="crm-flow">' +
+    '<div class="lp fx cx">' +
+    '<section class="fx-hero cx-hero"><div class="fx-hero-copy">' +
+    '<p class="lp-pill">CRM для турагентства</p>' +
+    '<h1 class="fx-hero-title">Сохранили подборку&nbsp;— <span>сделка уже в&nbsp;CRM</span></h1>' +
+    '<p class="fx-lead">Клиенты, сделки, оплаты и напоминания ведутся в том же кабинете, где вы собираете подборки туров. Заявки не нужно переносить вручную: CRM заполняется сама и подсказывает, кому звонить сегодня.</p>' +
+    '<div class="fx-actions"><a class="lp-button" href="/trial-request">Попробовать 7 дней бесплатно</a><a class="lp-button lp-button-outline" href="/tariffs">Тарифы с CRM</a></div>' +
+    "</div>" +
+    '<div class="fx-hero-visual cx-hero-visual">' +
+    browser(
+      "/images/crm/crm-board.webp",
+      "Сделки турагентства по этапам в CRM TourBoard: от новой заявки до вылета",
+      1600,
+      778,
+      true
+    ) +
+    chip("Новая сделка", "создана из подборки", "cx-chip-new") +
+    chip("Клиент открыл подборку 3 раза", "стоит позвонить сейчас", "cx-chip-signal") +
+    "</div></section>" +
+    '<section class="cx-section cx-flow-section"><div class="lp-head">' +
+    head("Как это работает", "CRM заполняется сама, пока вы работаете с подборками") +
+    '</div><ol class="cx-timeline">' +
     flow
-      .map(
-        (s, i) =>
-          '<li><span class="crm-flow-number">0' + (i + 1) + "</span><h3>" + s[0] + "</h3><p>" + s[1] + "</p></li>"
-      )
+      .map((x, i) => '<li><span class="cx-dot">' + (i + 1) + "</span><h3>" + x[0] + "</h3><p>" + x[1] + "</p></li>")
       .join("") +
     "</ol></section>" +
-    '<section class="features-story crm-story">' +
-    card(
-      "01 / СЕГОДНЯ",
+    '<section class="cx-section cx-today"><div class="lp-head">' +
+    head(
+      "01 / Сегодня",
       "Каждое утро видно, кому звонить",
-      "<p>Экран «Сегодня» собирает задачи на день и просроченные, сигналы по подборкам, ближайшие оплаты туристов и скорые вылеты. Менеджер начинает день с конкретных дел, а не с поиска по переписке.</p>",
-      shot("/images/crm/crm-today.webp", "Экран «Сегодня» в CRM TourBoard: задачи и сигналы по подборкам"),
-      "story-blue",
-      false
+      '<p class="lp-section-lead">Экран «Сегодня» собирает задачи на день и просроченные, сигналы по подборкам, ближайшие оплаты туристов и скорые вылеты. Менеджер начинает день с конкретных дел, а не с поиска по переписке.</p>'
     ) +
-    card(
-      "02 / ЭТАПЫ СДЕЛКИ",
-      "Каждая поездка клиента — отдельная сделка",
-      "<p>Сделка ведётся от первого запроса до возвращения туриста, у неё есть ответственный менеджер. Сделки видны канбаном или таблицей, с фильтрами по менеджеру, этапу, датам вылета, направлению и источнику.</p><p>Часть этапов CRM ставит сама: по отправленной подборке, фактическим платежам и датам тура. Вернуть сделку назад можно только с причиной, а отказ фиксируется с причиной из вашего списка.</p>",
-      '<ol class="crm-stage-list" aria-label="Этапы сделки">' +
-        stages.map((s) => "<li><strong>" + s[0] + "</strong><span>" + s[1] + "</span></li>").join("") +
-        "</ol>",
-      "story-sand",
-      true
+    '</div><div class="cx-today-stage">' +
+    browser(
+      "/images/crm/crm-today-v2.webp",
+      "Экран «Сегодня» в CRM TourBoard: задачи и сигналы по подборкам",
+      1600,
+      800
     ) +
-    card(
-      "03 / ОПЛАТЫ",
-      "Деньги по каждой сделке под контролем",
-      "<p>Оплаты туриста и оплаты оператору, возвраты, план платежей с датами. CRM показывает, сколько турист заплатил, какой остаток, сколько ушло оператору и какая комиссия: ожидаемая и фактическая после закрытия расчёта.</p><p>Ошибочный платёж не удаляется, а аннулируется с причиной, поэтому история денег всегда честная.</p>",
-      shot("/images/crm/crm-deal.webp", "Карточка сделки с туром из подборки и оплатами в CRM TourBoard"),
-      "story-mint",
-      false
-    ) +
-    card(
-      "04 / ОТЧЁТЫ",
-      "Руководитель видит, как работает агентство",
-      "<p>Воронка сделок с конверсией между этапами, причины отказов, продажи и комиссия по менеджерам, источники заявок, направления, долги туристов и просроченные платежи. Любой отчёт выгружается в CSV.</p>",
-      shot("/images/crm/crm-funnel.webp", "Воронка сделок в отчётах CRM TourBoard"),
-      "story-blue",
-      true
-    ) +
-    card(
-      "05 / АВТОМАТИЧЕСКИЕ ЗАДАЧИ",
-      "Напоминания, которые ставятся сами",
-      "<p>CRM следит за подборками, оплатами и датами поездок и ставит задачу ответственному менеджеру. Одна и та же задача не создаётся дважды.</p>",
-      '<div class="crm-auto-grid">' +
-        auto.map((x) => "<div><small>" + x[0] + "</small><strong>" + x[1] + "</strong></div>").join("") +
-        "</div>",
-      "story-sand",
-      false
-    ) +
-    "</section>" +
-    '<section class="features-mini-grid crm-mini-grid"><div><span class="mini-icon">◉</span><h3>Клиентская база</h3><p>Контакты, предпочтения, попутчики и все поездки клиента. Клиенты появляются сами из подборок и заявок, а дубликаты CRM предложит объединить.</p></div><div><span class="mini-icon">◈</span><h3>Права менеджеров</h3><p>Администратор решает, кто видит все сделки и кто может проводить оплаты оператору, возвраты и закрывать расчёт.</p></div><div><span class="mini-icon">▣</span><h3>С компьютера и телефона</h3><p>CRM работает в браузере. Ничего не нужно устанавливать, а со смартфона удобно отметить задачу или оплату в дороге.</p></div></section>' +
-    '<section class="crm-plans"><div><span class="section-kicker">Тарифы</span><h2>CRM входит в тарифы «Команда» и «Агентство»</h2><p>В 7-дневном пробном периоде CRM доступна полностью. Если позже перейти на тариф без CRM, накопленные данные останутся доступны для просмотра.</p><a class="text-link" href="/tariffs">Сравнить тарифы →</a></div></section>' +
-    '<section class="crm-faq"><h2>Частые вопросы о CRM</h2>' +
-    crmFaq
+    "</div></section>" +
+    '<section class="cx-section cx-stages"><div class="cx-split-head"><div>' +
+    head("02 / Этапы сделки", "Каждая поездка клиента — отдельная сделка") +
+    "</div><p>Сделка ведётся от первого запроса до возвращения туриста, у неё есть ответственный менеджер. Сделки видны канбаном или таблицей, с фильтрами по менеджеру, этапу, датам вылета, направлению и источнику.</p></div>" +
+    '<ol class="cx-pipeline" aria-label="Этапы сделки">' +
+    stages
       .map(
-        (q) =>
-          '<details class="faq-item"><summary class="faq-question">' +
-          q[0] +
-          '</summary><div class="faq-answer"><p>' +
-          q[1] +
-          "</p></div></details>"
+        (x, i) =>
+          "<li" +
+          (i === 4 ? ' class="is-current"' : "") +
+          '><span class="cx-pipe-num">' +
+          String(i + 1).padStart(2, "0") +
+          "</span><strong>" +
+          x[0] +
+          "</strong><small>" +
+          x[1] +
+          "</small></li>"
       )
       .join("") +
-    '<p class="crm-faq-more">Подробно о работе CRM — в <a href="/start#crm">инструкции</a> и в <a href="/faq">ответах на частые вопросы</a>.</p></section>' +
-    '<section class="expressive-bottom-cta"><div><span class="section-kicker">Попробуйте CRM в деле</span><h2>Ведите клиентов от подборки до вылета</h2><p>7 дней бесплатно на тарифе «Агентство», CRM включена.</p></div><a class="button button-primary button-expressive" href="/trial-request">Получить тестовый доступ</a></section>'
+    "</ol>" +
+    '<p class="cx-note">Часть этапов CRM ставит сама: по отправленной подборке, фактическим платежам и датам тура. Вернуть сделку назад можно только с причиной, а отказ фиксируется с причиной из вашего списка.</p></section>' +
+    '<section class="cx-section cx-pay"><div class="cx-pay-copy">' +
+    head(
+      "03 / Оплаты",
+      "Деньги по каждой сделке под контролем",
+      "<p>Оплаты туриста и оплаты оператору, возвраты, план платежей с датами. CRM показывает, сколько турист заплатил, какой остаток, сколько ушло оператору и какая комиссия: ожидаемая и фактическая после закрытия расчёта.</p><p>Ошибочный платёж не удаляется, а аннулируется с причиной, поэтому история денег всегда честная.</p>"
+    ) +
+    '</div><div class="cx-pay-visual">' +
+    browser(
+      "/images/crm/crm-deal-payments.webp",
+      "Карточка сделки с туром из подборки и оплатами в CRM TourBoard",
+      1600,
+      867
+    ) +
+    '<dl class="cx-money" aria-label="Пример расчёта по сделке">' +
+    money.map((m) => '<div class="' + m[2] + '"><dt>' + m[0] + "</dt><dd>" + m[1] + "</dd></div>").join("") +
+    "</dl></div></section>" +
+    '<section class="cx-section"><div class="cx-reports"><div class="cx-reports-copy">' +
+    head(
+      "04 / Отчёты",
+      "Руководитель видит, как работает агентство",
+      "<p>Воронка сделок с конверсией между этапами, причины отказов, продажи и комиссия по менеджерам, источники заявок, направления, долги туристов и просроченные платежи. Любой отчёт выгружается в CSV.</p>"
+    ) +
+    '</div><div class="cx-reports-shot"><img src="/images/crm/crm-reports.webp" width="1600" height="722" alt="Отчёты CRM TourBoard: заявки, продажи, долги и комиссия" loading="lazy"></div></div></section>' +
+    '<section class="cx-section cx-auto"><div class="cx-auto-copy">' +
+    head(
+      "05 / Автоматические задачи",
+      "Напоминания, которые ставятся сами",
+      "<p>CRM следит за подборками, оплатами и датами поездок и ставит задачу ответственному менеджеру. Одна и та же задача не создаётся дважды.</p>"
+    ) +
+    '</div><div class="cx-auto-table" role="table" aria-label="Автоматические задачи CRM"><div class="cx-auto-row cx-auto-headrow" role="row"><span role="columnheader">Когда</span><span aria-hidden="true"></span><span role="columnheader">Задача менеджеру</span></div>' +
+    auto
+      .map(
+        (x) =>
+          '<div class="cx-auto-row" role="row"><span role="cell">' +
+          x[0] +
+          '</span><span class="cx-auto-arrow" aria-hidden="true">→</span><span role="cell"><b>' +
+          x[1] +
+          "</b></span></div>"
+      )
+      .join("") +
+    "</div></section>" +
+    '<section class="fx-mini cx-mini">' +
+    mini
+      .map(
+        (m, i) =>
+          '<div><span class="fx-mini-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+          miniIcons[i] +
+          "</svg></span><h3>" +
+          m[0] +
+          "</h3><p>" +
+          m[1] +
+          "</p></div>"
+      )
+      .join("") +
+    "</section>" +
+    '<section class="cx-section"><div class="cx-plans"><div><p class="lp-eyebrow">Тарифы</p><h2>CRM входит в тарифы «Команда» и «Агентство»</h2><p>В 7-дневном пробном периоде CRM доступна полностью. Если позже перейти на тариф без CRM, накопленные данные останутся доступны для просмотра.</p></div><a class="lp-button lp-button-outline" href="/tariffs">Сравнить тарифы →</a></div></section>' +
+    '<section class="cx-section cx-faq"><h2>Частые вопросы о CRM</h2>' +
+    crmFaq
+      .map(
+        (q, i) =>
+          '<details class="cx-faq-item"' +
+          (i === 0 ? " open" : "") +
+          "><summary>" +
+          q[0] +
+          "</summary><p>" +
+          q[1] +
+          "</p></details>"
+      )
+      .join("") +
+    '<p class="cx-faq-more">Подробно о работе CRM — в <a href="/start#crm">инструкции</a> и в <a href="/faq">ответах на частые вопросы</a>.</p></section>' +
+    '<section class="lp-final"><p class="lp-eyebrow">Попробуйте CRM в деле</p><h2>Ведите клиентов от подборки <span class="lp-accent">до вылета</span></h2><p class="lp-section-lead">7 дней бесплатно на тарифе «Агентство», CRM включена.</p><div class="fx-final-actions"><a class="lp-button" href="/trial-request">Получить тестовый доступ</a></div></section>' +
+    "</div>"
   );
 }
 
