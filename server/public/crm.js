@@ -309,7 +309,12 @@
     $$(".view").forEach((x) => (x.hidden = true));
     $("#" + name + "View").hidden = false;
     $$("nav button").forEach((x) =>
-      x.classList.toggle("active", x.dataset.view === name || (name === "detail" && x.dataset.view === "deals"))
+      x.classList.toggle(
+        "active",
+        x.dataset.view === name ||
+          ((name === "detail" || name === "inbox") && x.dataset.view === "deals") ||
+          (name === "tasks" && x.dataset.view === "today")
+      )
     );
     if (name !== "detail" && location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
     if (name === "today") loadToday();

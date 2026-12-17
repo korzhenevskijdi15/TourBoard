@@ -156,17 +156,17 @@
     $("creatorOrdersTab").hidden = false;
     $("creatorOrdersTab").style.display = "";
     loadTariffs();
-    const tabs = $("cabinetTabs");
-    tabs.append(
+    $("platformMenu").append(
       $("organizationsTab"),
       $("creatorOrdersTab"),
       $("tariffsTab"),
       $("creatorEventsTab"),
       $("parserReportsTab"),
       $("databaseControlTab"),
-      $("userCreationTab"),
-      document.querySelector('[data-tab="managerSettings"]')
+      $("userCreationTab")
     );
+    $("platformMenuWrap").hidden = false;
+    $("headerNewCollection").hidden = true;
     $("creatorAccountSettings").hidden = false;
   } else {
     ["adminTariffTab", "adminSettingsTab"].forEach((id) => {
@@ -821,6 +821,10 @@
     loadClientOptions();
     activateCabinetTab("editor");
     $("formTitle").textContent = "Новая подборка";
+  };
+  $("headerNewCollection").onclick = () => {
+    if (editRoute) location.href = "/cabinet#new";
+    else $("startNewCollection").click();
   };
   $("refresh").onclick = loadList;
   $("archiveToggleButton").onclick = async () => {
@@ -3595,7 +3599,7 @@
             loadCrmSettings();
           }
         }
-        ["crmTodayTab", "crmDealsTab"].forEach((id) => {
+        ["crmTodayTab", "crmDealsTab", "crmReportsTab"].forEach((id) => {
           const el = $(id);
           if (el) {
             el.hidden = false;
@@ -3621,6 +3625,15 @@
   }
   {
     const requestedTab = location.hash.slice(1);
+    if (
+      requestedTab === "new" &&
+      !editRoute &&
+      currentUser.role !== "creator" &&
+      !document.body.classList.contains("subscription-readonly")
+    ) {
+      history.replaceState(null, "", location.pathname);
+      $("startNewCollection").click();
+    }
     if (requestedTab && (cabinetTabSections.includes(requestedTab) || requestedTab === "settingsPanel")) {
       const tab = document.querySelector('.cabinet-tab[data-tab="' + requestedTab + '"]');
       if (tab && !tab.hidden && tab.style.display !== "none") tab.click();

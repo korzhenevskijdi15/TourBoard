@@ -7,52 +7,52 @@
     <link rel="stylesheet" href="/style.css?v=0.14.3" />
     <link rel="stylesheet" href="/expressive-cabinet.css?v=1.0.6" />
     <link rel="stylesheet" href="/vps-monitor.css?v=1.0.1" />
+    <link rel="stylesheet" href="/tb10.css?v=1.0.0" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   </head>
   <body class="cabinet-expressive">
-    <header>
+    <header class="tb10-header">
       <div class="cabinet-header-copy cabinet-brand">
         <img src="/logo/tourboard-logo.png" alt="TourBoard" class="cabinet-brand-logo" />
         <p>Личный кабинет</p>
       </div>
-      <nav class="cabinet-tabs header-tabs" id="cabinetTabs" aria-label="Основные разделы">
+      <nav class="cabinet-tabs header-tabs tb10-nav" id="cabinetTabs" aria-label="Основные разделы">
         <a class="cabinet-tab" href="/crm#today" id="crmTodayTab" hidden style="display: none; text-decoration: none"
-          >Сегодня</a
+          ><svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" /></svg
+          ><span>Сегодня</span></a
         ><a class="cabinet-tab" href="/crm#deals" id="crmDealsTab" hidden style="display: none; text-decoration: none"
-          >Сделки</a
+          ><svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6" /></svg
+          ><span>Сделки</span></a
         ><button type="button" class="cabinet-tab active" data-tab="collectionsPanel" id="collectionsTab">
-          Мои подборки</button
-        ><button type="button" class="cabinet-tab" data-tab="clientsPanel" id="clientsTab" hidden>Клиенты</button
-        ><button type="button" class="cabinet-tab" data-tab="managersPanel" id="managersTab" hidden>Менеджеры</button
-        ><button type="button" class="cabinet-tab" data-tab="tariffPanel" id="adminTariffTab" hidden>Мой тариф</button
-        ><button type="button" class="cabinet-tab" data-tab="settingsPanel" id="adminSettingsTab" hidden>
-          Настройки</button
-        ><button type="button" class="cabinet-tab" data-tab="managerSettings" id="managerSettingsTab">
-          <span>Персональные<br />настройки</span></button
-        ><button type="button" class="cabinet-tab" data-tab="organizationSettings" id="organizationTab">
-          <span>Настройки<br />организации</span></button
-        ><button type="button" class="cabinet-tab" data-tab="organizationsPanel" id="organizationsTab" hidden>
-          Организации</button
-        ><button type="button" class="cabinet-tab" data-tab="creatorOrdersPanel" id="creatorOrdersTab" hidden>
-          Заказы</button
-        ><button type="button" class="cabinet-tab" data-tab="tariffsPanel" id="tariffsTab" hidden>Тарифы</button
-        ><button type="button" class="cabinet-tab" data-tab="creatorEventsPanel" id="creatorEventsTab" hidden>
-          Журнал событий</button
-        ><button type="button" class="cabinet-tab" data-tab="parserReportsPanel" id="parserReportsTab" hidden>
-          Сбои расширения</button
-        ><button
-          type="button"
+          <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="2" />
+            <rect x="14" y="3" width="7" height="7" rx="2" />
+            <rect x="3" y="14" width="7" height="7" rx="2" />
+            <rect x="14" y="14" width="7" height="7" rx="2" /></svg
+          ><span>Подборки</span></button
+        ><button type="button" class="cabinet-tab" data-tab="clientsPanel" id="clientsTab" hidden>
+          <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="9" cy="8" r="4" />
+            <path d="M2 21c1-4 4-6 7-6s6 2 7 6M16 4a4 4 0 0 1 0 8M22 21c-.6-2.6-2-4.4-4-5.3" /></svg
+          ><span>Клиенты</span></button
+        ><a
           class="cabinet-tab"
-          data-tab="databaseControlPanel"
-          id="databaseControlTab"
+          href="/crm#reports"
+          id="crmReportsTab"
           hidden
-          style="display: none"
-        >
-          Контроль VPS</button
-        ><button type="button" class="cabinet-tab" data-tab="userCreationPanel" id="userCreationTab" hidden>
-          Создание пользователей
+          style="display: none; text-decoration: none"
+          ><svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg
+          ><span>Отчёты</span></a
+        ><button type="button" class="tb10-more" data-tb10-toggle="accountMenu" aria-label="Ещё">
+          <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="5" cy="12" r="1.5" />
+            <circle cx="12" cy="12" r="1.5" />
+            <circle cx="19" cy="12" r="1.5" /></svg
+          ><span>Ещё</span>
         </button>
       </nav>
       <script>
@@ -83,24 +83,39 @@
           });
         })();
       </script>
+      <div class="tb10-platform" id="platformMenuWrap" hidden>
+        <button type="button" class="tb10-platform-toggle" data-tb10-toggle="platformMenu" aria-expanded="false">
+          Платформа
+        </button>
+        <div class="tb10-dropdown" id="platformMenu" hidden>
+          <button type="button" class="cabinet-tab" data-tab="organizationsPanel" id="organizationsTab" hidden>
+            Организации</button
+          ><button type="button" class="cabinet-tab" data-tab="creatorOrdersPanel" id="creatorOrdersTab" hidden>
+            Заказы</button
+          ><button type="button" class="cabinet-tab" data-tab="tariffsPanel" id="tariffsTab" hidden>Тарифы</button
+          ><button type="button" class="cabinet-tab" data-tab="creatorEventsPanel" id="creatorEventsTab" hidden>
+            Журнал событий</button
+          ><button type="button" class="cabinet-tab" data-tab="parserReportsPanel" id="parserReportsTab" hidden>
+            Сбои расширения</button
+          ><button
+            type="button"
+            class="cabinet-tab"
+            data-tab="databaseControlPanel"
+            id="databaseControlTab"
+            hidden
+            style="display: none"
+          >
+            Контроль VPS</button
+          ><button type="button" class="cabinet-tab" data-tab="userCreationPanel" id="userCreationTab" hidden>
+            Создание пользователей
+          </button>
+        </div>
+      </div>
+      <button type="button" class="tb10-new" id="headerNewCollection">
+        <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg
+        ><span>Новая подборка</span>
+      </button>
       <div class="cabinet-user-area">
-        <span id="currentUserBadge"></span>
-        <script>
-          (function () {
-            var b = document.querySelector("#currentUserBadge"),
-              k = "tbNav:badge-cabinet";
-            if (!b) return;
-            try {
-              var v = localStorage.getItem(k);
-              if (v && !b.textContent.trim()) b.innerHTML = v;
-            } catch (e) {}
-            addEventListener("pagehide", function () {
-              try {
-                localStorage.setItem(k, b.innerHTML);
-              } catch (e) {}
-            });
-          })();
-        </script>
         <button
           type="button"
           id="notificationsBell"
@@ -112,7 +127,53 @@
           ><svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
           </svg></button
-        ><button type="button" id="logoutButton" class="secondary">Выйти</button>
+        ><button
+          type="button"
+          class="tb10-avatar"
+          id="accountMenuToggle"
+          data-tb10-toggle="accountMenu"
+          aria-haspopup="true"
+          aria-expanded="false"
+          aria-label="Меню профиля"
+        >
+          <span class="tb10-avatar-letter"></span>
+        </button>
+        <div class="tb10-dropdown tb10-account" id="accountMenu" hidden>
+          <div class="tb10-account-head">
+            <span class="tb10-avatar-letter"></span>
+            <span id="currentUserBadge"></span>
+            <script>
+              (function () {
+                var b = document.querySelector("#currentUserBadge"),
+                  k = "tbNav:badge-cabinet";
+                if (!b) return;
+                try {
+                  var v = localStorage.getItem(k);
+                  if (v && !b.textContent.trim()) b.innerHTML = v;
+                } catch (e) {}
+                addEventListener("pagehide", function () {
+                  try {
+                    localStorage.setItem(k, b.innerHTML);
+                  } catch (e) {}
+                });
+              })();
+            </script>
+          </div>
+          <div class="tb10-menu-mobile">
+            <button type="button" data-tb10-proxy="clientsTab">Клиенты</button
+            ><a href="/crm#reports" data-tb10-proxy="crmReportsTab">Отчёты</a>
+          </div>
+          <button type="button" class="cabinet-tab" data-tab="managerSettings" id="managerSettingsTab">
+            <span>Персональные настройки</span></button
+          ><button type="button" class="cabinet-tab" data-tab="organizationSettings" id="organizationTab">
+            <span>Настройки организации</span></button
+          ><button type="button" class="cabinet-tab" data-tab="managersPanel" id="managersTab" hidden>Менеджеры</button
+          ><button type="button" class="cabinet-tab" data-tab="tariffPanel" id="adminTariffTab" hidden>Мой тариф</button
+          ><button type="button" class="cabinet-tab" data-tab="settingsPanel" id="adminSettingsTab" hidden>
+            Настройки
+          </button>
+          <button type="button" id="logoutButton" class="secondary tb10-logout">Выйти</button>
+        </div>
       </div>
       <a id="backToCabinet" class="secondary edit-back" href="/cabinet" hidden>← К подборкам</a>
     </header>
@@ -1118,6 +1179,7 @@
       </section>
       <p class="note">TourBoard · защищённый кабинет с ролями.</p>
     </main>
-    <script src="/cabinet.js?v=0.16.12"></script>
+    <script src="/cabinet.js?v=0.16.13"></script>
+    <script src="/tb10-shell.js?v=1.0.0"></script>
   </body>
 </html>
