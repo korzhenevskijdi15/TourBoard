@@ -17,7 +17,8 @@ const COLLECTIONS = [
     offerCount: 3,
     updatedAt: "2026-11-30T10:00:00.000Z",
     sent: true,
-    client: { name: "Иван Петров", phone: "+7 900 111-22-33" }
+    clientId: "client-1",
+    client: { id: "client-1", name: "Иван Петров", phone: "+7 900 111-22-33" }
   },
   {
     id: "col-egypt",
@@ -25,7 +26,8 @@ const COLLECTIONS = [
     offerCount: 1,
     updatedAt: "2026-11-20T10:00:00.000Z",
     sent: false,
-    client: { name: "Анна Смирнова", phone: "" }
+    clientId: "client-2",
+    client: { id: "client-2", name: "Анна Смирнова", phone: "" }
   },
   { id: "col-old", title: "Старая", offerCount: 2, archivedAt: "2026-10-01T00:00:00.000Z", client: null }
 ];
@@ -62,6 +64,7 @@ function stubs({ offers, collections }) {
       return reply({ id: "client-new", name: body.name, phone: body.phone, email: body.email }, 201);
     if (u.pathname === "/api/clients")
       return reply([
+        { id: "client-3", name: "Олег Новиков", createdAt: "2026-10-01T10:00:00.000Z" },
         { id: "client-1", name: "Иван Петров", phone: "+7 900 111-22-33" },
         { id: "client-2", name: "Анна Смирнова", email: "anna@example.ru" }
       ]);
@@ -106,7 +109,7 @@ const OFFERS = [
 ];
 
 async function openPopup(browser) {
-  const page = await browser.newPage({ viewport: { width: 720, height: 580 } });
+  const page = await browser.newPage({ viewport: { width: 720, height: 420 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(stubs, { offers: OFFERS, collections: COLLECTIONS });
@@ -189,6 +192,9 @@ async function saveForClient(browser) {
   await page.waitForSelector("#clientModal:not([hidden])");
   assert.equal(await page.textContent("#clientModalTitle"), "Кому сохранить 3 тура?");
   assert.equal(await page.isDisabled("#confirmSave"), true);
+  // Без поиска — два последних клиента (по недавним подборкам) и две последние подборки.
+  const shown = await page.$$eval(".save-option", (els) => els.map((el) => el.dataset.kind + ":" + el.dataset.id));
+  assert.deepEqual(shown, ["client:client-1", "client:client-2", "collection:col-turkey", "collection:col-egypt"]);
   await page.fill("#saveSearch", "петров");
   assert.equal(await page.locator('.save-option[data-kind="client"]').count(), 1);
   assert.equal(await page.locator('.save-option[data-kind="collection"]').count(), 1, "collections of that client too");
