@@ -4350,14 +4350,13 @@ body:has(.fx) {
 }
 .fx-hero-visual {
   position: relative;
-  margin-right: calc(min(1240px, 100vw - 48px) / 2 - 50vw);
+  margin-left: 24px;
 }
 .fx-window {
   margin: 0;
-  border-radius: 20px 0 0 20px;
+  border-radius: 20px;
   background: #fff;
   border: 1px solid var(--lp-line);
-  border-right: 0;
   box-shadow: 0 24px 60px rgba(32, 33, 36, 0.12);
   overflow: hidden;
 }
@@ -4392,9 +4391,7 @@ body:has(.fx) {
 }
 .fx-window img {
   display: block;
-  width: 900px;
-  min-width: 100%;
-  max-width: none;
+  width: 100%;
   height: auto;
 }
 .fx-phone {
@@ -4559,11 +4556,8 @@ body:has(.fx) {
     flex: 1 1 100%;
   }
   .fx-hero-visual {
-    margin-right: -16px;
+    margin-left: 0;
     padding-bottom: 24px;
-  }
-  .fx-window img {
-    width: 560px;
   }
   .fx-phone {
     left: 0;
