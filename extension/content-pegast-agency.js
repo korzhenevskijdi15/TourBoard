@@ -50,7 +50,12 @@
   function guests() {
     const adults = formValues(/^Взрослых$/i)[0] || "";
     const children = formValues(/^Детей$/i)[0] || "0";
-    const ages = formValues(/^Возраст ребенка/i)
+    // Одно поле на каждого ребёнка; при двух и больше подпись «Возраста детей», поэтому
+    // читаем все поля блока возрастов, а подпись — только запасной путь.
+    const ageFields = [
+      ...document.querySelectorAll(".package-search-accommodation__children .single-select__selected-item")
+    ].map(text);
+    const ages = (ageFields.length ? ageFields : formValues(/^Возраст/i))
       .slice(0, Number(children) || 0)
       .filter((v) => /^\d{1,2}$/.test(v))
       .map((v) => v + " " + ageUnit(Number(v)));
