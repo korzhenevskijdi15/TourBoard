@@ -211,6 +211,117 @@ body.subscription-readonly header.tb10-header .tb10-new {
 html body header.tb10-header .tb10-new .tb10-ic {
   stroke-width: 2.4;
 }
+/* Поиск в шапке */
+html body header.tb10-header .tb10-search {
+  position: relative;
+  flex: 0 1 300px;
+  min-width: 180px;
+  margin-left: auto;
+}
+html body header.tb10-header.tb10-has-search .tb10-new {
+  margin-left: 0;
+}
+html body header.tb10-header .tb10-search-toggle {
+  display: none;
+}
+html body header.tb10-header .tb10-search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--tb10-surface);
+  color: var(--tb10-muted);
+  box-sizing: border-box;
+}
+html body header.tb10-header .tb10-search-field:focus-within {
+  border-color: var(--tb10-border);
+  background: #fff;
+}
+html body header.tb10-header .tb10-search-field .tb10-ic {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+html body header.tb10-header .tb10-search input#tb10SearchInput {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: 40px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--tb10-ink);
+  font: inherit;
+  font-size: 14px;
+}
+html body header.tb10-header .tb10-search input::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+html body header.tb10-header .tb10-search-results {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 40;
+  width: max(100%, 380px);
+  max-height: min(440px, calc(100vh - 100px));
+  padding: 8px;
+  overflow-y: auto;
+  border: 1px solid var(--tb10-line);
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 8px 28px rgba(32, 33, 36, 0.14);
+  box-sizing: border-box;
+}
+html body header.tb10-header .tb10-search-results[hidden] {
+  display: none;
+}
+html body header.tb10-header .tb10-search-group {
+  margin: 8px 12px 4px;
+  color: var(--tb10-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+html body header.tb10-header .tb10-search-empty {
+  margin: 0;
+  padding: 12px;
+  color: var(--tb10-muted);
+  font-size: 14px;
+}
+html body header.tb10-header .tb10-search-item {
+  display: block;
+  padding: 8px 12px;
+  border-radius: 12px;
+  color: var(--tb10-ink);
+  text-decoration: none;
+}
+html body header.tb10-header .tb10-search-item:hover,
+html body header.tb10-header .tb10-search-item.active {
+  background: var(--tb10-tonal);
+}
+html body header.tb10-header .tb10-search-item strong {
+  display: block;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html body header.tb10-header .tb10-search-item small {
+  display: block;
+  overflow: hidden;
+  color: var(--tb10-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 html body header.tb10-header .tb10-platform {
   position: relative;
   flex: none;
@@ -2666,6 +2777,49 @@ body.cabinet-expressive main .organization-user-count {
   }
   html body header.tb10-header .tb10-new span {
     display: none;
+  }
+  html body header.tb10-header .tb10-search {
+    position: static;
+    flex: none;
+    min-width: 0;
+  }
+  html body header.tb10-header .tb10-search-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    box-shadow: none;
+    color: var(--tb10-muted);
+  }
+  html body header.tb10-header .tb10-search-toggle:hover {
+    background: var(--tb10-surface);
+  }
+  html body header.tb10-header .tb10-search-field {
+    display: none;
+  }
+  html body header.tb10-header.tb10-search-open .tb10-search-field {
+    position: absolute;
+    top: 50%;
+    left: 16px;
+    right: 16px;
+    z-index: 41;
+    display: flex;
+    border-color: var(--tb10-border);
+    background: #fff;
+    transform: translateY(-50%);
+  }
+  html body header.tb10-header .tb10-search-results {
+    top: calc(100% + 4px);
+    left: 16px;
+    right: 16px;
+    width: auto;
   }
 }
 

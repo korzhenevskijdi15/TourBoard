@@ -3217,7 +3217,15 @@
     }
   });
   $("#dealDialog")?.addEventListener("close", () => loadDrafts());
+  // Ссылка на карточку клиента (поиск в шапке): /crm#client/<id>.
+  function openClientFromHash() {
+    const m = location.hash.match(/^#client\/(.+)$/);
+    if (!m) return false;
+    openClient(decodeURIComponent(m[1]));
+    return true;
+  }
   window.addEventListener("hashchange", () => {
+    if (openClientFromHash()) return;
     const v = (location.hash || "#today").slice(1);
     if (v === "clients" && $("#clientsView").classList.contains("client-open")) closeClientCard();
     view(v);
@@ -3291,5 +3299,5 @@
   loadBell();
   setInterval(loadBell, 60000);
   initShell();
-  view((location.hash || "#today").slice(1));
+  if (!openClientFromHash()) view((location.hash || "#today").slice(1));
 })();
