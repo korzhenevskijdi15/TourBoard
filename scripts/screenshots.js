@@ -254,26 +254,42 @@ async function shootSite({ playwright, baseUrl, outDir, collections, creatorLogi
           });
           if (!login.ok()) throw new Error("Login failed for " + account.role + ": " + login.status());
           await visit("/cabinet", "cabinet");
+          // Tabs of the header menus (account, platform) count too, although their menu is closed.
           const tabs = await page.$$eval(".cabinet-tab", (buttons) =>
             buttons
-              .filter((button) => button.dataset.tab && button.offsetParent !== null && !button.hidden)
+              .filter(
+                (button) =>
+                  button.dataset.tab &&
+                  !button.hidden &&
+                  button.style.display !== "none" &&
+                  (button.offsetParent !== null || button.closest(".tb10-dropdown"))
+              )
               .map((button) => button.dataset.tab)
           );
+          if (await page.$("#accountMenuToggle")) {
+            await page.click(viewportName === "phone" ? ".tb10-more" : "#accountMenuToggle");
+            await shoot("cabinet-account-menu");
+            await page.keyboard.press("Escape");
+          }
           // Each tab starts from a fresh cabinet, because some tabs lead to another page (clients open in the CRM).
           for (const tab of tabs) {
             if (new URL(page.url()).pathname !== "/cabinet")
               await page.goto(baseUrl + "/cabinet", { waitUntil: "load" });
-            await page.click(`.cabinet-tab[data-tab="${tab}"]`);
+            await page.$eval(`.cabinet-tab[data-tab="${tab}"]`, (button) => button.click());
             await shoot("cabinet-" + tab);
           }
           if (account.role !== "creator") {
             await visit("/crm", "crm");
-            const views = await page.$$eval("nav [data-view]", (buttons) => [
-              ...new Set(buttons.filter((button) => button.offsetParent !== null).map((button) => button.dataset.view))
+            const views = await page.$$eval("[data-view]", (buttons) => [
+              ...new Set(
+                buttons
+                  .map((button) => button.dataset.view)
+                  .filter((view) => !["detail", "settings"].includes(view) && document.getElementById(view + "View"))
+              )
             ]);
             for (const view of views) {
               if (new URL(page.url()).pathname !== "/crm") await page.goto(baseUrl + "/crm", { waitUntil: "load" });
-              await page.click(`nav [data-view="${view}"]`);
+              await page.$eval(`[data-view="${view}"]`, (button) => button.click());
               await shoot("crm-" + view);
             }
           }
