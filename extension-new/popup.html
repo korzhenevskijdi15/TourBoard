@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>Моя подборка</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="top-bar">
+      <div class="logo" id="companyLogoWrap" aria-hidden="true">
+        <img id="companyLogo" alt="" hidden /><span class="logo-mark">✓</span>
+      </div>
+      <div class="title-wrap">
+        <label for="collectionTitle" class="visually-hidden">Название подборки</label>
+        <input id="collectionTitle" value="Моя подборка" placeholder="Например: Турция, май 2027 · Петровы" />
+        <small class="brand-line"
+          ><span id="companyName">TourBoard</span><span class="brand-separator"> · </span><span id="managerName"></span
+        ></small>
+      </div>
+      <button id="cabinet" type="button" class="link-button" title="Открыть веб-кабинет">Кабинет ↗</button>
+    </header>
+    <div class="summary">
+      <b id="count">0 туров</b><span id="priceRange"></span>
+      <span class="summary-spacer"></span>
+      <span class="sort-label" id="sortLabel">Сортировка:</span>
+      <div class="sort-chips" role="group" aria-labelledby="sortLabel">
+        <button type="button" class="chip" data-sort="">Вручную</button
+        ><button type="button" class="chip" data-sort="price-asc">Цена ↑</button
+        ><button type="button" class="chip" data-sort="price-desc">Цена ↓</button
+        ><button type="button" class="chip" data-sort="name-asc">А–Я</button>
+      </div>
+    </div>
+    <main>
+      <div id="list"></div>
+      <div id="empty" class="empty">
+        <b>Подборка пока пустая</b>
+        Откройте сайт туроператора или агрегатора и нажмите «＋ В подборку» рядом с туром.
+      </div>
+    </main>
+    <div id="toast" class="toast" role="status" hidden>
+      <span id="toastText"></span><button type="button" id="toastUndo">Вернуть</button>
+    </div>
+    <footer>
+      <div class="footer-actions">
+        <button id="save" type="button" class="primary">Сохранить для клиента</button
+        ><button id="clear" type="button" class="secondary">Очистить</button>
+      </div>
+      <small id="saveStatus">Версия 0.21.0 · новый дизайн</small>
+    </footer>
+
+    <div id="loginModal" class="modal" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle">
+        <h2 id="loginModalTitle">Вход в TourBoard</h2>
+        <p class="modal-hint">Введите логин и пароль от личного кабинета.</p>
+        <form id="loginForm" class="stack">
+          <label
+            >Логин<input
+              id="loginUsername"
+              name="username"
+              type="text"
+              autocomplete="username"
+              required
+              maxlength="120"
+              placeholder="Логин или Email" /></label
+          ><label
+            >Пароль<input
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required
+              maxlength="200"
+              placeholder="Пароль"
+          /></label>
+          <div id="loginStatus" class="modal-status" role="status" aria-live="polite"></div>
+          <div class="modal-actions">
+            <button type="button" id="cancelLogin" class="secondary">Отмена</button
+            ><button type="submit" class="primary">Войти</button>
+          </div>
+          <div class="login-recovery-link">Забыли пароль? <a href="#" id="recoverPasswordLink">Восстановить</a></div>
+        </form>
+      </div>
+    </div>
+
+    <div id="clientModal" class="modal" hidden>
+      <div class="modal-card save-card" role="dialog" aria-modal="true" aria-labelledby="clientModalTitle">
+        <div class="modal-head">
+          <h2 id="clientModalTitle">Кому сохранить туры?</h2>
+          <button type="button" id="cancelClientModal" class="icon-button" aria-label="Закрыть">✕</button>
+        </div>
+        <label for="saveSearch" class="visually-hidden">Поиск клиента или подборки</label>
+        <input
+          id="saveSearch"
+          type="search"
+          placeholder="Имя, телефон, email или название подборки"
+          autocomplete="off"
+        />
+        <div id="saveResults" class="save-results" role="listbox" aria-label="Клиенты и подборки"></div>
+        <button type="button" id="showCreateClient" class="dashed">+ Новый клиент</button>
+        <form id="popupCreateClientForm" class="create-client" hidden>
+          <label>Имя<input name="name" maxlength="150" placeholder="Имя клиента" /></label
+          ><label>Телефон<input name="phone" type="tel" maxlength="80" placeholder="+7 …" /></label
+          ><label>Email<input name="email" type="email" maxlength="150" placeholder="client@example.ru" /></label>
+          <div class="modal-actions">
+            <button type="button" id="cancelPopupCreateClient" class="secondary">Отмена</button
+            ><button type="submit" class="secondary">Создать и выбрать</button>
+          </div>
+        </form>
+        <div id="clientModalStatus" class="modal-status" role="status"></div>
+        <button type="button" id="confirmSave" class="primary wide" disabled>Выберите клиента или подборку</button>
+      </div>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>
