@@ -19,6 +19,7 @@ function createCollectionsRoutes(context) {
       PUBLIC_URL,
       analyticsTokenHash,
       body,
+      collectionListStats,
       collectionOrganizationId,
       collectionOwnerAllowed,
       compactEmailHtmlStyles,
@@ -28,6 +29,7 @@ function createCollectionsRoutes(context) {
       mailFrom,
       orgIdFor,
       orgSettingsFor,
+      organizationTariff,
       organizationTemplates,
       pgStore,
       publicSettings,
@@ -558,10 +560,22 @@ function createCollectionsRoutes(context) {
             String(a.archivedAt || a.updatedAt || a.createdAt)
           )
         );
+      const stats = collectionListStats(db),
+        basicByOrganization = new Map(),
+        hideBookingClicks = (item) => {
+          const organizationAdminId = collectionOrganizationId(db, item);
+          if (!organizationAdminId) return false;
+          if (!basicByOrganization.has(organizationAdminId))
+            basicByOrganization.set(
+              organizationAdminId,
+              organizationTariff(db, organizationAdminId)?.analyticsLevel === "basic"
+            );
+          return basicByOrganization.get(organizationAdminId);
+        };
       return send(
         res,
         200,
-        items.map((item) => safeCollectionList(item, db))
+        items.map((item) => safeCollectionList(item, db, { stats, hideBookingClicks }))
       );
     }
     // Добавить туры в конец существующей подборки (расширение): название, клиент и шаблон не меняются,

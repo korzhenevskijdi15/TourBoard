@@ -727,7 +727,7 @@ body.cabinet-expressive #collectionsPanel .collection-list:has(> .empty-state) {
 }
 body.cabinet-expressive #collectionsPanel .tb10-list-head {
   display: grid;
-  grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr) 250px;
+  grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr) minmax(0, 1.2fr) 72px minmax(0, 1fr) 250px;
   gap: 16px;
   padding: 12px 16px 10px;
   color: var(--tb10-muted);
@@ -739,7 +739,7 @@ body.cabinet-expressive #collectionsPanel .tb10-list-head + .tb10-collection-row
 }
 body.cabinet-expressive #collectionsPanel .tb10-collection-row {
   display: grid;
-  grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr) 250px;
+  grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr) minmax(0, 1.2fr) 72px minmax(0, 1fr) 250px;
   align-items: center;
   gap: 16px;
   margin: 0;
@@ -814,8 +814,7 @@ body.cabinet-expressive #collectionsPanel .tb10-cell small {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-body.cabinet-expressive #collectionsPanel .tb10-cell-date,
-body.cabinet-expressive #collectionsPanel .tb10-cell-manager {
+body.cabinet-expressive #collectionsPanel .tb10-cell-date {
   margin: 0;
   align-self: center;
   justify-self: start;
@@ -876,6 +875,116 @@ body.cabinet-expressive #collectionsPanel .tb10-collection-row .collection-actio
 }
 body.cabinet-expressive #collectionsPanel .tb10-collection-row .collection-actions .tb10-edit-btn:hover {
   background: var(--tb10-tonal);
+}
+/* Миниатюра, статус, просмотры и фильтры по статусу в списке подборок */
+body.cabinet-expressive #collectionsPanel .tb10-row-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+body.cabinet-expressive #collectionsPanel .tb10-row-text {
+  min-width: 0;
+}
+body.cabinet-expressive #collectionsPanel .tb10-thumb {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 64px;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--tb10-tonal);
+  color: var(--tb10-primary);
+  font-size: 18px;
+  font-weight: 500;
+}
+body.cabinet-expressive #collectionsPanel .tb10-thumb::before {
+  content: attr(data-letter);
+}
+body.cabinet-expressive #collectionsPanel .tb10-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+body.cabinet-expressive #collectionsPanel .tb10-status {
+  display: inline-block;
+  max-width: 100%;
+  padding: 4px 12px;
+  overflow: hidden;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.cabinet-expressive #collectionsPanel .tb10-cell-status {
+  align-items: flex-start;
+}
+body.cabinet-expressive #collectionsPanel .tb10-status-amber {
+  background: #fef3d6;
+  color: #9a5b00;
+}
+body.cabinet-expressive #collectionsPanel .tb10-status-green {
+  background: #e3f4e8;
+  color: #1e7a3c;
+}
+body.cabinet-expressive #collectionsPanel .tb10-status-muted {
+  background: var(--tb10-surface);
+  color: var(--tb10-muted);
+}
+body.cabinet-expressive #collectionsPanel .tb10-cell-views {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  color: var(--tb10-muted);
+}
+body.cabinet-expressive #collectionsPanel .tb10-cell-views svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+body.cabinet-expressive #collectionsPanel .tb10-cell-date .collection-manager {
+  margin: 2px 0 0;
+  text-align: left;
+  align-self: flex-start;
+}
+body.cabinet-expressive #collectionsPanel .tb10-status-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+body.cabinet-expressive #collectionsPanel .tb10-status-chips[hidden] {
+  display: none;
+}
+body.cabinet-expressive #collectionsPanel .tb10-status-chips .tb10-status-chip {
+  height: 36px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 16px;
+  border: 1px solid var(--tb10-border);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--tb10-ink);
+  font-size: 14px;
+  font-weight: 400;
+  box-shadow: none;
+}
+body.cabinet-expressive #collectionsPanel .tb10-status-chips .tb10-status-chip:hover {
+  background: var(--tb10-surface);
+}
+body.cabinet-expressive #collectionsPanel .tb10-status-chips .tb10-status-chip.active {
+  border-color: transparent;
+  background: var(--tb10-tonal);
+  color: var(--tb10-primary);
+  font-weight: 500;
 }
 body.cabinet-expressive #collectionsPanel .empty-state {
   padding: 48px 24px;
@@ -2498,10 +2607,10 @@ body.cabinet-expressive main .organization-user-count {
 /* ---------- Планшет: шапка без подписей у колокольчика, компактнее ---------- */
 @media (max-width: 1180px) {
   body.cabinet-expressive #collectionsPanel .tb10-collection-row {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
   }
   body.cabinet-expressive #collectionsPanel .tb10-cell-date,
-  body.cabinet-expressive #collectionsPanel .tb10-cell-manager,
+  body.cabinet-expressive #collectionsPanel .tb10-cell-views,
   body.cabinet-expressive #collectionsPanel .tb10-list-head {
     display: none;
   }
@@ -2809,8 +2918,37 @@ body.cabinet-expressive main .organization-user-count {
   body.cabinet-expressive #collectionsPanel .tb10-collection-row .collection-row-main {
     grid-column: 1 / -1;
   }
-  body.cabinet-expressive #collectionsPanel .tb10-cell-offers small {
+  body.cabinet-expressive #collectionsPanel .tb10-cell-offers {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+  }
+  body.cabinet-expressive #collectionsPanel .tb10-cell-offers small:not(.tb10-price) {
     display: none;
+  }
+  body.cabinet-expressive #collectionsPanel .tb10-cell-status {
+    align-items: flex-end;
+  }
+  body.cabinet-expressive #collectionsPanel .tb10-collection-row .collection-actions-wrap {
+    grid-column: 1 / -1;
+  }
+  body.cabinet-expressive #collectionsPanel .tb10-collection-row .collection-actions {
+    justify-content: flex-end;
+  }
+  body.cabinet-expressive #collectionsPanel .tb10-collection-row .collection-actions button {
+    flex: 0 0 auto;
+  }
+  body.cabinet-expressive #collectionsPanel .tb10-status-chips {
+    flex-wrap: nowrap;
+    margin-right: -16px;
+    padding-right: 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  body.cabinet-expressive #collectionsPanel .tb10-status-chips .tb10-status-chip {
+    flex: 0 0 auto;
+    white-space: nowrap;
   }
   body.cabinet-expressive #editor .tb10-editor-grid {
     grid-template-columns: minmax(0, 1fr);
