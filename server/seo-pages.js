@@ -1,5 +1,6 @@
 "use strict";
 const offerParts = require("./public/offer-content");
+const { renderLanding, landingFaq } = require("./landing-page");
 const esc = (v) =>
   String(v ?? "").replace(
     /[&<>"']/g,
@@ -10,53 +11,8 @@ const p = (s) => "<p>" + s + "</p>";
 const sec = (h, b) => '<section class="seo-content-section"><h2>' + h + "</h2>" + b + "</section>";
 const ul = (xs) => "<ul>" + xs.map((x) => "<li>" + x + "</li>").join("") + "</ul>";
 const img = (src, alt) => '<img src="' + esc(src) + '" alt="' + esc(alt) + '" loading="lazy">';
-function home() {
-  return (
-    '<section class="expressive-hero"><div class="expressive-hero-copy"><div class="eyebrow-pill">Платформа для туристических агентств</div><h1>Сервис для турагентства: создание подборок туров</h1><p class="expressive-lead">TourBoard помогает менеджерам собирать предложения с поддерживаемых туристических сайтов, оформлять подборки для клиентов, отправлять их одной ссылкой и отслеживать просмотры. Встроенная CRM сама заводит сделку по каждой отправленной подборке и помогает довести клиента до вылета.</p><p><a class="button button-primary" href="/trial-request">Попробовать TourBoard</a> <a class="button button-soft" href="/examples">Посмотреть примеры</a></p></div><div class="hero-showcase">' +
-    img("/images/getting-started/gl-screen.webp", "Личный кабинет TourBoard — список подборок туров") +
-    "</div></section>" +
-    sec(
-      "Что такое TourBoard?",
-      p(
-        "TourBoard — онлайн-сервис для туристических агентств и менеджеров по туризму. Он помогает подготовить наглядное предложение для туриста: собрать варианты отдыха, представить их в едином оформлении и передать клиенту ссылку на подборку."
-      )
-    ) +
-    sec(
-      "Как сервис помогает турагентству?",
-      '<div class="features-mini-grid"><article><h3>Собирайте предложения</h3>' +
-        p("Добавляйте предложения с поддерживаемых туристических сайтов с помощью расширения TourBoard для Chrome.") +
-        "</article><article><h3>Оформляйте подборки</h3>" +
-        p("Объединяйте фотографии, цены и детали путешествия в подборке с оформлением вашей организации.") +
-        "</article><article><h3>Отправляйте клиентам</h3>" +
-        p("Делитесь подборкой по ссылке или электронной почте и получайте обратную связь.") +
-        "</article><article><h3>Анализируйте просмотры</h3>" +
-        p("Изучайте доступную статистику просмотров и взаимодействий с предложениями.") +
-        "</article><article><h3>Ведите заявки в CRM</h3>" +
-        p(
-          "Сделка создаётся сама при сохранении подборки. CRM напоминает о звонках, оплатах и вылетах и считает деньги по каждой сделке. " +
-            a("/crm-dlya-turagentstva", "Подробнее о CRM")
-        ) +
-        "</article></div>"
-    ) +
-    sec(
-      "Для кого предназначен TourBoard?",
-      p(
-        "Сервис предназначен для туристических агентств, индивидуальных турагентов и команд менеджеров, которым нужно регулярно подбирать варианты отдыха и представлять их клиентам в удобном виде."
-      )
-    ) +
-    sec(
-      "Узнайте больше о возможностях",
-      ul([
-        a("/features", "Возможности TourBoard для турагентств"),
-        a("/crm-dlya-turagentstva", "CRM для турагентства"),
-        a("/start", "Инструкция по работе с сервисом"),
-        a("/examples", "Примеры готовых подборок туров"),
-        a("/tariffs", "Тарифы и условия доступа"),
-        a("/faq", "Ответы на частые вопросы")
-      ])
-    ) +
-    '<section class="expressive-bottom-cta"><div><h2>Создавайте подборки туров для своих клиентов</h2><p>Посмотрите возможности сервиса и выберите подходящий тариф.</p></div><a class="button button-primary" href="/trial-request">Получить тестовый доступ</a></section>'
-  );
+function home(tariffData = []) {
+  return renderLanding(tariffData);
 }
 function features() {
   return `
@@ -744,7 +700,21 @@ function getPublicStructuredData(path, meta, pageData = {}) {
       provider: { "@id": organizationId }
     });
     page.about = { "@id": softwareId };
-    if (path === "/") page.mainEntity = { "@id": softwareId };
+    if (path === "/") {
+      page.mainEntity = { "@id": softwareId };
+      graph.push({
+        "@type": "FAQPage",
+        "@id": baseUrl + "/#faq",
+        url: baseUrl + "/",
+        inLanguage: "ru-RU",
+        isPartOf: { "@id": websiteId },
+        mainEntity: landingFaq.map(([question, answer]) => ({
+          "@type": "Question",
+          name: question,
+          acceptedAnswer: { "@type": "Answer", text: answer }
+        }))
+      });
+    }
   }
   if (path === "/start") {
     page["@type"] = "WebPage";
@@ -1026,7 +996,7 @@ function crmPage() {
 function renderPublicSeoContent(path, options = {}) {
   switch (path) {
     case "/":
-      return home();
+      return home(options.tariffs || []);
     case "/features":
       return features();
     case "/start":

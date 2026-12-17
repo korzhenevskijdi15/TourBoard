@@ -78,9 +78,132 @@
     '</p></div><a class="button button-primary" href="/tariffs">' +
     label +
     " →</a></section>";
+  // Главная — посадочная страница. Разметку целиком отдаёт сервер (server/landing-page.js),
+  // здесь только переключатели, демо расширения, калькулятор и формы почты.
   function home() {
-    content.innerHTML =
-      '<section class="expressive-hero"><div class="expressive-hero-copy"><div class="eyebrow-pill"><span class="eyebrow-dot"></span>Платформа для туристических агентств</div><h1>Создавайте <span class="hero-highlight">подборки туров</span><br>для клиентов</h1><p class="expressive-lead">Собирайте предложения с туристических сайтов, оформляйте их в красивую подборку и отправляйте клиенту одной ссылкой. Встроенная CRM сама заведёт сделку и поможет довести клиента до вылета.</p><div class="hero-actions"><a class="button button-primary button-expressive" href="/trial-request">Попробовать 7 дней бесплатно</a><a class="button button-soft" href="/examples">Смотреть примеры</a></div><div class="hero-proof"><span class="proof-mark">✦</span><span>Весь путь от первого тура до вылета клиента — в одном сервисе</span></div></div><div class="hero-showcase"><div class="showcase-orbit orbit-one"></div><div class="showcase-orbit orbit-two"></div><div class="showcase-main"><img src="/images/getting-started/gl-screen.webp" alt="Личный кабинет TourBoard со списком подборок" fetchpriority="high"></div><div class="showcase-float showcase-extension"><img src="/images/getting-started/new-item-in-podbor.webp" alt="Расширение TourBoard"><span>Добавляйте туры</span></div><div class="showcase-float showcase-collection"><img src="/images/getting-started/premium.webp" alt="Готовая подборка для клиента"><span>Отправляйте клиенту</span></div><div class="showcase-sparkle sparkle-one">✳</div><div class="showcase-sparkle sparkle-two">✦</div></div></section><section class="expressive-value-strip value-strip-four"><div><span class="value-icon">01</span><strong>Собирайте</strong><small>Туры с популярных туристических сайтов</small></div><div><span class="value-icon">02</span><strong>Оформляйте</strong><small>Подборки в стиле вашего агентства</small></div><div><span class="value-icon">03</span><strong>Отправляйте</strong><small>Клиенту в один клик</small></div><div><span class="value-icon">04</span><strong>Ведите</strong><small>Заявку до вылета во встроенной CRM</small></div></section><section class="expressive-section intro-section"><div class="section-kicker">Всё в одном сервисе</div><h2>Подборки туров за пару минут<br><span class="section-highlight">Больше времени на туристов</span></h2><p class="section-intro">TourBoard — онлайн-программа для турагентств. Она помогает быстро подобрать тур клиенту, собрать несколько вариантов в одну подборку и оформить её как готовое туристическое предложение. Клиент получает ссылку (или письмо), а вы видите статистику и получаете обратную связь по отправленной подборке. Дальше заявку ведёт встроенная CRM: от первого ответа клиента до возвращения из поездки.</p></section><section class="expressive-feature-row"><div class="expressive-feature-copy"><span class="feature-index">01 / ДОБАВЛЕНИЕ ТУРОВ</span><h2>Добавляйте туры в подборку с сайтов туроператоров</h2><p>Установите <a href="https://chromewebstore.google.com/detail/TourBoard/pnhhakielfikginbamegicaednabcbmi" target="_blank" rel="noopener noreferrer">расширение для Google Chrome или Яндекс браузера</a> и добавляйте варианты в подборку в один клик, не копируя данные вручную.</p><a class="text-link" href="/features">Все возможности сервиса →</a></div><div class="expressive-visual visual-blue"><img src="/images/getting-started/new-item-in-podbor.webp" alt="Расширение TourBoard для добавления туров в подборку" loading="lazy"><div class="visual-caption">Расширение TourBoard</div></div></section><section class="expressive-feature-row reverse"><div class="expressive-feature-copy"><span class="feature-index">02 / ПОДБОРКА ДЛЯ КЛИЕНТА</span><h2>Оформляйте подборки в стиле агентства</h2><p>Фотографии, цены и детали поездки собраны на одной странице с вашим логотипом и фирменным оформлением. Клиенту удобно сравнивать варианты и выбирать.</p><a class="text-link" href="/examples">Примеры подборок →</a></div><div class="expressive-visual visual-peach"><img src="/images/getting-started/premium.webp" alt="Готовая подборка туров для клиента" loading="lazy"><div class="visual-caption">Подборка для туриста</div></div></section><section class="expressive-feature-row"><div class="expressive-feature-copy"><span class="feature-index">03 / АНАЛИТИКА И КОМАНДА</span><h2>Отслеживайте просмотры подборок</h2><p>Смотрите, какие подборки открывали клиенты и по каким кнопкам/ссылкам нажимали. Подключайте сотрудников и управляйте настройками агентства в одном кабинете.</p><a class="text-link" href="/features">Узнать больше →</a></div><div class="expressive-visual visual-lilac"><img src="/images/getting-started/analitika.webp" alt="Аналитика просмотров подборок в TourBoard" loading="lazy"><div class="visual-caption">Статистика подборок</div></div></section><section class="expressive-feature-row reverse"><div class="expressive-feature-copy"><span class="feature-index">04 / CRM</span><h2>Заявки сами попадают в CRM</h2><p>Сохранили подборку — сделка уже создана. Клиент нажал «Забронировать» — выбранный отель и дата вылета уже в сделке, а менеджер получил задачу перезвонить. CRM напоминает об оплатах и долгах до вылета и показывает руководителю воронку продаж.</p><a class="text-link" href="/crm-dlya-turagentstva">Подробнее о CRM →</a></div><div class="expressive-visual visual-peach"><img src="/images/crm/crm-today.webp" alt="Экран «Сегодня» в CRM TourBoard: задачи и сигналы по подборкам" loading="lazy"><div class="visual-caption">CRM для турагентства</div></div></section><section class="expressive-bottom-cta"><div><span class="section-kicker">Готовы попробовать?</span><h2>Создавайте туристические предложения быстрее</h2><p>Попробуйте TourBoard бесплатно 7 дней или сразу выберите подходящий тариф.</p></div><a class="button button-primary button-expressive" href="/trial-request">Получить тестовый доступ</a></section>';
+    const root = content.querySelector(".lp");
+    if (!root) return;
+    const pick = (selector) => Array.from(root.querySelectorAll(selector));
+
+    pick("[data-pains-mode]").forEach((button) =>
+      button.addEventListener("click", () => {
+        const mode = button.dataset.painsMode;
+        pick("[data-pains-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+        pick("[data-pains]").forEach((group) => (group.hidden = group.dataset.pains !== mode));
+      })
+    );
+
+    const list = root.querySelector("[data-picked-list]"),
+      counter = root.querySelector("[data-picked-count]");
+    const word = (k) => (k === 1 ? "объект" : k > 1 && k < 5 ? "объекта" : "объектов");
+    const renderPicked = () => {
+      const picked = pick(".lp-add")
+        .filter((b) => b.getAttribute("aria-pressed") === "true")
+        .map((b) => ({ hotel: b.dataset.hotel, price: Number(b.dataset.price) || 0 }))
+        .sort((x, y) => x.price - y.price);
+      if (counter) counter.textContent = picked.length + " " + word(picked.length) + " в подборке · сортировка по цене";
+      if (list)
+        list.innerHTML = picked.length
+          ? picked
+              .map(
+                (x) =>
+                  '<div class="lp-picked"><strong>' +
+                  esc(x.hotel) +
+                  "</strong><span>" +
+                  money(x.price) +
+                  "</span></div>"
+              )
+              .join("")
+          : '<p class="lp-picked-empty">Нажмите «+ В подборку» у тура слева</p>';
+    };
+    pick(".lp-add").forEach((button) =>
+      button.addEventListener("click", () => {
+        const on = button.getAttribute("aria-pressed") !== "true";
+        button.setAttribute("aria-pressed", String(on));
+        button.textContent = on ? "✓ В подборке" : "+ В подборку";
+        renderPicked();
+      })
+    );
+
+    const hoursOut = root.querySelector("[data-calc-hours]");
+    pick("[data-calc]").forEach((button) =>
+      button.addEventListener("click", () => {
+        const n = Number(button.dataset.calc) || 0;
+        pick("[data-calc]").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+        if (hoursOut) hoursOut.textContent = String(Math.round((n * 15 * 4.3) / 60));
+      })
+    );
+
+    pick("[data-trial-form]").forEach((form) => {
+      const input = form.querySelector('input[type="email"]'),
+        submit = form.querySelector('button[type="submit"]'),
+        message = form.querySelector(".lp-form-message"),
+        resend = form.querySelector(".lp-resend");
+      let registeredEmail = "";
+      const show = (kind, text) => {
+        message.className = "lp-form-message is-" + kind;
+        message.textContent = text;
+      };
+      const post = async (url) => {
+        const response = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ email: registeredEmail })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "Не удалось выполнить запрос");
+        return data;
+      };
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!input.reportValidity()) return;
+        registeredEmail = input.value.trim().toLowerCase();
+        submit.disabled = true;
+        resend.hidden = true;
+        show("info", "Оформляем тестовый период…");
+        try {
+          const data = await post("/api/public/trial");
+          if (typeof ym === "function") ym(114930639, "reachGoal", "trial_request_success");
+          input.disabled = true;
+          submit.hidden = true;
+          if (data.emailSent)
+            show(
+              "success",
+              "Готово! Тестовый период на 7 дней активирован. Ссылка для создания пароля отправлена на " +
+                registeredEmail +
+                ". Проверьте также папку «Спам»."
+            );
+          else {
+            show(
+              "info",
+              data.message || "Тестовый период создан. Письмо не отправлено — запросите повторную отправку ссылки."
+            );
+            resend.hidden = false;
+          }
+        } catch (error) {
+          submit.disabled = false;
+          if (/уже использовался|уже существует/.test(error.message))
+            show(
+              "info",
+              error.message + " Если вы уже оформляли тестовый период, проверьте почту или войдите в личный кабинет."
+            );
+          else show("error", error.message);
+        }
+      });
+      resend.addEventListener("click", async () => {
+        if (!registeredEmail) return;
+        resend.disabled = true;
+        show("info", "Отправляем новую ссылку…");
+        try {
+          const data = await post("/api/public/trial/resend-setup-link");
+          show("success", data.message || "Новая ссылка отправлена. Проверьте почту.");
+        } catch (error) {
+          show("error", error.message);
+        } finally {
+          resend.disabled = false;
+        }
+      });
+    });
   }
   function features() {
     content.innerHTML =

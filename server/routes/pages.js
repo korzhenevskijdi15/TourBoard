@@ -8,6 +8,21 @@ const { NOT_HANDLED } = require("./not-handled");
 function createPagesRoutes(context) {
   return async function handlePagesRoute(req, res, u, db) {
     const { collectionOwnerAllowed, currentUser, pgStore, send, sendPage } = context;
+    const loadPublicTariffs = async () => {
+      const result = await pgStore.pool.query(
+        "SELECT id,name,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled FROM tariffs WHERE status='active' AND publish_on_site=TRUE ORDER BY user_limit,monthly_price,name"
+      );
+      return result.rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        monthlyPrice: Number(row.monthly_price) || 0,
+        periodPrices: row.period_prices || { 1: Number(row.monthly_price) || 0 },
+        userLimit: row.user_limit,
+        availableTemplates: row.available_templates || [],
+        analyticsLevel: row.analytics_level,
+        crmEnabled: row.crm_enabled === true
+      }));
+    };
     if (req.method === "GET" && u.pathname === "/crm") {
       const user = currentUser(req);
       if (!user) return sendPage(res, "login.html");
@@ -23,25 +38,19 @@ function createPagesRoutes(context) {
         user = currentUser(req);
       return sendPage(res, user ? "cabinet.html" : hasAdmin ? "login.html" : "setup.html");
     }
-    if (req.method === "GET" && u.pathname === "/") return sendPage(res, "site.html", "/");
+    if (req.method === "GET" && u.pathname === "/") {
+      try {
+        return sendPage(res, "site.html", "/", { tariffs: await loadPublicTariffs() });
+      } catch (error) {
+        console.error("Home page tariff render error:", error.message);
+        return sendPage(res, "site.html", "/", { tariffs: [] });
+      }
+    }
     if (req.method === "GET" && u.pathname === "/privacy") return sendPage(res, "privacy.html", "/privacy");
     if (req.method === "GET" && u.pathname === "/payment-terms") return sendPage(res, "payment-terms.html");
     if (req.method === "GET" && u.pathname === "/tariffs") {
       try {
-        const result = await pgStore.pool.query(
-          "SELECT id,name,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled FROM tariffs WHERE status='active' AND publish_on_site=TRUE ORDER BY user_limit,monthly_price,name"
-        );
-        const tariffs = result.rows.map((row) => ({
-          id: row.id,
-          name: row.name,
-          monthlyPrice: Number(row.monthly_price) || 0,
-          periodPrices: row.period_prices || { 1: Number(row.monthly_price) || 0 },
-          userLimit: row.user_limit,
-          availableTemplates: row.available_templates || [],
-          analyticsLevel: row.analytics_level,
-          crmEnabled: row.crm_enabled === true
-        }));
-        return sendPage(res, "site.html", u.pathname, { tariffs });
+        return sendPage(res, "site.html", u.pathname, { tariffs: await loadPublicTariffs() });
       } catch (error) {
         console.error("Public tariff page render error:", error.message);
         return sendPage(res, "site.html", u.pathname, { tariffs: [] });
