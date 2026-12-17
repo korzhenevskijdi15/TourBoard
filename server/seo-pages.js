@@ -525,6 +525,64 @@ function faqPage() {
   );
 }
 
+const tariffCompare = (tariffs, families, selected, templateNames, money) => {
+  const groups = families
+    .map((f) => ({
+      f,
+      items: tariffs.filter((t) =>
+        String(t.name || "")
+          .trim()
+          .toLocaleLowerCase("ru")
+          .startsWith(f.key.toLocaleLowerCase("ru"))
+      )
+    }))
+    .filter((g) => g.items.length);
+  if (!groups.length) return "";
+  const rows = [
+    ["Пользователей", (g) => "до " + g.items.map((t) => Number(t.userLimit || 0)).join(" или до ")],
+    [
+      "Стоимость за " + selected + " мес.",
+      (g) => {
+        const prices = g.items.map((t) => Number((t.periodPrices || {})[String(selected)] || 0)).filter((n) => n > 0);
+        return prices.length ? "от " + money(Math.min(...prices)) : "—";
+      }
+    ],
+    [
+      "Шаблоны подборок",
+      (g) => {
+        const list = Array.isArray(g.items[0].availableTemplates) ? g.items[0].availableTemplates : [];
+        const names = list.map((key) => templateNames[key]).filter(Boolean);
+        return names.length ? names.length + ": " + esc(names.join(", ")) : "—";
+      }
+    ],
+    ["Аналитика", (g) => (g.items[0].analyticsLevel === "advanced" ? "Расширенная" : "Базовая")],
+    [
+      "CRM: сделки, оплаты, задачи",
+      (g) =>
+        g.items[0].crmEnabled === true
+          ? '<span class="tf-yes" aria-label="Есть">✓</span>'
+          : '<span class="tf-no" aria-label="Нет">—</span>'
+    ]
+  ];
+  return (
+    '<div class="lp-head"><p class="lp-eyebrow">Сравнение</p><h2>Что входит в каждый тариф</h2></div><div class="tf-table-wrap"><table class="tf-table"><thead><tr><th scope="col"><span class="lp-visually-hidden">Параметр</span></th>' +
+    groups
+      .map((g) => '<th scope="col"' + (g.f.popular ? ' class="is-popular"' : "") + ">" + g.f.title + "</th>")
+      .join("") +
+    "</tr></thead><tbody>" +
+    rows
+      .map(
+        ([label, value]) =>
+          '<tr><th scope="row">' +
+          label +
+          "</th>" +
+          groups.map((g) => '<td data-label="' + esc(g.f.title) + '">' + value(g) + "</td>").join("") +
+          "</tr>"
+      )
+      .join("") +
+    "</tbody></table></div>"
+  );
+};
 function tariffs(tariffData = []) {
   const tariffs = Array.isArray(tariffData) ? tariffData : [];
   const templateNames = {
@@ -643,7 +701,9 @@ function tariffs(tariffData = []) {
         return (
           '<article class="price-card family-card ' +
           (f.popular ? "featured" : "") +
-          '"><h2>' +
+          '">' +
+          (f.popular ? '<span class="tf-badge">Популярный выбор</span>' : "") +
+          "<h2>" +
           f.title +
           '</h2><p class="family-description">' +
           f.description +
@@ -670,7 +730,8 @@ function tariffs(tariffData = []) {
               "</li>") +
           '</ul><div class="price-variants">' +
           variants +
-          '</div><a class="button button-primary family-select ' +
+          '</div><a class="lp-button family-select ' +
+          (f.popular ? "" : "lp-button-outline ") +
           (canOrder ? "" : "disabled") +
           '" ' +
           (canOrder
@@ -682,11 +743,13 @@ function tariffs(tariffData = []) {
       .join("") ||
     '<div class="empty-state"><h2>Подберём тариф для вашей команды</h2><p>Сейчас на сайте нет опубликованных тарифов. Напишите нам, чтобы узнать о доступных вариантах, возможностях сервиса и условиях подключения.</p><a class="button button-primary" href="mailto:info@tourboard.online">Уточнить условия →</a></div>';
   return (
-    '<section class="page-hero pricing-intro"><div><div class="eyebrow">Тарифы TourBoard</div><h1>Выберите подходящий тариф</h1><p>Три линейки для агентств разного масштаба. В каждой — два варианта по количеству пользователей.</p></div><div class="period-switch" role="group" aria-label="Период тарифа">' +
+    '<div class="lp tf"><section class="tf-hero"><p class="lp-pill">Тарифы TourBoard</p><h1 class="tf-title">Выберите подходящий <span class="lp-accent">тариф</span></h1><p class="tf-lead">Три линейки для агентств разного масштаба. В каждой — два варианта по количеству пользователей.</p><div class="period-switch tf-period" role="group" aria-label="Период тарифа">' +
     periodButtons +
     '</div></section><section class="pricing-grid pricing-families" id="pricing-grid">' +
     cards +
-    '</section><p class="muted" style="text-align:center;margin:25px 0 70px">Доступные периоды и стоимость зависят от выбранного тарифа.</p><section class="trial-offer-band"><div><span class="section-kicker">Попробуйте TourBoard</span><h2>7 дней бесплатно на тарифе «Агентство»</h2><p>CRM в пробном периоде доступна полностью. Оставьте почту — отправим ссылку для создания пароля и входа в личный кабинет.</p></div><a class="button button-primary button-expressive" href="/trial-request">Получить тестовый доступ</a></section>'
+    '</section><p class="tf-note">Доступные периоды и стоимость зависят от выбранного тарифа.</p><section class="tf-compare" id="tariff-compare">' +
+    tariffCompare(tariffs, families, selected, templateNames, money) +
+    '</section><section class="tf-trial"><p class="lp-eyebrow">Попробуйте TourBoard</p><h2>7 дней бесплатно на тарифе «Агентство»</h2><p class="lp-section-lead">CRM в пробном периоде доступна полностью. Оставьте почту — отправим ссылку для создания пароля и входа в личный кабинет.</p><a class="lp-button" href="/trial-request">Получить тестовый доступ</a></section></div>'
   );
 }
 function offer() {
