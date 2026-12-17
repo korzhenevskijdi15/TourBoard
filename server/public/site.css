@@ -3475,7 +3475,7 @@ body {
 
 /* Первый экран */
 .lp-hero {
-  padding-top: clamp(40px, 5vw, 74px);
+  padding-top: 36px;
 }
 .lp-hero-copy {
   max-width: 760px;
@@ -3578,9 +3578,6 @@ body {
 .lp-form-note strong {
   color: var(--lp-ink);
   font-weight: 600;
-}
-.lp-mobile-note {
-  display: none;
 }
 .lp-consent {
   margin: 10px auto 0;
@@ -4197,17 +4194,6 @@ body {
   .lp-lead,
   .lp-section-lead {
     font-size: 16px;
-  }
-  .lp-mobile-note {
-    display: block;
-    margin: 12px auto 0;
-    max-width: 520px;
-    padding: 12px 14px;
-    border-radius: 16px;
-    background: var(--lp-surface);
-    font-size: 14px;
-    line-height: 1.5;
-    color: var(--lp-muted);
   }
   .lp-email-form {
     flex-direction: column;
