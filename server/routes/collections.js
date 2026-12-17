@@ -42,6 +42,14 @@ function createCollectionsRoutes(context) {
       validateCollectionClient,
       write
     } = context;
+    // Настройки клиентской страницы текущего пользователя — для превью «Так увидит клиент» в кабинете.
+    if (req.method === "GET" && u.pathname === "/api/preview/settings") {
+      const user = requireUser(req, res);
+      if (!user) return;
+      if (!["admin", "manager"].includes(user.role)) return send(res, 403, { error: "Нет доступа" });
+      const adminId = user.role === "admin" ? user.id : user.adminId;
+      return send(res, 200, publicSettings(db, { ownerId: user.id, adminId }));
+    }
     if (req.method === "GET" && u.pathname === "/api/public/settings") {
       const id = u.searchParams.get("collectionId"),
         item = db.collections?.[id];

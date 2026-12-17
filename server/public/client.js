@@ -3189,35 +3189,75 @@ function render(c) {
     }
   }
 }
-initEmailPreview();
-Promise.all([
-  fetch("/api/collections/" + encodeURIComponent(id)).then((r) => {
-    if (!r.ok) throw Error("Подборка не найдена или ссылка устарела");
-    return r.json();
-  }),
-  fetch("/api/public/settings?collectionId=" + encodeURIComponent(id))
+// Превью в кабинете («Так увидит клиент»): страница открыта во фрейме кабинета с ?preview=1 и рисует
+// подборку и настройки, которые ей присылает кабинет. Ничего не загружает с сервера, кроме настроек
+// текущего пользователя, не считает просмотры и не открывает ссылки.
+const previewMode = new URLSearchParams(location.search).get("preview") === "1" && window.parent !== window;
+function initPreviewMode() {
+  document.documentElement.classList.add("tb-preview");
+  const footer = document.querySelector(".client-footer"),
+    footerHtml = footer ? footer.innerHTML : "";
+  const baseSettings = fetch("/api/preview/settings")
     .then((r) => (r.ok ? r.json() : {}))
-    .catch(() => ({})),
-  fetch("/api/auth/me")
-    .then((r) => (r.ok ? r.json() : null))
-    .catch(() => null)
-])
-  .then(([collection, settings, auth]) => {
-    if (trackingToken)
-      fetch("/api/analytics/view", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: trackingToken, collectionId: collection.id })
-      }).catch(() => {});
-    managerSettings = { ...managerSettings, ...settings };
-    managerMode = !!auth && ["admin", "manager"].includes(auth.user?.role);
+    .catch(() => ({}));
+  let lastKey = "";
+  window.addEventListener("message", async (event) => {
+    if (event.origin !== location.origin || event.source !== window.parent) return;
+    const data = event.data || {};
+    if (data.type !== "tb-preview" || !data.collection) return;
+    const key = JSON.stringify([data.collection, data.settings]);
+    if (key === lastKey) return;
+    lastKey = key;
+    managerSettings = { ...(await baseSettings), ...(data.settings || {}) };
+    managerMode = false;
+    if (footer) footer.innerHTML = footerHtml;
+    const scroll = window.scrollY;
     updateHeaderContacts();
-    initCollectionControls(collection);
-    render(collection);
-  })
-  .catch((e) => {
-    app.innerHTML = `<div class="client-error"><h1>Не удалось открыть подборку</h1><p>${esc(e.message)}</p><a href="https://bagtravels.ru/">Перейти на сайт туроператора</a></div>`;
+    render(data.collection);
+    window.scrollTo(0, scroll);
   });
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (!event.target.closest?.("a[href]")) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    true
+  );
+  window.parent.postMessage({ type: "tb-preview-ready" }, location.origin);
+}
+initEmailPreview();
+if (previewMode) initPreviewMode();
+else
+  Promise.all([
+    fetch("/api/collections/" + encodeURIComponent(id)).then((r) => {
+      if (!r.ok) throw Error("Подборка не найдена или ссылка устарела");
+      return r.json();
+    }),
+    fetch("/api/public/settings?collectionId=" + encodeURIComponent(id))
+      .then((r) => (r.ok ? r.json() : {}))
+      .catch(() => ({})),
+    fetch("/api/auth/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+  ])
+    .then(([collection, settings, auth]) => {
+      if (trackingToken)
+        fetch("/api/analytics/view", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: trackingToken, collectionId: collection.id })
+        }).catch(() => {});
+      managerSettings = { ...managerSettings, ...settings };
+      managerMode = !!auth && ["admin", "manager"].includes(auth.user?.role);
+      updateHeaderContacts();
+      initCollectionControls(collection);
+      render(collection);
+    })
+    .catch((e) => {
+      app.innerHTML = `<div class="client-error"><h1>Не удалось открыть подборку</h1><p>${esc(e.message)}</p><a href="https://bagtravels.ru/">Перейти на сайт туроператора</a></div>`;
+    });
 
 document.addEventListener("click", (event) => {
   if (!trackingToken) return;

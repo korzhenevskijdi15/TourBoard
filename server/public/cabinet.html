@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="/style.css?v=0.14.3" />
     <link rel="stylesheet" href="/expressive-cabinet.css?v=1.0.6" />
     <link rel="stylesheet" href="/vps-monitor.css?v=1.0.1" />
-    <link rel="stylesheet" href="/tb10.css?v=1.5.0" />
+    <link rel="stylesheet" href="/tb10.css?v=1.6.0" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -1193,6 +1193,12 @@
             <div id="offerCards" class="offer-editor-list"></div>
           </div>
           <aside class="tb10-editor-aside">
+            <div class="tb10-preview" id="editorPreview">
+              <p class="tb10-preview-title">Так увидит клиент</p>
+              <div class="tb10-preview-phone">
+                <div class="tb10-preview-screen" id="editorPreviewScreen"></div>
+              </div>
+            </div>
             <div class="actions">
               <button id="create">Создать подборку</button
               ><button id="save" class="secondary" hidden>Сохранить изменения</button
@@ -1204,7 +1210,7 @@
       </section>
       <p class="note">TourBoard · защищённый кабинет с ролями.</p>
     </main>
-    <script src="/cabinet.js?v=0.17.0"></script>
+    <script src="/cabinet.js?v=0.18.0"></script>
     <script src="/tb10-shell.js?v=1.2.0"></script>
   </body>
 </html>
