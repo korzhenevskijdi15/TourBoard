@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="/style.css?v=0.14.3" />
     <link rel="stylesheet" href="/expressive-cabinet.css?v=1.0.6" />
     <link rel="stylesheet" href="/vps-monitor.css?v=1.0.1" />
-    <link rel="stylesheet" href="/tb10.css?v=1.0.0" />
+    <link rel="stylesheet" href="/tb10.css?v=1.1.0" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -175,7 +175,6 @@
           <button type="button" id="logoutButton" class="secondary tb10-logout">Выйти</button>
         </div>
       </div>
-      <a id="backToCabinet" class="secondary edit-back" href="/cabinet" hidden>← К подборкам</a>
     </header>
     <main>
       <section
@@ -1136,50 +1135,60 @@
         <div id="archivedCollections" class="collection-list">Загружаем архив…</div>
       </section>
       <section class="panel" id="editor" hidden>
+        <a id="backToCabinet" class="edit-back tb10-crumb" href="/cabinet" hidden>← Мои подборки</a>
         <div class="toolbar">
           <h3 id="formTitle">Новая подборка</h3>
           <button id="new" class="secondary">Новая</button>
         </div>
-        <label>Название подборки<input id="title" value="Моя подборка" maxlength="150" /></label
-        ><label
-          >Клиент подборки<select id="collectionClientSelect">
-            <option value="">Клиент не выбран</option>
-          </select></label
-        >
-        <label class="template-select-label"
-          >Шаблон подборки
-          <select id="collectionTemplate">
-            <option value="detailed">Универсальный</option>
-            <option value="simple">Строгий</option>
-            <option value="cards-scroll">Карточки с прокруткой</option>
-            <option value="modern" selected>Современный</option>
-            <option value="journal">Журнал</option>
-          </select>
-          <small class="settings-hint">Шаблон определяет оформление клиентской страницы.</small>
-        </label>
-        <div class="offers-toolbar">
-          <h3>Предложения <span id="offerCount">0</span></h3>
-          <div class="offers-toolbar-actions">
-            <label for="offerSort">Сортировка</label
-            ><select id="offerSort" class="offers-sort-select">
-              <option value="">Не выбрана</option>
-              <option value="price-asc">По возрастанию цены</option>
-              <option value="price-desc">По убыванию цены</option>
-              <option value="name-asc">По названию</option></select
-            ><button id="addOffer" class="secondary">+ Добавить предложение</button>
+        <div class="tb10-editor-grid">
+          <div class="tb10-editor-main">
+            <div class="tb10-editor-fields">
+              <label>Название подборки<input id="title" value="Моя подборка" maxlength="150" /></label
+              ><label
+                >Клиент подборки<select id="collectionClientSelect">
+                  <option value="">Клиент не выбран</option>
+                </select></label
+              >
+              <label class="template-select-label"
+                >Шаблон подборки
+                <select id="collectionTemplate">
+                  <option value="detailed">Универсальный</option>
+                  <option value="simple">Строгий</option>
+                  <option value="cards-scroll">Карточки с прокруткой</option>
+                  <option value="modern" selected>Современный</option>
+                  <option value="journal">Журнал</option>
+                </select>
+                <small class="settings-hint">Шаблон определяет оформление клиентской страницы.</small>
+              </label>
+              <div class="tb10-template-cards" id="templateCards" role="radiogroup" aria-label="Шаблон подборки"></div>
+            </div>
+            <div class="offers-toolbar">
+              <h3>Предложения <span id="offerCount">0</span></h3>
+              <div class="offers-toolbar-actions">
+                <label for="offerSort">Сортировка</label
+                ><select id="offerSort" class="offers-sort-select">
+                  <option value="">Не выбрана</option>
+                  <option value="price-asc">По возрастанию цены</option>
+                  <option value="price-desc">По убыванию цены</option>
+                  <option value="name-asc">По названию</option></select
+                ><button id="addOffer" class="secondary">+ Добавить предложение</button>
+              </div>
+            </div>
+            <div id="offerCards" class="offer-editor-list"></div>
           </div>
+          <aside class="tb10-editor-aside">
+            <div class="actions">
+              <button id="create">Создать подборку</button
+              ><button id="save" class="secondary" hidden>Сохранить изменения</button
+              ><a id="backToCabinetBottom" class="secondary back-bottom" href="/cabinet" hidden>← К подборкам</a>
+            </div>
+            <div id="result" class="result"></div>
+          </aside>
         </div>
-        <div id="offerCards" class="offer-editor-list"></div>
-        <div class="actions">
-          <button id="create">Создать подборку</button
-          ><button id="save" class="secondary" hidden>Сохранить изменения</button
-          ><a id="backToCabinetBottom" class="secondary back-bottom" href="/cabinet" hidden>← К подборкам</a>
-        </div>
-        <div id="result" class="result"></div>
       </section>
       <p class="note">TourBoard · защищённый кабинет с ролями.</p>
     </main>
-    <script src="/cabinet.js?v=0.16.13"></script>
-    <script src="/tb10-shell.js?v=1.0.0"></script>
+    <script src="/cabinet.js?v=0.16.14"></script>
+    <script src="/tb10-shell.js?v=1.1.0"></script>
   </body>
 </html>

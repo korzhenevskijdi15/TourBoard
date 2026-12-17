@@ -619,8 +619,744 @@ body.tb10-crm main textarea:focus {
   outline-offset: 0;
 }
 
+/* Прокрутка к разделу не прячет его под липкой шапкой */
+html:has(header.tb10-header) {
+  scroll-padding-top: 88px;
+}
+
+/* ---------- Подборки: список, фильтры, архив ---------- */
+body.cabinet-expressive #collectionsPanel,
+body.cabinet-expressive #editor {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+body.cabinet-expressive #collectionsPanel > .toolbar,
+body.cabinet-expressive #collectionsPanel #archivedPanel > .toolbar,
+body.cabinet-expressive #editor > .toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 22px;
+  padding: 0;
+}
+body.cabinet-expressive #collectionsPanel > .toolbar h3,
+body.cabinet-expressive #collectionsPanel #archivedPanel > .toolbar h3,
+body.cabinet-expressive #editor > .toolbar h3 {
+  margin: 0;
+  font-size: 36px;
+  line-height: 1.15;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+body.cabinet-expressive #editor > .toolbar h3 {
+  font-size: 32px;
+}
+body.cabinet-expressive #collectionsPanel .collection-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+body.cabinet-expressive #collectionsPanel .collection-toolbar-actions > button,
+body.cabinet-expressive #collectionsPanel #archivedPanel > .toolbar button,
+body.cabinet-expressive #editor > .toolbar button {
+  height: 44px;
+  min-height: 0;
+  padding: 0 20px;
+  font-size: 14px;
+}
+body.cabinet-expressive #collectionsPanel #startNewCollection {
+  order: 3;
+}
+body.cabinet-expressive #collectionsPanel .collection-filters {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+body.cabinet-expressive #collectionsPanel .collection-filter-row {
+  display: contents;
+}
+body.cabinet-expressive #collectionsPanel .collection-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 160px;
+  min-width: 0;
+  margin: 0;
+  color: var(--tb10-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+body.cabinet-expressive #collectionsPanel .collection-filters label:has(input[type="date"]) {
+  flex: 0 1 160px;
+}
+body.cabinet-expressive #collectionsPanel .collection-filters input {
+  margin: 0;
+  height: 40px;
+  min-height: 0;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 14px;
+}
+body.cabinet-expressive #collectionsPanel .collection-filters button {
+  height: 40px;
+  min-height: 0;
+  padding: 0 16px;
+  font-size: 14px;
+}
+body.cabinet-expressive #collectionsPanel .collection-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 8px;
+  border: 1px solid var(--tb10-line);
+  border-radius: 24px;
+  background: #fff;
+}
+body.cabinet-expressive #collectionsPanel .collection-list:has(> .empty-state) {
+  padding: 0;
+  border: 0;
+}
+body.cabinet-expressive #collectionsPanel .tb10-list-head {
+  display: grid;
+  grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr) 250px;
+  gap: 16px;
+  padding: 12px 16px 10px;
+  color: var(--tb10-muted);
+  font-size: 13px;
+  border-bottom: 1px solid var(--tb10-line);
+}
+body.cabinet-expressive #collectionsPanel .tb10-list-head + .tb10-collection-row {
+  border-top: 0;
+}
+body.cabinet-expressive #collectionsPanel .tb10-collection-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr) 250px;
+  align-items: center;
+  gap: 16px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 0;
+  border-top: 1px solid var(--tb10-line);
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+  transform: none;
+}
+body.cabinet-expressive #collectionsPanel .tb10-archived-row {
+  grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1.4fr) auto;
+}
+body.cabinet-expressive #collectionsPanel .tb10-collection-row:first-child {
+  border-top: 0;
+}
+body.cabinet-expressive #collectionsPanel .tb10-collection-row:hover {
+  background: var(--tb10-surface);
+  border-radius: 18px;
+  box-shadow: none;
+  transform: none;
+}
+body.cabinet-expressive #collectionsPanel .tb10-collection-row:hover + .tb10-collection-row {
+  border-top-color: transparent;
+}
+body.cabinet-expressive #collectionsPanel .tb10-collection-row .collection-row-main {
+  min-width: 0;
+}
+body.cabinet-expressive #collectionsPanel .tb10-collection-row h4 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+body.cabinet-expressive #collectionsPanel .tb10-row-title {
+  display: inline;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--tb10-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+body.cabinet-expressive #collectionsPanel .tb10-row-title:hover {
+  background: none;
+  color: var(--tb10-primary);
+}
+body.cabinet-expressive #collectionsPanel .tb10-collection-row .meta,
+body.cabinet-expressive #collectionsPanel .tb10-collection-row .collection-client {
+  margin: 2px 0 0;
+  color: var(--tb10-muted);
+  font-size: 13px;
+}
+body.cabinet-expressive #collectionsPanel .tb10-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--tb10-ink);
+  font-size: 14px;
+}
+body.cabinet-expressive #collectionsPanel .tb10-cell small {
+  overflow: hidden;
+  color: var(--tb10-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.cabinet-expressive #collectionsPanel .tb10-cell-date,
+body.cabinet-expressive #collectionsPanel .tb10-cell-manager {
+  margin: 0;
+  align-self: center;
+  justify-self: start;
+  text-align: left;
+  color: var(--tb10-muted);
+}
+body.cabinet-expressive #collectionsPanel .tb10-collection-row .collection-actions-wrap {
+  display: block;
+  margin: 0;
+}
+body.cabinet-expressive #collectionsPanel .tb10-collection-row .collection-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+body.cabinet-expressive #collectionsPanel .tb10-collection-row .collection-actions button {
+  height: 36px;
+  min-height: 0;
+  padding: 0 14px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+body.cabinet-expressive #collectionsPanel .tb10-collection-row .collection-actions .tb10-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--tb10-muted);
+}
+body.cabinet-expressive #collectionsPanel .tb10-collection-row .collection-actions .tb10-icon-btn:hover {
+  background: var(--tb10-tonal);
+  color: var(--tb10-primary);
+}
+body.cabinet-expressive #collectionsPanel .tb10-collection-row .collection-actions .tb10-icon-btn.danger:hover {
+  background: var(--tb10-red-bg);
+  color: var(--tb10-red);
+}
+body.cabinet-expressive #collectionsPanel .tb10-icon-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+body.cabinet-expressive #collectionsPanel .tb10-collection-row .collection-actions .tb10-edit-btn {
+  margin: 0 4px;
+  border: 1px solid var(--tb10-border);
+  background: #fff;
+  color: var(--tb10-primary);
+}
+body.cabinet-expressive #collectionsPanel .tb10-collection-row .collection-actions .tb10-edit-btn:hover {
+  background: var(--tb10-tonal);
+}
+body.cabinet-expressive #collectionsPanel .empty-state {
+  padding: 48px 24px;
+  border: 1.5px dashed var(--tb10-border);
+  border-radius: 24px;
+  background: none;
+  color: var(--tb10-muted);
+  text-align: center;
+}
+body.cabinet-expressive #collectionsPanel .collection-pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin-top: 20px;
+}
+body.cabinet-expressive #collectionsPanel .collection-pagination[hidden] {
+  display: none;
+}
+body.cabinet-expressive #collectionsPanel .collection-pagination button {
+  width: 36px;
+  height: 36px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--tb10-muted);
+  font-size: 14px;
+}
+body.cabinet-expressive #collectionsPanel .collection-pagination button:hover:not(:disabled) {
+  background: var(--tb10-surface);
+}
+body.cabinet-expressive #collectionsPanel .collection-pagination button.active {
+  background: var(--tb10-primary);
+  color: #fff;
+}
+body.cabinet-expressive #collectionsPanel .pagination-count {
+  margin-left: 10px;
+  color: var(--tb10-muted);
+  font-size: 13px;
+}
+body.cabinet-expressive #collectionsPanel #archivedPanel .settings-hint {
+  margin: 6px 0 0;
+  color: var(--tb10-muted);
+}
+
+/* ---------- Редактор подборки ---------- */
+body.cabinet-expressive #editor .tb10-editor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  align-items: start;
+  gap: 28px;
+}
+body.cabinet-expressive #editor .tb10-editor-main {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+body.cabinet-expressive #editor .tb10-editor-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 16px;
+  padding: 24px;
+  border: 1px solid var(--tb10-line);
+  border-radius: 24px;
+  background: #fff;
+}
+body.cabinet-expressive #editor .tb10-editor-fields > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  color: var(--tb10-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+body.cabinet-expressive #editor .tb10-editor-fields > label input,
+body.cabinet-expressive #editor .tb10-editor-fields > label select {
+  height: 48px;
+  padding: 0 16px;
+  font-size: 15px;
+}
+body.cabinet-expressive #editor .tb10-editor-fields > .template-select-label {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+}
+body.cabinet-expressive #editor .tb10-editor-fields > .template-select-label select {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  border: 0;
+}
+body.cabinet-expressive #editor .tb10-editor-fields > .template-select-label .settings-hint {
+  order: 2;
+  font-size: 12px;
+}
+body.cabinet-expressive #editor .tb10-template-cards {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: -4px;
+}
+body.cabinet-expressive #editor .tb10-template-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  flex: 1 1 110px;
+  max-width: 170px;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--tb10-line);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--tb10-muted);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: center;
+  cursor: pointer;
+}
+body.cabinet-expressive #editor .tb10-template-card:hover:not(:disabled) {
+  border-color: var(--tb10-border);
+  background: var(--tb10-surface);
+}
+body.cabinet-expressive #editor .tb10-template-card[aria-checked="true"] {
+  padding: 9px;
+  border: 2px solid var(--tb10-primary);
+  background: #fff;
+  color: var(--tb10-primary);
+}
+body.cabinet-expressive #editor .tb10-template-card:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+body.cabinet-expressive #editor .tb10-template-thumb {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  height: 52px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--tb10-surface);
+  box-sizing: border-box;
+}
+body.cabinet-expressive #editor .tb10-template-card[aria-checked="true"] .tb10-template-thumb {
+  background: var(--tb10-tonal);
+}
+body.cabinet-expressive #editor .tb10-template-thumb i {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--tb10-border);
+}
+body.cabinet-expressive #editor .tb10-template-thumb i:first-child {
+  width: 60%;
+}
+body.cabinet-expressive #editor .tb10-template-thumb i:nth-child(2) {
+  flex: 1;
+  border-radius: 4px;
+}
+body.cabinet-expressive #editor .tb10-template-thumb i:last-child {
+  width: 40%;
+}
+body.cabinet-expressive #editor .tb10-template-card[aria-checked="true"] .tb10-template-thumb i {
+  background: #c9bdf1;
+}
+
+/* Предложения */
+body.cabinet-expressive #editor .offers-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+body.cabinet-expressive #editor .offers-toolbar h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 500;
+}
+body.cabinet-expressive #editor .offers-toolbar #offerCount {
+  margin-left: 4px;
+  padding: 0;
+  background: none;
+  color: var(--tb10-muted);
+  font-size: 20px;
+  font-weight: 500;
+}
+body.cabinet-expressive #editor .offers-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+body.cabinet-expressive #editor .offers-toolbar-actions label {
+  margin: 0;
+  color: var(--tb10-muted);
+  font-size: 13px;
+}
+body.cabinet-expressive #editor .offers-toolbar-actions select {
+  height: 36px;
+  padding: 0 32px 0 14px;
+  border-radius: 999px;
+  font-size: 14px;
+}
+body.cabinet-expressive #editor .offers-toolbar-actions button {
+  height: 36px;
+  min-height: 0;
+  padding: 0 16px;
+  font-size: 14px;
+}
+body.cabinet-expressive #editor .offer-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+body.cabinet-expressive #editor .offer-edit-card {
+  padding: 18px 20px;
+  border: 1px solid var(--tb10-line);
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: none;
+}
+body.cabinet-expressive #editor .offer-edit-card:hover {
+  box-shadow: 0 6px 20px rgba(60, 64, 67, 0.08);
+}
+body.cabinet-expressive #editor .offer-card-head {
+  align-items: center;
+  margin-bottom: 12px;
+}
+body.cabinet-expressive #editor .offer-card-head h4 {
+  margin: 2px 0 0;
+  font-size: 17px;
+  font-weight: 500;
+}
+body.cabinet-expressive #editor .offer-number {
+  color: var(--tb10-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+body.cabinet-expressive #editor .offer-card-actions {
+  gap: 4px;
+}
+body.cabinet-expressive #editor .offer-card-actions button {
+  height: 34px;
+  min-width: 34px;
+  min-height: 0;
+  padding: 0 12px;
+  font-size: 13px;
+}
+body.cabinet-expressive #editor .offer-preview {
+  gap: 16px;
+  margin-bottom: 16px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+body.cabinet-expressive #editor .offer-preview img,
+body.cabinet-expressive #editor .offer-preview .image-fallback {
+  width: 140px;
+  height: 96px;
+  min-height: 0;
+  flex: none;
+  border-radius: 16px;
+  background: var(--tb10-surface);
+  object-fit: cover;
+}
+body.cabinet-expressive #editor .preview-info strong {
+  font-size: 16px;
+  font-weight: 500;
+}
+body.cabinet-expressive #editor .preview-info span {
+  color: var(--tb10-muted);
+}
+body.cabinet-expressive #editor .preview-info b {
+  color: var(--tb10-ink);
+  font-size: 18px;
+  font-weight: 500;
+}
+body.cabinet-expressive #editor .offer-edit-card .field-grid {
+  gap: 12px 14px;
+}
+body.cabinet-expressive #editor .offer-edit-card .field-grid label {
+  gap: 4px;
+  color: var(--tb10-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+body.cabinet-expressive #editor .offer-edit-card .field-grid input,
+body.cabinet-expressive #editor .offer-edit-card .field-grid select,
+body.cabinet-expressive #editor .offer-edit-card .field-grid textarea {
+  font-size: 14px;
+}
+body.cabinet-expressive #editor .more-fields {
+  margin-top: 12px;
+  border: 0;
+  border-top: 1px solid var(--tb10-line);
+  border-radius: 0;
+  background: none;
+}
+body.cabinet-expressive #editor .more-fields > summary {
+  padding: 12px 0 4px;
+  color: var(--tb10-primary);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+/* Карточка тура: коротко, поля по кнопке */
+body.cabinet-expressive #editor .offer-edit-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
+}
+body.cabinet-expressive #editor .offer-card-head {
+  display: contents;
+}
+body.cabinet-expressive #editor .offer-card-head > div:first-child {
+  display: none;
+}
+body.cabinet-expressive #editor .offer-card-actions {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+}
+body.cabinet-expressive #editor .offer-edit-card > .offer-preview {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  margin: 0;
+}
+body.cabinet-expressive #editor .preview-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+body.cabinet-expressive #editor .tb10-offer-fields {
+  grid-column: 1 / -1;
+  margin-top: 14px;
+  border-top: 1px solid var(--tb10-line);
+}
+body.cabinet-expressive #editor .tb10-offer-fields > summary {
+  padding: 12px 0 0;
+  color: var(--tb10-primary);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+body.cabinet-expressive #editor .tb10-offer-fields[open] > summary {
+  margin-bottom: 12px;
+}
+body.cabinet-expressive #editor .offers-toolbar-actions label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+body.cabinet-expressive #editor .offers-toolbar-actions select {
+  width: 190px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+}
+body.cabinet-expressive #editor .offers-toolbar {
+  margin: 8px 0 14px;
+}
+body.cabinet-expressive #editor #result:empty {
+  display: none;
+}
+body:has(#collectionsPanel[hidden]) #editor {
+  margin-top: 0;
+}
+body.cabinet-expressive #editor .tb10-crumb {
+  display: inline-flex;
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tb10-muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+body.cabinet-expressive #editor .tb10-crumb:hover {
+  color: var(--tb10-primary);
+}
+body.cabinet-expressive #editor .offer-editor-list > .empty {
+  padding: 18px;
+  border: 1.5px dashed var(--tb10-border);
+  border-radius: 20px;
+  background: none;
+  color: var(--tb10-muted);
+  text-align: center;
+}
+
+/* Правая колонка: сохранение */
+body.cabinet-expressive #editor .tb10-editor-aside {
+  position: sticky;
+  top: 92px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px;
+  border-radius: 28px;
+  background: var(--tb10-surface);
+}
+body.cabinet-expressive #editor .tb10-editor-aside .actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+body.cabinet-expressive #editor .tb10-editor-aside .actions > button,
+body.cabinet-expressive #editor .tb10-editor-aside .actions > a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 48px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 20px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+body.cabinet-expressive #editor .tb10-editor-aside .actions > [hidden] {
+  display: none;
+}
+body.cabinet-expressive #editor .tb10-editor-aside #save {
+  background: var(--tb10-primary);
+  border-color: var(--tb10-primary);
+  color: #fff;
+}
+body.cabinet-expressive #editor .tb10-editor-aside #save:hover {
+  background: var(--tb10-primary-hover);
+}
+body.cabinet-expressive #editor .tb10-editor-aside .result {
+  margin: 0;
+  color: var(--tb10-muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+body.cabinet-expressive #editor .tb10-editor-aside .result:empty {
+  display: none;
+}
+
 /* ---------- Планшет: шапка без подписей у колокольчика, компактнее ---------- */
 @media (max-width: 1180px) {
+  body.cabinet-expressive #collectionsPanel .tb10-collection-row {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  }
+  body.cabinet-expressive #collectionsPanel .tb10-cell-date,
+  body.cabinet-expressive #collectionsPanel .tb10-cell-manager,
+  body.cabinet-expressive #collectionsPanel .tb10-list-head {
+    display: none;
+  }
+  body.cabinet-expressive #editor .tb10-editor-grid {
+    grid-template-columns: minmax(0, 1fr) 280px;
+    gap: 20px;
+  }
   html body header.tb10-header {
     gap: 14px;
     padding: 0 20px;
@@ -714,8 +1450,53 @@ body.tb10-crm main textarea:focus {
   html body.tb10-crm header.tb10-header nav.tb10-nav.tb10-nav > [data-view="reports"] {
     display: none;
   }
+  html body header.tb10-header nav.tb10-nav.tb10-nav > a,
+  html body header.tb10-header nav.tb10-nav.tb10-nav > button {
+    align-items: center;
+    justify-content: flex-start;
+    min-height: 0;
+    margin: 0;
+    border: 0;
+    box-shadow: none;
+    font-weight: 500;
+    line-height: 1.2;
+  }
   html body header.tb10-header nav.tb10-nav.tb10-nav > .tb10-more {
     display: inline-flex;
+  }
+  html body header.tb10-header .tb10-more .tb10-ic circle {
+    fill: currentColor;
+    stroke: none;
+  }
+  /* Карточка тура на телефоне: кнопки сверху справа, описание под ними */
+  body.cabinet-expressive #editor .offer-edit-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.cabinet-expressive #editor .offer-card-actions {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: end;
+    margin-bottom: 8px;
+  }
+  body.cabinet-expressive #editor .offer-edit-card > .offer-preview {
+    grid-row: 2;
+    align-items: flex-start;
+  }
+  body.cabinet-expressive #editor .offers-toolbar h3,
+  body.cabinet-expressive #collectionsPanel > .toolbar h3,
+  body.cabinet-expressive #editor > .toolbar h3 {
+    width: 100%;
+    text-align: left;
+  }
+  body.cabinet-expressive #editor .offers-toolbar-actions {
+    width: 100%;
+  }
+  body.cabinet-expressive #editor .offers-toolbar-actions select {
+    flex: 1 1 140px;
+    width: auto;
+  }
+  body.cabinet-expressive #editor .offers-toolbar-actions button {
+    flex: 1 1 auto;
   }
   html body header.tb10-header .tb10-menu-mobile {
     display: flex;
@@ -747,6 +1528,75 @@ body.tb10-crm main textarea:focus {
   }
   body.tb10-crm .pagehead h1 {
     font-size: 28px;
+  }
+  body.cabinet-expressive #collectionsPanel > .toolbar h3,
+  body.cabinet-expressive #collectionsPanel #archivedPanel > .toolbar h3,
+  body.cabinet-expressive #editor > .toolbar h3 {
+    font-size: 26px;
+  }
+  body.cabinet-expressive #collectionsPanel .collection-toolbar-actions {
+    width: 100%;
+  }
+  body.cabinet-expressive #collectionsPanel .collection-toolbar-actions > button {
+    flex: 1 1 auto;
+    height: 40px;
+    padding: 0 14px;
+  }
+  body.cabinet-expressive #collectionsPanel > .toolbar {
+    justify-content: flex-start;
+    text-align: left;
+  }
+  body.cabinet-expressive #collectionsPanel #startNewCollection:not([hidden]) {
+    display: none !important;
+  }
+  body.cabinet-expressive #collectionsPanel .collection-filters label {
+    flex: 1 1 100%;
+  }
+  body.cabinet-expressive #collectionsPanel .collection-filters label:has(input[type="date"]) {
+    flex: 1 1 calc(50% - 5px);
+  }
+  body.cabinet-expressive #collectionsPanel .tb10-cell-offers span {
+    white-space: nowrap;
+  }
+  body.cabinet-expressive #collectionsPanel .collection-list {
+    padding: 4px 12px;
+  }
+  body.cabinet-expressive #collectionsPanel .tb10-collection-row,
+  body.cabinet-expressive #collectionsPanel .tb10-archived-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    padding: 14px 4px;
+  }
+  body.cabinet-expressive #collectionsPanel .tb10-collection-row:hover {
+    background: none;
+  }
+  body.cabinet-expressive #collectionsPanel .tb10-collection-row .collection-row-main {
+    grid-column: 1 / -1;
+  }
+  body.cabinet-expressive #collectionsPanel .tb10-cell-offers small {
+    display: none;
+  }
+  body.cabinet-expressive #editor .tb10-editor-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.cabinet-expressive #editor .tb10-editor-fields {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 18px;
+  }
+  body.cabinet-expressive #editor .tb10-template-card {
+    flex: 1 1 calc(33% - 10px);
+  }
+  body.cabinet-expressive #editor .offer-edit-card {
+    padding: 14px;
+  }
+  body.cabinet-expressive #editor .offer-preview img,
+  body.cabinet-expressive #editor .offer-preview .image-fallback {
+    width: 96px;
+    height: 72px;
+  }
+  body.cabinet-expressive #editor .tb10-editor-aside {
+    position: static;
+    padding: 18px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
