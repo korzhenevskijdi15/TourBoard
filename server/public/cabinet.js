@@ -94,14 +94,15 @@
   if (currentUser.role === "admin") {
     $("adminTariffTab").hidden = false;
     $("adminTariffTab").style.display = "";
-    $("adminSettingsTab").hidden = false;
-    $("adminSettingsTab").style.display = "";
-    $("managerSettingsTab").hidden = true;
-    $("managerSettingsTab").style.display = "none";
+    // Каждый раздел настроек администратора открывается отдельно; «Настройки CRM» появятся, если CRM доступна.
+    $("adminSettingsTab").hidden = true;
+    $("adminSettingsTab").style.display = "none";
+    $("managerSettingsTab").hidden = false;
+    $("managerSettingsTab").style.display = "";
     $("clientsTab").hidden = false;
     $("clientsTab").style.display = "";
-    $("organizationTab").hidden = true;
-    $("organizationTab").style.display = "none";
+    $("organizationTab").hidden = false;
+    $("organizationTab").style.display = "";
     $("managersTab").hidden = false;
     $("managersTab").style.display = "";
     $("organizationsTab").hidden = true;
@@ -949,13 +950,15 @@
       if (el) el.hidden = sectionId !== id;
     });
     if (currentUser.role === "admin") {
-      $("managerSettings").hidden = id !== "settingsPanel";
-      $("organizationSettings").hidden = id !== "settingsPanel";
       const crmBox = $("crmSettingsSection");
       if (crmBox) crmBox.hidden = !(id === "settingsPanel" && window.__tbCrmAdmin);
       if (id === "settingsPanel" && window.__tbCrmAdmin && window.__tbLoadCrmSettings) window.__tbLoadCrmSettings();
     }
     document.querySelectorAll(".cabinet-tab").forEach((tab) => tab.classList.toggle("active", tab.dataset.tab === id));
+    // Раздел настроек открыт целиком: заголовок раздела уже стоит над формой.
+    document
+      .querySelectorAll(".manager-settings:not([hidden]) details.admin-personal-settings")
+      .forEach((details) => (details.open = true));
   }
   document.querySelectorAll(".cabinet-tab").forEach((tab) =>
     tab.addEventListener("click", () => {
@@ -3665,6 +3668,9 @@
         if (!access || !access.allowed) return;
         if (currentUser.role === "admin") {
           window.__tbCrmAdmin = true;
+          $("adminSettingsTab").hidden = false;
+          $("adminSettingsTab").style.display = "";
+          if (location.hash === "#settingsPanel") $("adminSettingsTab").click();
           const box = $("crmSettingsSection");
           if (box && document.querySelector(".cabinet-tab.active")?.dataset.tab === "settingsPanel") {
             box.hidden = false;
