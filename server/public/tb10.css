@@ -1343,6 +1343,851 @@ body.cabinet-expressive #editor .tb10-editor-aside .result:empty {
   display: none;
 }
 
+/* ---------- CRM: «Сегодня» ---------- */
+body.tb10-crm .tb10-eyebrow {
+  margin: 0 0 6px;
+  color: var(--tb10-muted);
+  font-size: 14px;
+}
+body.tb10-crm .tb10-eyebrow:empty {
+  display: none;
+}
+body.tb10-crm .pagehead {
+  align-items: flex-end;
+  margin-bottom: 24px;
+}
+body.tb10-crm .pagehead .eyebrow {
+  display: none;
+}
+body.tb10-crm main .eyebrow {
+  color: var(--tb10-muted);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+body.tb10-crm .pagehead .muted {
+  margin-top: 6px;
+  font-size: 14px;
+}
+body.tb10-crm .pagehead button.primary {
+  height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--tb10-border);
+  background: #fff;
+  color: var(--tb10-primary);
+  box-shadow: none;
+}
+body.tb10-crm .pagehead button.primary:hover {
+  background: var(--tb10-tonal);
+}
+body.tb10-crm .columns {
+  gap: 24px;
+}
+body.tb10-crm .today-secondary {
+  margin-top: 24px;
+}
+body.tb10-crm main .panel {
+  padding: 20px 20px 12px;
+}
+body.tb10-crm .panelhead {
+  margin-bottom: 8px;
+}
+body.tb10-crm .panelhead h2 {
+  font-size: 18px;
+  font-weight: 500;
+}
+body.tb10-crm main .panelhead button.quiet {
+  height: auto;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--tb10-primary);
+  font-size: 14px;
+  font-weight: 500;
+}
+body.tb10-crm main .task-row {
+  gap: 12px;
+  margin: 0;
+  padding: 14px 4px;
+  border: 0;
+  border-top: 1px solid var(--tb10-line);
+  border-radius: 0;
+  background: none;
+}
+body.tb10-crm main .task-row:first-child {
+  border-top: 0;
+}
+body.tb10-crm main .task-row label {
+  align-items: center;
+  gap: 14px;
+}
+body.tb10-crm main .task-row input[type="checkbox"] {
+  appearance: none;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  border: 2px solid var(--tb10-border);
+  border-radius: 50%;
+  background: #fff;
+  cursor: pointer;
+}
+body.tb10-crm main .task-row input[type="checkbox"]:hover {
+  border-color: var(--tb10-primary);
+}
+body.tb10-crm main .task-row input[type="checkbox"]:checked {
+  border-color: var(--tb10-primary);
+  background: var(--tb10-primary)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E")
+    center / 14px no-repeat;
+}
+body.tb10-crm main .task-title {
+  font-size: 15px;
+  font-weight: 500;
+}
+body.tb10-crm main .task-sub {
+  color: var(--tb10-muted);
+  font-size: 13px;
+}
+body.tb10-crm main .task-row.overdue .task-sub {
+  color: var(--tb10-red);
+}
+body.tb10-crm main .task-row button.quiet.small {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--tb10-border);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--tb10-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+body.tb10-crm main .task-row button.quiet.small:hover {
+  background: var(--tb10-tonal);
+}
+body.tb10-crm main .signal-list {
+  gap: 0;
+}
+body.tb10-crm main .signal {
+  gap: 4px;
+  padding: 14px 4px 14px 18px;
+  border-top: 1px solid var(--tb10-line);
+  border-radius: 0;
+  background: none;
+  position: relative;
+}
+body.tb10-crm main .signal:first-child {
+  border-top: 0;
+}
+body.tb10-crm main .signal::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 21px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tb10-primary);
+}
+body.tb10-crm main .signal-green::before {
+  background: var(--tb10-green);
+}
+body.tb10-crm main .signal-amber::before {
+  background: var(--tb10-amber);
+}
+body.tb10-crm main .signal[data-deal]:hover b {
+  color: var(--tb10-primary);
+}
+body.tb10-crm main .signal b {
+  font-size: 15px;
+  font-weight: 500;
+}
+body.tb10-crm main .signal span {
+  color: var(--tb10-muted);
+  font-size: 13px;
+}
+body.tb10-crm main .compact-row {
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--tb10-line);
+}
+body.tb10-crm main .compact-row:hover {
+  color: var(--tb10-primary);
+}
+body.tb10-crm main .compact-row strong {
+  font-size: 15px;
+  font-weight: 500;
+}
+body.tb10-crm main .empty,
+body.tb10-crm main .kanban-empty {
+  color: var(--tb10-muted);
+}
+body.tb10-crm main .chip {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+}
+body.tb10-crm main .chip-green {
+  background: var(--tb10-green-bg);
+  color: var(--tb10-green);
+}
+body.tb10-crm main .chip-amber {
+  background: var(--tb10-amber-bg);
+  color: var(--tb10-amber);
+}
+body.tb10-crm main .chip-purple {
+  background: var(--tb10-tonal);
+  color: var(--tb10-primary);
+}
+body.tb10-crm main .chip-red {
+  background: var(--tb10-red-bg);
+  color: var(--tb10-red);
+}
+body.tb10-crm main .chip-muted {
+  background: var(--tb10-surface);
+  color: var(--tb10-muted);
+}
+
+/* ---------- CRM: сделки ---------- */
+body.tb10-crm #dealsView .pagehead > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+body.tb10-crm #dealsView .pagehead h1 {
+  flex-basis: auto;
+}
+body.tb10-crm #dealsView .pagehead .muted {
+  flex-basis: 100%;
+  margin: 0;
+}
+body.tb10-crm main .deal-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 0 0 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+body.tb10-crm main .deal-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 0 1 170px;
+  min-width: 0;
+  margin: 0;
+  color: var(--tb10-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+body.tb10-crm main .deal-filters label:has(input[type="date"]) {
+  flex-basis: 150px;
+}
+body.tb10-crm main .deal-filters select,
+body.tb10-crm main .deal-filters input {
+  height: 40px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 14px;
+}
+body.tb10-crm main .deal-filters .view-toggle {
+  display: inline-flex;
+  margin-left: auto;
+  padding: 3px;
+  border: 1px solid var(--tb10-border);
+  border-radius: 999px;
+  background: #fff;
+}
+body.tb10-crm main .deal-filters .view-toggle button {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--tb10-muted);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: none;
+}
+body.tb10-crm main .deal-filters .view-toggle button.active {
+  background: var(--tb10-tonal);
+  color: var(--tb10-primary);
+}
+body.tb10-crm main .deal-filters button[type="reset"] {
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: var(--tb10-primary);
+  font-size: 14px;
+  font-weight: 500;
+}
+body.tb10-crm main .kanban {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(208px, 1fr);
+  gap: 12px;
+  overflow-x: auto;
+}
+body.tb10-crm main .kanban-col {
+  min-height: 420px;
+  padding: 16px 14px;
+  border-radius: 24px;
+  background: var(--tb10-surface);
+}
+body.tb10-crm main .colhead {
+  position: relative;
+  padding: 0 4px 14px 18px;
+}
+body.tb10-crm main .colhead::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #1a73e8;
+}
+body.tb10-crm main .kanban-col[data-stage="collection_sent"] .colhead::before {
+  background: var(--tb10-primary);
+}
+body.tb10-crm main .kanban-col[data-stage="discussion"] .colhead::before {
+  background: #e37400;
+}
+body.tb10-crm main .kanban-col[data-stage="booking"] .colhead::before {
+  background: var(--tb10-amber);
+}
+body.tb10-crm main .kanban-col[data-stage="payment"] .colhead::before {
+  background: var(--tb10-green);
+}
+body.tb10-crm main .kanban-col[data-stage="awaiting_departure"] .colhead::before {
+  background: var(--tb10-muted);
+}
+body.tb10-crm main .colhead strong {
+  font-size: 15px;
+  font-weight: 500;
+}
+body.tb10-crm main .colhead small {
+  margin-top: 2px;
+  color: var(--tb10-muted);
+  font-size: 12px;
+}
+body.tb10-crm main .deal-card {
+  margin: 0 0 10px;
+  padding: 16px;
+  border: 1px solid var(--tb10-line);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: none;
+  transform: none;
+}
+body.tb10-crm main .deal-card:hover {
+  border-color: var(--tb10-border);
+  box-shadow: 0 2px 10px rgba(60, 64, 67, 0.1);
+  transform: none;
+}
+body.tb10-crm main .deal-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 500;
+}
+body.tb10-crm main .tb10-av {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--tb10-tonal);
+  color: var(--tb10-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+body.tb10-crm main .deal-meta {
+  margin: 10px 0 4px;
+  color: var(--tb10-muted);
+  font-size: 13px;
+}
+body.tb10-crm main .deal-price {
+  margin-bottom: 10px;
+  font-size: 15px;
+  font-weight: 500;
+}
+body.tb10-crm main .deal-card .chip {
+  font-size: 12px;
+}
+
+/* ---------- CRM: карточка сделки ---------- */
+body.tb10-crm main #detailView > button.back {
+  height: auto;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tb10-muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+body.tb10-crm main #detailView > button.back:hover {
+  color: var(--tb10-primary);
+}
+body.tb10-crm main .panel.deal-head2 {
+  margin: 0 0 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+body.tb10-crm main .deal-head2 h1 {
+  margin: 0 0 8px;
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+body.tb10-crm main .deal-contacts,
+body.tb10-crm main .deal-head2 .deal-meta {
+  margin: 2px 0;
+  color: var(--tb10-muted);
+  font-size: 14px;
+}
+body.tb10-crm main .deal-contacts b {
+  color: var(--tb10-ink);
+  font-weight: 500;
+}
+body.tb10-crm main .deal-contact-actions {
+  gap: 8px;
+  margin-top: 14px;
+}
+body.tb10-crm main .contact-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--tb10-border);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--tb10-primary);
+  font-size: 14px;
+  font-weight: 500;
+}
+body.tb10-crm main .contact-btn:hover {
+  background: var(--tb10-tonal);
+}
+body.tb10-crm main .contact-btn.wa {
+  color: var(--tb10-green);
+}
+body.tb10-crm main .contact-btn.tg {
+  color: #1a73e8;
+}
+body.tb10-crm main .deal-head2-side .quiet {
+  height: auto;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--tb10-primary);
+  font-size: 14px;
+  font-weight: 500;
+}
+body.tb10-crm main .manager-inline small {
+  color: var(--tb10-muted);
+  font-size: 12px;
+}
+body.tb10-crm main .manager-inline select {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+}
+/* Этапы: полоска сверху и подпись под ней */
+body.tb10-crm main .deal-steps.clickable {
+  gap: 8px;
+  margin: 0 0 24px;
+}
+body.tb10-crm main .deal-steps.clickable .deal-step {
+  position: relative;
+  height: auto;
+  padding: 14px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--tb10-muted);
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+  box-shadow: none;
+}
+body.tb10-crm main .deal-steps.clickable .deal-step::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--tb10-line);
+}
+body.tb10-crm main .deal-steps.clickable .deal-step.done {
+  color: var(--tb10-ink);
+}
+body.tb10-crm main .deal-steps.clickable .deal-step.done::before,
+body.tb10-crm main .deal-steps.clickable .deal-step.active::before {
+  background: var(--tb10-primary);
+}
+body.tb10-crm main .deal-steps.clickable .deal-step.active {
+  color: var(--tb10-primary);
+  font-weight: 500;
+}
+body.tb10-crm main .deal-steps.clickable .deal-step.next {
+  border: 0;
+  background: none;
+  color: var(--tb10-primary);
+}
+body.tb10-crm main .deal-steps.clickable .deal-step.next::before {
+  background: repeating-linear-gradient(90deg, #c9bdf1 0 8px, transparent 8px 12px);
+}
+body.tb10-crm main .deal-steps.clickable .deal-step[data-step]:hover {
+  border: 0;
+  color: var(--tb10-primary);
+}
+body.tb10-crm main .deal-steps.clickable .deal-step[data-step]:hover::before {
+  background: #c9bdf1;
+}
+body.tb10-crm main .deal-steps .deal-step.refused {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--tb10-red-bg);
+  color: var(--tb10-red);
+}
+body.tb10-crm main .deal-grid {
+  gap: 24px;
+}
+body.tb10-crm main .deal-main > .panel,
+body.tb10-crm main .deal-side > .panel {
+  margin-bottom: 20px;
+  padding: 24px;
+}
+body.tb10-crm main .panel.deal-now {
+  border: 0;
+  background: var(--tb10-amber-bg);
+}
+body.tb10-crm main .deal-now h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 500;
+}
+body.tb10-crm main .now-lead {
+  color: var(--tb10-ink);
+  font-size: 14px;
+}
+body.tb10-crm main .now-checks li {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #fff;
+  font-size: 14px;
+}
+body.tb10-crm main .link-btn {
+  color: var(--tb10-primary);
+  font-weight: 500;
+}
+body.tb10-crm main .now-actions .quiet {
+  border: 0;
+  background: none;
+  color: var(--tb10-muted);
+  font-weight: 500;
+}
+body.tb10-crm main .finance-collapsed {
+  border: 1.5px dashed var(--tb10-border);
+  background: none;
+}
+body.tb10-crm main .deal-task {
+  align-items: center;
+  padding: 12px 0;
+}
+body.tb10-crm main .deal-task input[type="checkbox"] {
+  appearance: none;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  border: 2px solid var(--tb10-border);
+  border-radius: 50%;
+  background: #fff;
+  cursor: pointer;
+}
+body.tb10-crm main .deal-task input[type="checkbox"]:checked {
+  border-color: var(--tb10-primary);
+  background: var(--tb10-primary);
+}
+body.tb10-crm main .deal-task small {
+  color: var(--tb10-muted);
+}
+body.tb10-crm main .history .hist,
+body.tb10-crm main .event {
+  position: relative;
+  padding: 10px 0 10px 18px;
+  border-bottom: 0;
+  font-size: 14px;
+}
+body.tb10-crm main .history .hist::before,
+body.tb10-crm main .event::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 17px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tb10-border);
+}
+body.tb10-crm main .history .hist:first-child::before {
+  background: var(--tb10-primary);
+}
+body.tb10-crm main .history .hist small,
+body.tb10-crm main .event small {
+  color: var(--tb10-muted);
+  font-size: 12px;
+}
+
+/* ---------- CRM: клиенты и карточка клиента ---------- */
+body.tb10-crm main #clientDetailSlot > button.back {
+  height: auto;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tb10-muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+body.tb10-crm main #clientDetailSlot > button.back:hover {
+  color: var(--tb10-primary);
+}
+body.tb10-crm main .client-grid {
+  gap: 24px;
+}
+body.tb10-crm main .panel.client-card {
+  align-self: start;
+  padding: 28px;
+  border: 0;
+  border-radius: 28px;
+  background: var(--tb10-tonal);
+}
+body.tb10-crm main .client-card h1 {
+  margin: 0 0 10px;
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+body.tb10-crm main .client-card h3 {
+  margin: 20px 0 6px;
+  color: var(--tb10-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+body.tb10-crm main .client-card p {
+  margin: 0;
+  font-size: 15px;
+}
+body.tb10-crm main .client-card .chip {
+  background: #fff;
+}
+body.tb10-crm main .client-card a.primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  margin-top: 24px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: var(--tb10-primary);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+  box-shadow: none;
+}
+body.tb10-crm main .client-card a.primary:hover {
+  background: var(--tb10-primary-hover);
+}
+body.tb10-crm main .client-main {
+  gap: 20px;
+}
+body.tb10-crm main .client-stats {
+  gap: 12px;
+}
+body.tb10-crm main .client-stats .panel.stat {
+  padding: 18px 20px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--tb10-surface);
+}
+body.tb10-crm main .client-stats small {
+  color: var(--tb10-muted);
+  font-size: 13px;
+}
+body.tb10-crm main .client-stats strong {
+  font-size: 26px;
+  font-weight: 500;
+}
+body.tb10-crm main .client-main > .panel {
+  padding: 22px 24px;
+}
+body.tb10-crm main .client-main > .panel h2 {
+  margin-bottom: 8px;
+  font-size: 18px;
+  font-weight: 500;
+}
+body.tb10-crm main .client-deal,
+body.tb10-crm main .client-coll {
+  margin: 0;
+  padding: 14px 4px;
+  border: 0;
+  border-top: 1px solid var(--tb10-line);
+  border-radius: 0;
+  background: none;
+  font-size: 15px;
+}
+body.tb10-crm main .client-deal:first-of-type,
+body.tb10-crm main .client-coll:first-of-type {
+  border-top: 0;
+}
+body.tb10-crm main .client-deal:hover {
+  background: none;
+  color: var(--tb10-primary);
+}
+body.tb10-crm main .client-deal b {
+  font-weight: 500;
+}
+body.tb10-crm main details.panel.more {
+  padding: 0;
+}
+body.tb10-crm main details.panel.more > summary {
+  padding: 18px 24px;
+  color: var(--tb10-primary);
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+body.tb10-crm main details.panel.more[open] {
+  padding: 0 24px 22px;
+}
+body.tb10-crm main details.panel.more[open] > summary {
+  padding-left: 0;
+  padding-right: 0;
+}
+body.tb10-crm main #clientsView .panel {
+  padding: 16px 20px;
+}
+body.tb10-crm main input.search {
+  height: 44px;
+  margin-bottom: 8px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: var(--tb10-surface);
+  border-color: transparent;
+}
+body.tb10-crm main .client-row {
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--tb10-line);
+}
+body.tb10-crm main .client-row:hover {
+  background: none;
+}
+body.tb10-crm main .client-row:hover .client-name {
+  color: var(--tb10-primary);
+}
+body.tb10-crm main .client-name {
+  font-size: 15px;
+  font-weight: 500;
+}
+body.tb10-crm main .client-sub {
+  color: var(--tb10-muted);
+  font-size: 13px;
+}
+
+/* ---------- CRM: отчёты и заявки с сайта ---------- */
+body.tb10-crm main .panel#reports {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+body.tb10-crm main .report-filters {
+  margin-bottom: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+body.tb10-crm main .report-filters h3,
+body.tb10-crm main .report-filters h2 {
+  font-size: 18px;
+  font-weight: 500;
+}
+body.tb10-crm main .report-filters input,
+body.tb10-crm main .inbox-toolbar select {
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--tb10-border);
+  border-radius: 999px;
+}
+body.tb10-crm main .report-filters button {
+  height: 40px;
+  padding: 0 18px;
+}
+body.tb10-crm main .report-metrics .metric,
+body.tb10-crm main .metric {
+  padding: 18px 20px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--tb10-surface);
+}
+body.tb10-crm main .report-metrics .metric small,
+body.tb10-crm main .metric small {
+  color: var(--tb10-muted);
+  font-size: 13px;
+}
+body.tb10-crm main .report-metrics .metric strong,
+body.tb10-crm main .metric strong {
+  font-size: 24px;
+  font-weight: 500;
+}
+body.tb10-crm main .report-section {
+  margin-top: 20px;
+  padding: 24px;
+  border-color: var(--tb10-line);
+  border-radius: 24px;
+  box-shadow: none;
+}
+body.tb10-crm main .report-section h3 {
+  font-size: 18px;
+  font-weight: 500;
+}
+body.tb10-crm main .report-stage > div:first-child,
+body.tb10-crm main .report-line {
+  font-size: 14px;
+}
+body.tb10-crm main .report-bar {
+  height: 8px;
+  background: var(--tb10-line);
+}
+body.tb10-crm main .report-bar i {
+  background: var(--tb10-primary);
+}
+body.tb10-crm main .report-history h3 {
+  font-size: 18px;
+  font-weight: 500;
+}
+
 /* ---------- Планшет: шапка без подписей у колокольчика, компактнее ---------- */
 @media (max-width: 1180px) {
   body.cabinet-expressive #collectionsPanel .tb10-collection-row {
@@ -1528,6 +2373,54 @@ body.cabinet-expressive #editor .tb10-editor-aside .result:empty {
   }
   body.tb10-crm .pagehead h1 {
     font-size: 28px;
+  }
+  body.tb10-crm .pagehead {
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+  }
+  body.tb10-crm main .deal-filters:not(.open) {
+    display: none;
+  }
+  body.tb10-crm main .deal-filters label {
+    flex: 1 1 calc(50% - 5px);
+  }
+  body.tb10-crm main button.filters-toggle {
+    display: inline-flex;
+    align-items: center;
+    margin: 0 0 12px;
+    height: 36px;
+    padding: 0 16px;
+    border: 1px solid var(--tb10-border);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--tb10-primary);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  body.tb10-crm main .kanban {
+    grid-auto-columns: minmax(260px, 82%);
+  }
+  body.tb10-crm main .deal-main > .panel,
+  body.tb10-crm main .deal-side > .panel,
+  body.tb10-crm main .client-main > .panel,
+  body.tb10-crm main .report-section {
+    padding: 18px;
+  }
+  body.tb10-crm main .deal-head2 h1 {
+    font-size: 26px;
+  }
+  body.tb10-crm main .metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  body.tb10-crm main .report-metrics .metric,
+  body.tb10-crm main .metric {
+    padding: 14px;
+  }
+  body.tb10-crm main .report-metrics .metric strong,
+  body.tb10-crm main .metric strong {
+    font-size: 20px;
   }
   body.cabinet-expressive #collectionsPanel > .toolbar h3,
   body.cabinet-expressive #collectionsPanel #archivedPanel > .toolbar h3,
