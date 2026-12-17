@@ -473,8 +473,70 @@
   function syncCount() {
     $("offerCount").textContent = offers.length;
   }
+  // Превью «Так увидит клиент»: клиентская страница во фрейме, которой кабинет присылает подборку
+  // и настройки. Используется в редакторе и в настройках.
+  function createClientPreview(screen, getState) {
+    let frame = null,
+      ready = false,
+      timer = null;
+    const post = () => {
+      if (!frame || !ready) return;
+      const state = getState();
+      if (state) frame.contentWindow.postMessage({ type: "tb-preview", ...state }, location.origin);
+    };
+    const fit = () => {
+      if (!frame) return;
+      const scale = screen.clientWidth / 390;
+      frame.style.transform = "scale(" + scale + ")";
+      frame.style.height = Math.ceil(screen.clientHeight / scale) + "px";
+    };
+    window.addEventListener("message", (event) => {
+      if (!frame || event.source !== frame.contentWindow || event.origin !== location.origin) return;
+      if (event.data?.type === "tb-preview-ready") {
+        ready = true;
+        post();
+      }
+    });
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(screen);
+    return {
+      update() {
+        if (!screen.offsetParent) return;
+        if (!frame) {
+          frame = document.createElement("iframe");
+          frame.title = "Так увидит клиент";
+          frame.tabIndex = -1;
+          frame.setAttribute("aria-hidden", "true");
+          frame.src = "/c/preview?preview=1";
+          screen.appendChild(frame);
+          fit();
+        }
+        clearTimeout(timer);
+        timer = setTimeout(post, 250);
+      }
+    };
+  }
+  const editorPreview = $("editorPreviewScreen")
+    ? createClientPreview($("editorPreviewScreen"), () => ({
+        collection: {
+          id: editingId || "preview",
+          title: $("title").value.trim() || "Моя подборка",
+          template: $("collectionTemplate").value || "modern",
+          offers
+        }
+      }))
+    : { update() {} };
+  if ($("editor")) {
+    $("editor").addEventListener("input", () => editorPreview.update());
+    $("editor").addEventListener("change", () => editorPreview.update());
+    $("editor").addEventListener("click", () => editorPreview.update());
+    new MutationObserver(() => editorPreview.update()).observe($("editor"), {
+      attributes: true,
+      attributeFilter: ["hidden"]
+    });
+  }
   function drawOffers() {
     syncCount();
+    editorPreview.update();
     const box = $("offerCards");
     const expandedDetails = [...box.querySelectorAll("details.more-fields")].map((details) => details.open);
     const openOfferFields = [...box.querySelectorAll("details.tb10-offer-fields")].map((details) => details.open);

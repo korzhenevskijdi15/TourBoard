@@ -1451,6 +1451,36 @@ body.cabinet-expressive #editor .tb10-editor-aside .result:empty {
   display: none;
 }
 
+/* Превью «Так увидит клиент» (редактор и настройки) */
+body.cabinet-expressive .tb10-preview-title {
+  margin: 0 0 14px;
+  color: var(--tb10-muted);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: center;
+}
+body.cabinet-expressive .tb10-preview-phone {
+  padding: 8px;
+  border-radius: 34px;
+  background: #202124;
+}
+body.cabinet-expressive .tb10-preview-screen {
+  position: relative;
+  height: min(540px, calc(100vh - 340px));
+  min-height: 320px;
+  overflow: hidden;
+  border-radius: 26px;
+  background: #fff;
+}
+body.cabinet-expressive .tb10-preview-screen iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 390px;
+  border: 0;
+  transform-origin: 0 0;
+}
+
 /* ---------- CRM: «Сегодня» ---------- */
 body.tb10-crm .tb10-eyebrow {
   margin: 0 0 6px;
@@ -2617,6 +2647,9 @@ body.cabinet-expressive main .organization-user-count {
   body.cabinet-expressive #editor .tb10-editor-grid {
     grid-template-columns: minmax(0, 1fr) 280px;
     gap: 20px;
+  }
+  body.cabinet-expressive #editorPreview {
+    display: none;
   }
   html body header.tb10-header {
     gap: 14px;
