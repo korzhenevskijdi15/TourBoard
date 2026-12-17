@@ -280,3 +280,79 @@ body.social-template-page .social-template-card textarea {
     padding: 18px;
   }
 }
+
+/* ---------- Вход, восстановление и создание пароля ---------- */
+body.system-page.tb10-auth {
+  --sys-primary: #4b2fb5;
+  --sys-primary-hover: #38218f;
+  --sys-text: #1f1f1f;
+  --sys-muted: #5f6368;
+  --sys-outline: #e8eaed;
+  background: #fff;
+  color: #1f1f1f;
+}
+body.system-page.tb10-auth .auth-wrap {
+  width: min(100% - 32px, 440px);
+}
+body.system-page.tb10-auth .auth-brand {
+  gap: 10px;
+  margin-bottom: 24px;
+}
+body.system-page.tb10-auth .auth-brand .brand-logo {
+  width: 150px;
+}
+body.system-page.tb10-auth .auth-small {
+  color: #5f6368;
+  font-size: 14px;
+}
+body.system-page.tb10-auth .auth-card {
+  padding: 36px 40px;
+  border: 1px solid #dadce0;
+  border-radius: 28px;
+  background: #fff;
+  box-shadow: none;
+}
+body.system-page.tb10-auth .auth-card h1 {
+  margin-bottom: 8px;
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+body.system-page.tb10-auth .auth-card > p,
+body.system-page.tb10-auth .auth-card form > p {
+  color: #5f6368;
+  font-size: 14px;
+}
+body.system-page.tb10-auth .auth-card label {
+  margin: 16px 0;
+  color: #5f6368;
+  font-size: 13px;
+  font-weight: 500;
+}
+body.system-page.tb10-auth .auth-card input {
+  border-color: #dadce0;
+}
+body.system-page.tb10-auth .auth-card input:focus {
+  border-color: #4b2fb5;
+  box-shadow: 0 0 0 3px rgba(75, 47, 181, 0.12);
+}
+body.system-page.tb10-auth .auth-card button {
+  margin-top: 12px;
+  background: #4b2fb5;
+  font-size: 15px;
+  font-weight: 500;
+  box-shadow: none;
+}
+body.system-page.tb10-auth .auth-card button:hover {
+  background: #38218f;
+  box-shadow: none;
+}
+body.system-page.tb10-auth a {
+  font-weight: 500;
+}
+@media (max-width: 520px) {
+  body.system-page.tb10-auth .auth-card {
+    padding: 24px 20px;
+    border: 0;
+  }
+}

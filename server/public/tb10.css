@@ -2418,6 +2418,85 @@ body.cabinet-expressive #tariffPanel > .organization-tariff-switcher {
   background: #fff;
 }
 
+/* ---------- Разделы создателя платформы ---------- */
+body.cabinet-expressive
+  main
+  > .panel:is(
+    #organizationsPanel,
+    #tariffsPanel,
+    #creatorOrdersPanel,
+    #creatorOrderDetailPanel,
+    #creatorEventsPanel,
+    #parserReportsPanel,
+    #databaseControlPanel,
+    #notificationReviewPanel,
+    #userCreationPanel
+  ) {
+  padding: 28px;
+  border: 1px solid var(--tb10-line);
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: none;
+}
+body.cabinet-expressive main > .panel > .toolbar {
+  margin-bottom: 20px;
+}
+body.cabinet-expressive main > .panel > .toolbar h3 {
+  margin: 0 0 4px;
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+body.cabinet-expressive main > .panel > .toolbar .settings-hint,
+body.cabinet-expressive main > .panel .settings-hint {
+  color: var(--tb10-muted);
+}
+body.cabinet-expressive main .result:empty {
+  display: none;
+}
+body.cabinet-expressive main :is(.organization-row, .tariff-row, .creator-order-row, .creator-event-row) {
+  padding: 18px 20px;
+  border: 1px solid var(--tb10-line);
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: none;
+}
+body.cabinet-expressive main :is(.organization-row, .tariff-row, .creator-order-row, .creator-event-row) h4 {
+  font-size: 17px;
+  font-weight: 500;
+}
+body.cabinet-expressive
+  main
+  :is(.organization-details, .organization-create, .creator-event-details, .creator-order-details) {
+  margin-top: 8px;
+  border: 0;
+  border-top: 1px solid var(--tb10-line);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+body.cabinet-expressive
+  main
+  :is(.organization-details, .organization-create, .creator-event-details, .creator-order-details)
+  > summary {
+  padding: 12px 0 4px;
+  color: var(--tb10-primary);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+body.cabinet-expressive main .organization-danger-details > summary {
+  color: var(--tb10-red);
+}
+body.cabinet-expressive main .organization-user-count {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--tb10-tonal);
+  color: var(--tb10-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
 /* ---------- Планшет: шапка без подписей у колокольчика, компактнее ---------- */
 @media (max-width: 1180px) {
   body.cabinet-expressive #collectionsPanel .tb10-collection-row {
