@@ -645,11 +645,13 @@ function matches(q, values) {
   );
 }
 function renderSaveResults() {
-  const q = saveSearch.value.trim().toLowerCase();
-  const foundClients = clients.filter((c) => matches(q, [c.name, c.phone, c.email])).slice(0, q ? 6 : 4);
+  // Без поиска — по 2 последних клиента и подборки, с поиском — до 4 совпадений.
+  const q = saveSearch.value.trim().toLowerCase(),
+    limit = q ? 4 : 2;
+  const foundClients = clients.filter((c) => matches(q, [c.name, c.phone, c.email])).slice(0, limit);
   const foundCollections = collections
     .filter((c) => matches(q, [c.title, c.client?.name, c.client?.phone, c.client?.email]))
-    .slice(0, q ? 6 : 3);
+    .slice(0, limit);
   if (choice && !(choice.kind === "client" ? foundClients : foundCollections).some((x) => x.id === choice.id))
     choice = null;
   const sel = (kind, id) => String(!!choice && choice.kind === kind && choice.id === id);
@@ -721,7 +723,20 @@ async function openClientModal() {
       throw Error(clientsData.error || "Не удалось загрузить клиентов. Войдите в личный кабинет.");
     clients = Array.isArray(clientsData) ? clientsData : [];
     const collectionsData = collectionsResponse.ok ? await collectionsResponse.json().catch(() => []) : [];
-    collections = (Array.isArray(collectionsData) ? collectionsData : []).filter((c) => !c.archivedAt);
+    collections = (Array.isArray(collectionsData) ? collectionsData : [])
+      .filter((c) => !c.archivedAt)
+      .sort((a, b) => String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || "")));
+    // «Последние» клиенты: сначала те, с чьими подборками работали недавно, затем недавно созданные.
+    const lastUsed = new Map();
+    for (const c of collections) {
+      const id = c.clientId || c.client?.id;
+      if (id && !lastUsed.has(id)) lastUsed.set(id, c.updatedAt || c.createdAt || "");
+    }
+    const recency = (c) => String(lastUsed.get(c.id) || c.createdAt || "");
+    clients = clients
+      .map((c, i) => ({ c, i }))
+      .sort((a, b) => recency(b.c).localeCompare(recency(a.c)) || a.i - b.i)
+      .map((x) => x.c);
     const { savedCollection, offers = [] } = await chrome.storage.local.get({ savedCollection: null, offers: [] });
     choice =
       savedCollection?.clientId && clients.some((c) => c.id === savedCollection.clientId)
