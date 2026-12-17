@@ -78,6 +78,48 @@ module.exports = [
     ]
   },
   {
+    name: "anextour agent: выдача поиска в кабинете agent.anextour.ru",
+    url: "https://agent.anextour.ru/search/tour?ADULT=2&CHECKIN_BEG=20270513&CHECKIN_END=20270520&CHILD=1&CURRENCY=1&NIGHTMAX=7&NIGHTMIN=7&STATEINC=3&AGES=5&TOWNFROM=moskva",
+    fixture: "anextour-agent-search.html",
+    buttons: 3,
+    offers: [
+      {
+        button: 0,
+        expect: {
+          source: "Anex Tour",
+          hotel: "Ares City Hotel 3*",
+          location: "Кемер Центр, Турция",
+          adults: "2",
+          children: "1",
+          childAges: ["5 лет"],
+          date: "13.05.2027",
+          endDate: "20.05.2027",
+          nights: "7",
+          room: "Standard Room",
+          meal: "AI",
+          tariff: "ANEX Light",
+          price: "106 706",
+          currency: "RUB",
+          departureCity: "Москва",
+          flightIncluded: "yes",
+          image: ""
+        }
+      },
+      { button: 1, expect: { date: "14.05.2027", endDate: "21.05.2027", price: "106 706" } },
+      {
+        button: 2,
+        expect: {
+          hotel: "Rixos Tersane Istanbul 5*",
+          location: "Istanbul, Турция",
+          room: "One Bedroom Duplex Terrace Suite With Sea View - Complimentary Butler Service",
+          meal: "Free breakfast",
+          tariff: "",
+          price: "2 826 059"
+        }
+      }
+    ]
+  },
+  {
     name: "coral: страница отеля, номера с перелётом",
     url: "https://www.coral.ru/hotels/turkey/rixos-sungate/",
     fixture: "coral-hotel.html",

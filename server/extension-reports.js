@@ -16,6 +16,7 @@ const SITES = new Set([
   "pro.tourvisor.ru",
   "ostrovok.ru",
   "anextour.ru",
+  "agent.anextour.ru",
   "tuionline.ru",
   "coral.ru",
   "pegast.ru"
