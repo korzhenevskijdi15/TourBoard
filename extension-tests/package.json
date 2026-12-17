@@ -3,7 +3,8 @@
   "private": true,
   "description": "Расширение TourBoard для Chrome: автотесты парсеров и окна расширения",
   "scripts": {
-    "test": "node run-parsers.js && node run-popup.js"
+    "test": "node run-parsers.js && node run-popup.js && npm run test:new",
+    "test:new": "EXTENSION_DIR=extension-new node run-parsers.js && node run-popup-new.js"
   },
   "devDependencies": {
     "playwright": "^1.49.1"

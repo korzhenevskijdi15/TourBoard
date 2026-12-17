@@ -11,6 +11,8 @@
 //              нажатие с expect: null — ожидаемый сбой)
 //   reports  — какие отчёты о сбоях парсер должен отправить (по умолчанию — никаких)
 //   before   — необязательная функция (page) => {...}, выполняется после подключения скриптов
+//   after    — необязательная функция (page) => [ошибки], выполняется в конце случая
+//   only     — папка расширения, для которой этот случай: "extension" или "extension-new"
 module.exports = [
   {
     name: "ostrovok: страница отеля, два тарифа",
@@ -605,6 +607,40 @@ module.exports = [
       }),
     buttons: 3,
     offers: [{ button: 0, expect: { adults: "2", children: "2", childAges: ["4 года", "7 лет"] } }]
+  },
+  {
+    name: "новый дизайн: уведомление на сайте и повторное нажатие убирает тур",
+    only: "extension-new",
+    url: "https://ostrovok.ru/hotel/russia/sochi/mid123/morskaya_zvezda/?dates=20.06.2027-27.06.2027&guests=2and5",
+    fixture: "ostrovok-hotel.html",
+    buttons: 2,
+    offers: [{ button: 0, expect: { hotel: "Отель Морская Звезда" } }],
+    after: async (page) => {
+      const errors = [];
+      const toastText = () =>
+        page.evaluate(
+          () => document.querySelector(".tsp-toast-host")?.shadowRoot.querySelector(".x")?.textContent || ""
+        );
+      const offersCount = () => page.evaluate(() => (window.__tbStorage.offers || []).length);
+      if ((await toastText()) !== "Отель Морская Звезда добавлен · в подборке 1 тур")
+        errors.push("после добавления нет уведомления, текст: " + JSON.stringify(await toastText()));
+      // Второе нажатие на «✓ В подборке» убирает тур, «Вернуть» возвращает его.
+      await page.locator(".tsp-add-button").nth(0).click();
+      await page
+        .waitForFunction(() => (window.__tbStorage.offers || []).length === 0, null, { timeout: 2000 })
+        .catch(() => {});
+      if ((await offersCount()) !== 0) errors.push("повторное нажатие не убрало тур");
+      if (!/убран из подборки/.test(await toastText())) errors.push("нет уведомления об удалении");
+      await page.evaluate(() => document.querySelector(".tsp-toast-host").shadowRoot.querySelector("button").click());
+      await page
+        .waitForFunction(() => (window.__tbStorage.offers || []).length === 1, null, { timeout: 2000 })
+        .catch(() => {});
+      if ((await offersCount()) !== 1) errors.push("«Вернуть» не вернуло тур");
+      await page.waitForTimeout(400);
+      const label = await page.locator(".tsp-add-button").nth(0).textContent();
+      if (label !== "✓ В подборке") errors.push("после «Вернуть» на кнопке «" + label + "»");
+      return errors;
+    }
   },
   {
     name: "pegast: сбой парсера — отчёт об ошибке",
