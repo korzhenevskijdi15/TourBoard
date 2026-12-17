@@ -530,7 +530,15 @@
       }
     });
     TourBoard.track(add, () => agentOfferData(button).fingerprint);
-    button.insertAdjacentElement("beforebegin", add);
+    // Рядом с ценой места нет: кнопка выдавливает цену за край карточки. Ставим её
+    // в верхнюю строку карточки (СПО, рейтинг, отзывы), справа, где строка пустая.
+    const body = button.parentElement?.parentElement;
+    const header = body?.previousElementSibling;
+    if (header) {
+      header.appendChild(add);
+    } else {
+      button.insertAdjacentElement("beforebegin", add);
+    }
   }
   function scanAgent() {
     for (const button of document.querySelectorAll("li button")) {

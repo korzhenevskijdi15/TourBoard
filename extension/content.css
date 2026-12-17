@@ -67,6 +67,14 @@
   box-sizing: border-box !important;
 }
 
+/* Anex Tour, кабинет агента: кнопка в верхней строке карточки, слева от значков «копировать» и «меню». */
+.tsp-anextour-button.tsp-anextour-agent-button {
+  align-self: center !important;
+  min-width: 0 !important;
+  margin: 0 72px 8px auto !important;
+  padding: 4px 12px !important;
+}
+
 /* TUI Online: keep the collection action to the left of the price with a clear gap. */
 .tsp-tuionline-button {
   flex: 0 0 auto !important;
