@@ -294,6 +294,8 @@ async function shootSite({ playwright, baseUrl, outDir, collections, creatorLogi
             }
           }
           if (account.role === "admin") {
+            await visit("/edit/" + collections[0].id, "editor");
+            await visit("/cabinet#new", "editor-new");
             await visit("/analytics/" + collections[0].id, "analytics");
             await visit("/social-templates", "social-templates");
           }

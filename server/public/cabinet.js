@@ -420,12 +420,47 @@
     select.replaceChildren(...options);
     select.value = selected;
     select.disabled = available.length === 0 && !keepUnavailable;
+    renderTemplateCards();
+  }
+  // Шаблоны карточками: выбор пишется в прежний select, который и читает сохранение подборки.
+  function renderTemplateCards() {
+    const select = $("collectionTemplate"),
+      box = $("templateCards");
+    if (!select || !box) return;
+    box.replaceChildren(
+      ...[...select.options]
+        .filter((option) => option.value)
+        .map((option) => {
+          const card = document.createElement("button");
+          card.type = "button";
+          card.className = "tb10-template-card tb10-template-" + option.value;
+          card.setAttribute("role", "radio");
+          card.setAttribute("aria-checked", String(option.value === select.value));
+          card.disabled = option.disabled || select.disabled;
+          card.dataset.template = option.value;
+          const thumb = document.createElement("span");
+          thumb.className = "tb10-template-thumb";
+          thumb.setAttribute("aria-hidden", "true");
+          thumb.append(document.createElement("i"), document.createElement("i"), document.createElement("i"));
+          const name = document.createElement("span");
+          name.className = "tb10-template-name";
+          name.textContent = option.textContent;
+          card.append(thumb, name);
+          card.addEventListener("click", () => {
+            if (card.disabled) return;
+            select.value = option.value;
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+            renderTemplateCards();
+          });
+          return card;
+        })
+    );
   }
   function setResult(msg, link) {
     const el = $("result");
     el.textContent = "";
     el.className = "result";
-    el.append(document.createTextNode(msg + " "));
+    if (msg) el.append(document.createTextNode(msg + " "));
     if (link) {
       const a = document.createElement("a");
       a.href = link;
@@ -441,6 +476,7 @@
     syncCount();
     const box = $("offerCards");
     const expandedDetails = [...box.querySelectorAll("details.more-fields")].map((details) => details.open);
+    const openOfferFields = [...box.querySelectorAll("details.tb10-offer-fields")].map((details) => details.open);
     if (!offers.length) {
       box.innerHTML =
         '<div class="empty">Пока нет предложений. Добавьте новое или откройте сохранённую подборку.</div>';
@@ -452,7 +488,7 @@
  <div class="offer-card-head"><div><span class="offer-number">Предложение ${i + 1}</span><h4>${esc(o.hotel || "Отель не указан")}</h4></div><div class="offer-card-actions"><button class="secondary" data-up="${i}" ${i === 0 ? "disabled" : ""} title="Выше">↑</button><button class="secondary" data-down="${i}" ${i === offers.length - 1 ? "disabled" : ""} title="Ниже">↓</button><button class="danger" data-remove="${i}">Удалить</button></div></div>
  <div class="offer-preview">${o.customImage || o.image ? `<img src="${esc(o.customImage || o.image)}" alt="Фото отеля" onerror="this.style.display='none';this.nextElementSibling.style.display='block'"><div class="image-fallback" style="display:none">Не удалось загрузить изображение</div>` : '<div class="image-fallback">Фото отеля не добавлено</div>'}
  <div class="preview-info"><strong>${esc(o.hotel || "Отель")}</strong><span>${esc(o.date || "Дата не указана")} · ${esc(o.nights || "—")} ночей · ${esc(o.adults || "—")} взрослых</span><b>${offerPriceMarkup(o)}</b></div></div>
- <div class="field-grid">${fields.map(([key, label]) => `<label>${label}${key === "discountPercent" ? `<input type="number" min="0" max="100" step="1" data-field="${key}" data-i="${i}" value="${esc(o[key] ?? "0")}" placeholder="0">` : key === "flightIncluded" ? `<select data-field="${key}" data-i="${i}"><option value="" ${!o[key] ? "selected" : ""}>Не указано</option><option value="yes" ${o[key] === "yes" ? "selected" : ""}>С перелётом</option><option value="no" ${o[key] === "no" ? "selected" : ""}>Без перелёта</option></select>` : key === "description" || key === "comment" ? `<textarea rows="3" data-field="${key}" data-i="${i}" placeholder="${label}">${esc(o[key] || "")}</textarea>` : `<input ${key === "customImage" || key === "descriptionLink" ? 'type="url"' : ""} data-field="${key}" data-i="${i}" value="${esc(o[key] || "")}" placeholder="${key === "customImage" ? "https://example.com/hotel.jpg" : key === "descriptionLink" ? "https://example.com/hotel-description" : label}">`}</label>`).join("")}</div>
+ <details class="tb10-offer-fields"${o.hotel ? "" : " open"}><summary>Изменить данные тура</summary><div class="field-grid">${fields.map(([key, label]) => `<label>${label}${key === "discountPercent" ? `<input type="number" min="0" max="100" step="1" data-field="${key}" data-i="${i}" value="${esc(o[key] ?? "0")}" placeholder="0">` : key === "flightIncluded" ? `<select data-field="${key}" data-i="${i}"><option value="" ${!o[key] ? "selected" : ""}>Не указано</option><option value="yes" ${o[key] === "yes" ? "selected" : ""}>С перелётом</option><option value="no" ${o[key] === "no" ? "selected" : ""}>Без перелёта</option></select>` : key === "description" || key === "comment" ? `<textarea rows="3" data-field="${key}" data-i="${i}" placeholder="${label}">${esc(o[key] || "")}</textarea>` : `<input ${key === "customImage" || key === "descriptionLink" ? 'type="url"' : ""} data-field="${key}" data-i="${i}" value="${esc(o[key] || "")}" placeholder="${key === "customImage" ? "https://example.com/hotel.jpg" : key === "descriptionLink" ? "https://example.com/hotel-description" : label}">`}</label>`).join("")}</div>
  <details class="more-fields"><summary>Данные поездки и дополнительные условия</summary><div class="field-grid">${[
    ["date", "Дата заезда"],
    ["nights", "Ночей"],
@@ -466,11 +502,14 @@
        ? `<label>${l}<input type="number" min="0" max="8" step="1" data-field="children" data-i="${i}" value="${Math.min(8, Math.max(0, Number(o.children) || 0))}" placeholder="${l}"></label>${Array.from({ length: Math.min(8, Math.max(0, Number(o.children) || 0)) }, (_, ageIndex) => `<label>Возраст ${ageIndex + 1} ребенка<input type="text" data-child-age="${ageIndex}" data-i="${i}" value="${esc(Array.isArray(o.childAges) ? o.childAges[ageIndex] || "" : "")}" placeholder="Например, 7 лет"></label>`).join("")}`
        : `<label>${l}<input data-field="${k}" data-i="${i}" value="${esc(o[k] || "")}" placeholder="${l}"></label>`
    )
-   .join("")}</div></details></article>`
+   .join("")}</div></details></details></article>`
       )
       .join("");
     box.querySelectorAll("details.more-fields").forEach((details, index) => {
       details.open = expandedDetails[index] ?? false;
+    });
+    box.querySelectorAll("details.tb10-offer-fields").forEach((details, index) => {
+      if (openOfferFields[index]) details.open = true;
     });
     box.querySelectorAll("[data-field]").forEach((el) =>
       el.addEventListener("change", () => {
@@ -577,6 +616,17 @@
   }
   let collectionsPage = 1;
   const COLLECTIONS_PER_PAGE = 10;
+  const TB10_ICONS = {
+    open: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>',
+    stats: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>',
+    trash:
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>'
+  };
+  function offerWord(n) {
+    const a = Math.abs(n) % 100,
+      b = a % 10;
+    return a > 10 && a < 20 ? "туров" : b > 1 && b < 5 ? "тура" : b === 1 ? "тур" : "туров";
+  }
   function renderCollections() {
     const box = $("collections"),
       from = $("collectionDateFrom").value,
@@ -613,13 +663,22 @@
     const pageCount = Math.ceil(list.length / COLLECTIONS_PER_PAGE);
     collectionsPage = Math.max(1, Math.min(collectionsPage, pageCount));
     const pageItems = list.slice((collectionsPage - 1) * COLLECTIONS_PER_PAGE, collectionsPage * COLLECTIONS_PER_PAGE);
-    box.innerHTML = pageItems
-      .map((c) => {
-        const client = c.client || {},
-          contact = [client.name, client.phone, client.email].filter(Boolean).map(esc).join(", ");
-        return `<div class="collection-row"><div class="collection-row-main"><div class="collection-row-heading"><h4>${esc(c.title)}</h4></div><div class="meta">${c.offerCount} предложений · ${new Date(c.updatedAt || c.createdAt).toLocaleString("ru-RU")}</div><div class="meta">ID: ${esc(c.id)}</div><div class="meta collection-client-line">${contact ? `<span class="collection-client">Клиент: ${contact}</span>` : '<span class="collection-client">Клиент не выбран</span>'}</div></div><div class="collection-actions-wrap"><div class="collection-manager">Менеджер: ${esc(c.managerName || "Администратор")}</div><div class="collection-actions"><button class="secondary" data-link="${esc(c.id)}">Открыть подборку</button><button class="secondary" data-stats="${esc(c.id)}">Статистика</button><button data-edit="${esc(c.id)}">Редактировать</button><button class="danger" data-delete="${esc(c.id)}">Удалить</button></div></div></div>`;
-      })
-      .join("");
+    box.innerHTML =
+      '<div class="tb10-list-head" aria-hidden="true"><span>Подборка и клиент</span><span>Туры</span><span>Изменена</span><span>Менеджер</span><span></span></div>' +
+      pageItems
+        .map((c) => {
+          const client = c.client || {},
+            contact = [client.name, client.phone, client.email].filter(Boolean).map(esc).join(", ");
+          const updated = new Date(c.updatedAt || c.createdAt).toLocaleString("ru-RU", {
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit"
+          });
+          return `<div class="collection-row tb10-collection-row"><div class="collection-row-main"><div class="collection-row-heading"><h4><button type="button" class="tb10-row-title" data-edit="${esc(c.id)}">${esc(c.title)}</button></h4></div><div class="meta collection-client-line">${contact ? `<span class="collection-client">${contact}</span>` : '<span class="collection-client">Клиент не выбран</span>'}</div></div><div class="tb10-cell tb10-cell-offers"><span>${c.offerCount} ${offerWord(c.offerCount)}</span><small>ID: ${esc(c.id)}</small></div><div class="tb10-cell tb10-cell-date"><span>${updated}</span></div><div class="tb10-cell tb10-cell-manager collection-manager">${esc(c.managerName || "Администратор")}</div><div class="collection-actions-wrap"><div class="collection-actions"><button class="secondary tb10-icon-btn" data-link="${esc(c.id)}" title="Открыть подборку" aria-label="Открыть подборку">${TB10_ICONS.open}</button><button class="secondary tb10-icon-btn" data-stats="${esc(c.id)}" title="Статистика" aria-label="Статистика">${TB10_ICONS.stats}</button><button class="tb10-edit-btn" data-edit="${esc(c.id)}">Редактировать</button><button class="danger tb10-icon-btn" data-delete="${esc(c.id)}" title="Удалить" aria-label="Удалить">${TB10_ICONS.trash}</button></div></div></div>`;
+        })
+        .join("");
     if (pagination) {
       if (pageCount <= 1) {
         pagination.hidden = true;
@@ -691,7 +750,7 @@
         const client = c.client || {},
           contact = [client.name, client.phone, client.email].filter(Boolean).map(esc).join(", ");
         const archivedAt = c.archivedAt ? new Date(c.archivedAt).toLocaleDateString("ru-RU") : "—";
-        return `<div class="collection-row"><div class="collection-row-main"><div class="collection-row-heading"><h4>${esc(c.title)}</h4></div><div class="meta">${c.offerCount} предложений · Архивирована: ${archivedAt}</div><div class="meta">ID: ${esc(c.id)}</div><div class="meta">Клиент: ${contact || "не выбран"}</div></div><div class="collection-actions-wrap"><div class="collection-actions"><button class="secondary" data-archive-open="${esc(c.id)}">Открыть</button><button data-restore="${esc(c.id)}">Восстановить</button></div></div></div>`;
+        return `<div class="collection-row tb10-collection-row tb10-archived-row"><div class="collection-row-main"><div class="collection-row-heading"><h4>${esc(c.title)}</h4></div><div class="meta collection-client-line">${contact || "Клиент не выбран"}</div></div><div class="tb10-cell tb10-cell-offers"><span>${c.offerCount} ${offerWord(c.offerCount)}</span><small>ID: ${esc(c.id)}</small></div><div class="tb10-cell tb10-cell-date"><span>В архиве с ${archivedAt}</span></div><div class="collection-actions-wrap"><div class="collection-actions"><button class="secondary" data-archive-open="${esc(c.id)}">Открыть</button><button data-restore="${esc(c.id)}">Восстановить</button></div></div></div>`;
       })
       .join("");
     box
@@ -859,6 +918,8 @@
   $("addOffer").onclick = () => {
     offers.push(blankOffer());
     drawOffers();
+    const added = document.querySelector(".offer-edit-card:last-child .tb10-offer-fields");
+    if (added) added.open = true;
     document.querySelector(".offer-edit-card:last-child")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   const editRoute = location.pathname.match(/^\/edit\/([^/]+)\/?$/);
@@ -932,7 +993,18 @@
     const id = decodeURIComponent(editRoute[1]);
     $("editor").hidden = false;
     document.querySelector(".hero").hidden = true;
-    $("cabinetTabs").hidden = true;
+    // The header menu stays; its tabs open the cabinet itself instead of panels on this page.
+    document.addEventListener(
+      "click",
+      (e) => {
+        const tab = e.target.closest && e.target.closest(".cabinet-tab[data-tab]");
+        if (!tab) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        location.href = "/cabinet#" + tab.dataset.tab;
+      },
+      true
+    );
     $("managerSettings").hidden = true;
     $("collectionsPanel").hidden = true;
     $("backToCabinet").hidden = false;
