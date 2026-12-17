@@ -40,7 +40,7 @@ async function loadOrganizationBrand() {
         ? brand.user?.displayName || brand.user?.name || brand.user?.username || "Менеджер"
         : "";
     if (cabinetButton) {
-      cabinetButton.textContent = isAuthenticated ? "Кабинет ↗" : "Войти";
+      cabinetButton.textContent = isAuthenticated ? "Кабинет" : "Войти";
       cabinetButton.title = isAuthenticated ? "Открыть веб-кабинет" : "Войти в TourBoard";
     }
     applyLogo(brand.logo ? new URL(brand.logo, API_BASE).href : API_BASE + "/logo/tourboard-logo.png");

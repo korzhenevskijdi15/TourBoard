@@ -109,7 +109,7 @@ const OFFERS = [
 ];
 
 async function openPopup(browser) {
-  const page = await browser.newPage({ viewport: { width: 720, height: 420 } });
+  const page = await browser.newPage({ viewport: { width: 720, height: 492 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(stubs, { offers: OFFERS, collections: COLLECTIONS });
