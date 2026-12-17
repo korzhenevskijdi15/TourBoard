@@ -5144,3 +5144,350 @@ body:has(.fx) {
     border-radius: 24px;
   }
 }
+
+/* ===== Инструкция (server/public/site.js → start): в стиле главной ===== */
+.gd-hero {
+  padding-top: clamp(32px, 4vw, 56px);
+}
+.gd-title {
+  margin: 20px 0 0;
+  max-width: 880px;
+  font-size: clamp(34px, 4.4vw, 52px);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  font-weight: 500;
+}
+.gd-title span {
+  color: var(--lp-primary);
+}
+.gd-lead {
+  margin: 18px 0 0;
+  max-width: 760px;
+  font-size: 18px;
+  line-height: 1.6;
+  color: var(--lp-muted);
+}
+.gd-layout {
+  padding: 48px 0 clamp(56px, 7vw, 96px);
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 64px;
+  align-items: start;
+}
+.gd-nav {
+  position: sticky;
+  top: 96px;
+}
+.gd-toc-toggle {
+  display: none;
+}
+.gd-nav-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0 12px 12px;
+}
+.gd-nav-head strong {
+  font-size: 16px;
+  font-weight: 500;
+}
+.gd-nav-head small,
+.gd-help p {
+  font-size: 13px;
+  color: var(--lp-muted);
+}
+.gd-links {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gd-link {
+  appearance: none;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 10px 12px;
+  border-radius: 14px;
+  color: var(--lp-ink);
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 500;
+}
+.gd-link > span:last-child {
+  padding-top: 4px;
+}
+.gd-link:hover {
+  background: var(--lp-surface);
+}
+.gd-link.active {
+  background: var(--lp-tonal);
+  color: var(--lp-primary);
+}
+.gd-num {
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1px solid var(--lp-line);
+  background: #fff;
+  color: var(--lp-muted);
+  font-size: 13px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.gd-link.active .gd-num {
+  background: var(--lp-primary);
+  border-color: var(--lp-primary);
+  color: #fff;
+}
+.gd-help {
+  margin-top: 20px;
+  padding: 18px;
+  border-radius: 20px;
+  background: var(--lp-surface);
+}
+.gd-help strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+}
+.gd-help p {
+  margin: 6px 0 0;
+  line-height: 1.5;
+}
+.gd-article {
+  min-width: 0;
+}
+.gd-article .lp-eyebrow {
+  margin: 0;
+}
+.gd .gd-article h2 {
+  margin-top: 12px;
+  font-size: clamp(28px, 3vw, 40px);
+}
+.gd-intro {
+  margin: 18px 0 0;
+  font-size: 18px;
+  line-height: 1.65;
+  color: var(--lp-muted);
+}
+.gd-step {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 28px;
+}
+.gd-step .gd-num {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  background: var(--lp-tonal);
+  color: var(--lp-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+.gd-step p {
+  margin: 4px 0 0;
+  font-size: 17px;
+  line-height: 1.65;
+  color: #3c4043;
+}
+.gd-bullets {
+  margin: 14px 0 0 46px;
+  padding: 0 0 0 18px;
+  font-size: 16px;
+  line-height: 1.7;
+  color: #3c4043;
+}
+.gd-bullets li::marker {
+  color: var(--lp-primary);
+}
+.gd-figure {
+  margin: 24px 0 0;
+}
+.gd-figure a {
+  display: block;
+  border-radius: 18px;
+  border: 1px solid var(--lp-line);
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(32, 33, 36, 0.08);
+}
+.gd-figure-bar {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  background: var(--lp-surface);
+  border-bottom: 1px solid var(--lp-line);
+}
+.gd-figure-bar i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--lp-border);
+}
+.gd-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.gd-figure figcaption {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--lp-muted);
+}
+.gd-intro a,
+.gd-step a,
+.gd-help a {
+  color: var(--lp-primary);
+  font-weight: 500;
+}
+.gd-pager {
+  margin-top: 48px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.gd-pager button {
+  appearance: none;
+  font: inherit;
+  cursor: pointer;
+  padding: 18px 22px;
+  border-radius: 20px;
+  border: 1px solid var(--lp-line);
+  background: #fff;
+  color: var(--lp-ink);
+  text-align: left;
+}
+.gd-pager button:hover {
+  background: var(--lp-surface);
+}
+.gd-pager small {
+  display: block;
+  font-size: 13px;
+  color: var(--lp-muted);
+}
+.gd-pager strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.gd-pager .gd-next {
+  background: var(--lp-primary);
+  border-color: var(--lp-primary);
+  color: #fff;
+  text-align: right;
+}
+.gd-pager .gd-next:hover {
+  background: var(--lp-primary-hover);
+}
+.gd-pager .gd-next small {
+  color: #d9d0f5;
+}
+
+@media (max-width: 1000px) {
+  .gd-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    padding-top: 24px;
+  }
+  .gd-nav {
+    position: relative;
+    top: auto;
+  }
+  .gd-toc-toggle {
+    appearance: none;
+    font: inherit;
+    cursor: pointer;
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: 16px;
+    border: 1px solid var(--lp-line);
+    background: #fff;
+    color: var(--lp-ink);
+    text-align: left;
+  }
+  .gd-toc-toggle small {
+    display: block;
+    font-size: 12px;
+    color: var(--lp-muted);
+  }
+  .gd-toc-toggle strong {
+    display: block;
+    font-size: 15px;
+    font-weight: 500;
+  }
+  .gd-toc-arrow {
+    color: var(--lp-primary);
+    font-size: 18px;
+    transition: transform 0.2s;
+  }
+  .gd-nav.is-open .gd-toc-arrow {
+    transform: rotate(180deg);
+  }
+  .gd-nav-head,
+  .gd-links,
+  .gd-help {
+    display: none;
+  }
+  .gd-nav.is-open .gd-links {
+    display: flex;
+    margin-top: 8px;
+    padding: 8px;
+    border-radius: 16px;
+    border: 1px solid var(--lp-line);
+    background: #fff;
+  }
+}
+@media (max-width: 760px) {
+  .gd-lead,
+  .gd-intro {
+    font-size: 16px;
+  }
+  .gd-step {
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 12px;
+    margin-top: 22px;
+  }
+  .gd-step .gd-num {
+    width: 28px;
+    height: 28px;
+    font-size: 13px;
+  }
+  .gd-step p {
+    font-size: 15px;
+  }
+  .gd-bullets {
+    margin-left: 40px;
+    font-size: 15px;
+  }
+  .gd-figure a {
+    border-radius: 14px;
+  }
+  .gd-pager {
+    gap: 10px;
+  }
+  .gd-pager button {
+    padding: 12px 14px;
+    border-radius: 16px;
+  }
+  .gd-pager strong {
+    font-size: 13px;
+  }
+}
