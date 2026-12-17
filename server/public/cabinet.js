@@ -1159,6 +1159,7 @@
   let managerPhotoData = "";
   function showManagerPhoto(data) {
     managerPhotoData = data || "";
+    window.dispatchEvent(new Event("tb10-settings-preview"));
     const preview = $("managerPhotoPreview"),
       img = $("managerPhotoPreviewImg"),
       remove = $("removeManagerPhoto");
@@ -1226,6 +1227,8 @@
         s = await r.json();
       if (!r.ok) throw Error(s.error || "Не удалось загрузить настройки");
       settingKeys.forEach((k) => ($(settingIds[k]).value = s[k] || ""));
+      $("settingsForm").dataset.loaded = "1";
+      window.dispatchEvent(new Event("tb10-settings-preview"));
       const welcomeField = $("managerWelcomeText").closest(".welcome-text-field");
       if (welcomeField) {
         const hideWelcomeField = currentUser.role === "manager" && !s.allowManagerWelcomeText;
@@ -1394,6 +1397,91 @@
     welcomeText: "orgWelcomeText",
     timeZone: "orgTimeZone"
   };
+  // Превью «Так увидит клиент» в настройках профиля и организации: пример подборки с несохранёнными
+  // значениями из форм. Значения складываются по тем же правилам, что и на сервере (publicSettings).
+  const SETTINGS_PREVIEW_COLLECTION = {
+    id: "preview",
+    title: "Пример подборки",
+    template: "modern",
+    offers: [
+      {
+        hotel: "Пример отеля 5*",
+        location: "Турция, Кемер",
+        date: "05.05.2027",
+        nights: 7,
+        adults: 2,
+        meal: "Всё включено",
+        price: "150 000",
+        currency: "RUB",
+        image: "/images/examples-podbor/crimea/planeta.webp"
+      }
+    ]
+  };
+  let settingsPreviewParts = null,
+    settingsPreviewLoading = null;
+  function settingsPreviewValues() {
+    if (!settingsPreviewParts) return null;
+    const role = settingsPreviewParts.role,
+      organization = { ...settingsPreviewParts.organization },
+      personal = { ...settingsPreviewParts.personal };
+    if (role === "admin" && $("orgSettingsForm")?.dataset.loaded === "1") {
+      Object.keys(organization).forEach((k) => {
+        if (orgIds[k] && $(orgIds[k])) organization[k] = $(orgIds[k]).value.trim();
+      });
+      organization.allowManagerSocials = $("allowManagerSocials").checked;
+      organization.allowManagerWelcomeText = $("allowManagerWelcomeText").checked;
+    }
+    if ($("settingsForm")?.dataset.loaded === "1") {
+      Object.keys(personal).forEach((k) => {
+        if (settingIds[k] && $(settingIds[k])) personal[k] = $(settingIds[k]).value.trim();
+      });
+      personal.managerPhoto = managerPhotoData;
+    }
+    if (role === "manager" && !organization.allowManagerSocials)
+      ["telegram", "whatsapp", "max", "vk"].forEach((k) => (personal[k] = ""));
+    if (role === "manager" && !organization.allowManagerWelcomeText) personal.welcomeText = "";
+    const result = { ...organization, ...personal };
+    result.welcomeText = String(personal.welcomeText || "").trim() || String(organization.welcomeText || "").trim();
+    ["phone", "email", "telegram", "whatsapp", "max", "vk"].forEach(
+      (k) => (result[k] = String(personal[k] || "").trim() || String(organization[k] || "").trim())
+    );
+    return result;
+  }
+  const settingsPreview = $("settingsPreviewScreen")
+    ? createClientPreview($("settingsPreviewScreen"), () => {
+        const settings = settingsPreviewValues();
+        return settings ? { collection: SETTINGS_PREVIEW_COLLECTION, settings } : null;
+      })
+    : { update() {} };
+  function syncSettingsPreview() {
+    const box = $("settingsPreview");
+    if (!box) return;
+    const visible =
+      ["admin", "manager"].includes(currentUser?.role) &&
+      (!$("managerSettings").hidden || !$("organizationSettings").hidden);
+    box.hidden = !visible;
+    document.body.classList.toggle("tb10-has-settings-preview", visible);
+    if (!visible) return;
+    if (!settingsPreviewLoading)
+      settingsPreviewLoading = fetch("/api/preview/settings")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          settingsPreviewParts = d?.previewParts || null;
+          settingsPreview.update();
+        })
+        .catch(() => {});
+    settingsPreview.update();
+  }
+  ["managerSettings", "organizationSettings"].forEach((id) => {
+    if ($(id))
+      new MutationObserver(syncSettingsPreview).observe($(id), { attributes: true, attributeFilter: ["hidden"] });
+  });
+  window.addEventListener("tb10-settings-preview", () => settingsPreview.update());
+  ["settingsForm", "orgSettingsForm"].forEach((id) => {
+    if (!$(id)) return;
+    $(id).addEventListener("input", () => settingsPreview.update());
+    $(id).addEventListener("change", () => settingsPreview.update());
+  });
   function renderOrganizationUserUsage(usage = {}) {
     const box = $("orgUserUsage");
     if (!box) return;
@@ -1418,6 +1506,8 @@
       $("allowManagerSocials").checked = !!s.allowManagerSocials;
       $("emailCollectionBcc").checked = !!s.emailCollectionBcc;
       $("allowManagerWelcomeText").checked = !!s.allowManagerWelcomeText;
+      $("orgSettingsForm").dataset.loaded = "1";
+      window.dispatchEvent(new Event("tb10-settings-preview"));
       renderOrganizationUserUsage(s.userUsage);
     } catch (e) {
       $("orgResult").textContent = "Не удалось загрузить: " + e.message;

@@ -2473,6 +2473,35 @@ body.cabinet-expressive main:has(> .manager-settings:not([hidden]), > #tariffPan
   position: sticky;
   top: 92px;
 }
+/* Превью «Так увидит клиент» справа в профиле и настройках организации */
+body.cabinet-expressive.tb10-has-settings-preview
+  main:has(> .manager-settings:not([hidden]), > #tariffPanel:not([hidden])) {
+  grid-template-columns: 200px minmax(0, 1fr) 320px;
+  column-gap: 32px;
+}
+body.cabinet-expressive main > .tb10-settings-preview {
+  display: none;
+}
+body.cabinet-expressive.tb10-has-settings-preview main > #settingsPreview:not([hidden]) {
+  display: block;
+  grid-column: 3;
+  grid-row: 2 / span 30;
+  position: sticky;
+  top: 92px;
+  padding: 24px;
+  border-radius: 28px;
+  background: var(--tb10-surface);
+}
+body.cabinet-expressive .tb10-settings-preview .tb10-preview-screen {
+  height: min(520px, calc(100vh - 260px));
+}
+body.cabinet-expressive .tb10-preview-note {
+  margin: 12px 0 0;
+  color: var(--tb10-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+}
 /* Если у роли один раздел, меню не нужно (класс ставит tb10-shell.js) */
 body.cabinet-expressive.tb10-settings-single main > .tb10-settings-nav {
   display: none !important;
@@ -2759,8 +2788,13 @@ body.cabinet-expressive main .organization-user-count {
     grid-template-columns: minmax(0, 1fr) 280px;
     gap: 20px;
   }
-  body.cabinet-expressive #editorPreview {
+  body.cabinet-expressive #editorPreview,
+  body.cabinet-expressive.tb10-has-settings-preview main > #settingsPreview:not([hidden]) {
     display: none;
+  }
+  body.cabinet-expressive.tb10-has-settings-preview
+    main:has(> .manager-settings:not([hidden]), > #tariffPanel:not([hidden])) {
+    grid-template-columns: 220px minmax(0, 1fr);
   }
   html body header.tb10-header {
     gap: 14px;
