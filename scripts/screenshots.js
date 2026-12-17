@@ -119,6 +119,60 @@ const OFFERS = [
   }
 ];
 
+// CRM data for the "Сегодня", deals, client and reports screens: deals on several stages and tasks.
+async function seedCrm(admin, expectStatus, clients) {
+  for (const [name, phone, email] of [
+    ["Мария Белова", "+7 900 777-88-99", "maria@example.com"],
+    ["Семья Орловых", "+7 900 222-33-44", ""]
+  ]) {
+    const created = await expectStatus(admin, "POST", "/api/clients", [200, 201], { name, phone, email });
+    clients.push(created.json.client || created.json);
+  }
+  const deals = [
+    [0, "Турция, Белек", "2027-06-12", "2027-06-22", 48500000, ["collection_sent", "discussion"]],
+    [1, "Египет, Шарм-эль-Шейх", "2027-03-05", "2027-03-12", 36200000, ["collection_sent"]],
+    [2, "ОАЭ, Дубай", "2027-01-10", "2027-01-17", 25000000, []],
+    [3, "Мальдивы", "2027-02-20", "2027-03-01", 125000000, []]
+  ];
+  const created = [];
+  for (const [clientIndex, destination, dateFrom, dateTo, budget, stages] of deals) {
+    let deal = (
+      await expectStatus(admin, "POST", "/api/crm/deals", 201, {
+        clientId: clients[clientIndex].id,
+        destination,
+        dateFrom,
+        dateTo,
+        adults: 2,
+        budget
+      })
+    ).json;
+    for (const stage of stages) {
+      const moved = await expectStatus(admin, "POST", "/api/crm/deals/" + deal.id + "/stage", 200, {
+        stage,
+        channel: "email",
+        version: deal.version
+      });
+      deal = moved.json.deal || moved.json;
+    }
+    created.push({ deal, client: clients[clientIndex] });
+  }
+  const tasks = [
+    [0, "call", "Позвонить: обсудить подборку", "2026-12-15T12:00:00Z"],
+    [1, "other", "Напомнить о доплате", "2026-12-15T15:00:00Z"],
+    [2, "other", "Отправить документы перед вылетом", "2026-12-15T16:00:00Z"],
+    [3, "call", "Перезвонить после подборки", "2026-12-14T10:00:00Z"]
+  ];
+  for (const [index, type, text, dueAt] of tasks) {
+    await expectStatus(admin, "POST", "/api/crm/tasks", [200, 201], {
+      dealId: created[index].deal.id,
+      clientId: created[index].client.id,
+      type,
+      text,
+      dueAt
+    });
+  }
+}
+
 // Fills a fresh database through the API: tariffs, an organization with a manager, clients,
 // a collection for every template, and orders.
 async function seed(baseUrl, server) {
@@ -183,6 +237,7 @@ async function seed(baseUrl, server) {
     });
     collections.push({ template, id: (created.json.collection || created.json).id });
   }
+  await seedCrm(admin, expectStatus, clients);
   const guest = session(baseUrl);
   for (const [email, months] of [
     ["buyer.one@example.com", 1],
@@ -292,6 +347,17 @@ async function shootSite({ playwright, baseUrl, outDir, collections, creatorLogi
               await page.$eval(`[data-view="${view}"]`, (button) => button.click());
               await shoot("crm-" + view);
             }
+            // An open deal (the one with a collection sent and talks going on) and a client card.
+            await page.goto(baseUrl + "/crm#deals", { waitUntil: "load" });
+            await page.waitForSelector(".kanban-col[data-stage='discussion'] .deal-card, .kanban-col .deal-card");
+            await page.click(".kanban-col .deal-card >> nth=-1");
+            await page.waitForSelector("#detailView:not([hidden]) #dealDetail > *");
+            await shoot("crm-deal");
+            await page.goto(baseUrl + "/crm#clients", { waitUntil: "load" });
+            await page.waitForSelector("#clientsList [data-client]");
+            await page.click("#clientsList [data-client] >> nth=0");
+            await page.waitForTimeout(400);
+            await shoot("crm-client");
           }
           if (account.role === "admin") {
             await visit("/edit/" + collections[0].id, "editor");
