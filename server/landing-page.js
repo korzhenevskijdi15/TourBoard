@@ -150,10 +150,15 @@ function hero() {
     '<p class="lp-mobile-note">Подборки собираются в браузере на компьютере. Оставьте почту сейчас, а ссылку откроете на рабочем месте.</p>' +
     consent +
     "</div>" +
-    '<div class="lp-hero-visual" aria-label="Пример подборки для клиента"><div class="lp-hero-bg" aria-hidden="true"></div><div class="lp-hero-sun" aria-hidden="true"></div>' +
-    '<div class="lp-hero-card"><img src="/images/getting-started/premium.webp" alt="Подборка туров для клиента: страница отеля" width="680" height="600" fetchpriority="high"><span class="lp-hero-book">Забронировать</span></div>' +
-    '<div class="lp-toast lp-toast-light"><strong>Клиент открыл подборку 3 раза</strong>CRM: позвонить, пока клиент выбирает</div>' +
-    '<div class="lp-toast lp-toast-dark"><strong>Нажал «Забронировать»</strong><span>Сделка создана, задача: перезвонить в течение часа</span></div>' +
+    '<div class="lp-flow" aria-label="Как работает TourBoard: от тура до сделки">' +
+    '<div class="lp-flow-step"><p class="lp-flow-label"><span class="lp-flow-num">1</span>На сайте туроператора</p>' +
+    '<div class="lp-flow-card lp-flow-tour"><span class="lp-flow-thumb" aria-hidden="true"></span><span class="lp-flow-text"><strong>Azure Bay Resort 5*</strong><span>Белек · 10 ночей · 412&nbsp;000&nbsp;₽</span></span><span class="lp-flow-added">✓ В подборке</span></div></div>' +
+    '<div class="lp-flow-line" aria-hidden="true"></div>' +
+    '<div class="lp-flow-step"><p class="lp-flow-label"><span class="lp-flow-num">2</span>Клиент получил ссылку</p>' +
+    '<div class="lp-flow-card"><div class="lp-flow-row"><strong>Турция с ребёнком, июнь</strong><span class="lp-flow-badge lp-flow-badge-green">Открыта 3 раза</span></div><span class="lp-flow-sub">3 отеля · клиент выбрал Azure Bay</span></div></div>' +
+    '<div class="lp-flow-line" aria-hidden="true"></div>' +
+    '<div class="lp-flow-step"><p class="lp-flow-label"><span class="lp-flow-num">3</span>Сделка в CRM</p>' +
+    '<div class="lp-flow-card lp-flow-deal"><div class="lp-flow-row"><strong>Новая сделка · Анна К.</strong><span class="lp-flow-badge lp-flow-badge-amber">Хочет забронировать</span></div><span class="lp-flow-sub">Задача: перезвонить в течение часа</span></div></div>' +
     "</div></div></section>"
   );
 }

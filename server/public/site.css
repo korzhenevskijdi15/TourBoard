@@ -3475,12 +3475,12 @@ body {
   background: var(--lp-soft);
   box-shadow: 0 0 0 100vmax var(--lp-soft);
   clip-path: inset(0 -100vmax);
-  padding: 64px 0 80px;
+  padding: 56px 0 64px;
 }
 .lp-hero-inner {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-  gap: 56px;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 48px;
   align-items: center;
 }
 .lp-pill {
@@ -3506,7 +3506,7 @@ body {
 }
 .lp-lead {
   margin: 20px 0 0;
-  max-width: 540px;
+  max-width: 640px;
   font-size: 19px;
   line-height: 1.6;
   color: var(--lp-muted);
@@ -3614,86 +3614,125 @@ body {
 .lp-consent a {
   font-weight: 500;
 }
-.lp-hero-visual {
-  position: relative;
-  min-height: 520px;
+/* Первый экран: путь от тура до сделки */
+.lp-flow {
+  display: flex;
+  flex-direction: column;
 }
-.lp-hero-bg {
-  position: absolute;
-  inset: 40px 0 0 30px;
-  border-radius: 40px;
-  background: var(--lp-pale);
+.lp-flow-label {
+  margin: 0 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--lp-primary);
 }
-.lp-hero-sun {
-  position: absolute;
-  right: 10px;
-  top: 0;
-  width: 200px;
-  height: 200px;
-  border-radius: 50%;
-  background: var(--lp-peach);
-}
-.lp-hero-card {
-  position: absolute;
-  left: 60px;
-  top: 60px;
-  width: min(340px, calc(100% - 80px));
-  background: #fff;
-  border-radius: 24px;
-  padding: 12px;
-  box-shadow: 0 18px 48px rgba(20, 65, 125, 0.14);
-}
-.lp-hero-card img {
-  width: 100%;
-  height: 300px;
-  object-fit: cover;
-  object-position: top;
-  border-radius: 16px;
-  display: block;
-}
-.lp-hero-book {
-  margin-top: 12px;
-  height: 48px;
-  border-radius: 14px;
+.lp-flow-num {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 8px;
   background: var(--lp-primary);
   color: #fff;
-  font-weight: 700;
-  display: flex;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
 }
-.lp-toast {
-  position: absolute;
-  border-radius: 18px;
-  padding: 14px 16px;
-  font-size: 14px;
-  line-height: 1.45;
-  box-shadow: 0 18px 48px rgba(20, 65, 125, 0.16);
-}
-.lp-toast strong {
-  display: block;
-  font-size: 15px;
-}
-.lp-toast-light {
-  right: 0;
-  top: 16px;
-  width: 260px;
+.lp-flow-card {
   background: #fff;
   border: 1px solid var(--lp-line);
+  border-radius: 20px;
+  padding: 14px 16px;
+  box-shadow: 0 18px 48px rgba(20, 65, 125, 0.1);
+}
+.lp-flow-tour {
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lp-flow-thumb {
+  width: 72px;
+  height: 56px;
+  flex: none;
+  border-radius: 12px;
+  background: #cfe3f7;
+}
+.lp-flow-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
   color: var(--lp-muted);
 }
-.lp-toast-light strong {
+.lp-flow-text strong {
+  display: block;
+  font-size: 15px;
   color: var(--lp-ink);
 }
-.lp-toast-dark {
-  left: 0;
-  bottom: -16px;
-  width: 250px;
-  background: var(--lp-ink);
+.lp-flow-added {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: #18a34a;
   color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
 }
-.lp-toast-dark span {
+.lp-flow-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+}
+.lp-flow-sub {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--lp-muted);
+}
+.lp-flow-badge {
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+.lp-flow-badge-green {
+  color: #1d7a45;
+  background: #e6f6ec;
+}
+.lp-flow-badge-amber {
+  color: var(--lp-ink);
+  background: #f5a524;
+}
+.lp-flow-deal {
+  background: var(--lp-ink);
+  border-color: var(--lp-ink);
+  color: #fff;
+  box-shadow: 0 18px 48px rgba(20, 65, 125, 0.2);
+}
+.lp-flow-deal .lp-flow-row {
+  font-size: 16px;
+}
+.lp-flow-deal .lp-flow-sub {
+  font-size: 14px;
   color: #c9d3e3;
+}
+.lp-flow-line {
+  margin: 6px 0 6px 12px;
+  width: 2px;
+  height: 22px;
+  background: repeating-linear-gradient(#b9a8f0 0 4px, transparent 4px 8px);
 }
 
 /* Было / С TourBoard */
@@ -4257,10 +4296,9 @@ body {
   .lp-hero-inner {
     gap: 40px;
   }
-  .lp-hero-visual {
+  .lp-flow {
     max-width: 520px;
     width: 100%;
-    margin-inline: auto;
   }
   .lp-faq-section,
   .lp-final {
@@ -4304,50 +4342,9 @@ body {
   .lp-email-form .lp-button {
     width: 100%;
   }
-  .lp-hero-visual {
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-    padding: 24px 16px 20px;
-  }
-  .lp-hero-bg {
-    inset: 0;
-    border-radius: 28px;
-  }
-  .lp-hero-sun {
-    width: 120px;
-    height: 120px;
-    top: -20px;
-    right: -10px;
-  }
-  .lp-hero-card,
-  .lp-toast {
-    position: relative;
-    inset: auto;
-    transform: none;
-  }
-  .lp-hero-card {
-    order: 1;
-    width: min(300px, 100%);
-  }
-  .lp-hero-card img {
-    height: 230px;
-  }
-  .lp-toast {
-    width: min(300px, 100%);
-    font-size: 13px;
-    padding: 10px 12px;
-  }
-  .lp-toast strong {
-    font-size: 14px;
-  }
-  .lp-toast-light {
-    order: 0;
-  }
-  .lp-toast-dark {
-    order: 2;
+  .lp-flow-row {
+    flex-wrap: wrap;
+    row-gap: 6px;
   }
   .lp-segmented {
     width: 100%;
@@ -4443,10 +4440,12 @@ body {
     font-size: 11px;
     letter-spacing: 0.06em;
   }
-  .lp-toast-light {
-    width: 190px;
+  .lp-flow-thumb {
+    width: 52px;
+    height: 44px;
   }
-  .lp-toast-dark {
-    width: 200px;
+  .lp-flow-added {
+    padding: 0 10px;
+    font-size: 12px;
   }
 }
