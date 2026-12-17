@@ -789,6 +789,7 @@ body.cabinet-expressive #collectionsPanel .tb10-row-title {
   color: var(--tb10-ink);
   font: inherit;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 body.cabinet-expressive #collectionsPanel .tb10-row-title:hover {
