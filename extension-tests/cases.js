@@ -586,6 +586,27 @@ module.exports = [
     ]
   },
   {
+    name: "pegast agency: двое детей — возраст каждого",
+    url: "https://agency.pegast.ru/PackageSearch?search=test",
+    fixture: "pegast-agency-search.html",
+    // На сайте при двух детях подпись меняется на «Возраста детей» и появляется второе поле возраста.
+    before: (page) =>
+      page.evaluate(() => {
+        const items = [...document.querySelectorAll(".single-select__selected-item")];
+        const children = document.querySelector(".package-search-accommodation__children");
+        items.find(
+          (el) => el.closest(".package-search-accommodation__control") && el.textContent.trim() === "1"
+        ).textContent = "2";
+        children.closest(".package-search-accommodation__control").querySelector(".control-header span").textContent =
+          "Возраста детей";
+        const second = children.firstElementChild.cloneNode(true);
+        second.querySelector(".single-select__selected-item").textContent = "7";
+        children.appendChild(second);
+      }),
+    buttons: 3,
+    offers: [{ button: 0, expect: { adults: "2", children: "2", childAges: ["4 года", "7 лет"] } }]
+  },
+  {
     name: "pegast: сбой парсера — отчёт об ошибке",
     url: "https://pegast.ru/search/tours?from=kazan",
     fixture: "pegast-broken.html",
