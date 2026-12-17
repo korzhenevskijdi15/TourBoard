@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TourBoard",
-  "version": "0.20.2",
+  "version": "0.20.3",
   "description": "Собирайте туристические предложения и создавайте клиентские подборки в TourBoard.",
   "permissions": [
     "storage"
@@ -69,7 +69,8 @@
     {
       "matches": [
         "https://anextour.ru/*",
-        "https://www.anextour.ru/*"
+        "https://www.anextour.ru/*",
+        "https://agent.anextour.ru/*"
       ],
       "js": [
         "shared.js",
