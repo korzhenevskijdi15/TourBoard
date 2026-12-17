@@ -2188,6 +2188,235 @@ body.tb10-crm main .report-history h3 {
   font-weight: 500;
 }
 
+/* ---------- Настройки: меню разделов слева, раздел справа ---------- */
+body.cabinet-expressive .tb10-settings-title,
+body.cabinet-expressive .tb10-settings-nav {
+  display: none;
+}
+body.cabinet-expressive main:has(> .manager-settings:not([hidden]), > #tariffPanel:not([hidden])) {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  column-gap: 40px;
+  row-gap: 0;
+  align-items: start;
+}
+body.cabinet-expressive main:has(> .manager-settings:not([hidden]), > #tariffPanel:not([hidden])) > * {
+  grid-column: 2;
+  min-width: 0;
+}
+body.cabinet-expressive
+  main:has(> .manager-settings:not([hidden]), > #tariffPanel:not([hidden]))
+  > .tb10-settings-title {
+  display: block;
+  grid-column: 1 / -1;
+  margin: 0 0 24px;
+  font-size: 36px;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+body.cabinet-expressive main:has(> .manager-settings:not([hidden]), > #tariffPanel:not([hidden])) > .tb10-settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  grid-column: 1;
+  grid-row: 2 / span 30;
+  position: sticky;
+  top: 92px;
+}
+/* Если у роли один раздел, меню не нужно (класс ставит tb10-shell.js) */
+body.cabinet-expressive.tb10-settings-single main > .tb10-settings-nav {
+  display: none !important;
+}
+body.cabinet-expressive.tb10-settings-single main > .manager-settings:not([hidden]),
+body.cabinet-expressive.tb10-settings-single main > #tariffPanel:not([hidden]) {
+  grid-column: 1 / -1;
+}
+body.cabinet-expressive main > .tb10-settings-nav > button {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--tb10-ink);
+  font-size: 14px;
+  font-weight: 400;
+  text-align: left;
+  box-shadow: none;
+}
+body.cabinet-expressive main > .tb10-settings-nav > button:hover {
+  background: var(--tb10-surface);
+}
+body.cabinet-expressive main > .tb10-settings-nav > button.active {
+  background: var(--tb10-tonal);
+  color: var(--tb10-primary);
+  font-weight: 500;
+}
+body.cabinet-expressive main > .manager-settings {
+  margin: 0 0 20px;
+  padding: 28px;
+  border: 1px solid var(--tb10-line);
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: none;
+}
+body.cabinet-expressive .manager-settings details.admin-personal-settings {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+body.cabinet-expressive .manager-settings details.admin-personal-settings[open] > summary {
+  display: none;
+}
+body.cabinet-expressive .manager-settings .toolbar {
+  margin: 0 0 20px;
+  padding: 0;
+}
+body.cabinet-expressive .manager-settings .toolbar h3,
+body.cabinet-expressive #tariffPanel .toolbar h3 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+body.cabinet-expressive .manager-settings .settings-hint,
+body.cabinet-expressive #tariffPanel .settings-hint {
+  color: var(--tb10-muted);
+  font-size: 14px;
+}
+body.cabinet-expressive .manager-settings .field-grid label,
+body.cabinet-expressive #tariffPanel .field-grid label {
+  color: var(--tb10-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+body.cabinet-expressive .manager-settings .actions,
+body.cabinet-expressive #tariffPanel .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+body.cabinet-expressive .manager-settings .actions button,
+body.cabinet-expressive #tariffPanel .actions button {
+  height: 44px;
+  min-height: 0;
+  padding: 0 22px;
+  font-size: 14px;
+}
+body.cabinet-expressive .manager-settings .result:empty,
+body.cabinet-expressive #tariffPanel .result:empty {
+  display: none;
+}
+body.cabinet-expressive .manager-settings .collection-list {
+  margin-top: 20px;
+}
+
+/* ---------- Мой тариф ---------- */
+body.cabinet-expressive main > #tariffPanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr);
+  grid-template-rows: auto auto 1fr auto;
+  gap: 20px;
+  align-items: start;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+body.cabinet-expressive #tariffPanel > * {
+  grid-column: 1;
+  min-width: 0;
+  margin: 0;
+}
+body.cabinet-expressive #tariffPanel > .tb10-page-title {
+  grid-column: 1 / -1;
+  margin: 0 0 4px;
+  font-size: 28px;
+  font-weight: 500;
+}
+body.cabinet-expressive #tariffPanel > #organizationSubscriptionInfo {
+  padding: 24px 28px;
+  border: 0;
+  border-radius: 28px;
+  background: var(--tb10-tonal);
+  color: var(--tb10-ink);
+  font-size: 16px;
+  line-height: 1.5;
+}
+body.cabinet-expressive #tariffPanel > #organizationSubscriptionInfo strong {
+  color: var(--tb10-primary);
+  font-weight: 500;
+}
+body.cabinet-expressive #tariffPanel > .organization-user-usage {
+  padding: 20px 24px;
+  border: 1px solid var(--tb10-line);
+  border-radius: 20px;
+  background: #fff;
+}
+body.cabinet-expressive #tariffPanel .organization-user-usage-heading strong {
+  color: var(--tb10-ink);
+  font-weight: 500;
+}
+body.cabinet-expressive #tariffPanel .organization-user-usage-heading b {
+  font-weight: 500;
+}
+body.cabinet-expressive #tariffPanel .organization-user-usage-track {
+  height: 6px;
+  background: var(--tb10-line);
+}
+body.cabinet-expressive #tariffPanel .organization-user-usage-track span {
+  background: var(--tb10-primary);
+}
+body.cabinet-expressive #tariffPanel .organization-user-usage.is-limit .organization-user-usage-track span {
+  background: var(--tb10-red);
+}
+body.cabinet-expressive #tariffPanel > .organization-auto-renewal {
+  grid-column: 2;
+  grid-row: 2 / span 2;
+  padding: 24px;
+  border: 1px solid var(--tb10-line);
+  border-radius: 24px;
+  background: #fff;
+}
+body.cabinet-expressive #tariffPanel .organization-auto-renewal .field-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+body.cabinet-expressive #tariffPanel .organization-auto-renewal .field-grid > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--tb10-line);
+}
+body.cabinet-expressive #tariffPanel .organization-auto-renewal .field-grid > div strong {
+  font-weight: 500;
+}
+body.cabinet-expressive #tariffPanel .checkbox-setting {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-top: 12px;
+  color: var(--tb10-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+body.cabinet-expressive #tariffPanel > .organization-tariff-switcher {
+  grid-column: 1 / -1;
+  padding: 24px;
+  border: 1px solid var(--tb10-line);
+  border-radius: 24px;
+  background: #fff;
+}
+
 /* ---------- Планшет: шапка без подписей у колокольчика, компактнее ---------- */
 @media (max-width: 1180px) {
   body.cabinet-expressive #collectionsPanel .tb10-collection-row {
@@ -2409,6 +2638,42 @@ body.tb10-crm main .report-history h3 {
   }
   body.tb10-crm main .deal-head2 h1 {
     font-size: 26px;
+  }
+  body.cabinet-expressive main:has(> .manager-settings:not([hidden]), > #tariffPanel:not([hidden])) {
+    display: block;
+  }
+  body.cabinet-expressive
+    main:has(> .manager-settings:not([hidden]), > #tariffPanel:not([hidden]))
+    > .tb10-settings-title {
+    font-size: 28px;
+    margin-bottom: 12px;
+  }
+  body.cabinet-expressive
+    main:has(> .manager-settings:not([hidden]), > #tariffPanel:not([hidden]))
+    > .tb10-settings-nav {
+    position: static;
+    flex-direction: row;
+    gap: 6px;
+    margin: 0 -16px 16px;
+    padding: 0 16px 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  body.cabinet-expressive main > .tb10-settings-nav > button {
+    flex: none;
+    height: 36px;
+    padding: 0 14px;
+    border: 1px solid var(--tb10-border);
+  }
+  body.cabinet-expressive main > .tb10-settings-nav > button.active {
+    border-color: transparent;
+  }
+  body.cabinet-expressive main > .manager-settings {
+    padding: 18px;
+  }
+  body.cabinet-expressive main > #tariffPanel {
+    display: flex;
+    flex-direction: column;
   }
   body.tb10-crm main .metric-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

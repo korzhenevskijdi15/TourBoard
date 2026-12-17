@@ -57,6 +57,32 @@
     if (event.key === "Escape") closeAll();
   });
 
+  // Меню разделов настроек повторяет пункты меню под аватаром: те же права и тот же активный пункт.
+  function syncSettingsNav() {
+    var shown = 0;
+    document.querySelectorAll(".tb10-settings-nav [data-tb10-proxy]").forEach(function (proxy) {
+      var target = document.getElementById(proxy.dataset.tb10Proxy);
+      proxy.hidden = !isShown(target);
+      if (!proxy.hidden) shown++;
+      var active = !!target && target.classList.contains("active");
+      proxy.classList.toggle("active", active);
+      if (active) proxy.setAttribute("aria-current", "page");
+      else proxy.removeAttribute("aria-current");
+    });
+    document.body.classList.toggle("tb10-settings-single", shown < 2);
+  }
+  function watchSettingsNav() {
+    var proxies = document.querySelectorAll(".tb10-settings-nav [data-tb10-proxy]");
+    if (!proxies.length) return;
+    syncSettingsNav();
+    if (!window.MutationObserver) return;
+    var observer = new MutationObserver(syncSettingsNav);
+    proxies.forEach(function (proxy) {
+      var target = document.getElementById(proxy.dataset.tb10Proxy);
+      if (target) observer.observe(target, { attributes: true, attributeFilter: ["class", "hidden", "style"] });
+    });
+  }
+
   // Буква на аватаре берётся из имени, которое скрипты страницы пишут в бейдж пользователя.
   function updateAvatar() {
     var nameEl = document.querySelector("#currentUserBadge strong, #userName");
@@ -72,6 +98,10 @@
     if (badge && window.MutationObserver)
       new MutationObserver(updateAvatar).observe(badge, { childList: true, subtree: true, characterData: true });
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watchBadge);
-  else watchBadge();
+  function start() {
+    watchBadge();
+    watchSettingsNav();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
 })();

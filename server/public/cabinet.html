@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="/style.css?v=0.14.3" />
     <link rel="stylesheet" href="/expressive-cabinet.css?v=1.0.6" />
     <link rel="stylesheet" href="/vps-monitor.css?v=1.0.1" />
-    <link rel="stylesheet" href="/tb10.css?v=1.2.0" />
+    <link rel="stylesheet" href="/tb10.css?v=1.3.0" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -170,7 +170,7 @@
           ><button type="button" class="cabinet-tab" data-tab="managersPanel" id="managersTab" hidden>Менеджеры</button
           ><button type="button" class="cabinet-tab" data-tab="tariffPanel" id="adminTariffTab" hidden>Мой тариф</button
           ><button type="button" class="cabinet-tab" data-tab="settingsPanel" id="adminSettingsTab" hidden>
-            Настройки
+            Настройки CRM
           </button>
           <button type="button" id="logoutButton" class="secondary tb10-logout">Выйти</button>
         </div>
@@ -190,10 +190,19 @@
         hidden
         aria-live="polite"
       ></section>
+      <h1 class="tb10-settings-title">Настройки</h1>
+      <nav class="tb10-settings-nav" aria-label="Разделы настроек">
+        <button type="button" class="quiet" data-tb10-proxy="managerSettingsTab">Профиль</button
+        ><button type="button" class="quiet" data-tb10-proxy="organizationTab">Организация</button
+        ><button type="button" class="quiet" data-tb10-proxy="managersTab">Менеджеры</button
+        ><button type="button" class="quiet" data-tb10-proxy="adminSettingsTab">Настройки CRM</button
+        ><button type="button" class="quiet" data-tb10-proxy="adminTariffTab">Мой тариф</button>
+      </nav>
       <section class="hero">
         <p>Создавайте подборки, редактируйте предложения и проверяйте клиентскую страницу перед отправкой.</p>
       </section>
       <section class="panel" id="tariffPanel" hidden>
+        <h2 class="tb10-page-title">Мой тариф</h2>
         <section
           class="subscription-access-notice"
           id="organizationSubscriptionInfo"
@@ -1188,7 +1197,7 @@
       </section>
       <p class="note">TourBoard · защищённый кабинет с ролями.</p>
     </main>
-    <script src="/cabinet.js?v=0.16.14"></script>
-    <script src="/tb10-shell.js?v=1.1.0"></script>
+    <script src="/cabinet.js?v=0.16.15"></script>
+    <script src="/tb10-shell.js?v=1.2.0"></script>
   </body>
 </html>
