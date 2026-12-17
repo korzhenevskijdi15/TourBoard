@@ -574,15 +574,13 @@ body.cabinet-expressive main button:not(.secondary):not(.danger):not(.quiet):not
 body.tb10-crm main button.primary:hover {
   background: var(--tb10-primary-hover);
 }
-body.cabinet-expressive main .secondary,
-body.tb10-crm main button.ghost {
+body.cabinet-expressive main .secondary {
   background: #fff;
   border: 1px solid var(--tb10-border);
   color: var(--tb10-primary);
   box-shadow: none;
 }
-body.cabinet-expressive main .secondary:hover,
-body.tb10-crm main button.ghost:hover {
+body.cabinet-expressive main .secondary:hover {
   background: var(--tb10-tonal);
 }
 body.cabinet-expressive main .danger {
