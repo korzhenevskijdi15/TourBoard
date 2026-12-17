@@ -195,66 +195,85 @@ function examples() {
   const xs = [
     [
       "Отдых с лечением в Крыму",
-      "Пример подборки для туристов, которые рассматривают отдых с оздоровлением.",
+      "Подборка для тех, кто рассматривает отдых с оздоровлением.",
       "https://tourboard.online/c/4646d7b8bbc3",
-      "https://content.btpanel.ru/storage/uploads/2020/04/16/5e9882f16fd59--13.webp",
-      "Универсальный"
+      "/images/examples-podbor/crimea/zolotoy-bereg.webp",
+      "Универсальный",
+      "Крым"
     ],
     [
       "Семейный отдых в Турции",
-      "Пример представления вариантов семейного отдыха в одной подборке.",
+      "Подборка предложений для семейного путешествия.",
       "https://tourboard.online/c/51d789376e90",
-      "https://static.tourvisor.ru/hotel_pics/verybig/4/orange-county-resort-90493500.jpg",
-      "Современный"
+      "/images/examples-podbor/turkey/orange-county.webp",
+      "Современный",
+      "Турция"
     ],
     [
       "Премиум-отдых на Сейшельских островах",
-      "Пример подборки для клиента, который выбирает премиальный отдых.",
+      "Подборка для клиентов, выбирающих премиальный отдых.",
       "https://tourboard.online/c/b70a69e4a919",
-      "https://static.tourvisor.ru/hotel_pics/verybig/28/raffles-praslin-seychelles-2114303.jpg",
-      "Премиум"
+      "/images/examples-podbor/seychelles/raffles-praslin.webp",
+      "Премиум",
+      "Сейшелы"
     ],
     [
       "Навстречу океану: Мальдивы",
       "Романтическое путешествие для двоих среди тропических островов и бирюзового океана.",
       "https://tourboard.online/c/763df570292d",
-      "https://static.tourvisor.ru/hotel_pics/verybig/8/77413-76133800.jpg",
-      "Морской бриз"
+      "/images/examples-podbor/Maldives/nova.webp",
+      "Морской бриз",
+      "Мальдивы"
     ],
     [
       "Деловая поездка в Москву",
       "Подборка вариантов размещения для комфортной деловой поездки.",
       "https://tourboard.online/c/e1ae83d8d28a",
-      "https://uploads2.stells.info/mEoS7udZh5yByFN95ANJSMwRZac=/952x600/jpg/0/37/0377941a14bf0ce81fd2df44ed9041d5.jpg",
-      "Строгий"
+      "/images/examples-podbor/moskov/kamergerskiy.webp",
+      "Строгий",
+      "Москва"
     ],
     [
       "Франция в деталях: очарование Иль-де-Франс",
       "Подборка для знакомства с атмосферой и достопримечательностями региона Иль-де-Франс.",
       "https://tourboard.online/c/82da065b25dc",
-      "https://tourboard.online/images/examples-podbor/france/regence.webp",
-      "Журнал"
+      "/images/examples-podbor/france/regence.webp",
+      "Журнал",
+      "Франция"
     ]
   ];
+  const templates = new Set(xs.map((x) => x[4])).size;
   return (
-    '<section class="page-hero"><div class="eyebrow">Галерея TourBoard</div><h1>Примеры подборок туров</h1><p>Посмотрите, как выглядят готовые подборки в TourBoard: фотографии, цены и детали поездки на одной странице. Так вы можете показать варианты отдыха и отправить их туристам в один клик.</p></section><section class="example-grid">' +
+    '<div class="lp ex"><section class="ex-hero"><div class="ex-hero-copy"><p class="lp-pill">Галерея TourBoard</p><h1 class="ex-title">Примеры <span class="lp-accent">подборок туров</span></h1><p class="ex-lead">Посмотрите, как выглядят готовые подборки в TourBoard: фотографии, цены и детали поездки на одной странице. Так вы можете показать варианты отдыха и отправить их туристам в один клик.</p></div><div class="ex-collage" aria-hidden="true"><img class="ex-c1" src="' +
+    xs[3][3] +
+    '" alt=""><img class="ex-c2" src="' +
+    xs[1][3] +
+    '" alt=""><img class="ex-c3" src="' +
+    xs[5][3] +
+    '" alt=""><span class="ex-count">' +
+    xs.length +
+    " примеров · " +
+    templates +
+    ' шаблонов</span></div></section><section class="ex-grid">' +
     xs
       .map(
         (x) =>
-          '<article class="example-card"><div class="example-art">' +
+          '<article class="ex-card">' +
           img(x[3], x[0]) +
-          "</div><h2>" +
+          '<div class="ex-card-body"><p class="ex-meta"><span>' +
+          x[5] +
+          "</span><span>Шаблон «" +
+          x[4] +
+          "»</span></p><h2>" +
           x[0] +
           "</h2><p>" +
           x[1] +
-          '</p><span class="tag">Шаблон «' +
-          x[4] +
-          '»</span><a class="button button-primary" href="' +
+          '</p><a class="ex-open" href="' +
           x[2] +
-          '" target="_blank" rel="noopener noreferrer">Открыть подборку</a></article>'
+          '" target="_blank" rel="noopener noreferrer">Открыть подборку ↗</a></div></article>'
       )
       .join("") +
-    '</section><section class="expressive-bottom-cta"><div><h2>Создайте собственную подборку в TourBoard</h2><p>Соберите варианты с поддерживаемых туристических сайтов, оформите их и отправьте клиенту одной ссылкой.</p></div><a class="button button-primary" href="/trial-request">Получить тестовый доступ</a></section>'
+    '</section><section class="tf-trial ex-final"><h2>Создайте свою подборку в TourBoard</h2><p class="lp-section-lead">Выберите тариф и начните работать с подборками уже сегодня.</p><a class="lp-button" href="/tariffs">Выбрать тариф</a></section></div>'
   );
 }
 const faq = [
