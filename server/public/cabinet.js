@@ -615,10 +615,73 @@
     setResult("");
     drawOffers();
   }
-  let collectionsPage = 1;
+  let collectionsPage = 1,
+    collectionStatusFilter = "all";
   const COLLECTIONS_PER_PAGE = 10;
+  // Статус подборки по данным статистики: нажали «Забронировать», открыли, отправили или ещё нет.
+  function collectionStatus(c) {
+    if (c.bookingClicks > 0) return { key: "booking", label: "Хочет забронировать", tone: "amber" };
+    if (c.views > 0) return { key: "opened", label: "Открыта " + c.views + " " + timesWord(c.views), tone: "green" };
+    if (c.sent) return { key: "unopened", label: "Не открыта", tone: "muted" };
+    return { key: "unsent", label: "Не отправлена", tone: "muted" };
+  }
+  function timesWord(n) {
+    const a = Math.abs(n) % 100,
+      b = a % 10;
+    return b > 1 && b < 5 && (a < 10 || a > 20) ? "раза" : "раз";
+  }
+  const COLLECTION_STATUS_CHIPS = [
+    ["all", "Все"],
+    ["booking", "Хотят забронировать"],
+    ["opened", "Открыты"],
+    ["unopened", "Не открыты"],
+    ["unsent", "Не отправлены"]
+  ];
+  function renderCollectionStatusChips() {
+    const box = $("collectionStatusChips");
+    if (!box) return;
+    const counts = { all: collectionData.length };
+    collectionData.forEach((c) => {
+      const key = collectionStatus(c).key;
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    if (collectionStatusFilter !== "all" && !counts[collectionStatusFilter]) collectionStatusFilter = "all";
+    box.innerHTML = COLLECTION_STATUS_CHIPS.filter(([key]) => key === "all" || counts[key])
+      .map(
+        ([key, label]) =>
+          `<button type="button" class="quiet tb10-status-chip${key === collectionStatusFilter ? " active" : ""}" data-status-filter="${key}" aria-pressed="${key === collectionStatusFilter}">${label} · ${counts[key] || 0}</button>`
+      )
+      .join("");
+    box.hidden = !collectionData.length;
+    box.querySelectorAll("[data-status-filter]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          collectionStatusFilter = b.dataset.statusFilter;
+          collectionsPage = 1;
+          renderCollections();
+        })
+    );
+  }
+  function formatMinPrice(price) {
+    if (!price) return "";
+    const signs = { RUB: "₽", USD: "$", EUR: "€", KZT: "₸", BYN: "Br", TRY: "₺", GEL: "₾", AMD: "֏", UAH: "₴" };
+    const amount = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(price.amount);
+    return (price.single ? "" : "от ") + amount + " " + (signs[price.currency] || price.currency);
+  }
+  function collectionThumb(c) {
+    const letter = esc(
+      String(c.title || "П")
+        .trim()
+        .charAt(0)
+        .toUpperCase() || "П"
+    );
+    return c.image
+      ? `<span class="tb10-thumb" data-letter="${letter}"><img src="${esc(c.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" /></span>`
+      : `<span class="tb10-thumb" data-letter="${letter}"></span>`;
+  }
   const TB10_ICONS = {
     open: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>',
+    eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>',
     stats: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>',
     trash:
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>'
@@ -647,9 +710,11 @@
         (!titleQuery ||
           String(c.title || "")
             .toLowerCase()
-            .includes(titleQuery))
+            .includes(titleQuery)) &&
+        (collectionStatusFilter === "all" || collectionStatus(c).key === collectionStatusFilter)
       );
     });
+    renderCollectionStatusChips();
     const pagination = $("collectionPagination");
     if (!list.length) {
       box.innerHTML = collectionData.length
@@ -665,7 +730,7 @@
     collectionsPage = Math.max(1, Math.min(collectionsPage, pageCount));
     const pageItems = list.slice((collectionsPage - 1) * COLLECTIONS_PER_PAGE, collectionsPage * COLLECTIONS_PER_PAGE);
     box.innerHTML =
-      '<div class="tb10-list-head" aria-hidden="true"><span>Подборка и клиент</span><span>Туры</span><span>Изменена</span><span>Менеджер</span><span></span></div>' +
+      '<div class="tb10-list-head" aria-hidden="true"><span>Подборка и клиент</span><span>Туры</span><span>Статус</span><span>Просмотры</span><span>Изменена</span><span></span></div>' +
       pageItems
         .map((c) => {
           const client = c.client || {},
@@ -677,7 +742,9 @@
             hour: "2-digit",
             minute: "2-digit"
           });
-          return `<div class="collection-row tb10-collection-row"><div class="collection-row-main"><div class="collection-row-heading"><h4><a class="tb10-row-title" href="/c/${encodeURIComponent(c.id)}" target="_blank" rel="noopener" title="Открыть подборку">${esc(c.title)}</a></h4></div><div class="meta collection-client-line">${contact ? `<span class="collection-client">${contact}</span>` : '<span class="collection-client">Клиент не выбран</span>'}</div></div><div class="tb10-cell tb10-cell-offers"><span>${c.offerCount} ${offerWord(c.offerCount)}</span><small>ID: ${esc(c.id)}</small></div><div class="tb10-cell tb10-cell-date"><span>${updated}</span></div><div class="tb10-cell tb10-cell-manager collection-manager">${esc(c.managerName || "Администратор")}</div><div class="collection-actions-wrap"><div class="collection-actions"><button class="secondary tb10-icon-btn" data-link="${esc(c.id)}" title="Открыть подборку" aria-label="Открыть подборку">${TB10_ICONS.open}</button><button class="secondary tb10-icon-btn" data-stats="${esc(c.id)}" title="Статистика" aria-label="Статистика">${TB10_ICONS.stats}</button><button class="tb10-edit-btn" data-edit="${esc(c.id)}">Редактировать</button><button class="danger tb10-icon-btn" data-delete="${esc(c.id)}" title="Удалить" aria-label="Удалить">${TB10_ICONS.trash}</button></div></div></div>`;
+          const status = collectionStatus(c),
+            price = formatMinPrice(c.minPrice);
+          return `<div class="collection-row tb10-collection-row"><div class="collection-row-main tb10-row-main">${collectionThumb(c)}<div class="tb10-row-text"><div class="collection-row-heading"><h4><a class="tb10-row-title" href="/c/${encodeURIComponent(c.id)}" target="_blank" rel="noopener" title="Открыть подборку">${esc(c.title)}</a></h4></div><div class="meta collection-client-line">${contact ? `<span class="collection-client">${contact}</span>` : '<span class="collection-client">Клиент не выбран</span>'}</div></div></div><div class="tb10-cell tb10-cell-offers"><span>${c.offerCount} ${offerWord(c.offerCount)}</span>${price ? `<small class="tb10-price">${esc(price)}</small>` : `<small>ID: ${esc(c.id)}</small>`}</div><div class="tb10-cell tb10-cell-status"><span class="tb10-status tb10-status-${status.tone}">${status.label}</span></div><div class="tb10-cell tb10-cell-views" title="Просмотры">${TB10_ICONS.eye}<span>${c.views || 0}</span></div><div class="tb10-cell tb10-cell-date"><span>${updated}</span><small class="collection-manager">${esc(c.managerName || "Администратор")}</small></div><div class="collection-actions-wrap"><div class="collection-actions"><button class="secondary tb10-icon-btn" data-link="${esc(c.id)}" title="Открыть подборку" aria-label="Открыть подборку">${TB10_ICONS.open}</button><button class="secondary tb10-icon-btn" data-stats="${esc(c.id)}" title="Статистика" aria-label="Статистика">${TB10_ICONS.stats}</button><button class="tb10-edit-btn" data-edit="${esc(c.id)}">Редактировать</button><button class="danger tb10-icon-btn" data-delete="${esc(c.id)}" title="Удалить" aria-label="Удалить">${TB10_ICONS.trash}</button></div></div></div>`;
         })
         .join("");
     if (pagination) {
@@ -908,6 +975,7 @@
     ["collectionDateFrom", "collectionDateTo", "collectionClientSearch", "collectionTitleSearch"].forEach(
       (id) => ($(id).value = "")
     );
+    collectionStatusFilter = "all";
     collectionsPage = 1;
     renderCollections();
   };

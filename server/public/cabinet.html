@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="/style.css?v=0.14.3" />
     <link rel="stylesheet" href="/expressive-cabinet.css?v=1.0.6" />
     <link rel="stylesheet" href="/vps-monitor.css?v=1.0.1" />
-    <link rel="stylesheet" href="/tb10.css?v=1.4.1" />
+    <link rel="stylesheet" href="/tb10.css?v=1.5.0" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -1110,6 +1110,13 @@
           <div id="archivedCollections" class="collection-list">Загружаем архив…</div>
         </section>
         <div id="activeCollectionsContent">
+          <div
+            id="collectionStatusChips"
+            class="tb10-status-chips"
+            role="group"
+            aria-label="Статус подборок"
+            hidden
+          ></div>
           <div class="collection-filters">
             <div class="collection-filter-row collection-filter-row-top">
               <label>Создана с<input id="collectionDateFrom" type="date" /></label
@@ -1197,7 +1204,7 @@
       </section>
       <p class="note">TourBoard · защищённый кабинет с ролями.</p>
     </main>
-    <script src="/cabinet.js?v=0.16.16"></script>
+    <script src="/cabinet.js?v=0.17.0"></script>
     <script src="/tb10-shell.js?v=1.2.0"></script>
   </body>
 </html>

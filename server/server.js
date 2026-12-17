@@ -44,6 +44,7 @@ const {
   recordAnalyticsEvent,
   runCollectionRetention,
   safeCollectionList,
+  collectionListStats,
   validateCollectionClient
 } = require("./services/collections");
 const { DATA, HOST, PORT, PUBLIC_URL } = require("./services/config");
@@ -173,6 +174,7 @@ const routeContext = {
   resetMailTransport,
   restoreOrganizationTariffAfterTbankRefund,
   safeCollectionList,
+  collectionListStats,
   safeUser,
   send,
   sendAccountSetupEmail,

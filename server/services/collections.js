@@ -100,9 +100,77 @@ function collectionOwnerAllowed(user, item, db) {
   if (user.role === "admin") return true;
   return user.role === "manager" && (item.ownerId === user.id || (!item.ownerId && item.adminId === user.adminId));
 }
-function safeCollectionList(item, db) {
+// Просмотры и нажатия «Забронировать» по всем подборкам за один проход (для списка в кабинете).
+// Считаются так же, как на странице статистики: только события по ссылкам этой подборки.
+function collectionListStats(db) {
+  const shareCollection = new Map(),
+    stats = new Map();
+  for (const share of Object.values(db.analyticsShares || {})) {
+    if (!share?.collectionId) continue;
+    shareCollection.set(share.id, share.collectionId);
+    if (!stats.has(share.collectionId)) stats.set(share.collectionId, { views: 0, bookingClicks: 0 });
+  }
+  for (const event of db.analyticsEvents || []) {
+    if (!event || shareCollection.get(event.shareId) !== event.collectionId) continue;
+    const entry = stats.get(event.collectionId);
+    if (event.type === "page_view") entry.views++;
+    else if (event.type === "booking_click") entry.bookingClicks++;
+  }
+  return stats;
+}
+const CURRENCY_SIGNS = {
+  "₽": "RUB",
+  "$": "USD",
+  "€": "EUR",
+  "₸": "KZT",
+  "₺": "TRY",
+  "₾": "GEL",
+  "֏": "AMD",
+  "₴": "UAH"
+};
+function offerPriceValue(offer) {
+  const text = String(offer?.price ?? "").trim(),
+    match = text.match(/\d[\d\s\u00a0\u202f]*(?:[.,]\d{1,2})?/);
+  if (!match) return null;
+  let amount = Number(
+    match[0]
+      .trim()
+      .replace(/[\s\u00a0\u202f]/g, "")
+      .replace(",", ".")
+  );
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const discount = Math.min(100, Math.max(0, Number(offer?.discountPercent) || 0));
+  if (discount) amount = Math.round(amount * (1 - discount / 100));
+  let currency = String(offer?.currency || "")
+    .trim()
+    .toUpperCase();
+  if (!currency) {
+    const sign = Object.keys(CURRENCY_SIGNS).find((x) => text.includes(x)),
+      code = text.match(/\b(RUB|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)\b/i);
+    currency = sign ? CURRENCY_SIGNS[sign] : code ? code[1].toUpperCase() : /руб/i.test(text) ? "RUB" : "";
+  }
+  return { amount, currency: currency || "RUB" };
+}
+// Самая низкая цена среди туров в валюте первого тура с ценой.
+function collectionMinPrice(offers) {
+  const prices = (offers || []).map(offerPriceValue).filter(Boolean);
+  if (!prices.length) return null;
+  const currency = prices[0].currency,
+    same = prices.filter((x) => x.currency === currency);
+  return { amount: Math.min(...same.map((x) => x.amount)), currency, single: (offers || []).length === 1 };
+}
+function collectionCoverImage(offers) {
+  for (const offer of offers || []) {
+    const url = String(offer?.customImage || offer?.image || offer?.sourceImage || "").trim();
+    if (url && url.length <= 2000 && /^(https?:\/\/|\/(?!\/))/i.test(url)) return url;
+  }
+  return null;
+}
+function safeCollectionList(item, db, options = {}) {
   const owner = db.users?.[item.ownerId],
-    client = db.clients?.[item.clientId];
+    client = db.clients?.[item.clientId],
+    stats = options.stats?.get(item.id),
+    hideBookingClicks = typeof options.hideBookingClicks === "function" && options.hideBookingClicks(item);
   return {
     id: item.id,
     title: item.title,
@@ -116,7 +184,11 @@ function safeCollectionList(item, db) {
     clientId: item.clientId || null,
     client: client
       ? { id: client.id, name: client.name || "", phone: client.phone || "", email: client.email || "" }
-      : null
+      : null,
+    image: collectionCoverImage(item.offers),
+    minPrice: collectionMinPrice(item.offers),
+    views: stats ? stats.views : 0,
+    bookingClicks: hideBookingClicks ? null : stats ? stats.bookingClicks : 0
   };
 }
 function validateCollectionClient(db, user, clientId) {
@@ -174,6 +246,8 @@ module.exports = {
   collectionOrganizationId,
   collectionOwnerAllowed,
   safeCollectionList,
+  collectionListStats,
+  collectionMinPrice,
   validateCollectionClient,
   ARCHIVE_AFTER_MS,
   DELETE_ARCHIVE_AFTER_MS,
