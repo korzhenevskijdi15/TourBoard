@@ -554,6 +554,38 @@ module.exports = [
     saved: 1
   },
   {
+    name: "pegast agency: выдача поиска в кабинете agency.pegast.ru",
+    url: "https://agency.pegast.ru/PackageSearch?search=test",
+    fixture: "pegast-agency-search.html",
+    buttons: 3,
+    offers: [
+      {
+        button: 0,
+        expect: {
+          source: "Pegas Touristik",
+          hotel: "Kemer Star Hotel 3*",
+          location: "Кемер Центр, Кемер, Анталья, Турция",
+          adults: "2",
+          children: "1",
+          childAges: ["4 года"],
+          date: "08.05.2027",
+          endDate: "14.05.2027",
+          nights: "6",
+          room: "Стандартный номер",
+          meal: "BB",
+          tariff: "Promo Price",
+          price: "102 245",
+          currency: "RUB",
+          departureCity: "Москва",
+          flightIncluded: "yes",
+          offerText: /Размещение: DBL\+CH · Трансфер: Групповой трансфер$/
+        }
+      },
+      { button: 1, expect: { date: "07.05.2027", endDate: "14.05.2027", nights: "7", price: "104 694" } },
+      { button: 2, expect: { hotel: "Kemer Paradise 3*", meal: "HB", price: "106 741" } }
+    ]
+  },
+  {
     name: "pegast: сбой парсера — отчёт об ошибке",
     url: "https://pegast.ru/search/tours?from=kazan",
     fixture: "pegast-broken.html",
