@@ -19,7 +19,8 @@ const SITES = new Set([
   "agent.anextour.ru",
   "tuionline.ru",
   "coral.ru",
-  "pegast.ru"
+  "pegast.ru",
+  "agency.pegast.ru"
 ]);
 const FIELDS = new Set(["hotel", "price", "room", "date", "nights", "meal"]);
 

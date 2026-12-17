@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TourBoard",
-  "version": "0.20.4",
+  "version": "0.20.5",
   "description": "Собирайте туристические предложения и создавайте клиентские подборки в TourBoard.",
   "permissions": [
     "storage"
@@ -121,6 +121,19 @@
       "js": [
         "shared.js",
         "content-pegast.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://agency.pegast.ru/*"
+      ],
+      "js": [
+        "shared.js",
+        "content-pegast-agency.js"
       ],
       "css": [
         "content.css"
