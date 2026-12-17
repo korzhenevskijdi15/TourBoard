@@ -77,6 +77,17 @@ async function main() {
           pathname + ": structured data is valid JSON"
         );
     }
+    const home = (await expectStatus(guest, "GET", "/", 200)).text;
+    const main = home.slice(home.search(/<main\b/i), home.search(/<\/main>/i));
+    assert.equal(count(main, /<h1\b/), 1, "/: the home page has one h1");
+    assert.match(
+      main,
+      /<h1[^>]*>[\s\S]*?Сервис подборок туров и CRM для турагентства<\/h1>/,
+      "/: the h1 names the service"
+    );
+    assert.match(main, /Только расширение для Google Chrome/, "/: FAQ answers are in the server HTML");
+    assert.match(main, /data-pains="after"[\s\S]*Заявка уже в CRM/, "/: both before/after tabs are in the server HTML");
+    assert.match(home, /"@type":"FAQPage"/, "/: the home page has FAQ structured data");
     console.log(
       "Public SEO tests passed: one title, canonical link, description and social tags on every public page."
     );
