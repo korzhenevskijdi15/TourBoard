@@ -12,6 +12,30 @@ const { recordCollectionSent } = require("../crm/collection-sent");
 const { NOT_HANDLED } = require("./not-handled");
 
 const SERVER_DIR = path.join(__dirname, "..");
+const PREVIEW_ORGANIZATION_KEYS = [
+  "companyName",
+  "logo",
+  "address",
+  "website",
+  "phone",
+  "email",
+  "telegram",
+  "whatsapp",
+  "max",
+  "vk",
+  "welcomeText"
+];
+const PREVIEW_PERSONAL_KEYS = [
+  "name",
+  "phone",
+  "email",
+  "telegram",
+  "whatsapp",
+  "max",
+  "vk",
+  "managerPhoto",
+  "welcomeText"
+];
 
 function createCollectionsRoutes(context) {
   return async function handleCollectionsRoute(req, res, u, db) {
@@ -47,8 +71,24 @@ function createCollectionsRoutes(context) {
       const user = requireUser(req, res);
       if (!user) return;
       if (!["admin", "manager"].includes(user.role)) return send(res, 403, { error: "Нет доступа" });
-      const adminId = user.role === "admin" ? user.id : user.adminId;
-      return send(res, 200, publicSettings(db, { ownerId: user.id, adminId }));
+      const adminId = user.role === "admin" ? user.id : user.adminId,
+        admin = db.users?.[adminId],
+        organization = admin ? orgSettingsFor(db, admin) : {},
+        pick = (source, keys) => Object.fromEntries(keys.map((k) => [k, source?.[k] ?? ""]));
+      // Для превью в настройках: из чего складываются настройки страницы, чтобы кабинет мог подставить
+      // несохранённые значения из формы по тем же правилам.
+      return send(res, 200, {
+        ...publicSettings(db, { ownerId: user.id, adminId }),
+        previewParts: {
+          role: user.role,
+          organization: {
+            ...pick(organization, PREVIEW_ORGANIZATION_KEYS),
+            allowManagerSocials: !!organization.allowManagerSocials,
+            allowManagerWelcomeText: !!organization.allowManagerWelcomeText
+          },
+          personal: pick(db.users?.[user.id]?.settings, PREVIEW_PERSONAL_KEYS)
+        }
+      });
     }
     if (req.method === "GET" && u.pathname === "/api/public/settings") {
       const id = u.searchParams.get("collectionId"),
