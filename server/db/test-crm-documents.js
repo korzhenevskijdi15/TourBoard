@@ -15,7 +15,8 @@ const {
   rublesInWords,
   money,
   KNOWN_TAGS,
-  DEFAULT_TEMPLATE_PATH
+  DEFAULT_TEMPLATE_PATH,
+  DEFAULT_TEMPLATES
 } = require("../crm/documents");
 const { createCrmExtendedHandler } = require("../crm/extended-routes");
 
@@ -36,6 +37,12 @@ function unitTests() {
   const template = fs.readFileSync(DEFAULT_TEMPLATE_PATH);
   const unknown = templateTags(template).filter((t) => !KNOWN_TAGS.has(t));
   assert.deepEqual(unknown, [], "The default template must only use known variables");
+  const invoiceTemplate = fs.readFileSync(DEFAULT_TEMPLATES.invoice);
+  assert.deepEqual(
+    templateTags(invoiceTemplate).filter((t) => !KNOWN_TAGS.has(t)),
+    [],
+    "The default invoice template must only use known variables"
+  );
 
   const data = buildContractData({
     deal: {
@@ -172,6 +179,7 @@ async function integrationTests() {
 
     r = await call("POST", "/api/crm/deals/" + dealId + "/contract", {
       format: "docx",
+      number: r.payload.number,
       customer: { birthDate: "1980-01-01", document: passport, address: "Адрес " + suffix },
       tourists: [{ name: "IVANOV IVAN", gender: "М", birthDate: "1980-01-01", document: passport + "-T" }]
     });
@@ -201,6 +209,14 @@ async function integrationTests() {
     assert.equal(r.statusCode, 200);
     const again = await pool.query("SELECT contract_number FROM crm_deals WHERE id=$1", [dealId]);
     assert.equal(again.rows[0].contract_number, deal.rows[0].contract_number, "Regenerating keeps the number");
+    const contractCounter = await pool.query("SELECT contract_counter FROM crm_settings WHERE organization_id=$1", [
+      organizationId
+    ]);
+    assert.equal(
+      contractCounter.rows[0].contract_counter,
+      1,
+      "Keeping the suggested contract number moves the counter"
+    );
 
     const custom = new PizZip(fs.readFileSync(DEFAULT_TEMPLATE_PATH));
     custom.file(
@@ -224,6 +240,56 @@ async function integrationTests() {
     r = await call("DELETE", "/api/crm/documents/template");
     assert.equal(r.statusCode, 200);
     assert.equal(r.payload.template.custom, false);
+
+    // Счёт из сделки
+    r = await call("GET", "/api/crm/deals/" + dealId + "/invoice");
+    assert.equal(r.statusCode, 200);
+    assert.match(r.payload.number, /^\d{4}-0001$/, "Invoices have their own counter");
+    assert.ok(r.payload.options.some((o) => o.id === "balance" && o.amount === 15000000));
+    const preparedInvoiceNumber = r.payload.number;
+    r = await call("POST", "/api/crm/deals/" + dealId + "/invoice", {
+      format: "docx",
+      number: preparedInvoiceNumber,
+      dueDate: "2027-01-10",
+      items: [
+        { name: "Туристский продукт: Египет", amount: 10000000 },
+        { name: "Страховка", amount: 50050 }
+      ]
+    });
+    assert.equal(r.statusCode, 200);
+    assert.match(r.headers["Content-Disposition"], /attachment/);
+    const invoiceText = docText(r.buffer);
+    for (const expected of ["Туристский продукт: Египет", "Страховка", "100 500,50 руб.", "10.01.2027", "-0001"])
+      assert.ok(invoiceText.includes(expected), "The invoice must contain " + expected);
+    assert.ok(!invoiceText.includes("{{"), "No template tags may remain in the invoice");
+    const invoiceEvent = await pool.query(
+      "SELECT payload FROM crm_events WHERE deal_id=$1 AND type='invoice_generated'",
+      [dealId]
+    );
+    assert.equal(invoiceEvent.rowCount, 1);
+    assert.equal(invoiceEvent.rows[0].payload.amount, 10050050);
+    r = await call("POST", "/api/crm/deals/" + dealId + "/invoice", { items: [{ name: "Без суммы", amount: 0 }] });
+    assert.equal(r.statusCode, 400, "Invoice rows need a positive amount");
+    r = await call("GET", "/api/crm/deals/" + dealId + "/invoice");
+    assert.match(r.payload.number, /^\d{4}-0002$/, "Keeping the suggested number moves the counter on");
+    r = await call("POST", "/api/crm/deals/" + dealId + "/invoice", {
+      number: "С-15",
+      items: [{ name: "Своя нумерация", amount: 100 }]
+    });
+    assert.equal(r.statusCode, 200);
+    r = await call("GET", "/api/crm/deals/" + dealId + "/invoice");
+    assert.match(r.payload.number, /^\d{4}-0002$/, "A custom number leaves the counter alone");
+
+    r = await call("PUT", "/api/crm/documents/template?kind=invoice", {
+      fileName: "Наш счёт.docx",
+      contentBase64: fs.readFileSync(DEFAULT_TEMPLATES.invoice).toString("base64")
+    });
+    assert.equal(r.statusCode, 200);
+    r = await call("GET", "/api/crm/documents/settings");
+    assert.equal(r.payload.templates.invoice.custom, true, "The invoice template is stored separately");
+    assert.equal(r.payload.templates.contract.custom, false);
+    r = await call("DELETE", "/api/crm/documents/template?kind=invoice");
+    assert.equal(r.statusCode, 200);
   } finally {
     await pool.query("DELETE FROM crm_events WHERE organization_id=$1", [organizationId]).catch(() => {});
     await pool.query("DELETE FROM organizations WHERE id=$1", [organizationId]).catch(() => {});
@@ -235,7 +301,7 @@ async function integrationTests() {
   unitTests();
   await integrationTests();
   console.log(
-    "CRM documents tests passed: amounts in words, default template variables, contract filling, passport data not stored, contract number, custom template checks."
+    "CRM documents tests passed: amounts in words, default template variables, contract filling, passport data not stored, contract number, custom template checks, invoices."
   );
 })().catch((error) => {
   console.error(error);

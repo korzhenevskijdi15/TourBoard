@@ -50,7 +50,8 @@ async function main() {
       "025_tariff_crm_enabled.sql",
       "026_crm_collection_saved_link.sql",
       "027_extension_parser_reports.sql",
-      "028_crm_documents.sql"
+      "028_crm_documents.sql",
+      "029_crm_invoices.sql"
     ],
     "The expected ordered subscription migrations must be present"
   );

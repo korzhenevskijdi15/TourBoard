@@ -1707,7 +1707,10 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
   const handleDocuments = createCrmDocumentsHandler({ pool, read, send, body, auth, canSeeDeal });
 
   return async function handleExtended(req, res, u) {
-    if (u.pathname.startsWith("/api/crm/documents/") || /^\/api\/crm\/deals\/[^/]+\/contract$/.test(u.pathname)) {
+    if (
+      u.pathname.startsWith("/api/crm/documents/") ||
+      /^\/api\/crm\/deals\/[^/]+\/(contract|invoice)$/.test(u.pathname)
+    ) {
       const handled = await handleDocuments(req, res, u);
       if (handled !== false) return handled;
     }
