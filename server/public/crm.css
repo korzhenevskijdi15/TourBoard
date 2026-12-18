@@ -207,10 +207,6 @@ h2 {
   background: var(--amber);
   color: #9a6720;
 }
-.tag.good {
-  background: var(--green);
-  color: #36734c;
-}
 .task-row,
 .client-row,
 .compact-row {
@@ -299,11 +295,6 @@ h2 {
 .step.active {
   background: var(--purple);
   color: #fff;
-}
-.detail-grid {
-  display: grid;
-  grid-template-columns: 1.3fr 0.8fr;
-  gap: 18px;
 }
 .metric-grid {
   display: grid;
@@ -413,8 +404,7 @@ form select {
   .kanban {
     grid-template-columns: repeat(5, 230px);
   }
-  .columns,
-  .detail-grid {
+  .columns {
     grid-template-columns: 1fr;
   }
 }
@@ -448,22 +438,6 @@ form select {
   .formrow {
     grid-template-columns: 1fr;
   }
-}
-.inline-field {
-  display: inline-flex !important;
-  align-items: center;
-  gap: 10px;
-  margin: 0 12px 0 0 !important;
-}
-.inline-field select {
-  margin: 0;
-  min-width: 220px;
-}
-.stage-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
 }
 .inline-form h3 {
   font-size: 14px;
@@ -886,18 +860,6 @@ form select {
   background: var(--pale);
   color: var(--purple);
 }
-.subnav {
-  display: flex;
-  gap: 4px;
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 12px 28px 0;
-  flex-wrap: wrap;
-}
-.subnav button {
-  padding: 6px 12px;
-  font-size: 13px;
-}
 .count-badge {
   display: inline-block;
   margin-left: 6px;
@@ -1150,9 +1112,6 @@ form select {
   .user span {
     display: none;
   }
-  .subnav {
-    padding: 10px 14px 0;
-  }
   .wrap {
     padding: 14px 14px 60px;
   }
@@ -1207,17 +1166,6 @@ form select {
   }
 }
 /* PR 3: deal and client cards per mockups */
-.deal-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-.deal-head h1 {
-  margin: 6px 0 14px;
-  font-size: 28px;
-}
 .deal-steps {
   display: flex;
   flex-wrap: wrap;
@@ -1488,13 +1436,6 @@ details.panel.more {
   font-weight: 600;
   cursor: pointer;
 }
-.stage-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: flex-end;
-}
-.stage-actions select,
 #managerSlot select {
   padding: 9px 10px;
   border: 1px solid var(--line);
@@ -1502,12 +1443,6 @@ details.panel.more {
   font: inherit;
   background: #fff;
   color: var(--ink);
-}
-.stage-actions .inline-field {
-  display: grid;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--muted);
 }
 .client-main details.panel.more {
   margin-top: 0;

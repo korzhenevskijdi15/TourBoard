@@ -75,7 +75,12 @@ async function runScenario(server) {
       title: "Другое название",
       clientId: "other",
       template: "modern",
-      offers: [offer("B"), offer("C"), offer("D", { fingerprint: "" }), offer("D", { fingerprint: "" })]
+      offers: [
+        offer("B"),
+        offer("C", { price: "85 500", image: "https://example.com/c.jpg" }),
+        offer("D", { fingerprint: "" }),
+        offer("D", { fingerprint: "" })
+      ]
     })
   ).json;
   assert.deepEqual(
@@ -115,6 +120,12 @@ async function runScenario(server) {
   const listed = list.find((x) => x.id === id);
   assert.equal(listed.offerCount, 4);
   assert.equal(listed.sent, false);
+  // Данные для строки в кабинете: миниатюра, самая низкая цена, просмотры. На тарифе с базовой
+  // статистикой нажатия «Забронировать» не отдаются.
+  assert.equal(listed.image, "https://example.com/c.jpg");
+  assert.deepEqual(listed.minPrice, { amount: 85500, currency: "RUB", single: false });
+  assert.equal(listed.views, 0);
+  assert.equal(listed.bookingClicks, null);
 
   // Ошибки и права.
   await expectStatus(admin, "POST", "/api/collections/" + id + "/offers", 400, { offers: [] });

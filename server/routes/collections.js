@@ -10,8 +10,33 @@ const { crmAccessState } = require("../crm/access");
 const { recordCollectionSent } = require("../crm/collection-sent");
 
 const { NOT_HANDLED } = require("./not-handled");
+const { emailLayout, paragraph, sectionLabel, infoRows } = require("../email-layout");
 
 const SERVER_DIR = path.join(__dirname, "..");
+const PREVIEW_ORGANIZATION_KEYS = [
+  "companyName",
+  "logo",
+  "address",
+  "website",
+  "phone",
+  "email",
+  "telegram",
+  "whatsapp",
+  "max",
+  "vk",
+  "welcomeText"
+];
+const PREVIEW_PERSONAL_KEYS = [
+  "name",
+  "phone",
+  "email",
+  "telegram",
+  "whatsapp",
+  "max",
+  "vk",
+  "managerPhoto",
+  "welcomeText"
+];
 
 function createCollectionsRoutes(context) {
   return async function handleCollectionsRoute(req, res, u, db) {
@@ -19,6 +44,7 @@ function createCollectionsRoutes(context) {
       PUBLIC_URL,
       analyticsTokenHash,
       body,
+      collectionListStats,
       collectionOrganizationId,
       collectionOwnerAllowed,
       compactEmailHtmlStyles,
@@ -28,6 +54,7 @@ function createCollectionsRoutes(context) {
       mailFrom,
       orgIdFor,
       orgSettingsFor,
+      organizationTariff,
       organizationTemplates,
       pgStore,
       publicSettings,
@@ -40,6 +67,30 @@ function createCollectionsRoutes(context) {
       validateCollectionClient,
       write
     } = context;
+    // Настройки клиентской страницы текущего пользователя — для превью «Так увидит клиент» в кабинете.
+    if (req.method === "GET" && u.pathname === "/api/preview/settings") {
+      const user = requireUser(req, res);
+      if (!user) return;
+      if (!["admin", "manager"].includes(user.role)) return send(res, 403, { error: "Нет доступа" });
+      const adminId = user.role === "admin" ? user.id : user.adminId,
+        admin = db.users?.[adminId],
+        organization = admin ? orgSettingsFor(db, admin) : {},
+        pick = (source, keys) => Object.fromEntries(keys.map((k) => [k, source?.[k] ?? ""]));
+      // Для превью в настройках: из чего складываются настройки страницы, чтобы кабинет мог подставить
+      // несохранённые значения из формы по тем же правилам.
+      return send(res, 200, {
+        ...publicSettings(db, { ownerId: user.id, adminId }),
+        previewParts: {
+          role: user.role,
+          organization: {
+            ...pick(organization, PREVIEW_ORGANIZATION_KEYS),
+            allowManagerSocials: !!organization.allowManagerSocials,
+            allowManagerWelcomeText: !!organization.allowManagerWelcomeText
+          },
+          personal: pick(db.users?.[user.id]?.settings, PREVIEW_PERSONAL_KEYS)
+        }
+      });
+    }
     if (req.method === "GET" && u.pathname === "/api/public/settings") {
       const id = u.searchParams.get("collectionId"),
         item = db.collections?.[id];
@@ -396,22 +447,6 @@ function createCollectionsRoutes(context) {
           ["Питание", val(offer.meal)],
           ["Цена", val(offer.price)]
         ];
-        const escHtml = (v) =>
-          String(v ?? "").replace(
-            /[&<>"']/g,
-            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
-          );
-        const table = (rows) =>
-          rows
-            .map(
-              ([label, value]) =>
-                '<tr><td style="padding:9px 12px;color:#68788c;border-bottom:1px solid #e7edf4;width:38%">' +
-                escHtml(label) +
-                '</td><td style="padding:9px 12px;font-weight:600;border-bottom:1px solid #e7edf4">' +
-                escHtml(value) +
-                "</td></tr>"
-            )
-            .join("");
         const consentId = "consent_" + crypto.randomBytes(12).toString("hex"),
           consentedAt = new Date().toISOString();
         const contactRows = [
@@ -421,22 +456,30 @@ function createCollectionsRoutes(context) {
           ["Согласие на обработку персональных данных", "Подтверждено"],
           ["Дата и время согласия", consentedAt]
         ];
-        const html =
-          '<div style="font-family:Arial,sans-serif;color:#20344d;max-width:700px;margin:auto"><h2 style="color:#1769b2">Новый запрос на бронирование</h2><p>Клиент оставил запрос со страницы обратной связи TourBoard.</p><h3>Подборка</h3><p><strong>' +
-          escHtml(val(item.title)) +
-          "</strong></p><p>Менеджер, который отправлял подборку: <strong>" +
-          escHtml(managerName) +
-          '</strong></p><h3>Выбранный вариант и данные бронирования</h3><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">' +
-          table(booking) +
-          '</table><h3>Клиент в сервисе TourBoard</h3><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">' +
-          table([
-            ["Имя", val(client.name)],
-            ["Телефон", val(client.phone)],
-            ["Почта", val(client.email)]
-          ]) +
-          '</table><h3>Контактные данные и согласие из запроса</h3><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">' +
-          table(contactRows) +
-          '</table><p style="margin-top:24px;color:#78879a;font-size:12px">Письмо сформировано автоматически сервисом TourBoard.</p></div>';
+        const html = emailLayout({
+          title: "Новый запрос на бронирование",
+          preheader: "Подборка: " + val(item.title),
+          chipText: "Новая заявка",
+          chipKind: "green",
+          footerNote: "Письмо сформировано автоматически сервисом TourBoard.",
+          body:
+            paragraph("Клиент оставил запрос со страницы обратной связи TourBoard.", { margin: "0" }) +
+            sectionLabel("Подборка") +
+            infoRows([
+              ["Подборка", val(item.title)],
+              ["Менеджер, который отправлял подборку", managerName]
+            ]) +
+            sectionLabel("Выбранный вариант и данные бронирования") +
+            infoRows(booking) +
+            sectionLabel("Клиент в сервисе TourBoard") +
+            infoRows([
+              ["Имя", val(client.name)],
+              ["Телефон", val(client.phone)],
+              ["Почта", val(client.email)]
+            ]) +
+            sectionLabel("Контактные данные и согласие из запроса") +
+            infoRows(contactRows)
+        });
         const plain =
           "Новый запрос на бронирование\n\nПодборка: " +
           val(item.title) +
@@ -558,10 +601,22 @@ function createCollectionsRoutes(context) {
             String(a.archivedAt || a.updatedAt || a.createdAt)
           )
         );
+      const stats = collectionListStats(db),
+        basicByOrganization = new Map(),
+        hideBookingClicks = (item) => {
+          const organizationAdminId = collectionOrganizationId(db, item);
+          if (!organizationAdminId) return false;
+          if (!basicByOrganization.has(organizationAdminId))
+            basicByOrganization.set(
+              organizationAdminId,
+              organizationTariff(db, organizationAdminId)?.analyticsLevel === "basic"
+            );
+          return basicByOrganization.get(organizationAdminId);
+        };
       return send(
         res,
         200,
-        items.map((item) => safeCollectionList(item, db))
+        items.map((item) => safeCollectionList(item, db, { stats, hideBookingClicks }))
       );
     }
     // Добавить туры в конец существующей подборки (расширение): название, клиент и шаблон не меняются,

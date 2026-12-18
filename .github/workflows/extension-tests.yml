@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "extension/**"
+      - "extension-new/**"
       - "extension-tests/**"
       - ".github/workflows/extension-tests.yml"
   push:
@@ -11,6 +12,7 @@ on:
       - main
     paths:
       - "extension/**"
+      - "extension-new/**"
       - "extension-tests/**"
   workflow_dispatch:
 
@@ -31,7 +33,7 @@ jobs:
         with:
           node-version: 22
       - name: Validate extension JavaScript
-        run: for f in ../extension/*.js; do node --check "$f"; done
+        run: for f in ../extension/*.js ../extension-new/*.js; do node --check "$f"; done
       - name: Install Playwright
         run: |
           npm install --no-package-lock

@@ -11,6 +11,8 @@
 //              нажатие с expect: null — ожидаемый сбой)
 //   reports  — какие отчёты о сбоях парсер должен отправить (по умолчанию — никаких)
 //   before   — необязательная функция (page) => {...}, выполняется после подключения скриптов
+//   after    — необязательная функция (page) => [ошибки], выполняется в конце случая
+//   only     — папка расширения, для которой этот случай: "extension" или "extension-new"
 module.exports = [
   {
     name: "ostrovok: страница отеля, два тарифа",
@@ -75,6 +77,48 @@ module.exports = [
         }
       },
       { button: 1, expect: { room: "Family Room", nights: "10", endDate: "25.06.2027", price: "398 900", tariff: "" } }
+    ]
+  },
+  {
+    name: "anextour agent: выдача поиска в кабинете agent.anextour.ru",
+    url: "https://agent.anextour.ru/search/tour?ADULT=2&CHECKIN_BEG=20270513&CHECKIN_END=20270520&CHILD=1&CURRENCY=1&NIGHTMAX=7&NIGHTMIN=7&STATEINC=3&AGES=5&TOWNFROM=moskva",
+    fixture: "anextour-agent-search.html",
+    buttons: 3,
+    offers: [
+      {
+        button: 0,
+        expect: {
+          source: "Anex Tour",
+          hotel: "Ares City Hotel 3*",
+          location: "Кемер Центр, Турция",
+          adults: "2",
+          children: "1",
+          childAges: ["5 лет"],
+          date: "13.05.2027",
+          endDate: "20.05.2027",
+          nights: "7",
+          room: "Standard Room",
+          meal: "AI",
+          tariff: "ANEX Light",
+          price: "106 706",
+          currency: "RUB",
+          departureCity: "Москва",
+          flightIncluded: "yes",
+          image: ""
+        }
+      },
+      { button: 1, expect: { date: "14.05.2027", endDate: "21.05.2027", price: "106 706" } },
+      {
+        button: 2,
+        expect: {
+          hotel: "Rixos Tersane Istanbul 5*",
+          location: "Istanbul, Турция",
+          room: "One Bedroom Duplex Terrace Suite With Sea View - Complimentary Butler Service",
+          meal: "Free breakfast",
+          tariff: "",
+          price: "2 826 059"
+        }
+      }
     ]
   },
   {
@@ -510,6 +554,93 @@ module.exports = [
     ],
     inCollection: [1],
     saved: 1
+  },
+  {
+    name: "pegast agency: выдача поиска в кабинете agency.pegast.ru",
+    url: "https://agency.pegast.ru/PackageSearch?search=test",
+    fixture: "pegast-agency-search.html",
+    buttons: 3,
+    offers: [
+      {
+        button: 0,
+        expect: {
+          source: "Pegas Touristik",
+          hotel: "Kemer Star Hotel 3*",
+          location: "Кемер Центр, Кемер, Анталья, Турция",
+          adults: "2",
+          children: "1",
+          childAges: ["4 года"],
+          date: "08.05.2027",
+          endDate: "14.05.2027",
+          nights: "6",
+          room: "Стандартный номер",
+          meal: "BB",
+          tariff: "Promo Price",
+          price: "102 245",
+          currency: "RUB",
+          departureCity: "Москва",
+          flightIncluded: "yes",
+          offerText: /Размещение: DBL\+CH · Трансфер: Групповой трансфер$/
+        }
+      },
+      { button: 1, expect: { date: "07.05.2027", endDate: "14.05.2027", nights: "7", price: "104 694" } },
+      { button: 2, expect: { hotel: "Kemer Paradise 3*", meal: "HB", price: "106 741" } }
+    ]
+  },
+  {
+    name: "pegast agency: двое детей — возраст каждого",
+    url: "https://agency.pegast.ru/PackageSearch?search=test",
+    fixture: "pegast-agency-search.html",
+    // На сайте при двух детях подпись меняется на «Возраста детей» и появляется второе поле возраста.
+    before: (page) =>
+      page.evaluate(() => {
+        const items = [...document.querySelectorAll(".single-select__selected-item")];
+        const children = document.querySelector(".package-search-accommodation__children");
+        items.find(
+          (el) => el.closest(".package-search-accommodation__control") && el.textContent.trim() === "1"
+        ).textContent = "2";
+        children.closest(".package-search-accommodation__control").querySelector(".control-header span").textContent =
+          "Возраста детей";
+        const second = children.firstElementChild.cloneNode(true);
+        second.querySelector(".single-select__selected-item").textContent = "7";
+        children.appendChild(second);
+      }),
+    buttons: 3,
+    offers: [{ button: 0, expect: { adults: "2", children: "2", childAges: ["4 года", "7 лет"] } }]
+  },
+  {
+    name: "новый дизайн: уведомление на сайте и повторное нажатие убирает тур",
+    only: "extension-new",
+    url: "https://ostrovok.ru/hotel/russia/sochi/mid123/morskaya_zvezda/?dates=20.06.2027-27.06.2027&guests=2and5",
+    fixture: "ostrovok-hotel.html",
+    buttons: 2,
+    offers: [{ button: 0, expect: { hotel: "Отель Морская Звезда" } }],
+    after: async (page) => {
+      const errors = [];
+      const toastText = () =>
+        page.evaluate(
+          () => document.querySelector(".tsp-toast-host")?.shadowRoot.querySelector(".x")?.textContent || ""
+        );
+      const offersCount = () => page.evaluate(() => (window.__tbStorage.offers || []).length);
+      if ((await toastText()) !== "Отель Морская Звезда добавлен · в подборке 1 тур")
+        errors.push("после добавления нет уведомления, текст: " + JSON.stringify(await toastText()));
+      // Второе нажатие на «✓ В подборке» убирает тур, «Вернуть» возвращает его.
+      await page.locator(".tsp-add-button").nth(0).click();
+      await page
+        .waitForFunction(() => (window.__tbStorage.offers || []).length === 0, null, { timeout: 2000 })
+        .catch(() => {});
+      if ((await offersCount()) !== 0) errors.push("повторное нажатие не убрало тур");
+      if (!/убран из подборки/.test(await toastText())) errors.push("нет уведомления об удалении");
+      await page.evaluate(() => document.querySelector(".tsp-toast-host").shadowRoot.querySelector("button").click());
+      await page
+        .waitForFunction(() => (window.__tbStorage.offers || []).length === 1, null, { timeout: 2000 })
+        .catch(() => {});
+      if ((await offersCount()) !== 1) errors.push("«Вернуть» не вернуло тур");
+      await page.waitForTimeout(400);
+      const label = await page.locator(".tsp-add-button").nth(0).textContent();
+      if (label !== "✓ В подборке") errors.push("после «Вернуть» на кнопке «" + label + "»");
+      return errors;
+    }
   },
   {
     name: "pegast: сбой парсера — отчёт об ошибке",

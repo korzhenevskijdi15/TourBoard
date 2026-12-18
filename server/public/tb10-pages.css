@@ -1,0 +1,358 @@
+/* TourBoard · статистика подборки и текст для соцсетей в стиле кабинета (v10).
+   Подключается после style.css и analytics.css; разметка и скрипты страниц не меняются. */
+
+/* ---------- Статистика подборки ---------- */
+body.analytics-page {
+  --an-primary: #4b2fb5;
+  --an-primary-hover: #38218f;
+  --an-primary-container: #f3f0fc;
+  --an-on-primary-container: #4b2fb5;
+  --an-text: #1f1f1f;
+  --an-muted: #5f6368;
+  --an-outline: #e8eaed;
+  --an-surface: #fff;
+  --an-surface-low: #f8f9fa;
+  --an-shadow: none;
+  background: #fff;
+  color: #1f1f1f;
+}
+body.analytics-page .analytics-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  min-height: 68px;
+  padding: 0 max(32px, calc((100% - 1376px) / 2 + 32px));
+  background: #fff;
+  box-shadow: none;
+}
+body.analytics-page .analytics-brand {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+}
+body.analytics-page .analytics-brand img {
+  width: 140px;
+}
+body.analytics-page .analytics-brand span {
+  padding-left: 14px;
+  border-left: 1px solid #e8eaed;
+  color: #5f6368;
+  font-size: 14px;
+  font-weight: 500;
+}
+body.analytics-page .analytics-back,
+body.analytics-page .analytics-title-row button {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  min-height: 0;
+  padding: 0 18px;
+  border: 1px solid #dadce0;
+  border-radius: 999px;
+  background: #fff;
+  color: #4b2fb5;
+  font-size: 14px;
+  font-weight: 500;
+  box-shadow: none;
+  transform: none;
+}
+body.analytics-page .analytics-back:hover,
+body.analytics-page .analytics-title-row button:hover {
+  background: #f3f0fc;
+  transform: none;
+}
+body.analytics-page .analytics-main {
+  width: min(100% - 64px, 1312px);
+  max-width: 1312px;
+  padding: 32px 0 64px;
+}
+body.analytics-page .analytics-title-row {
+  margin: 0 0 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+body.analytics-page .analytics-eyebrow {
+  margin: 0 0 6px;
+  color: #5f6368;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+body.analytics-page .analytics-title-row h1 {
+  margin: 0;
+  color: #1f1f1f;
+  font-size: 36px;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+body.analytics-page .analytics-muted {
+  margin-top: 6px;
+  color: #5f6368;
+}
+body.analytics-page .analytics-metrics {
+  gap: 12px;
+}
+body.analytics-page .analytics-metric {
+  padding: 20px;
+  border-color: #e8eaed;
+  border-radius: 20px;
+  box-shadow: none;
+}
+body.analytics-page .analytics-metric:hover {
+  border-color: #dadce0;
+  transform: none;
+}
+body.analytics-page .analytics-metric-label {
+  color: #5f6368;
+  font-size: 13px;
+  font-weight: 500;
+}
+body.analytics-page .analytics-metric-value {
+  color: #1f1f1f;
+  font-size: 32px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+body.analytics-page .analytics-metric-foot {
+  color: #5f6368;
+}
+body.analytics-page .analytics-section {
+  margin-top: 16px;
+  padding: 24px;
+  border-color: #e8eaed;
+  border-radius: 24px;
+  box-shadow: none;
+}
+body.analytics-page .analytics-section-heading h2 {
+  color: #1f1f1f;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+body.analytics-page .analytics-section-heading p {
+  color: #5f6368;
+}
+body.analytics-page .analytics-table-wrap {
+  border-color: #e8eaed;
+  border-radius: 16px;
+}
+body.analytics-page .analytics-section th {
+  background: #f8f9fa;
+  color: #5f6368;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+body.analytics-page .analytics-empty {
+  border-color: #dadce0;
+  border-radius: 16px;
+  background: none;
+  color: #5f6368;
+}
+body.analytics-page .analytics-note {
+  color: #5f6368;
+}
+@media (max-width: 760px) {
+  body.analytics-page .analytics-header {
+    min-height: 56px;
+    padding: 0 12px 0 16px;
+  }
+  body.analytics-page .analytics-brand img {
+    width: 112px;
+  }
+  body.analytics-page .analytics-brand span {
+    display: none;
+  }
+  body.analytics-page .analytics-back {
+    height: 36px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  body.analytics-page .analytics-main {
+    width: min(100% - 32px, 1312px);
+    padding: 20px 0 48px;
+  }
+  body.analytics-page .analytics-title-row h1 {
+    font-size: 26px;
+  }
+  body.analytics-page .analytics-section,
+  body.analytics-page .analytics-metric {
+    padding: 16px;
+  }
+  body.analytics-page .analytics-metric-value {
+    font-size: 26px;
+  }
+}
+
+/* ---------- Текст для соцсетей ---------- */
+body.social-template-page {
+  padding: 40px 20px 64px;
+  background: #fff;
+  color: #1f1f1f;
+}
+body.social-template-page .social-template-shell {
+  width: min(100%, 880px);
+}
+body.social-template-page .social-template-shell > header {
+  margin: 0 0 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+body.social-template-page .social-template-shell > header:before,
+body.social-template-page .social-template-shell > header:after {
+  display: none;
+}
+body.social-template-page .social-template-shell > header h1 {
+  margin: 0 0 8px;
+  color: #1f1f1f;
+  font-size: 36px;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+body.social-template-page .social-template-shell > header p {
+  color: #5f6368;
+  font-size: 16px;
+}
+body.social-template-page .social-template-cards {
+  gap: 14px;
+}
+body.social-template-page .social-template-card {
+  padding: 24px;
+  border-color: #e8eaed;
+  border-radius: 24px;
+  box-shadow: none;
+}
+body.social-template-page .social-template-card:hover {
+  border-color: #dadce0;
+  box-shadow: none;
+  transform: none;
+}
+body.social-template-page .social-template-index {
+  border-radius: 999px;
+  background: #f3f0fc;
+  color: #4b2fb5;
+  font-weight: 500;
+}
+body.social-template-page .social-template-card h2 {
+  color: #1f1f1f;
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+body.social-template-page .social-template-card-title p {
+  color: #5f6368;
+}
+body.social-template-page .social-template-card button {
+  background: #4b2fb5;
+  font-weight: 500;
+  box-shadow: none;
+}
+body.social-template-page .social-template-card button:hover {
+  background: #38218f;
+  transform: none;
+}
+body.social-template-page .social-template-card button.copied {
+  background: #137333;
+}
+body.social-template-page .social-template-card textarea {
+  border-color: #dadce0;
+  border-radius: 14px;
+  background: #f8f9fa;
+  color: #1f1f1f;
+}
+@media (max-width: 760px) {
+  body.social-template-page {
+    padding: 24px 16px 48px;
+  }
+  body.social-template-page .social-template-shell > header h1 {
+    font-size: 28px;
+  }
+  body.social-template-page .social-template-card {
+    padding: 18px;
+  }
+}
+
+/* ---------- Вход, восстановление и создание пароля ---------- */
+body.system-page.tb10-auth {
+  --sys-primary: #4b2fb5;
+  --sys-primary-hover: #38218f;
+  --sys-text: #1f1f1f;
+  --sys-muted: #5f6368;
+  --sys-outline: #e8eaed;
+  background: #fff;
+  color: #1f1f1f;
+}
+body.system-page.tb10-auth .auth-wrap {
+  width: min(100% - 32px, 440px);
+}
+body.system-page.tb10-auth .auth-brand {
+  gap: 10px;
+  margin-bottom: 24px;
+}
+body.system-page.tb10-auth .auth-brand .brand-logo {
+  width: 150px;
+}
+body.system-page.tb10-auth .auth-small {
+  color: #5f6368;
+  font-size: 14px;
+}
+body.system-page.tb10-auth .auth-card {
+  padding: 36px 40px;
+  border: 1px solid #dadce0;
+  border-radius: 28px;
+  background: #fff;
+  box-shadow: none;
+}
+body.system-page.tb10-auth .auth-card h1 {
+  margin-bottom: 8px;
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+body.system-page.tb10-auth .auth-card > p,
+body.system-page.tb10-auth .auth-card form > p {
+  color: #5f6368;
+  font-size: 14px;
+}
+body.system-page.tb10-auth .auth-card label {
+  margin: 16px 0;
+  color: #5f6368;
+  font-size: 13px;
+  font-weight: 500;
+}
+body.system-page.tb10-auth .auth-card input {
+  border-color: #dadce0;
+}
+body.system-page.tb10-auth .auth-card input:focus {
+  border-color: #4b2fb5;
+  box-shadow: 0 0 0 3px rgba(75, 47, 181, 0.12);
+}
+body.system-page.tb10-auth .auth-card button {
+  margin-top: 12px;
+  background: #4b2fb5;
+  font-size: 15px;
+  font-weight: 500;
+  box-shadow: none;
+}
+body.system-page.tb10-auth .auth-card button:hover {
+  background: #38218f;
+  box-shadow: none;
+}
+body.system-page.tb10-auth a {
+  font-weight: 500;
+}
+@media (max-width: 520px) {
+  body.system-page.tb10-auth .auth-card {
+    padding: 24px 20px;
+    border: 0;
+  }
+}

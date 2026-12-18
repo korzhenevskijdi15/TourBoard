@@ -309,7 +309,12 @@
     $$(".view").forEach((x) => (x.hidden = true));
     $("#" + name + "View").hidden = false;
     $$("nav button").forEach((x) =>
-      x.classList.toggle("active", x.dataset.view === name || (name === "detail" && x.dataset.view === "deals"))
+      x.classList.toggle(
+        "active",
+        x.dataset.view === name ||
+          ((name === "detail" || name === "inbox") && x.dataset.view === "deals") ||
+          (name === "tasks" && x.dataset.view === "today")
+      )
     );
     if (name !== "detail" && location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
     if (name === "today") loadToday();
@@ -394,8 +399,11 @@
     return (
       '<article class="deal-card" data-deal="' +
       esc(d.id) +
-      '" tabindex="0"><div class="deal-name">' +
+      '" tabindex="0"><div class="deal-name"><span class="tb10-av" aria-hidden="true">' +
+      esc((d.client?.name || "К").trim().charAt(0).toUpperCase()) +
+      "</span><span>" +
       esc(d.client?.name || "Клиент") +
+      "</span>" +
       '</div><div class="deal-meta">' +
       esc(dealMeta(d)) +
       '</div><div class="deal-price">' +
@@ -451,7 +459,9 @@
       .map(([key, label]) => {
         const list = deals.filter((d) => d.stage === key);
         return (
-          '<section class="kanban-col"><div class="colhead"><strong>' +
+          '<section class="kanban-col" data-stage="' +
+          key +
+          '"><div class="colhead"><strong>' +
           label +
           "</strong><small>" +
           list.length +
@@ -622,11 +632,21 @@
       "</div>"
     );
   }
+  function renderTodayHeading() {
+    const title = $("#todayTitle");
+    if (!title) return;
+    const now = new Date(),
+      hour = now.getHours(),
+      firstName = ($("#userName")?.textContent || "").trim().split(/\s+/)[0];
+    const greeting = hour < 5 ? "Доброй ночи" : hour < 12 ? "Доброе утро" : hour < 18 ? "Добрый день" : "Добрый вечер";
+    const dateLine = now.toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" });
+    const eyebrow = $("#todayDate");
+    if (eyebrow) eyebrow.textContent = dateLine.charAt(0).toUpperCase() + dateLine.slice(1);
+    title.textContent = firstName ? greeting + ", " + firstName : "Сегодня";
+  }
   async function loadToday() {
     loadDrafts();
-    const title = $("#todayTitle");
-    if (title)
-      title.textContent = "Сегодня, " + new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+    renderTodayHeading();
     try {
       todayData = await api("/api/crm/today");
       const d = todayData;
@@ -3266,6 +3286,7 @@
       orgMessengers = a.messengers || {};
       $("#userRole").textContent = a.role === "admin" ? "Администратор" : "Менеджер";
       $("#userName").textContent = a.name || "";
+      renderTodayHeading();
       $$("[data-admin-only]").forEach((x) => (x.hidden = a.role !== "admin"));
       const settingsLink = $("#cabinetSettingsLink");
       if (settingsLink && a.role !== "admin") settingsLink.href = "/cabinet#managerSettings";
@@ -3364,7 +3385,15 @@
     }
   });
   $("#dealDialog")?.addEventListener("close", () => loadDrafts());
+  // Ссылка на карточку клиента (поиск в шапке): /crm#client/<id>.
+  function openClientFromHash() {
+    const m = location.hash.match(/^#client\/(.+)$/);
+    if (!m) return false;
+    openClient(decodeURIComponent(m[1]));
+    return true;
+  }
   window.addEventListener("hashchange", () => {
+    if (openClientFromHash()) return;
     const v = (location.hash || "#today").slice(1);
     if (v === "clients" && $("#clientsView").classList.contains("client-open")) closeClientCard();
     view(v);
@@ -3438,5 +3467,5 @@
   loadBell();
   setInterval(loadBell, 60000);
   initShell();
-  view((location.hash || "#today").slice(1));
+  if (!openClientFromHash()) view((location.hash || "#today").slice(1));
 })();

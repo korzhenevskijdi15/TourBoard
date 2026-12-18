@@ -56,7 +56,8 @@ const PLACEHOLDER_PNG = (() => {
   ]);
 })();
 
-const ROOT = path.resolve(__dirname, "..", "extension");
+// EXTENSION_DIR=extension-new проверяет копию расширения в новом дизайне теми же случаями.
+const ROOT = path.resolve(__dirname, "..", process.env.EXTENSION_DIR || "extension");
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8"));
 const args = process.argv.slice(2);
 const print = args.includes("--print");
@@ -239,6 +240,8 @@ async function runCase(browser, c) {
     if (reports.length !== wantReports.length)
       errors.push(`отчётов о сбоях: ${reports.length}, ожидали ${wantReports.length}: ${JSON.stringify(reports)}`);
     wantReports.forEach((want, i) => errors.push(...compare(reports[i], want, `отчёт ${i + 1} → `)));
+    // after — необязательная проверка (page) => [ошибки] после основных, например уведомление на странице.
+    if (c.after) errors.push(...(await c.after(page)));
     errors.push(...pageErrors.map((e) => "ошибка JS на странице: " + e));
     return errors;
   } finally {
@@ -247,7 +250,11 @@ async function runCase(browser, c) {
 }
 
 (async () => {
-  const selected = cases.filter((c) => !filters.length || filters.some((f) => c.name.includes(f)));
+  // only — случай только для одной папки расширения («extension» или «extension-new»).
+  const dir = path.basename(ROOT);
+  const selected = cases.filter(
+    (c) => (!c.only || c.only === dir) && (!filters.length || filters.some((f) => c.name.includes(f)))
+  );
   if (!selected.length) {
     console.error("Нет подходящих случаев");
     process.exit(1);

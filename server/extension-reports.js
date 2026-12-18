@@ -16,9 +16,11 @@ const SITES = new Set([
   "pro.tourvisor.ru",
   "ostrovok.ru",
   "anextour.ru",
+  "agent.anextour.ru",
   "tuionline.ru",
   "coral.ru",
-  "pegast.ru"
+  "pegast.ru",
+  "agency.pegast.ru"
 ]);
 const FIELDS = new Set(["hotel", "price", "room", "date", "nights", "meal"]);
 

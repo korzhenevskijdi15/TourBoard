@@ -55,16 +55,17 @@
       return String(day).padStart(2, "0") + "." + String(month + 1).padStart(2, "0") + "." + year;
     }
     m = s.match(
-      /(?:^|[^\d])(\d{1,2})\s*(января|янв|февраля|фев|марта|мар|апреля|апр|мая|май|июня|июн|июля|июл|августа|авг|сентября|сент|сен|октября|окт|ноября|ноя|декабря|дек)(?=$|[^а-я])/i
+      /(?:^|[^\d])(\d{1,2})\s*(января|янв|февраля|фев|марта|мар|апреля|апр|мая|май|июня|июн|июля|июл|августа|авг|сентября|сент|сен|октября|окт|ноября|ноя|декабря|дек)(?:\s+(\d{4}))?(?=$|[^а-я\d])/i
     );
     if (!m) return "";
     const day = Number(m[1]),
       monthName = m[2].replace(/е/g, "ё");
     const month = monthMap[monthName] ?? monthMap[m[2]];
     if (month == null) return "";
-    let year = new Date().getFullYear();
+    // Год берём из текста («13 мая 2027» в кабинете агента), иначе ближайшую будущую дату.
+    let year = Number(m[3]) || new Date().getFullYear();
     const now = new Date();
-    if (new Date(year, month, day) < new Date(now.getFullYear(), now.getMonth(), now.getDate())) year++;
+    if (!m[3] && new Date(year, month, day) < new Date(now.getFullYear(), now.getMonth(), now.getDate())) year++;
     return String(day).padStart(2, "0") + "." + String(month + 1).padStart(2, "0") + "." + year;
   }
   function addDays(date, days) {
@@ -394,7 +395,160 @@
       button.insertAdjacentElement("beforebegin", add);
     }
   }
+
+  // Кабинет агента agent.anextour.ru: результаты поиска — список строк (дата, ночи, перелёт,
+  // отель, питание, номер, размещение, цена). Фото и описания отеля в строке нет.
+  const AGENT_PRICE_RE = /^\d[\d\s\u00a0\u202f]*(?:[.,]\d{1,2})?\s*(?:₽|руб\.?|\$|€|₸)$/i;
+  const firstText = (root, selector) => {
+    const nodes = [...root.querySelectorAll(selector)].filter((el) => text(el));
+    return text(nodes.find(visible) || nodes[0]);
+  };
+  function agentRowFor(button) {
+    let node = button.parentElement;
+    for (let i = 0; i < 10 && node && node !== document.body; i++, node = node.parentElement) {
+      if (node.querySelectorAll("a[data-hotelinc]").length > 1) return null;
+      if (node.matches("li") && node.querySelector("a[data-hotelinc]")) return node;
+    }
+    return null;
+  }
+  function agentHotel(row) {
+    const link = row.querySelector("a[data-hotelinc]");
+    if (!link) return "";
+    const name = norm(
+      [...link.childNodes]
+        .filter((n) => n.nodeType === 3)
+        .map((n) => n.textContent)
+        .join(" ")
+    );
+    const stars = text(link).match(/(\d(?:[.,]\d)?)\s*\*/);
+    return stars ? name + " " + Math.round(Number(stars[1].replace(",", "."))) + "*" : name;
+  }
+  function agentNights(row) {
+    const label = [...row.querySelectorAll("span")].find((el) => /^ноч(?:ь|и|ей)$/i.test(text(el)));
+    const value = text(label?.previousElementSibling).match(/^\d{1,2}$/)?.[0];
+    if (value) return value;
+    try {
+      const href = row.querySelector("a[data-hotelinc]")?.href;
+      return new URL(href, location.href).searchParams.get("NIGHTS") || "";
+    } catch {
+      return "";
+    }
+  }
+  function rowText(row) {
+    // Текст строки без нашей кнопки: её надпись меняется («Добавляем…», «✓ В подборке»).
+    const parts = [];
+    const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const value = norm(node.textContent);
+      if (value && !node.parentElement?.closest(".tsp-add-button") && visible(node.parentElement)) parts.push(value);
+    }
+    return parts.join(" ");
+  }
+  function agentOfferData(button) {
+    const row = agentRowFor(button);
+    if (!row) throw new Error("Не удалось найти строку выбранного тура.");
+    const guests = guestData();
+    const hotel = agentHotel(row);
+    const region = text(row.querySelector("a[data-hotelinc]")?.parentElement?.querySelector(":scope > span"));
+    const country = norm(document.querySelector('input[id*="STATEINC"]')?.value || "");
+    const dateText = [...row.querySelectorAll("span")]
+      .map(text)
+      .find((value) => /^\d{1,2}\s+[а-яё]+\s+\d{4}$/i.test(value));
+    const date = parseDate(dateText || "");
+    const nights = agentNights(row);
+    const endDate = date && nights ? addDays(date, Number(nights)) : "";
+    const meal = firstText(row, 'div.break-words[class*="max-lines-4"]');
+    const room = firstText(row, 'div[class*="max-lines-3"]');
+    const placement = firstText(row, 'div.text-carbon[class*="flex-shrink-0"]');
+    const route = firstText(row, 'a[href*="TAB_ACTIVE=package_composition"]');
+    const tariff = text(
+      [...row.querySelectorAll("a[data-ptype]")].find((a) => !/TAB_ACTIVE=/i.test(a.getAttribute("href") || ""))
+    );
+    const price = cleanPrice(text(button));
+    const city = departureCity();
+    const offer = {
+      source: "Anex Tour",
+      sourceUrl: location.href,
+      hotel: hotel || "Отель",
+      location: [region, country].filter(Boolean).join(", "),
+      description: "",
+      descriptionLink: "",
+      adults: guests.adults,
+      children: guests.children,
+      childAges: guests.childAges,
+      date,
+      endDate,
+      nights,
+      room,
+      meal,
+      tariff,
+      cancellation: "",
+      price,
+      currency: currencyFromText(price),
+      departureCity: city,
+      flightIncluded: route || city ? "С перелётом" : "Без перелёта",
+      comment: "",
+      image: "",
+      sourceImage: "",
+      customImage: "",
+      offerText: [rowText(row), placement && "Размещение: " + placement].filter(Boolean).join(" ").slice(0, 3000),
+      createdAt: new Date().toISOString()
+    };
+    offer.fingerprint = [
+      "anextour-agent",
+      hotel,
+      date,
+      nights,
+      guests.adults,
+      guests.children,
+      room,
+      meal,
+      tariff,
+      price
+    ].join("|");
+    return offer;
+  }
+  function bindAgentButton(button) {
+    if (button.dataset.tspAnextourBound) return;
+    button.dataset.tspAnextourBound = "1";
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = BUTTON_CLASS + " tsp-anextour-agent-button";
+    add.textContent = "＋ В подборку";
+    add.addEventListener("click", async (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      TourBoard.busy(add);
+      try {
+        const offer = agentOfferData(button);
+        if (!offer.price) throw new Error("Не удалось определить цену выбранного тура.");
+        if (!offer.date) throw new Error("Не удалось определить дату выбранного тура.");
+        await TourBoard.saveOffer(offer, { parser: "anextour-agent" });
+        TourBoard.done(add);
+      } catch (error) {
+        TourBoard.failed(add, error, "anextour-agent");
+      }
+    });
+    TourBoard.track(add, () => agentOfferData(button).fingerprint);
+    // Рядом с ценой места нет: кнопка выдавливает цену за край карточки. Ставим её
+    // в верхнюю строку карточки (СПО, рейтинг, отзывы), справа, где строка пустая.
+    const body = button.parentElement?.parentElement;
+    const header = body?.previousElementSibling;
+    if (header) {
+      header.appendChild(add);
+    } else {
+      button.insertAdjacentElement("beforebegin", add);
+    }
+  }
+  function scanAgent() {
+    for (const button of document.querySelectorAll("li button")) {
+      if (button.dataset.tspAnextourBound || button.classList.contains("tsp-add-button")) continue;
+      if (!AGENT_PRICE_RE.test(text(button)) || !agentRowFor(button)) continue;
+      bindAgentButton(button);
+    }
+  }
   function scan() {
+    if (/^agent\./i.test(location.hostname)) scanAgent();
     const candidates = new Set([
       ...document.querySelectorAll('button[data-testid="room-card-item-offer-button"]'),
       ...document.querySelectorAll('button[class*="button-text-purple"]'),

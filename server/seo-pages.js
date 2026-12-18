@@ -1,5 +1,6 @@
 "use strict";
 const offerParts = require("./public/offer-content");
+const { renderLanding, landingFaq } = require("./landing-page");
 const esc = (v) =>
   String(v ?? "").replace(
     /[&<>"']/g,
@@ -10,99 +11,129 @@ const p = (s) => "<p>" + s + "</p>";
 const sec = (h, b) => '<section class="seo-content-section"><h2>' + h + "</h2>" + b + "</section>";
 const ul = (xs) => "<ul>" + xs.map((x) => "<li>" + x + "</li>").join("") + "</ul>";
 const img = (src, alt) => '<img src="' + esc(src) + '" alt="' + esc(alt) + '" loading="lazy">';
-function home() {
-  return (
-    '<section class="expressive-hero"><div class="expressive-hero-copy"><div class="eyebrow-pill">Платформа для туристических агентств</div><h1>Сервис для турагентства: создание подборок туров</h1><p class="expressive-lead">TourBoard помогает менеджерам собирать предложения с поддерживаемых туристических сайтов, оформлять подборки для клиентов, отправлять их одной ссылкой и отслеживать просмотры. Встроенная CRM сама заводит сделку по каждой отправленной подборке и помогает довести клиента до вылета.</p><p><a class="button button-primary" href="/trial-request">Попробовать TourBoard</a> <a class="button button-soft" href="/examples">Посмотреть примеры</a></p></div><div class="hero-showcase">' +
-    img("/images/getting-started/gl-screen.webp", "Личный кабинет TourBoard — список подборок туров") +
-    "</div></section>" +
-    sec(
-      "Что такое TourBoard?",
-      p(
-        "TourBoard — онлайн-сервис для туристических агентств и менеджеров по туризму. Он помогает подготовить наглядное предложение для туриста: собрать варианты отдыха, представить их в едином оформлении и передать клиенту ссылку на подборку."
-      )
-    ) +
-    sec(
-      "Как сервис помогает турагентству?",
-      '<div class="features-mini-grid"><article><h3>Собирайте предложения</h3>' +
-        p("Добавляйте предложения с поддерживаемых туристических сайтов с помощью расширения TourBoard для Chrome.") +
-        "</article><article><h3>Оформляйте подборки</h3>" +
-        p("Объединяйте фотографии, цены и детали путешествия в подборке с оформлением вашей организации.") +
-        "</article><article><h3>Отправляйте клиентам</h3>" +
-        p("Делитесь подборкой по ссылке или электронной почте и получайте обратную связь.") +
-        "</article><article><h3>Анализируйте просмотры</h3>" +
-        p("Изучайте доступную статистику просмотров и взаимодействий с предложениями.") +
-        "</article><article><h3>Ведите заявки в CRM</h3>" +
-        p(
-          "Сделка создаётся сама при сохранении подборки. CRM напоминает о звонках, оплатах и вылетах и считает деньги по каждой сделке. " +
-            a("/crm-dlya-turagentstva", "Подробнее о CRM")
-        ) +
-        "</article></div>"
-    ) +
-    sec(
-      "Для кого предназначен TourBoard?",
-      p(
-        "Сервис предназначен для туристических агентств, индивидуальных турагентов и команд менеджеров, которым нужно регулярно подбирать варианты отдыха и представлять их клиентам в удобном виде."
-      )
-    ) +
-    sec(
-      "Узнайте больше о возможностях",
-      ul([
-        a("/features", "Возможности TourBoard для турагентств"),
-        a("/crm-dlya-turagentstva", "CRM для турагентства"),
-        a("/start", "Инструкция по работе с сервисом"),
-        a("/examples", "Примеры готовых подборок туров"),
-        a("/tariffs", "Тарифы и условия доступа"),
-        a("/faq", "Ответы на частые вопросы")
-      ])
-    ) +
-    '<section class="expressive-bottom-cta"><div><h2>Создавайте подборки туров для своих клиентов</h2><p>Посмотрите возможности сервиса и выберите подходящий тариф.</p></div><a class="button button-primary" href="/trial-request">Получить тестовый доступ</a></section>'
-  );
+function home(tariffData = []) {
+  return renderLanding(tariffData);
 }
+const featureIcon = (path) =>
+  '<span class="fx-mini-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+  path +
+  "</svg></span>";
 function features() {
-  return `
-<section class="features-hero">
- <div class="features-hero-copy">
-  <div class="eyebrow-pill"><span class="eyebrow-dot"></span>Возможности TourBoard</div>
-  <h1>Сервис для турагентств:<br><span class="hero-highlight">создание подборок туров</span></h1>
-  <p class="expressive-lead">TourBoard — онлайн-программа для турагентств и менеджеров по туризму. Все инструменты турагента в одном кабинете: подбор туров, оформление подборок, отправка клиентам, статистика, обратная связь и CRM для ведения заявок до вылета.</p>
-  <div class="hero-actions"><a class="button button-primary button-expressive" href="/tariffs">Выбрать тариф</a><a class="button button-soft" href="/examples">Посмотреть примеры</a></div>
- </div>
- <div class="features-hero-showcase" aria-label="Три этапа работы в TourBoard">
-  <div class="features-showcase-orbit"></div>
-  <svg class="features-workflow-connectors" viewBox="0 0 640 440" preserveAspectRatio="none" aria-hidden="true">
-   <path d="M118 105 C155 120 164 170 214 180 S330 205 366 245 S458 295 520 316" fill="none" stroke="#9b88df" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="4 8"/>
-   <circle cx="118" cy="105" r="5" fill="#9b88df"/><circle cx="366" cy="245" r="5" fill="#9b88df"/><circle cx="520" cy="316" r="5" fill="#9b88df"/>
-  </svg>
-  <figure class="features-main-screen">
-   <img src="/images/getting-started/premium.webp" alt="Оформленная подборка туров TourBoard для клиента" fetchpriority="high">
-   <figcaption><span class="features-step-number">02</span><span><strong>Оформление подборки</strong><small>Готовое предложение для клиента</small></span></figcaption>
-  </figure>
-  <figure class="features-float-screen features-float-one">
-   <img src="/images/getting-started/new-item-in-podbor.webp" alt="Добавление предложения через расширение TourBoard">
-   <figcaption><span class="features-step-number">01</span><strong>Подбор тура</strong></figcaption>
-  </figure>
-  <figure class="features-float-screen features-float-three">
-   <img src="/images/getting-started/analitika.webp" alt="Аналитика просмотров подборки в личном кабинете TourBoard">
-   <figcaption><span class="features-step-number">03</span><strong>Аналитика</strong></figcaption>
-  </figure>
- </div>
-</section>
-<section class="features-story">
- <article class="feature-story-card story-blue"><div class="story-copy"><span class="feature-index">01 / БЫСТРЫЙ СБОР</span><h2>Добавляйте предложения с туристических сайтов</h2><p>Расширение Chrome переносит предложения в подборку без ручного копирования. Сервис для подбора туров экономит менеджеру время на рутинные задачи.</p></div><div class="story-media">${img("/images/getting-started/new-item-in-podbor.webp", "Расширение Chrome TourBoard")}</div></article>
- <article class="feature-story-card story-sand"><div class="story-copy"><span class="feature-index">02 / КРАСИВАЯ ПРЕЗЕНТАЦИЯ</span><h2>Подборки туров в стиле вашего агентства</h2><p>Добавьте информацию об организации, фотографии и детали поездки. Готовые шаблоны помогут красиво оформить предложение, а клиент увидит все варианты в одном месте и сможет оставить обратную связь.</p><a class="text-link" href="/examples">Примеры подборок →</a></div><div class="story-media">${img("/images/getting-started/premium.webp", "Подборка TourBoard для клиента")}</div></article>
- <article class="feature-story-card story-lilac"><div class="story-copy"><span class="feature-index">03 / АНАЛИТИКА</span><h2>Анализируйте просмотры и интерес клиентов</h2><p>Смотрите статистику просмотров и переходов по подборке, чтобы понимать, какие предложения заинтересовали клиента. Так вы вовремя свяжетесь с туристом, уточните детали и, в случае необходимости, быстро подготовите альтернативные варианты отдыха.</p></div><div class="story-media">${img("/images/getting-started/analitika.webp", "Раздел аналитики TourBoard")}</div></article>
- <article class="feature-story-card story-blue"><div class="story-copy"><span class="feature-index">04 / CRM</span><h2>Ведите заявки от подборки до вылета</h2><p>Встроенная CRM сама создаёт сделку при сохранении подборки, принимает заявки «Забронировать» и ставит менеджеру задачи: позвонить, напомнить об оплате, проверить долг до вылета. По каждой сделке видны оплаты туриста и оператору, остаток и комиссия.</p><a class="text-link" href="/crm-dlya-turagentstva">Подробнее о CRM →</a></div><div class="story-media">${img("/images/crm/crm-today.webp", "Экран «Сегодня» в CRM TourBoard")}</div></article>
- <article class="feature-story-card story-mint"><div class="story-copy"><span class="feature-index">05 / КОМАНДНАЯ РАБОТА</span><h2>Работайте над подборками всей командой</h2><p>Создавайте учётные записи сотрудников, настраивайте доступы и сохраняйте единый стиль агентства в общении с клиентами. В CRM администратор решает, кто видит все сделки и кто проводит оплаты оператору, а отчёты показывают результаты каждого менеджера.</p></div><div class="story-media">${img("/images/getting-started/managers.webp", "Управление менеджерами в TourBoard")}</div></article>
-</section>
-<section class="features-mini-grid">
- <div><span class="mini-icon">✉</span><h3>Отправка клиенту</h3><p>Делитесь подборкой по ссылке или электронной почте.</p></div>
- <div><span class="mini-icon">◈</span><h3>Настройки организации</h3><p>Добавьте логотип, контакты и приветственный текст компании.</p></div>
- <div><span class="mini-icon">▣</span><h3>Работа в браузере</h3><p>Личный кабинет доступен онлайн, ничего устанавливать не нужно.</p></div>
- <div><span class="mini-icon">◷</span><h3>Напоминания</h3><p>CRM сама ставит задачи: перезвонить клиенту, напомнить об оплате, поздравить с днём рождения.</p></div>
- <div><span class="mini-icon">₽</span><h3>Учёт оплат</h3><p>Оплаты туриста и оператору, план платежей, остаток и комиссия по каждой сделке.</p></div>
- <div><span class="mini-icon">▤</span><h3>Отчёты для руководителя</h3><p>Воронка сделок, причины отказов и продажи по менеджерам с выгрузкой в CSV.</p></div>
-</section>
-<section class="expressive-bottom-cta"><div><span class="section-kicker">TourBoard для вашего агентства</span><h2>Работайте с подборками туров быстро и удобно</h2><p>Посмотрите тарифы и выберите подходящий формат работы.</p></div><a class="button button-primary button-expressive" href="/tariffs">Выбрать тариф</a></section>`;
+  const shot = (src, alt) =>
+    '<div class="fx-story-media"><div class="fx-story-frame">' + img(src, alt) + "</div></div>";
+  const story = (index, title, text, link, media, tone, mediaFirst) =>
+    '<article class="fx-story fx-story-' +
+    tone +
+    (mediaFirst ? " fx-story-reverse" : "") +
+    '"><div class="fx-story-copy"><p class="lp-eyebrow">' +
+    index +
+    "</p><h2>" +
+    title +
+    "</h2><p>" +
+    text +
+    "</p>" +
+    (link || "") +
+    "</div>" +
+    media +
+    "</article>";
+  const mini = [
+    [
+      '<path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4z"/>',
+      "Отправка клиенту",
+      "Делитесь подборкой по ссылке или электронной почте."
+    ],
+    [
+      '<path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16"/><path d="M9 21v-5h6v5M9 7h1M14 7h1M9 11h1M14 11h1"/>',
+      "Настройки организации",
+      "Добавьте логотип, контакты и приветственный текст компании."
+    ],
+    [
+      '<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/>',
+      "Работа в браузере",
+      "Личный кабинет доступен онлайн, ничего устанавливать не нужно."
+    ],
+    [
+      '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M19 3l3 3"/>',
+      "Напоминания",
+      "CRM сама ставит задачи: перезвонить клиенту, напомнить об оплате, поздравить с днём рождения."
+    ],
+    [
+      '<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/>',
+      "Учёт оплат",
+      "Оплаты туриста и оператору, план платежей, остаток и комиссия по каждой сделке."
+    ],
+    [
+      '<path d="M4 20V10M10 20V4M16 20v-7M2 20h20"/>',
+      "Отчёты для руководителя",
+      "Воронка сделок, причины отказов и продажи по менеджерам с выгрузкой в CSV."
+    ]
+  ];
+  return (
+    '<div class="lp fx">' +
+    '<section class="fx-hero"><div class="fx-hero-copy">' +
+    '<p class="lp-pill">Возможности TourBoard</p>' +
+    '<h1 class="fx-hero-title">Сервис для турагентств: <span>создание подборок туров</span></h1>' +
+    '<p class="fx-lead">TourBoard — онлайн-программа для турагентств и менеджеров по туризму. Все инструменты турагента в одном кабинете: подбор туров, оформление подборок, отправка клиентам, статистика, обратная связь и CRM для ведения заявок до вылета.</p>' +
+    '<div class="fx-actions"><a class="lp-button" href="/tariffs">Выбрать тариф</a><a class="lp-button lp-button-outline" href="/examples">Посмотреть примеры</a></div>' +
+    "</div>" +
+    '<div class="fx-hero-visual">' +
+    '<figure class="fx-window"><div class="fx-window-bar" aria-hidden="true"><i></i><i></i><i></i><span>tourboard.online/cabinet</span></div>' +
+    '<img src="/images/features/cabinet-collections.webp" width="1600" height="889" alt="Раздел «Мои подборки» в личном кабинете TourBoard: подборки с клиентами, статусами и просмотрами" fetchpriority="high"></figure>' +
+    '<figure class="fx-phone"><img src="/images/features/client-phone.webp" width="780" height="1688" alt="Подборка туров TourBoard на телефоне клиента"></figure>' +
+    "</div></section>" +
+    '<section class="fx-stories">' +
+    story(
+      "01 / Быстрый сбор",
+      "Добавляйте предложения с туристических сайтов",
+      "Расширение Chrome переносит предложения в подборку без ручного копирования. Сервис для подбора туров экономит менеджеру время на рутинные задачи.",
+      "",
+      shot("/images/getting-started/new-item-in-podbor.webp", "Расширение Chrome TourBoard"),
+      "tonal",
+      false
+    ) +
+    story(
+      "02 / Красивая презентация",
+      "Подборки туров в стиле вашего агентства",
+      "Добавьте информацию об организации, фотографии и детали поездки. Готовые шаблоны помогут красиво оформить предложение, а клиент увидит все варианты в одном месте и сможет оставить обратную связь.",
+      '<a class="fx-link" href="/examples">Примеры подборок →</a>',
+      shot("/images/features/client-page.webp", "Подборка TourBoard для клиента"),
+      "surface",
+      true
+    ) +
+    story(
+      "03 / Аналитика",
+      "Анализируйте просмотры и интерес клиентов",
+      "Смотрите статистику просмотров и переходов по подборке, чтобы понимать, какие предложения заинтересовали клиента. Так вы вовремя свяжетесь с туристом, уточните детали и, в случае необходимости, быстро подготовите альтернативные варианты отдыха.",
+      "",
+      shot("/images/features/collection-analytics.webp", "Раздел аналитики TourBoard"),
+      "tonal",
+      false
+    ) +
+    story(
+      "04 / CRM",
+      "Ведите заявки от подборки до вылета",
+      "Встроенная CRM сама создаёт сделку при сохранении подборки, принимает заявки «Забронировать» и ставит менеджеру задачи: позвонить, напомнить об оплате, проверить долг до вылета. По каждой сделке видны оплаты туриста и оператору, остаток и комиссия.",
+      '<a class="fx-link" href="/crm-dlya-turagentstva">Подробнее о CRM →</a>',
+      shot("/images/features/crm-today.webp", "Экран «Сегодня» в CRM TourBoard"),
+      "surface",
+      true
+    ) +
+    story(
+      "05 / Командная работа",
+      "Работайте над подборками всей командой",
+      "Создавайте учётные записи сотрудников, настраивайте доступы и сохраняйте единый стиль агентства в общении с клиентами. В CRM администратор решает, кто видит все сделки и кто проводит оплаты оператору, а отчёты показывают результаты каждого менеджера.",
+      "",
+      shot("/images/features/managers.webp", "Управление менеджерами в TourBoard"),
+      "tonal",
+      false
+    ) +
+    "</section>" +
+    '<section class="fx-mini">' +
+    mini.map((m) => "<div>" + featureIcon(m[0]) + "<h3>" + m[1] + "</h3><p>" + m[2] + "</p></div>").join("") +
+    "</section>" +
+    '<section class="lp-final"><p class="lp-eyebrow">TourBoard для вашего агентства</p><h2>Работайте с подборками туров <span class="lp-accent">быстро и удобно</span></h2><p class="lp-section-lead">Посмотрите тарифы и выберите подходящий формат работы.</p><div class="fx-final-actions"><a class="lp-button" href="/tariffs">Выбрать тариф</a></div></section>' +
+    "</div>"
+  );
 }
 
 function start() {
@@ -164,66 +195,85 @@ function examples() {
   const xs = [
     [
       "Отдых с лечением в Крыму",
-      "Пример подборки для туристов, которые рассматривают отдых с оздоровлением.",
+      "Подборка для тех, кто рассматривает отдых с оздоровлением.",
       "https://tourboard.online/c/4646d7b8bbc3",
-      "https://content.btpanel.ru/storage/uploads/2020/04/16/5e9882f16fd59--13.webp",
-      "Универсальный"
+      "/images/examples-podbor/crimea/zolotoy-bereg.webp",
+      "Универсальный",
+      "Крым"
     ],
     [
       "Семейный отдых в Турции",
-      "Пример представления вариантов семейного отдыха в одной подборке.",
+      "Подборка предложений для семейного путешествия.",
       "https://tourboard.online/c/51d789376e90",
-      "https://static.tourvisor.ru/hotel_pics/verybig/4/orange-county-resort-90493500.jpg",
-      "Современный"
+      "/images/examples-podbor/turkey/orange-county.webp",
+      "Современный",
+      "Турция"
     ],
     [
       "Премиум-отдых на Сейшельских островах",
-      "Пример подборки для клиента, который выбирает премиальный отдых.",
+      "Подборка для клиентов, выбирающих премиальный отдых.",
       "https://tourboard.online/c/b70a69e4a919",
-      "https://static.tourvisor.ru/hotel_pics/verybig/28/raffles-praslin-seychelles-2114303.jpg",
-      "Премиум"
+      "/images/examples-podbor/seychelles/raffles-praslin.webp",
+      "Премиум",
+      "Сейшелы"
     ],
     [
       "Навстречу океану: Мальдивы",
       "Романтическое путешествие для двоих среди тропических островов и бирюзового океана.",
       "https://tourboard.online/c/763df570292d",
-      "https://static.tourvisor.ru/hotel_pics/verybig/8/77413-76133800.jpg",
-      "Морской бриз"
+      "/images/examples-podbor/Maldives/nova.webp",
+      "Морской бриз",
+      "Мальдивы"
     ],
     [
       "Деловая поездка в Москву",
       "Подборка вариантов размещения для комфортной деловой поездки.",
       "https://tourboard.online/c/e1ae83d8d28a",
-      "https://uploads2.stells.info/mEoS7udZh5yByFN95ANJSMwRZac=/952x600/jpg/0/37/0377941a14bf0ce81fd2df44ed9041d5.jpg",
-      "Строгий"
+      "/images/examples-podbor/moskov/kamergerskiy.webp",
+      "Строгий",
+      "Москва"
     ],
     [
       "Франция в деталях: очарование Иль-де-Франс",
       "Подборка для знакомства с атмосферой и достопримечательностями региона Иль-де-Франс.",
       "https://tourboard.online/c/82da065b25dc",
-      "https://tourboard.online/images/examples-podbor/france/regence.webp",
-      "Журнал"
+      "/images/examples-podbor/france/regence.webp",
+      "Журнал",
+      "Франция"
     ]
   ];
+  const templates = new Set(xs.map((x) => x[4])).size;
   return (
-    '<section class="page-hero"><div class="eyebrow">Галерея TourBoard</div><h1>Примеры подборок туров</h1><p>Посмотрите, как выглядят готовые подборки в TourBoard: фотографии, цены и детали поездки на одной странице. Так вы можете показать варианты отдыха и отправить их туристам в один клик.</p></section><section class="example-grid">' +
+    '<div class="lp ex"><section class="ex-hero"><div class="ex-hero-copy"><p class="lp-pill">Галерея TourBoard</p><h1 class="ex-title">Примеры <span class="lp-accent">подборок туров</span></h1><p class="ex-lead">Посмотрите, как выглядят готовые подборки в TourBoard: фотографии, цены и детали поездки на одной странице. Так вы можете показать варианты отдыха и отправить их туристам в один клик.</p></div><div class="ex-collage" aria-hidden="true"><img class="ex-c1" src="' +
+    xs[3][3] +
+    '" alt=""><img class="ex-c2" src="' +
+    xs[1][3] +
+    '" alt=""><img class="ex-c3" src="' +
+    xs[5][3] +
+    '" alt=""><span class="ex-count">' +
+    xs.length +
+    " примеров · " +
+    templates +
+    ' шаблонов</span></div></section><section class="ex-grid">' +
     xs
       .map(
         (x) =>
-          '<article class="example-card"><div class="example-art">' +
+          '<article class="ex-card">' +
           img(x[3], x[0]) +
-          "</div><h2>" +
+          '<div class="ex-card-body"><p class="ex-meta"><span>' +
+          x[5] +
+          "</span><span>Шаблон «" +
+          x[4] +
+          "»</span></p><h2>" +
           x[0] +
           "</h2><p>" +
           x[1] +
-          '</p><span class="tag">Шаблон «' +
-          x[4] +
-          '»</span><a class="button button-primary" href="' +
+          '</p><a class="ex-open" href="' +
           x[2] +
-          '" target="_blank" rel="noopener noreferrer">Открыть подборку</a></article>'
+          '" target="_blank" rel="noopener noreferrer">Открыть подборку ↗</a></div></article>'
       )
       .join("") +
-    '</section><section class="expressive-bottom-cta"><div><h2>Создайте собственную подборку в TourBoard</h2><p>Соберите варианты с поддерживаемых туристических сайтов, оформите их и отправьте клиенту одной ссылкой.</p></div><a class="button button-primary" href="/trial-request">Получить тестовый доступ</a></section>'
+    '</section><section class="tf-trial ex-final"><h2>Создайте свою подборку в TourBoard</h2><p class="lp-section-lead">Выберите тариф и начните работать с подборками уже сегодня.</p><a class="lp-button" href="/tariffs">Выбрать тариф</a></section></div>'
   );
 }
 const faq = [
@@ -454,24 +504,19 @@ function faqAnswerHtml(value) {
 }
 function faqPage() {
   return (
-    '<section class="page-hero"><div class="eyebrow">Помощь и поддержка</div><h1>Вопросы о подборках туров и работе TourBoard</h1><p>Ответы на вопросы о том, что такое подборка туров, как составить туристическое предложение, использовать расширение Chrome, отправлять варианты клиентам, смотреть аналитику и вести заявки в CRM.</p></section><section class="faq-layout"><aside class="faq-categories"><h2>Категории</h2><nav id="faq-cats">' +
+    '<div class="lp fq"><section class="fq-hero"><p class="lp-pill">Помощь и поддержка</p><h1 class="fq-title">Вопросы о <span class="lp-accent">подборках туров</span> и работе TourBoard</h1><p class="fq-lead">Ответы на вопросы о том, что такое подборка туров, как составить туристическое предложение, использовать расширение Chrome, отправлять варианты клиентам, смотреть аналитику и вести заявки в CRM.</p><div class="fq-search" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" id="faq-search" placeholder="Поиск по вопросам" aria-label="Поиск по вопросам" autocomplete="off"></div><nav class="fq-chips" aria-label="Разделы вопросов"><a class="fq-chip is-active" href="#faq-all" data-faq-cat="all">Все вопросы</a>' +
     faq
       .map(
-        ([cat], i) =>
-          '<a class="category-button ' +
-          (i === 0 ? "active" : "") +
-          '" href="#faq-category-' +
-          i +
-          '">' +
-          esc(cat) +
-          "</a>"
+        ([cat], i) => '<a class="fq-chip" href="#faq-category-' + i + '" data-faq-cat="' + i + '">' + esc(cat) + "</a>"
       )
       .join("") +
-    '</nav></aside><div class="faq-answers">' +
+    '</nav></section><div class="fq-list" id="faq-all">' +
     faq
       .map(
         ([cat, items], i) =>
-          '<section class="faq-group" id="faq-category-' +
+          '<section class="fq-group" id="faq-category-' +
+          i +
+          '" data-faq-group="' +
           i +
           '"><h2>' +
           esc(cat) +
@@ -479,9 +524,9 @@ function faqPage() {
           items
             .map(
               ([q, v]) =>
-                '<details class="faq-item"><summary class="faq-question">' +
+                '<details class="fq-item"><summary>' +
                 esc(q) +
-                '</summary><div class="faq-answer"><p>' +
+                '</summary><div class="fq-answer"><p>' +
                 faqAnswerHtml(v) +
                 "</p></div></details>"
             )
@@ -489,11 +534,69 @@ function faqPage() {
           "</section>"
       )
       .join("") +
-    "</div></section>" +
-    '<section class="trial-offer-band faq-contact-band"><div><span class="section-kicker">Остались вопросы?</span><h2>Не нашли ответ?</h2><p>Напишите нам — поможем разобраться с работой TourBoard и ответим на ваши вопросы.</p></div><a class="button button-primary button-expressive" href="mailto:offers@tourboard.online">Написать нам</a></section>'
+    '<p class="fq-empty" id="faq-empty" hidden>Ничего не нашли. Попробуйте другое слово или напишите нам на <a href="mailto:offers@tourboard.online">offers@tourboard.online</a>.</p></div>' +
+    '<section class="fq-contact"><p class="lp-eyebrow">Остались вопросы?</p><h2>Не нашли ответ?</h2><p class="lp-section-lead">Напишите нам — поможем разобраться с работой TourBoard и ответим на ваши вопросы.</p><a class="lp-button" href="mailto:offers@tourboard.online">Написать нам</a></section></div>'
   );
 }
 
+const tariffCompare = (tariffs, families, selected, templateNames, money) => {
+  const groups = families
+    .map((f) => ({
+      f,
+      items: tariffs.filter((t) =>
+        String(t.name || "")
+          .trim()
+          .toLocaleLowerCase("ru")
+          .startsWith(f.key.toLocaleLowerCase("ru"))
+      )
+    }))
+    .filter((g) => g.items.length);
+  if (!groups.length) return "";
+  const rows = [
+    ["Пользователей", (g) => "до " + g.items.map((t) => Number(t.userLimit || 0)).join(" или до ")],
+    [
+      "Стоимость за " + selected + " мес.",
+      (g) => {
+        const prices = g.items.map((t) => Number((t.periodPrices || {})[String(selected)] || 0)).filter((n) => n > 0);
+        return prices.length ? "от " + money(Math.min(...prices)) : "—";
+      }
+    ],
+    [
+      "Шаблоны подборок",
+      (g) => {
+        const list = Array.isArray(g.items[0].availableTemplates) ? g.items[0].availableTemplates : [];
+        const names = list.map((key) => templateNames[key]).filter(Boolean);
+        return names.length ? names.length + ": " + esc(names.join(", ")) : "—";
+      }
+    ],
+    ["Аналитика", (g) => (g.items[0].analyticsLevel === "advanced" ? "Расширенная" : "Базовая")],
+    [
+      "CRM: сделки, оплаты, задачи",
+      (g) =>
+        g.items[0].crmEnabled === true
+          ? '<span class="tf-yes" aria-label="Есть">✓</span>'
+          : '<span class="tf-no" aria-label="Нет">—</span>'
+    ]
+  ];
+  return (
+    '<div class="lp-head"><p class="lp-eyebrow">Сравнение</p><h2>Что входит в каждый тариф</h2></div><div class="tf-table-wrap"><table class="tf-table"><thead><tr><th scope="col"><span class="lp-visually-hidden">Параметр</span></th>' +
+    groups
+      .map((g) => '<th scope="col"' + (g.f.popular ? ' class="is-popular"' : "") + ">" + g.f.title + "</th>")
+      .join("") +
+    "</tr></thead><tbody>" +
+    rows
+      .map(
+        ([label, value]) =>
+          '<tr><th scope="row">' +
+          label +
+          "</th>" +
+          groups.map((g) => '<td data-label="' + esc(g.f.title) + '">' + value(g) + "</td>").join("") +
+          "</tr>"
+      )
+      .join("") +
+    "</tbody></table></div>"
+  );
+};
 function tariffs(tariffData = []) {
   const tariffs = Array.isArray(tariffData) ? tariffData : [];
   const templateNames = {
@@ -612,7 +715,9 @@ function tariffs(tariffData = []) {
         return (
           '<article class="price-card family-card ' +
           (f.popular ? "featured" : "") +
-          '"><h2>' +
+          '">' +
+          (f.popular ? '<span class="tf-badge">Популярный выбор</span>' : "") +
+          "<h2>" +
           f.title +
           '</h2><p class="family-description">' +
           f.description +
@@ -639,7 +744,8 @@ function tariffs(tariffData = []) {
               "</li>") +
           '</ul><div class="price-variants">' +
           variants +
-          '</div><a class="button button-primary family-select ' +
+          '</div><a class="lp-button family-select ' +
+          (f.popular ? "" : "lp-button-outline ") +
           (canOrder ? "" : "disabled") +
           '" ' +
           (canOrder
@@ -651,11 +757,13 @@ function tariffs(tariffData = []) {
       .join("") ||
     '<div class="empty-state"><h2>Подберём тариф для вашей команды</h2><p>Сейчас на сайте нет опубликованных тарифов. Напишите нам, чтобы узнать о доступных вариантах, возможностях сервиса и условиях подключения.</p><a class="button button-primary" href="mailto:info@tourboard.online">Уточнить условия →</a></div>';
   return (
-    '<section class="page-hero pricing-intro"><div><div class="eyebrow">Тарифы TourBoard</div><h1>Выберите подходящий тариф</h1><p>Три линейки для агентств разного масштаба. В каждой — два варианта по количеству пользователей.</p></div><div class="period-switch" role="group" aria-label="Период тарифа">' +
+    '<div class="lp tf"><section class="tf-hero"><p class="lp-pill">Тарифы TourBoard</p><h1 class="tf-title">Выберите подходящий <span class="lp-accent">тариф</span></h1><p class="tf-lead">Три линейки для агентств разного масштаба. В каждой — два варианта по количеству пользователей.</p><div class="period-switch tf-period" role="group" aria-label="Период тарифа">' +
     periodButtons +
     '</div></section><section class="pricing-grid pricing-families" id="pricing-grid">' +
     cards +
-    '</section><p class="muted" style="text-align:center;margin:25px 0 70px">Доступные периоды и стоимость зависят от выбранного тарифа.</p><section class="trial-offer-band"><div><span class="section-kicker">Попробуйте TourBoard</span><h2>7 дней бесплатно на тарифе «Агентство»</h2><p>CRM в пробном периоде доступна полностью. Оставьте почту — отправим ссылку для создания пароля и входа в личный кабинет.</p></div><a class="button button-primary button-expressive" href="/trial-request">Получить тестовый доступ</a></section>'
+    '</section><p class="tf-note">Доступные периоды и стоимость зависят от выбранного тарифа.</p><section class="tf-compare" id="tariff-compare">' +
+    tariffCompare(tariffs, families, selected, templateNames, money) +
+    '</section><section class="tf-trial"><p class="lp-eyebrow">Попробуйте TourBoard</p><h2>7 дней бесплатно на тарифе «Агентство»</h2><p class="lp-section-lead">CRM в пробном периоде доступна полностью. Оставьте почту — отправим ссылку для создания пароля и входа в личный кабинет.</p><a class="lp-button" href="/trial-request">Получить тестовый доступ</a></section></div>'
   );
 }
 function offer() {
@@ -684,7 +792,7 @@ function offer() {
 }
 function offerPage() {
   return (
-    '<section class="page-hero"><div class="eyebrow">Документы TourBoard</div><h1>Публичная оферта</h1><p>Договор на предоставление доступа к сервису TourBoard для юридических лиц и индивидуальных предпринимателей.</p></section><article class="content-card" style="max-width:980px;margin:0 auto 72px;padding:clamp(22px,4vw,48px);line-height:1.8"><h2 style="margin-top:0">о заключении договора на предоставление доступа к сервису TourBoard</h2><p><strong>Редакция от 4 декабря 2026 года</strong></p><p>Индивидуальный предприниматель Корженевский Дмитрий Александрович, ИНН 910608685454, ОГРНИП 326910000091015, именуемый в дальнейшем <strong>«Исполнитель»</strong>, предлагает юридическим лицам и индивидуальным предпринимателям, именуемым в дальнейшем <strong>«Заказчик»</strong>, заключить договор на условиях настоящей публичной оферты.</p><p>Настоящий документ является публичной офертой в соответствии со статьёй 437 Гражданского кодекса Российской Федерации. Акцепт оферты означает полное и безоговорочное принятие её условий.</p>' +
+    '<div class="lp lg"><section class="lg-hero"><p class="lp-pill">Документы TourBoard</p><h1 class="lg-title">Публичная оферта</h1><p class="lg-lead">Договор на предоставление доступа к сервису TourBoard для юридических лиц и индивидуальных предпринимателей.</p></section><article class="lg-doc"><h2 class="lg-subtitle">о заключении договора на предоставление доступа к сервису TourBoard</h2><p><strong>Редакция от 4 декабря 2026 года</strong></p><p>Индивидуальный предприниматель Корженевский Дмитрий Александрович, ИНН 910608685454, ОГРНИП 326910000091015, именуемый в дальнейшем <strong>«Исполнитель»</strong>, предлагает юридическим лицам и индивидуальным предпринимателям, именуемым в дальнейшем <strong>«Заказчик»</strong>, заключить договор на условиях настоящей публичной оферты.</p><p>Настоящий документ является публичной офертой в соответствии со статьёй 437 Гражданского кодекса Российской Федерации. Акцепт оферты означает полное и безоговорочное принятие её условий.</p>' +
     offerParts
       .map(
         ([h, ps]) =>
@@ -695,7 +803,7 @@ function offerPage() {
           "</section>"
       )
       .join("") +
-    '<hr style="margin:30px 0;border:0;border-top:1px solid #e8edf4"><p><strong>Дата редакции: 4 декабря 2026 года.</strong></p></article>'
+    '<hr style="margin:30px 0;border:0;border-top:1px solid #e8edf4"><p><strong>Дата редакции: 4 декабря 2026 года.</strong></p></article></div>'
   );
 }
 function getPublicStructuredData(path, meta, pageData = {}) {
@@ -744,7 +852,21 @@ function getPublicStructuredData(path, meta, pageData = {}) {
       provider: { "@id": organizationId }
     });
     page.about = { "@id": softwareId };
-    if (path === "/") page.mainEntity = { "@id": softwareId };
+    if (path === "/") {
+      page.mainEntity = { "@id": softwareId };
+      graph.push({
+        "@type": "FAQPage",
+        "@id": baseUrl + "/#faq",
+        url: baseUrl + "/",
+        inLanguage: "ru-RU",
+        isPartOf: { "@id": websiteId },
+        mainEntity: landingFaq.map(([question, answer]) => ({
+          "@type": "Question",
+          name: question,
+          acceptedAnswer: { "@type": "Answer", text: answer }
+        }))
+      });
+    }
   }
   if (path === "/start") {
     page["@type"] = "WebPage";
@@ -933,100 +1055,191 @@ function crmPage() {
     ["Ожидает вылета", "автоматически, после полной оплаты"],
     ["Завершено", "автоматически, после возвращения туриста"]
   ];
-  const card = (index, title, text, media, color, reverse, extra = "") =>
-    '<article class="feature-story-card ' +
-    color +
-    (reverse ? " story-reverse" : "") +
-    '"><div class="story-copy"><span class="feature-index">' +
-    index +
-    "</span><h2>" +
+  const browser = (src, alt, w, h, priority) =>
+    '<figure class="fx-window"><div class="fx-window-bar" aria-hidden="true"><i></i><i></i><i></i><span>tourboard.online/crm</span></div><img src="' +
+    src +
+    '" width="' +
+    w +
+    '" height="' +
+    h +
+    '" alt="' +
+    esc(alt) +
+    '"' +
+    (priority ? ' fetchpriority="high"' : ' loading="lazy"') +
+    "></figure>";
+  const chip = (title, sub, cls) =>
+    '<div class="cx-chip ' +
+    cls +
+    '" aria-hidden="true"><span class="cx-chip-dot"></span><span><strong>' +
     title +
-    "</h2>" +
-    text +
-    extra +
-    '</div><div class="story-media">' +
-    media +
-    "</div></article>";
-  const shot = (src, alt) => '<img src="' + src + '" alt="' + esc(alt) + '" loading="lazy">';
+    "</strong><small>" +
+    sub +
+    "</small></span></div>";
+  const head = (kicker, title, extra = "") => '<p class="lp-eyebrow">' + kicker + "</p><h2>" + title + "</h2>" + extra;
+  const money = [
+    ["Стоимость тура", "1 412 900 ₽", ""],
+    ["Внесено туристом", "706 450 ₽", "cx-money-paid"],
+    ["Остаток до 10.03", "706 450 ₽", "cx-money-due"],
+    ["Ожидаемая комиссия", "141 290 ₽", "cx-money-fee"]
+  ];
+  const miniIcons = [
+    '<circle cx="9" cy="8" r="4"/><path d="M2 21c1-4 4-6 7-6s6 2 7 6M17 11a3 3 0 1 0 0-6M22 21c-.5-2.5-2-4-4-4.6"/>',
+    '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    '<rect x="2" y="4" width="14" height="11" rx="2"/><rect x="17" y="8" width="5" height="12" rx="1.5"/><path d="M6 19h6"/>'
+  ];
+  const mini = [
+    [
+      "Клиентская база",
+      "Контакты, предпочтения, попутчики и все поездки клиента. Клиенты появляются сами из подборок и заявок, а дубликаты CRM предложит объединить."
+    ],
+    [
+      "Права менеджеров",
+      "Администратор решает, кто видит все сделки и кто может проводить оплаты оператору, возвраты и закрывать расчёт."
+    ],
+    [
+      "С компьютера и телефона",
+      "CRM работает в браузере. Ничего не нужно устанавливать, а со смартфона удобно отметить задачу или оплату в дороге."
+    ]
+  ];
   return (
-    '<section class="features-hero crm-hero"><div class="features-hero-copy"><div class="eyebrow-pill"><span class="eyebrow-dot"></span>CRM для турагентства</div><h1>Сохранили подборку&nbsp;— <span class="hero-highlight">сделка уже в&nbsp;CRM</span></h1><p class="expressive-lead">Клиенты, сделки, оплаты и напоминания ведутся в том же кабинете, где вы собираете подборки туров. Заявки не нужно переносить вручную: CRM заполняется сама и подсказывает, кому звонить сегодня.</p><div class="hero-actions"><a class="button button-primary button-expressive" href="/trial-request">Попробовать 7 дней бесплатно</a><a class="button button-soft" href="/tariffs">Тарифы с CRM</a></div></div>' +
-    '<div class="crm-hero-showcase" aria-label="CRM TourBoard на компьютере и телефоне"><div class="features-showcase-orbit"></div><figure class="crm-hero-board"><img src="/images/crm/crm-hero-board.webp" alt="Сделки турагентства по этапам в CRM TourBoard" fetchpriority="high"><figcaption><span class="features-step-number">CRM</span><span><strong>Сделки по этапам</strong><small>От новой заявки до вылета</small></span></figcaption></figure><figure class="crm-hero-phone"><img src="/images/crm/crm-phone.webp" alt="Экран «Сегодня» в CRM TourBoard на телефоне"></figure><div class="crm-hero-chip"><span class="crm-hero-chip-dot"></span><span><strong>Новая сделка</strong><small>создана из подборки</small></span></div></div></section>' +
-    '<section class="crm-flow-section"><div class="section-kicker">Как это работает</div><h2>CRM заполняется сама, пока вы работаете с подборками</h2><ol class="crm-flow">' +
+    '<div class="lp fx cx">' +
+    '<section class="fx-hero cx-hero"><div class="fx-hero-copy">' +
+    '<p class="lp-pill">CRM для турагентства</p>' +
+    '<h1 class="fx-hero-title">Сохранили подборку&nbsp;— <span>сделка уже в&nbsp;CRM</span></h1>' +
+    '<p class="fx-lead">Клиенты, сделки, оплаты и напоминания ведутся в том же кабинете, где вы собираете подборки туров. Заявки не нужно переносить вручную: CRM заполняется сама и подсказывает, кому звонить сегодня.</p>' +
+    '<div class="fx-actions"><a class="lp-button" href="/trial-request">Попробовать 7 дней бесплатно</a><a class="lp-button lp-button-outline" href="/tariffs">Тарифы с CRM</a></div>' +
+    "</div>" +
+    '<div class="fx-hero-visual cx-hero-visual">' +
+    browser(
+      "/images/crm/crm-board.webp",
+      "Сделки турагентства по этапам в CRM TourBoard: от новой заявки до вылета",
+      1600,
+      778,
+      true
+    ) +
+    chip("Новая сделка", "создана из подборки", "cx-chip-new") +
+    chip("Клиент открыл подборку 3 раза", "стоит позвонить сейчас", "cx-chip-signal") +
+    "</div></section>" +
+    '<section class="cx-section cx-flow-section"><div class="lp-head">' +
+    head("Как это работает", "CRM заполняется сама, пока вы работаете с подборками") +
+    '</div><ol class="cx-timeline">' +
     flow
-      .map(
-        (s, i) =>
-          '<li><span class="crm-flow-number">0' + (i + 1) + "</span><h3>" + s[0] + "</h3><p>" + s[1] + "</p></li>"
-      )
+      .map((x, i) => '<li><span class="cx-dot">' + (i + 1) + "</span><h3>" + x[0] + "</h3><p>" + x[1] + "</p></li>")
       .join("") +
     "</ol></section>" +
-    '<section class="features-story crm-story">' +
-    card(
-      "01 / СЕГОДНЯ",
+    '<section class="cx-section cx-today"><div class="lp-head">' +
+    head(
+      "01 / Сегодня",
       "Каждое утро видно, кому звонить",
-      "<p>Экран «Сегодня» собирает задачи на день и просроченные, сигналы по подборкам, ближайшие оплаты туристов и скорые вылеты. Менеджер начинает день с конкретных дел, а не с поиска по переписке.</p>",
-      shot("/images/crm/crm-today.webp", "Экран «Сегодня» в CRM TourBoard: задачи и сигналы по подборкам"),
-      "story-blue",
-      false
+      '<p class="lp-section-lead">Экран «Сегодня» собирает задачи на день и просроченные, сигналы по подборкам, ближайшие оплаты туристов и скорые вылеты. Менеджер начинает день с конкретных дел, а не с поиска по переписке.</p>'
     ) +
-    card(
-      "02 / ЭТАПЫ СДЕЛКИ",
-      "Каждая поездка клиента — отдельная сделка",
-      "<p>Сделка ведётся от первого запроса до возвращения туриста, у неё есть ответственный менеджер. Сделки видны канбаном или таблицей, с фильтрами по менеджеру, этапу, датам вылета, направлению и источнику.</p><p>Часть этапов CRM ставит сама: по отправленной подборке, фактическим платежам и датам тура. Вернуть сделку назад можно только с причиной, а отказ фиксируется с причиной из вашего списка.</p>",
-      '<ol class="crm-stage-list" aria-label="Этапы сделки">' +
-        stages.map((s) => "<li><strong>" + s[0] + "</strong><span>" + s[1] + "</span></li>").join("") +
-        "</ol>",
-      "story-sand",
-      true
+    '</div><div class="cx-today-stage">' +
+    browser(
+      "/images/crm/crm-today-v2.webp",
+      "Экран «Сегодня» в CRM TourBoard: задачи и сигналы по подборкам",
+      1600,
+      800
     ) +
-    card(
-      "03 / ОПЛАТЫ",
-      "Деньги по каждой сделке под контролем",
-      "<p>Оплаты туриста и оплаты оператору, возвраты, план платежей с датами. CRM показывает, сколько турист заплатил, какой остаток, сколько ушло оператору и какая комиссия: ожидаемая и фактическая после закрытия расчёта.</p><p>Ошибочный платёж не удаляется, а аннулируется с причиной, поэтому история денег всегда честная.</p>",
-      shot("/images/crm/crm-deal.webp", "Карточка сделки с туром из подборки и оплатами в CRM TourBoard"),
-      "story-mint",
-      false
-    ) +
-    card(
-      "04 / ОТЧЁТЫ",
-      "Руководитель видит, как работает агентство",
-      "<p>Воронка сделок с конверсией между этапами, причины отказов, продажи и комиссия по менеджерам, источники заявок, направления, долги туристов и просроченные платежи. Любой отчёт выгружается в CSV.</p>",
-      shot("/images/crm/crm-funnel.webp", "Воронка сделок в отчётах CRM TourBoard"),
-      "story-blue",
-      true
-    ) +
-    card(
-      "05 / АВТОМАТИЧЕСКИЕ ЗАДАЧИ",
-      "Напоминания, которые ставятся сами",
-      "<p>CRM следит за подборками, оплатами и датами поездок и ставит задачу ответственному менеджеру. Одна и та же задача не создаётся дважды.</p>",
-      '<div class="crm-auto-grid">' +
-        auto.map((x) => "<div><small>" + x[0] + "</small><strong>" + x[1] + "</strong></div>").join("") +
-        "</div>",
-      "story-sand",
-      false
-    ) +
-    "</section>" +
-    '<section class="features-mini-grid crm-mini-grid"><div><span class="mini-icon">◉</span><h3>Клиентская база</h3><p>Контакты, предпочтения, попутчики и все поездки клиента. Клиенты появляются сами из подборок и заявок, а дубликаты CRM предложит объединить.</p></div><div><span class="mini-icon">◈</span><h3>Права менеджеров</h3><p>Администратор решает, кто видит все сделки и кто может проводить оплаты оператору, возвраты и закрывать расчёт.</p></div><div><span class="mini-icon">▣</span><h3>С компьютера и телефона</h3><p>CRM работает в браузере. Ничего не нужно устанавливать, а со смартфона удобно отметить задачу или оплату в дороге.</p></div></section>' +
-    '<section class="crm-plans"><div><span class="section-kicker">Тарифы</span><h2>CRM входит в тарифы «Команда» и «Агентство»</h2><p>В 7-дневном пробном периоде CRM доступна полностью. Если позже перейти на тариф без CRM, накопленные данные останутся доступны для просмотра.</p><a class="text-link" href="/tariffs">Сравнить тарифы →</a></div></section>' +
-    '<section class="crm-faq"><h2>Частые вопросы о CRM</h2>' +
-    crmFaq
+    "</div></section>" +
+    '<section class="cx-section cx-stages"><div class="cx-split-head"><div>' +
+    head("02 / Этапы сделки", "Каждая поездка клиента — отдельная сделка") +
+    "</div><p>Сделка ведётся от первого запроса до возвращения туриста, у неё есть ответственный менеджер. Сделки видны канбаном или таблицей, с фильтрами по менеджеру, этапу, датам вылета, направлению и источнику.</p></div>" +
+    '<ol class="cx-pipeline" aria-label="Этапы сделки">' +
+    stages
       .map(
-        (q) =>
-          '<details class="faq-item"><summary class="faq-question">' +
-          q[0] +
-          '</summary><div class="faq-answer"><p>' +
-          q[1] +
-          "</p></div></details>"
+        (x, i) =>
+          "<li" +
+          (i === 4 ? ' class="is-current"' : "") +
+          '><span class="cx-pipe-num">' +
+          String(i + 1).padStart(2, "0") +
+          "</span><strong>" +
+          x[0] +
+          "</strong><small>" +
+          x[1] +
+          "</small></li>"
       )
       .join("") +
-    '<p class="crm-faq-more">Подробно о работе CRM — в <a href="/start#crm">инструкции</a> и в <a href="/faq">ответах на частые вопросы</a>.</p></section>' +
-    '<section class="expressive-bottom-cta"><div><span class="section-kicker">Попробуйте CRM в деле</span><h2>Ведите клиентов от подборки до вылета</h2><p>7 дней бесплатно на тарифе «Агентство», CRM включена.</p></div><a class="button button-primary button-expressive" href="/trial-request">Получить тестовый доступ</a></section>'
+    "</ol>" +
+    '<p class="cx-note">Часть этапов CRM ставит сама: по отправленной подборке, фактическим платежам и датам тура. Вернуть сделку назад можно только с причиной, а отказ фиксируется с причиной из вашего списка.</p></section>' +
+    '<section class="cx-section cx-pay"><div class="cx-pay-copy">' +
+    head(
+      "03 / Оплаты",
+      "Деньги по каждой сделке под контролем",
+      "<p>Оплаты туриста и оплаты оператору, возвраты, план платежей с датами. CRM показывает, сколько турист заплатил, какой остаток, сколько ушло оператору и какая комиссия: ожидаемая и фактическая после закрытия расчёта.</p><p>Ошибочный платёж не удаляется, а аннулируется с причиной, поэтому история денег всегда честная.</p>"
+    ) +
+    '</div><div class="cx-pay-visual">' +
+    browser(
+      "/images/crm/crm-deal-payments.webp",
+      "Карточка сделки с туром из подборки и оплатами в CRM TourBoard",
+      1600,
+      867
+    ) +
+    '<dl class="cx-money" aria-label="Пример расчёта по сделке">' +
+    money.map((m) => '<div class="' + m[2] + '"><dt>' + m[0] + "</dt><dd>" + m[1] + "</dd></div>").join("") +
+    "</dl></div></section>" +
+    '<section class="cx-section"><div class="cx-reports"><div class="cx-reports-copy">' +
+    head(
+      "04 / Отчёты",
+      "Руководитель видит, как работает агентство",
+      "<p>Воронка сделок с конверсией между этапами, причины отказов, продажи и комиссия по менеджерам, источники заявок, направления, долги туристов и просроченные платежи. Любой отчёт выгружается в CSV.</p>"
+    ) +
+    '</div><div class="cx-reports-shot"><img src="/images/crm/crm-reports.webp" width="1600" height="722" alt="Отчёты CRM TourBoard: заявки, продажи, долги и комиссия" loading="lazy"></div></div></section>' +
+    '<section class="cx-section cx-auto"><div class="cx-auto-copy">' +
+    head(
+      "05 / Автоматические задачи",
+      "Напоминания, которые ставятся сами",
+      "<p>CRM следит за подборками, оплатами и датами поездок и ставит задачу ответственному менеджеру. Одна и та же задача не создаётся дважды.</p>"
+    ) +
+    '</div><div class="cx-auto-table" role="table" aria-label="Автоматические задачи CRM"><div class="cx-auto-row cx-auto-headrow" role="row"><span role="columnheader">Когда</span><span aria-hidden="true"></span><span role="columnheader">Задача менеджеру</span></div>' +
+    auto
+      .map(
+        (x) =>
+          '<div class="cx-auto-row" role="row"><span role="cell">' +
+          x[0] +
+          '</span><span class="cx-auto-arrow" aria-hidden="true">→</span><span role="cell"><b>' +
+          x[1] +
+          "</b></span></div>"
+      )
+      .join("") +
+    "</div></section>" +
+    '<section class="fx-mini cx-mini">' +
+    mini
+      .map(
+        (m, i) =>
+          '<div><span class="fx-mini-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+          miniIcons[i] +
+          "</svg></span><h3>" +
+          m[0] +
+          "</h3><p>" +
+          m[1] +
+          "</p></div>"
+      )
+      .join("") +
+    "</section>" +
+    '<section class="cx-section"><div class="cx-plans"><div><p class="lp-eyebrow">Тарифы</p><h2>CRM входит в тарифы «Команда» и «Агентство»</h2><p>В 7-дневном пробном периоде CRM доступна полностью. Если позже перейти на тариф без CRM, накопленные данные останутся доступны для просмотра.</p></div><a class="lp-button lp-button-outline" href="/tariffs">Сравнить тарифы →</a></div></section>' +
+    '<section class="cx-section cx-faq"><h2>Частые вопросы о CRM</h2>' +
+    crmFaq
+      .map(
+        (q, i) =>
+          '<details class="cx-faq-item"' +
+          (i === 0 ? " open" : "") +
+          "><summary>" +
+          q[0] +
+          "</summary><p>" +
+          q[1] +
+          "</p></details>"
+      )
+      .join("") +
+    '<p class="cx-faq-more">Подробно о работе CRM — в <a href="/start#crm">инструкции</a> и в <a href="/faq">ответах на частые вопросы</a>.</p></section>' +
+    '<section class="lp-final"><p class="lp-eyebrow">Попробуйте CRM в деле</p><h2>Ведите клиентов от подборки <span class="lp-accent">до вылета</span></h2><p class="lp-section-lead">7 дней бесплатно на тарифе «Агентство», CRM включена.</p><div class="fx-final-actions"><a class="lp-button" href="/trial-request">Получить тестовый доступ</a></div></section>' +
+    "</div>"
   );
 }
 
 function renderPublicSeoContent(path, options = {}) {
   switch (path) {
     case "/":
-      return home();
+      return home(options.tariffs || []);
     case "/features":
       return features();
     case "/start":

@@ -5,21 +5,48 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#f5f3fa" />
     <title>CRM — TourBoard</title>
-    <link rel="stylesheet" href="/crm.css?v=16" />
-    <script defer src="/crm.js?v=24"></script>
+    <link rel="stylesheet" href="/crm.css?v=17" />
+    <link rel="stylesheet" href="/tb10.css?v=1.8.0" />
+    <script defer src="/tb10-shell.js?v=1.3.0"></script>
+    <script defer src="/crm.js?v=27"></script>
   </head>
-  <body>
-    <header class="tbh">
+  <body class="tb10-crm">
+    <header class="tbh tb10-header">
       <a class="tbh-brand" href="/cabinet"
         ><img src="/logo/tourboard-logo.png" alt="TourBoard" class="tbh-logo" />
         <p>Личный кабинет</p></a
       >
-      <nav id="nav" class="mainnav tbh-tabs" aria-label="Основные разделы">
-        <button type="button" data-view="today">Сегодня</button><button type="button" data-view="deals">Сделки</button
-        ><a href="/cabinet#collectionsPanel">Мои подборки</a><button type="button" data-view="clients">Клиенты</button
-        ><a href="/cabinet#managersPanel" data-admin-only hidden>Менеджеры</a
-        ><a href="/cabinet#tariffPanel" data-admin-only hidden>Мой тариф</a
-        ><a href="/cabinet#settingsPanel" id="cabinetSettingsLink">Настройки</a>
+      <nav id="nav" class="mainnav tbh-tabs tb10-nav" aria-label="Основные разделы">
+        <button type="button" data-view="today">
+          <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" /></svg
+          ><span>Сегодня</span></button
+        ><button type="button" data-view="deals">
+          <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6" /></svg
+          ><span>Сделки</span></button
+        ><a href="/cabinet#collectionsPanel"
+          ><svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="2" />
+            <rect x="14" y="3" width="7" height="7" rx="2" />
+            <rect x="3" y="14" width="7" height="7" rx="2" />
+            <rect x="14" y="14" width="7" height="7" rx="2" /></svg
+          ><span>Подборки</span></a
+        ><button type="button" data-view="clients">
+          <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="9" cy="8" r="4" />
+            <path d="M2 21c1-4 4-6 7-6s6 2 7 6M16 4a4 4 0 0 1 0 8M22 21c-.6-2.6-2-4.4-4-5.3" /></svg
+          ><span>Клиенты</span></button
+        ><button type="button" data-view="reports">
+          <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg
+          ><span>Отчёты</span></button
+        ><button type="button" class="tb10-more" data-tb10-toggle="accountMenu" aria-label="Ещё">
+          <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="5" cy="12" r="1.5" />
+            <circle cx="12" cy="12" r="1.5" />
+            <circle cx="19" cy="12" r="1.5" /></svg
+          ><span>Ещё</span>
+        </button>
       </nav>
       <script>
         (function () {
@@ -49,24 +76,11 @@
           });
         })();
       </script>
+      <a class="tb10-new" href="/cabinet#new"
+        ><svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg
+        ><span>Новая подборка</span></a
+      >
       <div class="tbh-user">
-        <span class="tbh-badge"><span id="userRole"></span><strong id="userName"></strong></span>
-        <script>
-          (function () {
-            var b = document.querySelector(".tbh-badge"),
-              k = "tbNav:badge-crm";
-            if (!b) return;
-            try {
-              var v = localStorage.getItem(k);
-              if (v && !b.textContent.trim()) b.innerHTML = v;
-            } catch (e) {}
-            addEventListener("pagehide", function () {
-              try {
-                localStorage.setItem(k, b.innerHTML);
-              } catch (e) {}
-            });
-          })();
-        </script>
         <span class="bell-wrap"
           ><button type="button" class="tbh-bell" id="crmBell" aria-label="Уведомления" title="Уведомления">
             <span id="crmBellCount" class="tbh-bell-count" hidden></span
@@ -75,15 +89,51 @@
             </svg>
           </button>
           <div id="crmBellMenu" class="bell-menu panel" hidden></div></span
-        ><button type="button" class="tbh-logout" id="logoutButton">Выйти</button>
+        ><button
+          type="button"
+          class="tb10-avatar"
+          id="accountMenuToggle"
+          data-tb10-toggle="accountMenu"
+          aria-haspopup="true"
+          aria-expanded="false"
+          aria-label="Меню профиля"
+        >
+          <span class="tb10-avatar-letter"></span>
+        </button>
+        <div class="tb10-dropdown tb10-account" id="accountMenu" hidden>
+          <div class="tb10-account-head">
+            <span class="tb10-avatar-letter"></span>
+            <span class="tbh-badge"><span id="userRole"></span><strong id="userName"></strong></span>
+            <script>
+              (function () {
+                var b = document.querySelector(".tbh-badge"),
+                  k = "tbNav:badge-crm";
+                if (!b) return;
+                try {
+                  var v = localStorage.getItem(k);
+                  if (v && !b.textContent.trim()) b.innerHTML = v;
+                } catch (e) {}
+                addEventListener("pagehide", function () {
+                  try {
+                    localStorage.setItem(k, b.innerHTML);
+                  } catch (e) {}
+                });
+              })();
+            </script>
+          </div>
+          <div class="tb10-menu-mobile">
+            <button type="button" data-view="clients">Клиенты</button
+            ><button type="button" data-view="reports">Отчёты</button>
+          </div>
+          <a href="/cabinet#managerSettings" id="cabinetSettingsLink">Персональные настройки</a
+          ><a href="/cabinet#organizationSettings" data-admin-only hidden>Настройки организации</a
+          ><a href="/cabinet#managersPanel" data-admin-only hidden>Менеджеры</a
+          ><a href="/cabinet#tariffPanel" data-admin-only hidden>Мой тариф</a
+          ><a href="/cabinet#settingsPanel" data-admin-only hidden>Настройки CRM</a>
+          <button type="button" class="tbh-logout tb10-logout" id="logoutButton">Выйти</button>
+        </div>
       </div>
     </header>
-    <nav class="subnav" aria-label="Разделы CRM">
-      <button type="button" data-view="tasks">Задачи</button
-      ><button type="button" data-view="inbox">
-        Заявки с сайта<span class="count-badge" id="inboxCount" hidden></span></button
-      ><button type="button" data-view="reports">Отчёты</button>
-    </nav>
     <main class="wrap">
       <div id="readonlyBanner" class="notice readonly" hidden>
         CRM работает в режиме только чтения: на текущем тарифе можно просматривать данные, но не изменять их.
@@ -91,7 +141,10 @@
       <div id="notice" class="notice" hidden></div>
       <section id="todayView" class="view">
         <div class="pagehead">
-          <h1 id="todayTitle">Сегодня</h1>
+          <div>
+            <p class="tb10-eyebrow" id="todayDate"></p>
+            <h1 id="todayTitle">Сегодня</h1>
+          </div>
           <button class="primary" data-action="new-deal">＋ Новая заявка</button>
         </div>
         <div id="draftsPanel" class="panel drafts-panel" hidden></div>
@@ -123,6 +176,9 @@
         <div class="pagehead">
           <div>
             <h1>Сделки</h1>
+            <button type="button" class="tb10-chip" data-view="inbox">
+              Заявки с сайта<span class="count-badge" id="inboxCount" hidden></span>
+            </button>
             <p class="muted" id="dealSummary">Загружаем…</p>
           </div>
           <button class="primary" data-action="new-deal">＋ Новая заявка</button>
