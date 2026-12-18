@@ -6,49 +6,84 @@
     <meta name="robots" content="noindex,nofollow" />
     <title>Подбор отдыха</title>
     <link rel="stylesheet" href="/style.css?v=0.24.8" />
+    <link rel="stylesheet" href="/collection-controls.css?v=1" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   </head>
   <body class="client-page">
-    <div class="client-shell">
-      <nav id="collectionControlBar" class="collection-control-bar" hidden aria-label="Управление подборкой">
-        <div class="collection-template-menu-wrap">
-          <button
-            type="button"
-            id="chooseCollectionTemplate"
-            class="collection-control-button"
-            aria-haspopup="true"
-            aria-expanded="false"
+    <nav id="collectionControlBar" class="collection-control-bar" hidden aria-label="Управление подборкой">
+      <div class="ccb-inner">
+        <div class="ccb-head">
+          <a class="ccb-back" href="/cabinet"
+            ><svg class="ccb-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg
+            ><span>Мои подборки</span></a
           >
-            Выбор шаблона <span aria-hidden="true">▾</span>
-          </button>
-          <div id="collectionTemplateMenu" class="collection-template-menu" hidden role="menu">
-            <button type="button" role="menuitemradio" data-template="detailed">Универсальный</button>
-            <button type="button" role="menuitemradio" data-template="simple">Строгий</button>
-            <button type="button" role="menuitemradio" data-template="cards-scroll">Карточки с прокруткой</button>
-            <button type="button" role="menuitemradio" data-template="modern">Современный</button>
-            <button type="button" role="menuitemradio" data-template="travel">Морской бриз</button>
-            <button type="button" role="menuitemradio" data-template="journal">Журнал</button>
-            <button type="button" role="menuitemradio" data-template="premium">Премиум</button>
+          <span id="collectionControlTitle" class="ccb-title"></span>
+        </div>
+        <div class="ccb-actions">
+          <div class="collection-template-menu-wrap">
+            <button
+              type="button"
+              id="chooseCollectionTemplate"
+              class="collection-control-button"
+              aria-haspopup="true"
+              aria-expanded="false"
+            >
+              <svg class="ccb-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.8 1.5-1.5 0-.9-.7-1.2-.7-2 0-.8.7-1.5 1.5-1.5H17a4 4 0 0 0 4-4c0-5-4-9-9-9z"
+                />
+                <circle cx="7.5" cy="11" r="1" />
+                <circle cx="10.5" cy="7.5" r="1" />
+                <circle cx="15" cy="8" r="1" /></svg
+              ><span class="ccb-long">Шаблон: <span id="collectionTemplateName"></span></span
+              ><span class="ccb-short">Шаблон</span
+              ><svg class="ccb-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+            </button>
+            <div id="collectionTemplateMenu" class="collection-template-menu" hidden role="menu">
+              <button type="button" role="menuitemradio" data-template="detailed">Универсальный</button>
+              <button type="button" role="menuitemradio" data-template="simple">Строгий</button>
+              <button type="button" role="menuitemradio" data-template="cards-scroll">Карточки с прокруткой</button>
+              <button type="button" role="menuitemradio" data-template="modern">Современный</button>
+              <button type="button" role="menuitemradio" data-template="travel">Морской бриз</button>
+              <button type="button" role="menuitemradio" data-template="journal">Журнал</button>
+              <button type="button" role="menuitemradio" data-template="premium">Премиум</button>
+            </div>
           </div>
-        </div>
-        <button type="button" id="sendCollectionEmail" class="collection-control-button">Отправить по Email</button>
-        <div class="collection-social-wrap">
-          <button
-            type="button"
-            id="sendCollectionSocial"
-            class="collection-control-button"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >
-            Отправить в соц. сети <span aria-hidden="true">▾</span>
+          <button type="button" id="editCollectionButton" class="collection-control-button">
+            <svg class="ccb-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 20h4L19 9l-4-4L4 16v4z" />
+              <path d="M14 6l4 4" /></svg
+            ><span class="ccb-long">Редактировать</span><span class="ccb-short">Изменить</span>
           </button>
-          <div id="collectionSocialMenu" class="collection-social-menu" hidden role="menu"></div>
+          <div class="collection-social-wrap">
+            <button
+              type="button"
+              id="sendCollectionSocial"
+              class="collection-control-button"
+              aria-haspopup="true"
+              aria-expanded="false"
+            >
+              <svg class="ccb-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M21 3L10 14" />
+                <path d="M21 3l-7 18-4-7-7-4 18-7z" /></svg
+              ><span class="ccb-long">Мессенджеры</span><span class="ccb-short">Мессенджер</span
+              ><svg class="ccb-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+            </button>
+            <div id="collectionSocialMenu" class="collection-social-menu" hidden role="menu"></div>
+          </div>
+          <button type="button" id="sendCollectionEmail" class="collection-control-button ccb-primary">
+            <svg class="ccb-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <path d="M3 7l9 6 9-6" /></svg
+            ><span class="ccb-long">Отправить по Email</span><span class="ccb-short">Email</span>
+          </button>
         </div>
-        <button type="button" id="editCollectionButton" class="collection-control-button">Редактировать</button>
         <span id="collectionControlStatus" class="collection-control-status" aria-live="polite"></span>
-      </nav>
+      </div>
+    </nav>
+    <div class="client-shell">
       <header class="client-header">
         <a class="client-brand" href="https://tourboard.online/" target="_blank" rel="noopener">
           <img id="clientOrgLogo" src="/logo/tourboard-logo.png" alt="TourBoard" />
@@ -201,6 +236,6 @@
         <a id="clientOrgWebsite" href="https://bagtravels.ru/" target="_blank" rel="noopener">bagtravels.ru</a>
       </footer>
     </div>
-    <script src="/client.js?v=0.24.17"></script>
+    <script src="/client.js?v=0.24.18"></script>
   </body>
 </html>
