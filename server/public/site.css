@@ -6292,28 +6292,150 @@ body:has(.fx) {
   }
 }
 
-/* Кнопка «Войти» в шапке: как основная кнопка главной */
+/* Кнопка «Войти» в шапке: форма основной кнопки главной, белая с фиолетовой обводкой */
 .header-actions .header-login {
   min-height: 44px;
   padding: 0 28px;
   border: 1px solid #4b2fb5;
   border-radius: 999px;
-  background: #4b2fb5;
+  background: #fff;
   box-shadow: none;
-  color: #fff !important;
+  color: #4b2fb5 !important;
   font-size: 15px;
   font-weight: 500;
 }
 .header-actions .header-login:hover,
 .header-actions .header-login:focus-visible {
-  background: #38218f;
-  border-color: #38218f;
-  color: #fff !important;
+  background: #f3f0fc;
+  border-color: #4b2fb5;
+  color: #4b2fb5 !important;
 }
 @media (max-width: 760px) {
   .header-actions .header-login {
     min-height: 38px;
     padding: 0 20px;
     font-size: 14px;
+  }
+}
+
+/* ===== Документы (политика, условия оплаты, оферта) и 404 ===== */
+.lg-hero {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: clamp(32px, 5vw, 56px) 0 0;
+}
+.lg-title {
+  margin: 22px 0 0;
+  font-size: clamp(32px, 4.4vw, 48px);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-weight: 500;
+  color: var(--lp-ink);
+}
+.lg-lead {
+  margin: 16px 0 0;
+  font-size: 18px;
+  line-height: 1.6;
+  color: var(--lp-muted);
+}
+.lg .lg-doc {
+  max-width: 820px;
+  margin: 40px auto clamp(64px, 8vw, 112px);
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: #3c4043;
+  font-size: 16px;
+  line-height: 1.75;
+}
+.lg .lg-doc h2 {
+  margin: 40px 0 12px;
+  font-size: 22px;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  font-weight: 500;
+  color: var(--lp-ink);
+}
+.lg .lg-doc .lg-subtitle {
+  margin-top: 0;
+}
+.lg-doc p {
+  margin: 10px 0;
+}
+.lg-doc ul {
+  margin: 10px 0;
+  padding-left: 22px;
+}
+.lg-doc li {
+  margin: 5px 0;
+}
+.lg .lg-doc a {
+  color: var(--lp-primary);
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.lg-doc .lg-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 20px;
+  padding: 6px 14px;
+  border-radius: 16px;
+  background: var(--lp-surface);
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--lp-muted);
+}
+.lg-404 {
+  min-height: 60vh;
+  display: grid;
+  place-items: center;
+  padding: clamp(40px, 7vw, 88px) 0;
+}
+.lg-404-card {
+  width: min(100%, 760px);
+  padding: clamp(36px, 6vw, 64px) clamp(20px, 5vw, 64px);
+  border-radius: 40px;
+  background: var(--lp-tonal);
+  text-align: center;
+}
+.lg-404-code {
+  margin: 0 0 20px;
+  font-size: clamp(88px, 16vw, 144px);
+  line-height: 0.95;
+  letter-spacing: -0.05em;
+  font-weight: 500;
+  color: var(--lp-primary);
+}
+.lg-404-card h1 {
+  margin: 0;
+  font-size: clamp(28px, 4vw, 40px);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-weight: 500;
+}
+.lg-404-actions {
+  margin-top: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+@media (max-width: 760px) {
+  .lg-lead {
+    font-size: 16px;
+  }
+  .lg .lg-doc {
+    margin-top: 28px;
+    font-size: 15px;
+  }
+  .lg .lg-doc h2 {
+    font-size: 20px;
+  }
+  .lg-404-card {
+    border-radius: 28px;
   }
 }
