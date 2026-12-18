@@ -8,6 +8,7 @@ const { hashAccountSetupToken } = require("../order-provisioning");
 const { organizationAccessState } = require("../subscription-access");
 
 const { NOT_HANDLED } = require("./not-handled");
+const { emailLayout, paragraph, highlight, COLORS } = require("../email-layout");
 
 function createAuthRoutes(context) {
   return async function handleAuthRoute(req, res, u, db) {
@@ -129,10 +130,17 @@ function createAuthRoutes(context) {
             if (value.userId === user.id) passwordResetTokens.delete(token);
           const transport = resetMailTransport("info"),
             from = mailFrom("info");
-          const html =
-            '<div style="font-family:Arial,sans-serif;color:#20344d;max-width:560px;margin:auto"><h2 style="color:#1769b2">Восстановление пароля TourBoard</h2><p>Код для восстановления пароля:</p><div style="font-size:32px;font-weight:700;letter-spacing:8px;padding:16px 20px;background:#f1f6fc;border-radius:10px;text-align:center">' +
-            code +
-            "</div><p>Код действует 3 минуты. Если вы не запрашивали восстановление пароля, просто проигнорируйте это письмо.</p></div>";
+          const html = emailLayout({
+            title: "Восстановление пароля TourBoard",
+            preheader: "Код для восстановления пароля действует 3 минуты.",
+            body:
+              paragraph("Код для восстановления пароля:") +
+              highlight({ value: code, tonal: true, code: true }) +
+              paragraph(
+                "Код действует 3 минуты. Если вы не запрашивали восстановление пароля, просто проигнорируйте это письмо.",
+                { size: 15, color: COLORS.muted, margin: "0" }
+              )
+          });
           await transport.sendMail({
             from,
             to: storedEmail,

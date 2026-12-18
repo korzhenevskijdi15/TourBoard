@@ -10,6 +10,7 @@ const { crmAccessState } = require("../crm/access");
 const { recordCollectionSent } = require("../crm/collection-sent");
 
 const { NOT_HANDLED } = require("./not-handled");
+const { emailLayout, paragraph, sectionLabel, infoRows } = require("../email-layout");
 
 const SERVER_DIR = path.join(__dirname, "..");
 const PREVIEW_ORGANIZATION_KEYS = [
@@ -446,22 +447,6 @@ function createCollectionsRoutes(context) {
           ["Питание", val(offer.meal)],
           ["Цена", val(offer.price)]
         ];
-        const escHtml = (v) =>
-          String(v ?? "").replace(
-            /[&<>"']/g,
-            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
-          );
-        const table = (rows) =>
-          rows
-            .map(
-              ([label, value]) =>
-                '<tr><td style="padding:9px 12px;color:#68788c;border-bottom:1px solid #e7edf4;width:38%">' +
-                escHtml(label) +
-                '</td><td style="padding:9px 12px;font-weight:600;border-bottom:1px solid #e7edf4">' +
-                escHtml(value) +
-                "</td></tr>"
-            )
-            .join("");
         const consentId = "consent_" + crypto.randomBytes(12).toString("hex"),
           consentedAt = new Date().toISOString();
         const contactRows = [
@@ -471,22 +456,30 @@ function createCollectionsRoutes(context) {
           ["Согласие на обработку персональных данных", "Подтверждено"],
           ["Дата и время согласия", consentedAt]
         ];
-        const html =
-          '<div style="font-family:Arial,sans-serif;color:#20344d;max-width:700px;margin:auto"><h2 style="color:#1769b2">Новый запрос на бронирование</h2><p>Клиент оставил запрос со страницы обратной связи TourBoard.</p><h3>Подборка</h3><p><strong>' +
-          escHtml(val(item.title)) +
-          "</strong></p><p>Менеджер, который отправлял подборку: <strong>" +
-          escHtml(managerName) +
-          '</strong></p><h3>Выбранный вариант и данные бронирования</h3><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">' +
-          table(booking) +
-          '</table><h3>Клиент в сервисе TourBoard</h3><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">' +
-          table([
-            ["Имя", val(client.name)],
-            ["Телефон", val(client.phone)],
-            ["Почта", val(client.email)]
-          ]) +
-          '</table><h3>Контактные данные и согласие из запроса</h3><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">' +
-          table(contactRows) +
-          '</table><p style="margin-top:24px;color:#78879a;font-size:12px">Письмо сформировано автоматически сервисом TourBoard.</p></div>';
+        const html = emailLayout({
+          title: "Новый запрос на бронирование",
+          preheader: "Подборка: " + val(item.title),
+          chipText: "Новая заявка",
+          chipKind: "green",
+          footerNote: "Письмо сформировано автоматически сервисом TourBoard.",
+          body:
+            paragraph("Клиент оставил запрос со страницы обратной связи TourBoard.", { margin: "0" }) +
+            sectionLabel("Подборка") +
+            infoRows([
+              ["Подборка", val(item.title)],
+              ["Менеджер, который отправлял подборку", managerName]
+            ]) +
+            sectionLabel("Выбранный вариант и данные бронирования") +
+            infoRows(booking) +
+            sectionLabel("Клиент в сервисе TourBoard") +
+            infoRows([
+              ["Имя", val(client.name)],
+              ["Телефон", val(client.phone)],
+              ["Почта", val(client.email)]
+            ]) +
+            sectionLabel("Контактные данные и согласие из запроса") +
+            infoRows(contactRows)
+        });
         const plain =
           "Новый запрос на бронирование\n\nПодборка: " +
           val(item.title) +

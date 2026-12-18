@@ -2,6 +2,8 @@
 
 const crypto = require("node:crypto");
 const { DEFAULT_TIME_ZONE, normalizeTimeZone, localDateTimeToISOString } = require("./time-zone");
+const { PUBLIC_URL } = require("./services/config");
+const { emailLayout, paragraph, highlight, button, strong } = require("./email-layout");
 
 function escapeMail(value) {
   return String(value ?? "").replace(
@@ -61,8 +63,7 @@ function subscriptionNotice(
     restored_expired:
       "Создатель TourBoard снял досрочную блокировку, но оплаченный период уже завершился. Для полного доступа необходимо продление."
   };
-  const subject = subjects[type],
-    name = escapeMail(organizationName || "вашей организации");
+  const subject = subjects[type];
   const intro = ["terminated", "terminated_immediate", "restored", "restored_expired"].includes(type)
     ? intros[type]
     : {
@@ -79,18 +80,35 @@ function subscriptionNotice(
       }[type] ||
       intros[type] ||
       "Скоро закончится " + accessLabel + " для вашей организации.";
-  const html =
-    '<div style="font-family:Arial,sans-serif;color:#20344d;max-width:620px;margin:auto"><h2 style="color:#1769b2">' +
-    escapeMail(subject) +
-    "</h2><p>Для организации <strong>" +
-    name +
-    "</strong>.</p><p>" +
-    escapeMail(intro) +
-    "</p><p>Дата окончания доступа: <strong>" +
-    date +
-    "</strong> (часовой пояс организации: " +
-    escapeMail(timeZone) +
-    ').</p><p>После окончания срока кабинет будет доступен в режиме просмотра: существующие подборки и публичные страницы продолжат работать, а создание и изменение данных будет временно недоступно.</p><p>Для продления обратитесь к ответственному представителю TourBoard.</p><p style="color:#78879a;font-size:12px">Автоматическое уведомление сервиса TourBoard.</p></div>';
+  const chips = {
+    trial_started: ["Пробный период · 7 дней", "green"],
+    7: ["Осталось 7 дней", "purple"],
+    3: ["Осталось 3 дня", "amber"],
+    1: ["Остался 1 день", "amber"],
+    today: ["Последний день", "red"],
+    expired: ["Льготный период · 3 дня", "red"],
+    terminated: ["Льготный период · 3 дня", "red"],
+    terminated_immediate: ["Доступ приостановлен", "red"],
+    restored: ["Доступ восстановлен", "green"],
+    restored_expired: ["Требуется продление", "amber"]
+  };
+  const [chipText, chipKind] = chips[type] || [];
+  const html = emailLayout({
+    title: subject,
+    preheader: intro,
+    chipText,
+    chipKind,
+    body:
+      paragraph("Для организации " + strong(organizationName || "вашей организации") + ".", { margin: "0 0 8px" }) +
+      paragraph(escapeMail(intro)) +
+      highlight({ label: "Дата окончания доступа", value: date, note: "Часовой пояс организации: " + timeZone }) +
+      paragraph(
+        "После окончания срока кабинет будет доступен в режиме просмотра: существующие подборки и публичные страницы продолжат работать, а создание и изменение данных будет временно недоступно.",
+        { size: 15 }
+      ) +
+      paragraph("Для продления обратитесь к ответственному представителю TourBoard.", { size: 15, margin: "0" }) +
+      button("Открыть личный кабинет", PUBLIC_URL + "/login")
+  });
   const text =
     subjects[type] +
     "\n\n" +
