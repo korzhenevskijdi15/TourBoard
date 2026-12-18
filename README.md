@@ -25,7 +25,7 @@
 2. `cd server && npm install`
 3. `npm start` (сервер слушает `PORT`, по умолчанию 8787).
 
-Подробнее: [PostgreSQL](docs/POSTGRES_MIGRATION.md), [почта](docs/EMAIL_SETUP.md), [оплата Т-Банк](docs/TBANK_ACQUIRING_SETUP.md), [резервные копии](docs/CRM_BACKUP_RUNBOOK.md), [договоры из сделки](docs/CRM_DOCUMENTS.md).
+Подробнее: [PostgreSQL](docs/POSTGRES_MIGRATION.md), [почта](docs/EMAIL_SETUP.md), [оплата Т-Банк](docs/TBANK_ACQUIRING_SETUP.md), [резервные копии](docs/CRM_BACKUP_RUNBOOK.md), [договоры из сделки](docs/CRM_DOCUMENTS.md), [безопасность и настройка VPS](docs/SECURITY.md).
 
 ## Проверки
 

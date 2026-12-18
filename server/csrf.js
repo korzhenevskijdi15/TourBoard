@@ -1,5 +1,19 @@
 "use strict";
 
+// ID расширения TourBoard в Chrome Web Store. Другие расширения не получают доступ к API с cookie
+// пользователя. Дополнительные ID (например, распакованной сборки для разработки) — через
+// TOURBOARD_EXTENSION_IDS в .env, через запятую.
+const STORE_EXTENSION_ID = "pnhhakielfikginbamegicaednabcbmi";
+
+function extensionIds(options = {}) {
+  if (Array.isArray(options.extensionIds)) return options.extensionIds;
+  const extra = String(process.env.TOURBOARD_EXTENSION_IDS || "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter((id) => /^[a-p]{32}$/.test(id));
+  return [STORE_EXTENSION_ID, ...extra];
+}
+
 function allowedOrigin(origin, options = {}) {
   if (!origin || origin === "null") return false;
   let parsed;
@@ -15,7 +29,8 @@ function allowedOrigin(origin, options = {}) {
       if (normalized === new URL(publicUrl).origin) return true;
     } catch {}
   }
-  if (/^chrome-extension:\/\/[a-p]{32}$/.test(origin)) return true;
+  const extension = origin.match(/^chrome-extension:\/\/([a-p]{32})$/);
+  if (extension) return extensionIds(options).includes(extension[1]);
   if (options.allowLocalhost === true && /^http:\/\/(?:localhost|127\.0\.0\.1):8787$/.test(origin)) return true;
   return false;
 }
@@ -39,4 +54,4 @@ function validateRequestOrigin(req, options = {}) {
   return { allowed: true, origin };
 }
 
-module.exports = { allowedOrigin, requestOrigin, validateRequestOrigin };
+module.exports = { STORE_EXTENSION_ID, allowedOrigin, requestOrigin, validateRequestOrigin };
