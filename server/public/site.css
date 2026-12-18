@@ -6291,3 +6291,29 @@ body:has(.fx) {
     border-radius: 24px;
   }
 }
+
+/* Кнопка «Войти» в шапке: как основная кнопка главной */
+.header-actions .header-login {
+  min-height: 44px;
+  padding: 0 28px;
+  border: 1px solid #4b2fb5;
+  border-radius: 999px;
+  background: #4b2fb5;
+  box-shadow: none;
+  color: #fff !important;
+  font-size: 15px;
+  font-weight: 500;
+}
+.header-actions .header-login:hover,
+.header-actions .header-login:focus-visible {
+  background: #38218f;
+  border-color: #38218f;
+  color: #fff !important;
+}
+@media (max-width: 760px) {
+  .header-actions .header-login {
+    min-height: 38px;
+    padding: 0 20px;
+    font-size: 14px;
+  }
+}
