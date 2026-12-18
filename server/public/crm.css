@@ -2157,3 +2157,15 @@ html {
     grid-column: 2 / -1;
   }
 }
+.invoice-item {
+  display: grid;
+  grid-template-columns: 1fr 140px 28px;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0;
+}
+.invoice-item input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}

@@ -11,6 +11,11 @@ const path = require("path");
 const { execFile } = require("child_process");
 
 const DEFAULT_TEMPLATE_PATH = path.join(__dirname, "..", "templates", "contract-default.docx");
+const DEFAULT_TEMPLATES = {
+  contract: DEFAULT_TEMPLATE_PATH,
+  invoice: path.join(__dirname, "..", "templates", "invoice-default.docx")
+};
+const KIND_NAMES = { contract: "договора", invoice: "счёта" };
 const MAX_TEMPLATE_BYTES = 5 * 1024 * 1024;
 const BLANK = "________";
 
@@ -68,6 +73,7 @@ const VARIABLES = [
   ["агентство.бик", "БИК"],
   ["агентство.телефон", "Телефон агентства"],
   ["агентство.email", "Email агентства"],
+  ["агентство.адрес_офиса", "Адрес офиса (из настроек организации)"],
   ["туроператор.наименование", "Полное наименование туроператора"],
   ["туроператор.краткое_наименование", "Краткое наименование"],
   ["туроператор.реестровый_номер", "Реестровый номер"],
@@ -99,17 +105,26 @@ const VARIABLES = [
   ["тур.экскурсии", "Экскурсии"],
   ["тур.доп_услуги", "Дополнительные услуги"],
   ["тур.страховка", "Страховка"],
+  ["тур.состав", "Что входит в тур одним текстом: отель, номер, питание, перелёт, трансфер, страховка"],
   ["тур.взрослых", "Взрослых"],
   ["тур.детей", "Детей"],
   ["оплата.цена", "Общая цена, например «245 000 руб.»"],
   ["оплата.цена_прописью", "Цена прописью"],
   ["#оплата.график … /оплата.график", "Цикл по графику оплат: этап, сумма, срок"],
   ["бронь.номер", "Номер заявки у туроператора"],
-  ["менеджер.фио", "Менеджер сделки"]
+  ["менеджер.фио", "Менеджер сделки"],
+  ["счет.номер", "Номер счёта"],
+  ["счет.дата", "Дата счёта"],
+  ["счет.оплатить_до", "Оплатить до"],
+  ["счет.сумма", "Сумма счёта"],
+  ["счет.сумма_прописью", "Сумма счёта прописью"],
+  ["счет.позиций", "Количество позиций"],
+  ["#позиции … /позиции", "Цикл по строкам счёта: номер, наименование, сумма"]
 ];
 const LOOP_FIELDS = {
   туристы: ["номер", "фио", "пол", "дата_рождения", "документ"],
-  "оплата.график": ["этап", "сумма", "срок"]
+  "оплата.график": ["этап", "сумма", "срок"],
+  позиции: ["номер", "наименование", "сумма"]
 };
 const KNOWN_TAGS = new Set(
   VARIABLES.map(([name]) => name)
@@ -265,7 +280,39 @@ function addNights(dateFrom, nights) {
 
 // Всё, что попадает в договор. deal — строка crm_deals, client — payload клиента,
 // tour — снимок тура, input — то, что менеджер ввёл в окне формирования.
-function buildContractData({ deal, client, tour, plans, requisites, operator, managerName, number, date, input }) {
+function tourComposition(t, deal) {
+  const nights = t.nights ? t.nights + " ноч." : "";
+  const lines = [
+    [t.hotel || t.hotelName || t.name, t.stars ? String(t.stars).replace(/\*+$/, "") + "*" : "", t.room, t.meal, nights]
+      .filter(Boolean)
+      .join(", "),
+    !t.noFlight && t.flights
+      ? "Перелёт: " + t.flights
+      : !t.noFlight && t.departureCity
+        ? "Перелёт из г. " + t.departureCity
+        : "",
+    t.transfer ? "Трансфер: " + t.transfer : "",
+    t.insurance ? "Страховка: " + t.insurance : "",
+    t.excursions ? "Экскурсии: " + t.excursions : "",
+    t.extras ? "Дополнительно: " + t.extras : ""
+  ].filter(Boolean);
+  if (!lines.length && deal.destination) lines.push(deal.destination);
+  return lines.join("\n");
+}
+
+function buildContractData({
+  deal,
+  client,
+  tour,
+  plans,
+  requisites,
+  operator,
+  managerName,
+  number,
+  date,
+  input,
+  invoice
+}) {
   const r = requisites || {};
   const op = operator || {};
   const t = tour || {};
@@ -311,7 +358,8 @@ function buildContractData({ deal, client, tour, plans, requisites, operator, ma
       кс: r.corrAccount || "",
       бик: r.bik || "",
       телефон: r.phone || "",
-      email: r.email || ""
+      email: r.email || "",
+      адрес_офиса: r.officeAddress || ""
     },
     туроператор: {
       наименование: op.fullName || op.name || "",
@@ -349,6 +397,7 @@ function buildContractData({ deal, client, tour, plans, requisites, operator, ma
       экскурсии: text(t.excursions, 1000),
       доп_услуги: text(t.extras, 1000),
       страховка: text(t.insurance, 500),
+      состав: tourComposition(t, deal),
       взрослых: deal.adults ?? tourists.length ?? "",
       детей: deal.children ?? 0
     },
@@ -358,8 +407,32 @@ function buildContractData({ deal, client, tour, plans, requisites, operator, ma
       график: schedule
     },
     бронь: { номер: text(deal.booking_number, 100) },
-    менеджер: { фио: text(managerName, 200) }
+    менеджер: { фио: text(managerName, 200) },
+    счет: invoice
+      ? {
+          номер: invoice.number,
+          дата: ruDate(invoice.date),
+          оплатить_до: ruDate(invoice.dueDate),
+          сумма: money(invoice.amount),
+          сумма_прописью: rublesInWords(invoice.amount),
+          позиций: invoice.items.length
+        }
+      : {},
+    позиции: invoice
+      ? invoice.items.map((item, index) => ({ номер: index + 1, наименование: item.name, сумма: money(item.amount) }))
+      : []
   };
+}
+
+// Строка счёта по умолчанию: «Предоплата 30% за туристский продукт: Турция, Rixos, 10.01–17.01.2027».
+function invoiceItemName(label, deal, tour) {
+  const t = tour || {};
+  const from = ruDate(deal.date_from || t.date),
+    to = ruDate(deal.date_to || addNights(deal.date_from || t.date, t.nights));
+  const what = [deal.destination, t.hotel || t.hotelName || t.name, from && to ? from + " — " + to : from]
+    .filter(Boolean)
+    .join(", ");
+  return (label ? label + " за туристский продукт" : "Туристский продукт") + (what ? ": " + what : "");
 }
 
 // Что стоит заполнить до формирования договора (без этого в договоре останутся пропуски).
@@ -497,7 +570,14 @@ function sampleData() {
     managerName: "Менеджер",
     number: "2026-0001",
     date: "2026-12-18",
-    input: { tourists: [{ name: "IVANOV IVAN", gender: "М", birthDate: "1985-01-01", document: "00 0000000" }] }
+    input: { tourists: [{ name: "IVANOV IVAN", gender: "М", birthDate: "1985-01-01", document: "00 0000000" }] },
+    invoice: {
+      number: "2026-0001",
+      date: "2026-12-18",
+      dueDate: "2026-12-23",
+      amount: 24500000,
+      items: [{ name: "Туристский продукт", amount: 24500000 }]
+    }
   });
 }
 
@@ -599,7 +679,12 @@ function createCrmDocumentsHandler({ pool, read, send, body, auth, canSeeDeal })
   function orgDefaults(organizationId) {
     const state = read();
     const org = state.organizations?.[organizationId]?.settings || {};
-    return { phone: org.phone || "", email: org.email || "", shortName: org.companyName || "" };
+    return {
+      phone: org.phone || "",
+      email: org.email || "",
+      shortName: org.companyName || "",
+      officeAddress: org.address || ""
+    };
   }
   async function loadRequisites(db, organizationId) {
     const r = await db.query("SELECT requisites FROM crm_settings WHERE organization_id=$1", [organizationId]);
@@ -611,7 +696,8 @@ function createCrmDocumentsHandler({ pool, read, send, body, auth, canSeeDeal })
       ...requisites,
       phone: requisites.phone || d.phone,
       email: requisites.email || d.email,
-      shortName: requisites.shortName || d.shortName
+      shortName: requisites.shortName || d.shortName,
+      officeAddress: d.officeAddress
     };
   }
   async function listOperators(db, organizationId) {
@@ -621,21 +707,21 @@ function createCrmDocumentsHandler({ pool, read, send, body, auth, canSeeDeal })
     );
     return r.rows.map((row) => ({ id: row.id, name: row.name, ...(row.details || {}), updatedAt: row.updated_at }));
   }
-  async function templateInfo(db, organizationId) {
+  async function templateInfo(db, organizationId, kind) {
     const r = await db.query(
-      "SELECT file_name,created_at FROM crm_document_templates WHERE organization_id=$1 AND kind='contract'",
-      [organizationId]
+      "SELECT file_name,created_at FROM crm_document_templates WHERE organization_id=$1 AND kind=$2",
+      [organizationId, kind]
     );
     return r.rows[0]
       ? { custom: true, fileName: r.rows[0].file_name, uploadedAt: r.rows[0].created_at }
       : { custom: false };
   }
-  async function templateBuffer(db, organizationId) {
-    const r = await db.query(
-      "SELECT content FROM crm_document_templates WHERE organization_id=$1 AND kind='contract'",
-      [organizationId]
-    );
-    return r.rows[0]?.content || (await fs.promises.readFile(DEFAULT_TEMPLATE_PATH));
+  async function templateBuffer(db, organizationId, kind) {
+    const r = await db.query("SELECT content FROM crm_document_templates WHERE organization_id=$1 AND kind=$2", [
+      organizationId,
+      kind
+    ]);
+    return r.rows[0]?.content || (await fs.promises.readFile(DEFAULT_TEMPLATES[kind]));
   }
 
   async function settings(req, res, authUser) {
@@ -647,7 +733,11 @@ function createCrmDocumentsHandler({ pool, read, send, body, auth, canSeeDeal })
         requisiteFields: REQUISITE_FIELDS,
         operators: await listOperators(pool, orgId),
         operatorFields: OPERATOR_FIELDS,
-        template: await templateInfo(pool, orgId),
+        template: await templateInfo(pool, orgId, "contract"),
+        templates: {
+          contract: await templateInfo(pool, orgId, "contract"),
+          invoice: await templateInfo(pool, orgId, "invoice")
+        },
         variables: VARIABLES.map(([name, label]) => ({ name, label })),
         pdfAvailable: !!sofficePath()
       });
@@ -694,33 +784,34 @@ function createCrmDocumentsHandler({ pool, read, send, body, auth, canSeeDeal })
   async function template(req, res, u, authUser) {
     if (!adminOnly(res, authUser)) return true;
     const orgId = authUser.organizationId;
+    const kind = u.searchParams.get("kind") === "invoice" ? "invoice" : "contract";
     try {
       if (req.method === "GET") {
         const useDefault = u.searchParams.get("default") === "1";
-        const info = await templateInfo(pool, orgId);
+        const info = await templateInfo(pool, orgId, kind);
         const buffer = useDefault
-          ? await fs.promises.readFile(DEFAULT_TEMPLATE_PATH)
-          : await templateBuffer(pool, orgId);
-        const name = !useDefault && info.custom ? info.fileName : "Шаблон договора TourBoard.docx";
+          ? await fs.promises.readFile(DEFAULT_TEMPLATES[kind])
+          : await templateBuffer(pool, orgId, kind);
+        const name = !useDefault && info.custom ? info.fileName : "Шаблон " + KIND_NAMES[kind] + " TourBoard.docx";
         return sendFile(res, buffer, name, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
       }
       if (req.method === "DELETE") {
-        await pool.query("DELETE FROM crm_document_templates WHERE organization_id=$1 AND kind='contract'", [orgId]);
+        await pool.query("DELETE FROM crm_document_templates WHERE organization_id=$1 AND kind=$2", [orgId, kind]);
         return send(res, 200, { template: { custom: false } });
       }
       const input = await body(req);
       const buffer = Buffer.from(String(input.contentBase64 || ""), "base64");
-      const fileName = text(input.fileName, 200).replace(/[\\/]/g, "_") || "Шаблон договора.docx";
+      const fileName = text(input.fileName, 200).replace(/[\\/]/g, "_") || "Шаблон " + KIND_NAMES[kind] + ".docx";
       if (!/\.docx$/i.test(fileName)) return send(res, 400, { error: "Загрузите файл Word в формате .docx" });
       const check = validateTemplate(buffer);
       await pool.query(
         `INSERT INTO crm_document_templates(id,organization_id,kind,file_name,content,uploaded_by)
-         VALUES($1,$2,'contract',$3,$4,$5)
+         VALUES($1,$2,$6,$3,$4,$5)
          ON CONFLICT (organization_id,kind) DO UPDATE SET file_name=EXCLUDED.file_name,content=EXCLUDED.content,
            uploaded_by=EXCLUDED.uploaded_by,created_at=NOW()`,
-        [newId("crm_template"), orgId, fileName, buffer, authUser.user.id]
+        [newId("crm_template"), orgId, fileName, buffer, authUser.user.id, kind]
       );
-      return send(res, 200, { template: await templateInfo(pool, orgId), unknownTags: check.unknown });
+      return send(res, 200, { template: await templateInfo(pool, orgId, kind), unknownTags: check.unknown });
     } catch (e) {
       return fail(res, e);
     }
@@ -741,13 +832,21 @@ function createCrmDocumentsHandler({ pool, read, send, body, auth, canSeeDeal })
     ).rows[0]?.snapshot;
     const plans = (
       await db.query(
-        "SELECT amount,due_at,comment FROM crm_payment_plans WHERE deal_id=$1 AND organization_id=$2 AND direction='customer_to_agency' AND status<>'cancelled' ORDER BY due_at,created_at",
+        "SELECT id,amount,due_at,comment,status FROM crm_payment_plans WHERE deal_id=$1 AND organization_id=$2 AND direction='customer_to_agency' AND status<>'cancelled' ORDER BY due_at,created_at",
         [dealId, orgId]
       )
     ).rows;
+    const paid = (
+      await db.query(
+        `SELECT COALESCE(SUM(CASE WHEN direction='customer_to_agency' THEN amount ELSE -amount END),0) AS net
+         FROM crm_payments WHERE deal_id=$1 AND organization_id=$2 AND voided_at IS NULL
+           AND direction IN ('customer_to_agency','agency_to_customer')`,
+        [dealId, orgId]
+      )
+    ).rows[0].net;
     const requisites = withDefaults(await loadRequisites(db, orgId), orgId);
     const operators = await listOperators(db, orgId);
-    return { deal, tour: tour || {}, plans, requisites, operators };
+    return { deal, tour: tour || {}, plans, paid: Number(paid) || 0, requisites, operators };
   }
   function matchOperator(operators, name) {
     const key = String(name || "")
@@ -765,6 +864,21 @@ function createCrmDocumentsHandler({ pool, read, send, body, auth, canSeeDeal })
   }
   function nextNumber(counter, date) {
     return String(date).slice(0, 4) + "-" + String(counter).padStart(4, "0");
+  }
+  // Номер документа. Если менеджер оставил предложенный номер (или стёр его), счётчик двигается дальше,
+  // свой номер счётчик не трогает. Для параллельных запросов счётчик выдаёт следующий свободный номер.
+  async function takeNumber(db, orgId, column, wanted, today) {
+    const current = (
+      await db.query(`SELECT ${column} AS value FROM crm_settings WHERE organization_id=$1 FOR UPDATE`, [orgId])
+    ).rows[0]?.value;
+    if (wanted && wanted !== nextNumber((current || 0) + 1, today)) return wanted;
+    const counter = await db.query(
+      `INSERT INTO crm_settings(id,organization_id,${column}) VALUES($1,$2,1)
+       ON CONFLICT (organization_id) DO UPDATE SET ${column}=crm_settings.${column}+1
+       RETURNING ${column} AS value`,
+      [newId("crm_settings"), orgId]
+    );
+    return nextNumber(counter.rows[0].value, today);
   }
 
   async function prepare(req, res, dealId, authUser) {
@@ -805,18 +919,11 @@ function createCrmDocumentsHandler({ pool, read, send, body, auth, canSeeDeal })
         ctx.operators.find((o) => o.id === input.operatorId) || matchOperator(ctx.operators, ctx.deal.operator);
       const today = isoDay(new Date());
       number = text(input.number, 50) || ctx.deal.contract_number;
-      if (!number) {
-        const counter = await db.query(
-          `INSERT INTO crm_settings(id,organization_id,contract_counter) VALUES($1,$2,1)
-           ON CONFLICT (organization_id) DO UPDATE SET contract_counter=crm_settings.contract_counter+1
-           RETURNING contract_counter`,
-          [newId("crm_settings"), orgId]
-        );
-        number = nextNumber(counter.rows[0].contract_counter, today);
-      }
+      if (!number || number !== ctx.deal.contract_number)
+        number = await takeNumber(db, orgId, "contract_counter", number, today);
       const date =
         ctx.deal.contract_number === number && ctx.deal.contract_date ? isoDay(ctx.deal.contract_date) : today;
-      const managerName = ctx.deal.manager_id ? read().users?.[ctx.deal.manager_id]?.name || "" : "";
+      const managerName = read().users?.[ctx.deal.manager_id || authUser.user.id]?.name || authUser.user.name || "";
       const data = buildContractData({
         deal: ctx.deal,
         client: ctx.deal.client_payload || {},
@@ -829,7 +936,7 @@ function createCrmDocumentsHandler({ pool, read, send, body, auth, canSeeDeal })
         date,
         input
       });
-      docx = renderDocx(await templateBuffer(db, orgId), data);
+      docx = renderDocx(await templateBuffer(db, orgId, "contract"), data);
       await db.query(
         "UPDATE crm_deals SET contract_number=$3,contract_date=$4,operator=COALESCE(operator,$5),updated_at=NOW() WHERE id=$1 AND organization_id=$2",
         [dealId, orgId, number, date, operator?.name || null]
@@ -859,7 +966,134 @@ function createCrmDocumentsHandler({ pool, read, send, body, auth, canSeeDeal })
     }
   }
 
+  function addDays(iso, days) {
+    const d = new Date(iso + "T00:00:00Z");
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  }
+  // Что можно выставить: части плана платежей и остаток. Сумма в копейках.
+  function invoiceOptions(ctx) {
+    const options = ctx.plans.map((p) => ({
+      id: "plan:" + p.id,
+      label: text(p.comment, 100) || "Оплата",
+      amount: Number(p.amount),
+      dueDate: isoDay(p.due_at)
+    }));
+    const sale = ctx.deal.sale_amount == null ? null : Number(ctx.deal.sale_amount);
+    if (sale != null && sale - ctx.paid > 0)
+      options.push({
+        id: "balance",
+        label: ctx.paid > 0 ? "Доплата" : "Полная оплата",
+        amount: sale - ctx.paid,
+        dueDate: null
+      });
+    return options;
+  }
+
+  async function prepareInvoice(req, res, dealId, authUser) {
+    const ctx = await loadDealContext(pool, dealId, authUser);
+    if (!ctx) return send(res, 404, { error: "Сделка не найдена" });
+    const counter = (
+      await pool.query("SELECT invoice_counter FROM crm_settings WHERE organization_id=$1", [authUser.organizationId])
+    ).rows[0]?.invoice_counter;
+    const today = isoDay(new Date());
+    const missing = REQUIRED_REQUISITES.concat(["bank", "account", "bik"])
+      .filter((key) => !ctx.requisites[key])
+      .map((key) => ({ area: "requisites", label: "Реквизиты агентства: " + REQUISITE_FIELDS[key] }));
+    return send(res, 200, {
+      number: nextNumber((counter || 0) + 1, today),
+      date: today,
+      defaultDueDate: addDays(today, 5),
+      options: invoiceOptions(ctx).map((o) => ({ ...o, itemName: invoiceItemName(o.label, ctx.deal, ctx.tour) })),
+      fallbackItemName: invoiceItemName("", ctx.deal, ctx.tour),
+      saleAmount: ctx.deal.sale_amount == null ? null : Number(ctx.deal.sale_amount),
+      paid: ctx.paid,
+      contractNumber: ctx.deal.contract_number || null,
+      missing,
+      pdfAvailable: !!sofficePath(),
+      isAdmin: authUser.user.role === "admin"
+    });
+  }
+
+  async function generateInvoice(req, res, dealId, authUser) {
+    const input = await body(req);
+    const format = input.format === "pdf" ? "pdf" : "docx";
+    const orgId = authUser.organizationId;
+    const items = (Array.isArray(input.items) ? input.items : [])
+      .slice(0, 20)
+      .map((x) => ({ name: text(x?.name, 500), amount: Math.round(Number(x?.amount)) }))
+      .filter((x) => x.name || x.amount);
+    if (!items.length) return send(res, 400, { error: "Добавьте хотя бы одну строку счёта" });
+    if (items.some((x) => !x.name || !Number.isSafeInteger(x.amount) || x.amount <= 0))
+      return send(res, 400, { error: "У каждой строки счёта должны быть название и сумма больше нуля" });
+    const amount = items.reduce((sum, x) => sum + x.amount, 0);
+    const db = await pool.connect();
+    let docx, number;
+    try {
+      await db.query("BEGIN");
+      const ctx = await loadDealContext(db, dealId, authUser, true);
+      if (!ctx) {
+        await db.query("ROLLBACK");
+        return send(res, 404, { error: "Сделка не найдена" });
+      }
+      const today = isoDay(new Date());
+      number = await takeNumber(db, orgId, "invoice_counter", text(input.number, 50), today);
+      const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(String(input.dueDate || "")) ? input.dueDate : addDays(today, 5);
+      const managerName = read().users?.[ctx.deal.manager_id || authUser.user.id]?.name || authUser.user.name || "";
+      const data = buildContractData({
+        deal: ctx.deal,
+        client: ctx.deal.client_payload || {},
+        tour: ctx.tour,
+        plans: ctx.plans,
+        requisites: ctx.requisites,
+        operator: matchOperator(ctx.operators, ctx.deal.operator),
+        managerName,
+        number: ctx.deal.contract_number || "",
+        date: ctx.deal.contract_date || "",
+        input: {},
+        invoice: { number, date: today, dueDate, amount, items }
+      });
+      docx = renderDocx(await templateBuffer(db, orgId, "invoice"), data);
+      await db.query(
+        "INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'invoice_generated',$5,'user',$6::jsonb)",
+        [
+          newId("crm_event"),
+          orgId,
+          dealId,
+          ctx.deal.client_id,
+          authUser.user.id,
+          JSON.stringify({ number, amount, format })
+        ]
+      );
+      await db.query("COMMIT");
+    } catch (e) {
+      await db.query("ROLLBACK").catch(() => {});
+      return fail(res, e);
+    } finally {
+      db.release();
+    }
+    const base = "Счёт " + number;
+    try {
+      if (format === "pdf") return sendFile(res, await convertToPdf(docx), base + ".pdf", "application/pdf");
+      return sendFile(
+        res,
+        docx,
+        base + ".docx",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      );
+    } catch (e) {
+      return fail(res, e);
+    }
+  }
+
   return async function handleDocuments(req, res, u) {
+    const invoiceMatch = u.pathname.match(/^\/api\/crm\/deals\/([^/]+)\/invoice$/);
+    if (invoiceMatch && ["GET", "POST"].includes(req.method)) {
+      const a = await auth(req, res, req.method === "POST");
+      if (!a) return true;
+      const dealId = decodeURIComponent(invoiceMatch[1]);
+      return req.method === "GET" ? prepareInvoice(req, res, dealId, a) : generateInvoice(req, res, dealId, a);
+    }
     if (u.pathname === "/api/crm/documents/settings" && ["GET", "PUT"].includes(req.method)) {
       const a = await auth(req, res, req.method === "PUT");
       return a ? settings(req, res, a) : true;
@@ -901,5 +1135,7 @@ module.exports = {
   isoDay,
   VARIABLES,
   KNOWN_TAGS,
-  DEFAULT_TEMPLATE_PATH
+  DEFAULT_TEMPLATE_PATH,
+  DEFAULT_TEMPLATES,
+  invoiceItemName
 };

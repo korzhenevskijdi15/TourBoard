@@ -3932,28 +3932,45 @@
         "</button>" +
         (o.id ? '<button type="button" class="secondary" data-delete-operator>Удалить</button>' : "") +
         '</div><div class="result" aria-live="polite"></div></form>';
-      const tpl = s.template || {};
+      const templates = s.templates || { contract: s.template || {} };
+      const templateBox = (kind, title) => {
+        const tpl = templates[kind] || {};
+        const q = "/api/crm/documents/template?kind=" + kind;
+        return (
+          '<div class="crm-template-box" data-kind="' +
+          kind +
+          '"><p>' +
+          title +
+          ": <b>" +
+          (tpl.custom
+            ? crmEsc(tpl.fileName) + "</b>, загружен " + crmEsc(new Date(tpl.uploadedAt).toLocaleDateString("ru-RU"))
+            : "шаблон TourBoard</b>") +
+          '</p><div class="actions"><a class="button secondary" href="' +
+          q +
+          '&default=1">Скачать шаблон по умолчанию</a>' +
+          (tpl.custom
+            ? '<a class="button secondary" href="' +
+              q +
+              '">Скачать текущий</a><button type="button" class="secondary" data-template-reset>Вернуть шаблон по умолчанию</button>'
+            : "") +
+          '<label class="button">Загрузить свой (.docx)<input type="file" data-template-file accept=".docx" hidden></label></div>' +
+          '<div class="result" data-template-result aria-live="polite"></div></div>'
+        );
+      };
       mount.innerHTML =
-        '<p class="hint">Шаблон договора по умолчанию универсальный. Перед использованием желательно согласовать его с юристом вашей компании.</p>' +
-        '<div class="crm-template-box"><p>Шаблон: <b>' +
-        (tpl.custom
-          ? crmEsc(tpl.fileName) + "</b>, загружен " + crmEsc(new Date(tpl.uploadedAt).toLocaleDateString("ru-RU"))
-          : "универсальный шаблон TourBoard</b>") +
-        '</p><div class="actions"><a class="button secondary" href="/api/crm/documents/template?default=1">Скачать шаблон по умолчанию</a>' +
-        (tpl.custom
-          ? '<a class="button secondary" href="/api/crm/documents/template">Скачать текущий</a><button type="button" class="secondary" id="crmTemplateReset">Вернуть шаблон по умолчанию</button>'
-          : "") +
-        '<label class="button">Загрузить свой (.docx)<input type="file" id="crmTemplateFile" accept=".docx" hidden></label></div>' +
+        '<p class="hint">Шаблоны договора и счёта по умолчанию универсальные. Перед использованием желательно согласовать их с юристом вашей компании.</p>' +
+        templateBox("contract", "Договор") +
+        templateBox("invoice", "Счёт") +
         '<p class="hint">Чтобы изменить шаблон, скачайте его, поправьте в Word и загрузите обратно. Данные сделки подставляются вместо меток вида {{тур.отель}}.</p>' +
         (s.pdfAvailable
           ? ""
           : '<p class="hint">Скачивание в PDF включится после установки LibreOffice на сервере. Word доступен уже сейчас.</p>') +
-        '<details><summary>Метки для шаблона</summary><ul class="crm-variables">' +
+        '<details><summary>Метки для шаблонов</summary><ul class="crm-variables">' +
         (s.variables || [])
           .map((v) => "<li><code>{{" + crmEsc(v.name) + "}}</code> — " + crmEsc(v.label) + "</li>")
           .join("") +
-        '</ul></details><div id="crmTemplateResult" class="result" aria-live="polite"></div></div>' +
-        '<form id="crmRequisitesForm"><h4 class="crm-settings-subhead">Реквизиты агентства для договора</h4><div class="field-grid settings-grid">' +
+        "</ul></details>" +
+        '<form id="crmRequisitesForm"><h4 class="crm-settings-subhead">Реквизиты агентства для договора и счёта</h4><div class="field-grid settings-grid">' +
         Object.entries(reqFields)
           .map(([k, label]) => field(k, label, req[k]))
           .join("") +
@@ -4019,38 +4036,44 @@
           else result.textContent = "Не удалось удалить";
         });
       });
-      $("crmTemplateFile").addEventListener("change", async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        if (file.size > 5 * 1024 * 1024) return out("crmTemplateResult", "Файл больше 5 МБ.");
-        out("crmTemplateResult", "Проверяем шаблон…");
-        try {
-          const bytes = new Uint8Array(await file.arrayBuffer());
-          let bin = "";
-          for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-          const r = await fetch("/api/crm/documents/template", {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ fileName: file.name, contentBase64: btoa(bin) })
-            }),
-            d = await r.json().catch(() => ({}));
-          if (!r.ok) throw Error(d.error || "Не удалось загрузить шаблон");
-          await loadCrmDocuments();
-          out(
-            "crmTemplateResult",
-            d.unknownTags?.length
-              ? "Шаблон загружен. Эти метки не распознаны и останутся пустыми: " + d.unknownTags.join(", ")
-              : "Шаблон загружен."
-          );
-        } catch (err) {
-          out("crmTemplateResult", err.message);
-        }
-      });
-      $("crmTemplateReset")?.addEventListener("click", async () => {
-        if (!confirm("Вернуть универсальный шаблон TourBoard? Ваш шаблон будет удалён.")) return;
-        const r = await fetch("/api/crm/documents/template", { method: "DELETE" });
-        if (r.ok) await loadCrmDocuments();
-        else out("crmTemplateResult", "Не удалось вернуть шаблон");
+      mount.querySelectorAll(".crm-template-box").forEach((box) => {
+        const kind = box.dataset.kind;
+        const result = box.querySelector("[data-template-result]");
+        const say = (text) => (result.textContent = text);
+        box.querySelector("[data-template-file]").addEventListener("change", async (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          if (file.size > 5 * 1024 * 1024) return say("Файл больше 5 МБ.");
+          say("Проверяем шаблон…");
+          try {
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            let bin = "";
+            for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+            const r = await fetch("/api/crm/documents/template?kind=" + kind, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ fileName: file.name, contentBase64: btoa(bin) })
+              }),
+              d = await r.json().catch(() => ({}));
+            if (!r.ok) throw Error(d.error || "Не удалось загрузить шаблон");
+            await loadCrmDocuments();
+            const fresh = $("crmDocumentsMount").querySelector(
+              '.crm-template-box[data-kind="' + kind + '"] [data-template-result]'
+            );
+            if (fresh)
+              fresh.textContent = d.unknownTags?.length
+                ? "Шаблон загружен. Эти метки не распознаны и останутся пустыми: " + d.unknownTags.join(", ")
+                : "Шаблон загружен.";
+          } catch (err) {
+            say(err.message);
+          }
+        });
+        box.querySelector("[data-template-reset]")?.addEventListener("click", async () => {
+          if (!confirm("Вернуть шаблон TourBoard? Ваш шаблон будет удалён.")) return;
+          const r = await fetch("/api/crm/documents/template?kind=" + kind, { method: "DELETE" });
+          if (r.ok) await loadCrmDocuments();
+          else say("Не удалось вернуть шаблон");
+        });
       });
     }
     window.__tbLoadCrmSettings = loadCrmSettings;

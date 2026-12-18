@@ -997,6 +997,8 @@
         return "подборка отвязана от сделки";
       case "deal_tour_snapshot_saved":
         return "тур сохранён в сделке";
+      case "invoice_generated":
+        return "выставлен счёт № " + (p.number || "") + (p.amount != null ? " на " + money(p.amount) : "");
       case "contract_generated":
         return "сформирован договор № " + (p.number || "") + (p.format === "pdf" ? " (PDF)" : " (Word)");
       case "deal_updated":
@@ -1549,7 +1551,7 @@
       (CONTRACT_STAGES.has(d.stage)
         ? '<button type="button" class="secondary" data-now="contract">' +
           (d.contractNumber ? "Договор № " + esc(d.contractNumber) : "Сформировать договор") +
-          "</button>"
+          '</button><button type="button" class="secondary" data-now="invoice">Выставить счёт</button>'
         : "") +
       (s.noRefuse ? "" : '<button type="button" class="quiet" data-now="refuse">Отказ</button>') +
       '</div><div id="nowSlot"></div></section>'
@@ -1594,6 +1596,7 @@
     }
     if (action === "refuse") return refusalForm();
     if (action === "contract") return contractForm();
+    if (action === "invoice") return invoiceForm();
     if (action === "cabinet") return (location.href = "/cabinet#collectionsPanel");
     if (action === "openCollection") {
       const c = (d.collections || []).find((x) => x.collection_id);
@@ -2130,6 +2133,157 @@
         notice(err.message);
         btn.disabled = false;
         btn.textContent = "Скачать договор";
+      }
+    });
+  }
+  // Скачивание файла, который сервер отдаёт в ответ на POST.
+  async function downloadPost(url, payload, fallbackName) {
+    const r = await fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (!r.ok) {
+      let err = {};
+      try {
+        err = await r.json();
+      } catch {}
+      throw Error(err.error || "Не удалось сформировать документ");
+    }
+    const blob = await r.blob();
+    const m = /filename\*=UTF-8''([^;]+)/.exec(r.headers.get("Content-Disposition") || "");
+    const name = m ? decodeURIComponent(m[1]) : fallbackName;
+    const href = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 10000);
+    return name;
+  }
+  // Счёт из сделки: строки счёта подставляются из плана платежей или остатка, их можно поправить.
+  async function invoiceForm() {
+    const d = currentDeal;
+    $("#invoiceSlot")?.remove();
+    let info;
+    try {
+      info = await api("/api/crm/deals/" + encodeURIComponent(d.id) + "/invoice");
+    } catch (e) {
+      return notice(e.message);
+    }
+    const options = info.options || [];
+    const first = options[0];
+    const box = document.createElement("form");
+    box.id = "invoiceSlot";
+    box.className = "inline-form contract-form";
+    const itemRow = (name, amount) =>
+      '<div class="invoice-item" data-item><input name="i_name" maxlength="500" placeholder="Наименование услуги" value="' +
+      esc(name || "") +
+      '"><input name="i_amount" type="number" min="0" step="0.01" placeholder="Сумма, ₽" value="' +
+      (amount != null ? amount / 100 : "") +
+      '"><button type="button" class="link-btn" data-remove-item title="Убрать строку">×</button></div>';
+    const missing = info.missing || [];
+    box.innerHTML =
+      "<h3>Счёт на оплату</h3>" +
+      (missing.length
+        ? '<div class="contract-missing"><p>Не заполнено, в счёте останутся пропуски:</p><ul>' +
+          missing.map((m) => "<li>" + esc(m.label) + "</li>").join("") +
+          '</ul><p class="small">' +
+          (info.isAdmin
+            ? '<a href="/cabinet#settingsPanel" target="_blank" rel="noopener">Заполнить в настройках</a>'
+            : "Попросите администратора заполнить реквизиты в настройках.") +
+          "</p></div>"
+        : "") +
+      (options.length
+        ? '<label>Что оплачивает турист<select name="option">' +
+          options
+            .map(
+              (o) =>
+                '<option value="' +
+                esc(o.id) +
+                '">' +
+                esc(o.label + " — " + money(o.amount) + (o.dueDate ? " до " + shortDate(o.dueDate) : "")) +
+                "</option>"
+            )
+            .join("") +
+          '<option value="custom">Другая сумма</option></select></label>'
+        : '<p class="muted small">Плана платежей нет и стоимость не указана: впишите сумму вручную.</p>') +
+      '<div class="formrow"><label>Номер счёта<input name="number" value="' +
+      esc(info.number) +
+      '" maxlength="50"></label><label>Оплатить до<input name="dueDate" type="date" value="' +
+      esc((first && first.dueDate && first.dueDate >= info.date ? first.dueDate : info.defaultDueDate) || "") +
+      '"></label></div>' +
+      '<h4>Строки счёта</h4><div id="invoiceItems">' +
+      itemRow(first ? first.itemName : info.fallbackItemName, first ? first.amount : null) +
+      "</div>" +
+      '<button type="button" class="link-btn" data-add-item>＋ Строка</button>' +
+      '<p class="small" id="invoiceTotal"></p>' +
+      '<div class="formrow contract-format"><label class="checkline"><input type="radio" name="format" value="docx" checked> Word</label>' +
+      '<label class="checkline"><input type="radio" name="format" value="pdf"' +
+      (info.pdfAvailable ? "" : " disabled") +
+      "> PDF" +
+      (info.pdfAvailable ? "" : ' <span class="muted small">(пока недоступен на сервере)</span>') +
+      "</label></div>" +
+      '<div class="formrow"><button class="primary">Скачать счёт</button><button type="button" class="quiet" data-cancel>Закрыть</button></div>';
+    ($("#nowSlot") || $("#dealDetail")).appendChild(box);
+    const items = () =>
+      [...box.querySelectorAll("[data-item]")].map((row) => ({
+        name: row.querySelector("[name=i_name]").value.trim(),
+        amount: Math.round(Number(String(row.querySelector("[name=i_amount]").value).replace(",", ".")) * 100)
+      }));
+    const total = () => {
+      const sum = items().reduce((a, x) => a + (Number.isFinite(x.amount) ? x.amount : 0), 0);
+      $("#invoiceTotal").textContent = "Итого к оплате: " + money(sum);
+    };
+    total();
+    box.addEventListener("input", total);
+    box.addEventListener("click", (e) => {
+      const rm = e.target.closest("[data-remove-item]");
+      if (rm && box.querySelectorAll("[data-item]").length > 1) {
+        rm.closest("[data-item]").remove();
+        total();
+      }
+    });
+    box.querySelector("[name=option]")?.addEventListener("change", (e) => {
+      const o = options.find((x) => x.id === e.target.value);
+      $("#invoiceItems").innerHTML = itemRow(o ? o.itemName : info.fallbackItemName, o ? o.amount : null);
+      if (o?.dueDate && o.dueDate >= info.date) box.elements.dueDate.value = o.dueDate;
+      total();
+    });
+    box.querySelector("[data-add-item]").addEventListener("click", () => {
+      $("#invoiceItems").insertAdjacentHTML("beforeend", itemRow("", null));
+    });
+    box.querySelector("[data-cancel]").addEventListener("click", () => box.remove());
+    box.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const list = items().filter((x) => x.name || x.amount);
+      if (!list.length || list.some((x) => !x.name || !(x.amount > 0)))
+        return notice("У каждой строки счёта должны быть название и сумма больше нуля.");
+      const fd = new FormData(box);
+      const btn = box.querySelector("button.primary");
+      btn.disabled = true;
+      btn.textContent = "Формируем…";
+      try {
+        const format = fd.get("format") === "pdf" ? "pdf" : "docx";
+        const name = await downloadPost(
+          "/api/crm/deals/" + encodeURIComponent(d.id) + "/invoice",
+          {
+            format,
+            number: String(fd.get("number") || "").trim(),
+            dueDate: fd.get("dueDate") || "",
+            items: list
+          },
+          "Счёт." + format
+        );
+        await openDeal(d.id);
+        notice("Счёт скачан: " + name);
+      } catch (err) {
+        notice(err.message);
+        btn.disabled = false;
+        btn.textContent = "Скачать счёт";
       }
     });
   }
