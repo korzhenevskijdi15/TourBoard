@@ -935,61 +935,86 @@
       '<hr style="margin:30px 0;border:0;border-top:1px solid #e8edf4"><p>Порядок оплаты и возврата денежных средств дополнительно регулируется <a href="/payment-terms">Условиями оплаты и возврата</a>.</p><p><strong>Дата редакции: 4 декабря 2026 года.</strong></p></article>';
   }
   function faqPage() {
-    let category = 0;
+    const chrome =
+      'Установить расширение можно из <a href="https://chromewebstore.google.com/detail/tourboard/pnhhakielfikginbamegicaednabcbmi" target="_blank" rel="noopener noreferrer">интернет-магазина Chrome</a>';
     content.innerHTML =
-      '<section class="page-hero"><div class="eyebrow">Помощь и поддержка</div><h1>Вопросы о <span class="accent">подборках туров</span></h1><p>Ответы на популярные вопросы о работе с TourBoard.</p></section><section class="faq-layout"><aside class="faq-categories"><h2>Категории</h2><div id="faq-cats">' +
+      '<div class="lp fq"><section class="fq-hero"><p class="lp-pill">Помощь и поддержка</p><h1 class="fq-title">Вопросы о <span class="lp-accent">подборках туров</span> и работе TourBoard</h1><p class="fq-lead">Ответы на вопросы о том, что такое подборка туров, как составить туристическое предложение, использовать расширение Chrome, отправлять варианты клиентам, смотреть аналитику и вести заявки в CRM.</p><div class="fq-search" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" id="faq-search" placeholder="Поиск по вопросам" aria-label="Поиск по вопросам" autocomplete="off"></div><nav class="fq-chips" aria-label="Разделы вопросов"><a class="fq-chip is-active" href="#faq-all" data-faq-cat="all">Все вопросы</a>' +
+      faq
+        .map(
+          (x, i) => '<a class="fq-chip" href="#faq-category-' + i + '" data-faq-cat="' + i + '">' + esc(x[0]) + "</a>"
+        )
+        .join("") +
+      '</nav></section><div class="fq-list" id="faq-all">' +
       faq
         .map(
           (x, i) =>
-            '<button class="category-button ' +
-            (i === 0 ? "active" : "") +
-            '" data-cat="' +
+            '<section class="fq-group" id="faq-category-' +
             i +
-            '">' +
-            x[0] +
-            "</button>"
+            '" data-faq-group="' +
+            i +
+            '"><h2>' +
+            esc(x[0]) +
+            "</h2>" +
+            x[1]
+              .map(
+                (q) =>
+                  '<details class="fq-item"><summary>' +
+                  esc(q[0]) +
+                  '</summary><div class="fq-answer"><p>' +
+                  (q[0] === "Где установить расширение?" ? chrome : esc(q[1])) +
+                  "</p></div></details>"
+              )
+              .join("") +
+            "</section>"
         )
         .join("") +
-      '</div></aside><div class="faq-group" id="faq-questions"></div></section><div class="cta-band"><div><h2>Не нашли ответ?</h2><p>Напишите нам на offers@tourboard.online — поможем разобраться.</p></div><a class="button button-primary" href="mailto:offers@tourboard.online">Написать нам →</a></div>';
-    const draw = () => {
-      $("#faq-questions").innerHTML =
-        "<h2>" +
-        faq[category][0] +
-        "</h2>" +
-        faq[category][1]
-          .map(
-            (q, i) =>
-              '<article class="faq-item"><button class="faq-question" aria-expanded="false" aria-controls="faq-a-' +
-              i +
-              '">' +
-              esc(q[0]) +
-              '</button><div class="faq-answer" id="faq-a-' +
-              i +
-              '" hidden>' +
-              (q[0] === "Где установить расширение?"
-                ? 'Установить расширение можно из <a href="https://chromewebstore.google.com/detail/tourboard/pnhhakielfikginbamegicaednabcbmi" target="_blank" rel="noopener noreferrer">интернет-магазина Chrome</a>'
-                : esc(q[1])) +
-              "</div></article>"
-          )
-          .join("");
-      document.querySelectorAll(".faq-question").forEach((b) =>
-        b.addEventListener("click", () => {
-          const answer = b.nextElementSibling,
-            open = answer.hidden;
-          answer.hidden = !open;
-          b.setAttribute("aria-expanded", String(open));
-          b.closest(".faq-item").classList.toggle("is-open", open);
-        })
-      );
+      '<p class="fq-empty" id="faq-empty" hidden>Ничего не нашли. Попробуйте другое слово или напишите нам на <a href="mailto:offers@tourboard.online">offers@tourboard.online</a>.</p></div><section class="fq-contact"><p class="lp-eyebrow">Остались вопросы?</p><h2>Не нашли ответ?</h2><p class="lp-section-lead">Напишите нам — поможем разобраться с работой TourBoard и ответим на ваши вопросы.</p><a class="lp-button" href="mailto:offers@tourboard.online">Написать нам</a></section></div>';
+  }
+  function initFaq() {
+    const root = document.querySelector(".fq");
+    if (!root || root.dataset.ready) return;
+    root.dataset.ready = "1";
+    const search = root.querySelector(".fq-search"),
+      input = root.querySelector("#faq-search"),
+      chips = [...root.querySelectorAll("[data-faq-cat]")],
+      groups = [...root.querySelectorAll("[data-faq-group]")],
+      empty = root.querySelector("#faq-empty");
+    let cat = "all";
+    const norm = (v) =>
+      String(v || "")
+        .toLocaleLowerCase("ru")
+        .replace(/ё/g, "е");
+    const apply = () => {
+      const q = norm(input ? input.value.trim() : "");
+      let shown = 0;
+      groups.forEach((g) => {
+        let visible = 0;
+        g.querySelectorAll(".fq-item").forEach((item) => {
+          const ok = !q || norm(item.textContent).includes(q);
+          item.hidden = !ok;
+          if (ok) visible++;
+          if (q && ok && q.length > 2) item.open = true;
+        });
+        g.hidden = (cat !== "all" && g.dataset.faqGroup !== cat) || !visible;
+        if (!g.hidden) shown += visible;
+      });
+      if (empty) empty.hidden = shown > 0;
     };
-    document.querySelectorAll("[data-cat]").forEach((b) =>
-      b.addEventListener("click", () => {
-        category = Number(b.dataset.cat);
-        document.querySelectorAll("[data-cat]").forEach((x) => x.classList.toggle("active", x === b));
-        draw();
+    if (search && input) {
+      search.hidden = false;
+      input.addEventListener("input", apply);
+    }
+    chips.forEach((chip) =>
+      chip.addEventListener("click", (e) => {
+        e.preventDefault();
+        cat = chip.dataset.faqCat;
+        chips.forEach((x) => {
+          x.classList.toggle("is-active", x === chip);
+          x.setAttribute("aria-current", x === chip ? "true" : "false");
+        });
+        apply();
       })
     );
-    draw();
   }
   if (content?.dataset.serverRendered !== "true" || path === "/" || path === "/start") {
     switch (path) {
@@ -1015,4 +1040,5 @@
         home();
     }
   }
+  if (path === "/faq") initFaq();
 })();

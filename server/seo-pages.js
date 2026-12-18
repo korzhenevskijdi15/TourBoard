@@ -504,24 +504,19 @@ function faqAnswerHtml(value) {
 }
 function faqPage() {
   return (
-    '<section class="page-hero"><div class="eyebrow">Помощь и поддержка</div><h1>Вопросы о подборках туров и работе TourBoard</h1><p>Ответы на вопросы о том, что такое подборка туров, как составить туристическое предложение, использовать расширение Chrome, отправлять варианты клиентам, смотреть аналитику и вести заявки в CRM.</p></section><section class="faq-layout"><aside class="faq-categories"><h2>Категории</h2><nav id="faq-cats">' +
+    '<div class="lp fq"><section class="fq-hero"><p class="lp-pill">Помощь и поддержка</p><h1 class="fq-title">Вопросы о <span class="lp-accent">подборках туров</span> и работе TourBoard</h1><p class="fq-lead">Ответы на вопросы о том, что такое подборка туров, как составить туристическое предложение, использовать расширение Chrome, отправлять варианты клиентам, смотреть аналитику и вести заявки в CRM.</p><div class="fq-search" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" id="faq-search" placeholder="Поиск по вопросам" aria-label="Поиск по вопросам" autocomplete="off"></div><nav class="fq-chips" aria-label="Разделы вопросов"><a class="fq-chip is-active" href="#faq-all" data-faq-cat="all">Все вопросы</a>' +
     faq
       .map(
-        ([cat], i) =>
-          '<a class="category-button ' +
-          (i === 0 ? "active" : "") +
-          '" href="#faq-category-' +
-          i +
-          '">' +
-          esc(cat) +
-          "</a>"
+        ([cat], i) => '<a class="fq-chip" href="#faq-category-' + i + '" data-faq-cat="' + i + '">' + esc(cat) + "</a>"
       )
       .join("") +
-    '</nav></aside><div class="faq-answers">' +
+    '</nav></section><div class="fq-list" id="faq-all">' +
     faq
       .map(
         ([cat, items], i) =>
-          '<section class="faq-group" id="faq-category-' +
+          '<section class="fq-group" id="faq-category-' +
+          i +
+          '" data-faq-group="' +
           i +
           '"><h2>' +
           esc(cat) +
@@ -529,9 +524,9 @@ function faqPage() {
           items
             .map(
               ([q, v]) =>
-                '<details class="faq-item"><summary class="faq-question">' +
+                '<details class="fq-item"><summary>' +
                 esc(q) +
-                '</summary><div class="faq-answer"><p>' +
+                '</summary><div class="fq-answer"><p>' +
                 faqAnswerHtml(v) +
                 "</p></div></details>"
             )
@@ -539,8 +534,8 @@ function faqPage() {
           "</section>"
       )
       .join("") +
-    "</div></section>" +
-    '<section class="trial-offer-band faq-contact-band"><div><span class="section-kicker">Остались вопросы?</span><h2>Не нашли ответ?</h2><p>Напишите нам — поможем разобраться с работой TourBoard и ответим на ваши вопросы.</p></div><a class="button button-primary button-expressive" href="mailto:offers@tourboard.online">Написать нам</a></section>'
+    '<p class="fq-empty" id="faq-empty" hidden>Ничего не нашли. Попробуйте другое слово или напишите нам на <a href="mailto:offers@tourboard.online">offers@tourboard.online</a>.</p></div>' +
+    '<section class="fq-contact"><p class="lp-eyebrow">Остались вопросы?</p><h2>Не нашли ответ?</h2><p class="lp-section-lead">Напишите нам — поможем разобраться с работой TourBoard и ответим на ваши вопросы.</p><a class="lp-button" href="mailto:offers@tourboard.online">Написать нам</a></section></div>'
   );
 }
 
