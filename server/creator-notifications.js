@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("node:crypto");
+const { emailLayout, infoRows, paragraph } = require("./email-layout");
 
 function escapeHtml(value) {
   return String(value ?? "").replace(
@@ -33,6 +34,18 @@ const EVENT_LABELS = {
   new_organization: "Создана новая организация",
   new_order: "Создан новый заказ",
   payment_received: "Успешная оплата заказа"
+};
+
+const EVENT_CHIPS = {
+  paid_period_ended: ["Окончание периода", "amber"],
+  access_suspended: ["Доступ приостановлен", "red"],
+  payment_failed: ["Оплата не прошла", "red"],
+  paid_access_terminated: ["Досрочное прекращение", "red"],
+  paid_access_restored: ["Доступ восстановлен", "green"],
+  organization_deleted: ["Организация удалена", "red"],
+  new_organization: ["Новая организация", "purple"],
+  new_order: ["Новый заказ", "purple"],
+  payment_received: ["Успешная оплата", "green"]
 };
 
 function creatorNotificationPreferences(creator) {
@@ -77,18 +90,27 @@ function creatorNotificationMessage(eventType, organizationName, details = {}) {
     extra.push(
       "Дата и время оплаты: " + new Date(details.paidAt).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })
     );
+  const rows = [],
+    notes = [];
+  for (const line of extra) {
+    const at = line.indexOf(": ");
+    if (at > 0) rows.push([line.slice(0, at), line.slice(at + 2)]);
+    else notes.push(line);
+  }
   const text = label + "\nОрганизация: " + name + (extra.length ? "\n" + extra.join("\n") : "");
   return {
     subject: "TourBoard · " + label + ": " + name,
     text,
-    html:
-      '<div style="font-family:Arial,sans-serif;color:#20242a;line-height:1.5"><h2>' +
-      escapeHtml(label) +
-      "</h2><p><strong>Организация:</strong> " +
-      escapeHtml(name) +
-      "</p>" +
-      (extra.length ? "<p>" + extra.map(escapeHtml).join("<br>") + "</p>" : "") +
-      "<p>Это автоматическое уведомление личного кабинета Создателя TourBoard.</p></div>"
+    html: emailLayout({
+      title: label,
+      preheader: label + ": " + name,
+      chipText: (EVENT_CHIPS[eventType] || [])[0],
+      chipKind: (EVENT_CHIPS[eventType] || [])[1],
+      footerNote: "Это автоматическое уведомление личного кабинета Создателя TourBoard.",
+      body:
+        infoRows([["Организация", name], ...rows]) +
+        notes.map((note) => paragraph(escapeHtml(note), { size: 15, margin: "16px 0 0" })).join("")
+    })
   };
 }
 

@@ -9,6 +9,7 @@ const { crmAccessState } = require("../crm/access");
 const { createAccountSetupToken } = require("../order-provisioning");
 const { blocksSubscriptionWrite, organizationAccessState } = require("../subscription-access");
 const { PUBLIC_URL } = require("./config");
+const { emailLayout, paragraph, button, noteBox, link, fine } = require("../email-layout");
 const { read } = require("./data-store");
 const { mailFrom, resetMailTransport } = require("./email");
 const { cookie, send } = require("./http");
@@ -24,12 +25,23 @@ async function sendAccountSetupEmail(email, token) {
     transport = resetMailTransport("info"),
     from = mailFrom("info");
   const extensionUrl = "https://chromewebstore.google.com/detail/tourboard/pnhhakielfikginbamegicaednabcbmi";
-  const html =
-    '<div style="font-family:Arial,sans-serif;color:#20344d;max-width:560px;margin:auto"><h2 style="color:#1769b2">Добро пожаловать в TourBoard</h2><p>Для доступа к личному кабинету TourBoard создайте пароль по одноразовой ссылке:</p><p style="margin:24px 0"><a href="' +
-    url +
-    '" style="display:inline-block;background:#1769b2;color:#fff;text-decoration:none;padding:13px 20px;border-radius:8px">Создать пароль</a></p><p>Для полноценной работы с сервисом TourBoard необходимо установить расширение из интернет-магазина Chrome: <a href="' +
-    extensionUrl +
-    '">Установить расширение TourBoard</a>.</p><p>Ссылка действует 24 часа и может быть использована только один раз. Если вы не запрашивали регистрацию, проигнорируйте это письмо.</p></div>';
+  const html = emailLayout({
+    title: "Добро пожаловать в TourBoard",
+    preheader: "Создайте пароль для входа в личный кабинет TourBoard.",
+    footerNote: "Вы получили это письмо, потому что для этой почты запросили доступ к TourBoard.",
+    body:
+      paragraph("Для доступа к личному кабинету TourBoard создайте пароль по одноразовой ссылке:") +
+      button("Создать пароль", url) +
+      noteBox(
+        paragraph(
+          "Для полноценной работы с сервисом TourBoard необходимо установить расширение из интернет-магазина Chrome.",
+          { size: 15, margin: "0 0 10px" }
+        ) + link("Установить расширение TourBoard →", extensionUrl)
+      ) +
+      fine(
+        "Ссылка действует 24 часа и может быть использована только один раз. Если вы не запрашивали регистрацию, проигнорируйте это письмо."
+      )
+  });
   await transport.sendMail({
     from,
     to: email,
