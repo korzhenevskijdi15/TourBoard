@@ -3988,7 +3988,26 @@
               "</details>"
           )
           .join("") +
-        '<details class="crm-operator"><summary>＋ Добавить туроператора</summary>' +
+        (() => {
+          const added = new Set((s.operators || []).map((o) => o.registryNumber).filter(Boolean));
+          const left = (s.registry || []).filter((e) => !added.has(e.registryNumber));
+          return left.length
+            ? '<form id="crmRegistryForm" class="crm-registry-form"><label>Из реестра туроператоров<select name="registryNumber">' +
+                left
+                  .map(
+                    (e) =>
+                      '<option value="' +
+                      crmEsc(e.registryNumber) +
+                      '">' +
+                      crmEsc(e.name + " · " + e.shortName + " · " + e.registryNumber) +
+                      "</option>"
+                  )
+                  .join("") +
+                '</select></label><button type="submit">Добавить</button><div class="result" aria-live="polite"></div>' +
+                '<p class="hint">Данные из единого федерального реестра туроператоров. Агентский договор и финансовое обеспечение допишите сами: в выписке их нет.</p></form>'
+            : "";
+        })() +
+        '<details class="crm-operator"><summary>＋ Добавить туроператора вручную</summary>' +
         operatorForm({}) +
         "</details>";
       const out = (id, text) => {
@@ -4009,6 +4028,22 @@
           out("crmRequisitesResult", "Реквизиты сохранены.");
         } catch (err) {
           out("crmRequisitesResult", err.message);
+        }
+      });
+      $("crmRegistryForm")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        try {
+          const r = await fetch("/api/crm/documents/operators", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ registryNumber: new FormData(form).get("registryNumber") })
+            }),
+            d = await r.json().catch(() => ({}));
+          if (!r.ok) throw Error(d.error || "Ошибка сохранения");
+          await loadCrmDocuments();
+        } catch (err) {
+          form.querySelector(".result").textContent = err.message;
         }
       });
       mount.querySelectorAll(".crm-operator-form").forEach((form) => {

@@ -160,6 +160,30 @@ async function integrationTests() {
     assert.equal(r.statusCode, 200);
     assert.equal(r.payload.requisites.junk, undefined, "Only known requisite fields are stored");
 
+    // Реестр туроператоров: общий справочник сервиса из выписок ЕФРТ
+    r = await call("GET", "/api/crm/documents/settings");
+    assert.ok(r.payload.registry.length >= 6, "The registry is seeded by the migration");
+    const anexEntry = r.payload.registry.find((e) => e.registryNumber === "РТО 018486");
+    assert.equal(anexEntry.inn, "7743184470");
+    r = await call("GET", "/api/crm/deals/" + dealId + "/contract");
+    assert.equal(
+      r.payload.registrySuggestion?.registryNumber,
+      "РТО 018486",
+      "A deal operator that is missing from the directory is suggested from the registry"
+    );
+    r = await call("POST", "/api/crm/documents/operators", { registryNumber: "РТО 016576" });
+    assert.equal(r.statusCode, 200);
+    assert.equal(r.payload.name, "Pegas Touristik");
+    assert.equal(r.payload.inn, "7714126996");
+    assert.equal(r.payload.shortName, "ООО «ПЕГАС ТУРИСТИК»");
+    const pegasId = r.payload.id;
+    await pool.query("UPDATE crm_deals SET operator='Пегас' WHERE id=$1", [dealId]);
+    r = await call("GET", "/api/crm/deals/" + dealId + "/contract");
+    assert.equal(r.payload.operatorId, pegasId, "«Пегас» in the deal finds Pegas Touristik through the registry");
+    await pool.query("UPDATE crm_deals SET operator='Anex' WHERE id=$1", [dealId]);
+    r = await call("POST", "/api/crm/documents/operators", { registryNumber: "РТО 000000" });
+    assert.equal(r.statusCode, 404);
+
     r = await call("POST", "/api/crm/documents/operators", {
       name: "Anex",
       fullName: "ООО «Анекс Туризм»",
@@ -175,6 +199,7 @@ async function integrationTests() {
     assert.equal(r.statusCode, 200);
     assert.ok(r.payload.operatorId, "The deal operator is matched to the directory by name");
     assert.deepEqual(r.payload.missing, [], "Nothing is missing once requisites, operator and tour are filled");
+    assert.equal(r.payload.registrySuggestion, null, "No registry suggestion once the operator is in the directory");
     assert.match(r.payload.number, /^\d{4}-0001$/);
 
     r = await call("POST", "/api/crm/deals/" + dealId + "/contract", {
@@ -301,7 +326,7 @@ async function integrationTests() {
   unitTests();
   await integrationTests();
   console.log(
-    "CRM documents tests passed: amounts in words, default template variables, contract filling, passport data not stored, contract number, custom template checks, invoices."
+    "CRM documents tests passed: amounts in words, default template variables, contract filling, passport data not stored, contract number, custom template checks, invoices, tour operator registry."
   );
 })().catch((error) => {
   console.error(error);

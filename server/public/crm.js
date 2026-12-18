@@ -2028,6 +2028,16 @@
         ? '<div class="contract-missing"><p>Не заполнено, в договоре останутся пропуски:</p><ul>' +
           missing.map((m) => "<li>" + esc(m.label) + "</li>").join("") +
           "</ul>" +
+          (info.registrySuggestion
+            ? '<p class="small">«' +
+              esc(info.registrySuggestion.name) +
+              "» есть в реестре туроператоров (" +
+              esc(info.registrySuggestion.registryNumber) +
+              ").</p>" +
+              (info.isAdmin
+                ? '<button type="button" class="link-btn" data-contract-registry>Добавить в справочник из реестра</button>'
+                : '<p class="small">Попросите администратора добавить его в справочник в настройках.</p>')
+            : "") +
           (missing.some((m) => m.area !== "tour")
             ? '<p class="small">Реквизиты и туроператоры.' + settingsLink + "</p>"
             : "") +
@@ -2073,6 +2083,19 @@
     ($("#nowSlot") || $("#dealDetail")).appendChild(box);
     box.querySelector("[data-cancel]").addEventListener("click", () => box.remove());
     box.querySelector("[data-contract-tour]")?.addEventListener("click", () => nowAction("tour"));
+    box.querySelector("[data-contract-registry]")?.addEventListener("click", async (e) => {
+      e.currentTarget.disabled = true;
+      try {
+        await api("/api/crm/documents/operators", {
+          method: "POST",
+          body: JSON.stringify({ registryNumber: info.registrySuggestion.registryNumber })
+        });
+        contractForm();
+      } catch (err) {
+        e.currentTarget.disabled = false;
+        alert(err.message);
+      }
+    });
     box.querySelector("[data-add-tourist]").addEventListener("click", () => {
       const list = $("#contractTourists");
       if (list.children.length >= 20) return;

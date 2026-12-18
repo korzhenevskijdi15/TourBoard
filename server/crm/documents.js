@@ -40,7 +40,10 @@ const REQUISITE_FIELDS = {
 };
 const OPERATOR_FIELDS = {
   fullName: "Полное наименование",
+  shortName: "Сокращённое наименование",
   registryNumber: "Реестровый номер",
+  inn: "ИНН",
+  ogrn: "ОГРН",
   address: "Адрес (место нахождения)",
   postalAddress: "Почтовый адрес",
   phone: "Телефон",
@@ -77,6 +80,8 @@ const VARIABLES = [
   ["туроператор.наименование", "Полное наименование туроператора"],
   ["туроператор.краткое_наименование", "Краткое наименование"],
   ["туроператор.реестровый_номер", "Реестровый номер"],
+  ["туроператор.инн", "ИНН туроператора"],
+  ["туроператор.огрн", "ОГРН туроператора"],
   ["туроператор.адрес", "Адрес"],
   ["туроператор.почтовый_адрес", "Почтовый адрес"],
   ["туроператор.телефон", "Телефон"],
@@ -363,8 +368,10 @@ function buildContractData({
     },
     туроператор: {
       наименование: op.fullName || op.name || "",
-      краткое_наименование: op.name || "",
+      краткое_наименование: op.shortName || op.name || "",
       реестровый_номер: op.registryNumber || "",
+      инн: op.inn || "",
+      огрн: op.ogrn || "",
       адрес: op.address || "",
       почтовый_адрес: op.postalAddress || op.address || "",
       телефон: op.phone || "",
@@ -449,6 +456,50 @@ function missingForContract({ deal, tour, requisites, operator }) {
   if (!deal.date_from && !tour?.date) missing.push({ area: "tour", label: "Тур: дата начала" });
   if (deal.sale_amount == null) missing.push({ area: "tour", label: "Стоимость продажи" });
   return missing;
+}
+
+// Единый федеральный реестр туроператоров: общий для сервиса справочник, из которого организация
+// копирует туроператора в свой справочник.
+function registryEntry(row) {
+  return {
+    registryNumber: row.registry_number,
+    name: row.brand,
+    fullName: row.full_name,
+    shortName: row.short_name,
+    inn: row.inn,
+    ogrn: row.ogrn,
+    address: row.address,
+    website: row.website,
+    activity: row.activity,
+    registryOrder: row.registry_order,
+    status: row.status,
+    checkedOn: row.checked_on ? isoDay(row.checked_on) : null,
+    aliases: row.aliases || []
+  };
+}
+
+const OPERATOR_NAME_NOISE = new Set(["ооо", "ао", "зао", "пао", "туроператор", "то"]);
+function normalizeOperatorName(value) {
+  return String(value || "")
+    .toLocaleLowerCase("ru-RU")
+    .replace(/[«»"'(),]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w && !OPERATOR_NAME_NOISE.has(w))
+    .join(" ");
+}
+
+// Подбор туроператора из реестра по названию из сделки: «Анекс», «ANEX Tour», «ООО "Пегас Туристик"».
+function matchRegistry(entries, name) {
+  const key = normalizeOperatorName(name);
+  if (key.length < 3) return null;
+  const names = (e) => [e.name, e.shortName, e.fullName].concat(e.aliases).map(normalizeOperatorName).filter(Boolean);
+  return (
+    entries.find((e) => names(e).includes(key)) ||
+    entries.find((e) =>
+      names(e).some((n) => (n.length >= 4 && key.includes(n)) || (key.length >= 4 && n.includes(key)))
+    ) ||
+    null
+  );
 }
 
 function loadDocxLib() {
@@ -707,6 +758,10 @@ function createCrmDocumentsHandler({ pool, read, send, body, auth, canSeeDeal })
     );
     return r.rows.map((row) => ({ id: row.id, name: row.name, ...(row.details || {}), updatedAt: row.updated_at }));
   }
+  async function loadRegistry(db) {
+    const r = await db.query("SELECT * FROM tour_operator_registry WHERE status='Внесён' ORDER BY LOWER(brand)");
+    return r.rows.map(registryEntry);
+  }
   async function templateInfo(db, organizationId, kind) {
     const r = await db.query(
       "SELECT file_name,created_at FROM crm_document_templates WHERE organization_id=$1 AND kind=$2",
@@ -733,6 +788,7 @@ function createCrmDocumentsHandler({ pool, read, send, body, auth, canSeeDeal })
         requisiteFields: REQUISITE_FIELDS,
         operators: await listOperators(pool, orgId),
         operatorFields: OPERATOR_FIELDS,
+        registry: await loadRegistry(pool),
         template: await templateInfo(pool, orgId, "contract"),
         templates: {
           contract: await templateInfo(pool, orgId, "contract"),
@@ -759,7 +815,12 @@ function createCrmDocumentsHandler({ pool, read, send, body, auth, canSeeDeal })
       await pool.query("DELETE FROM crm_tour_operators WHERE id=$1 AND organization_id=$2", [operatorId, orgId]);
       return send(res, 200, { deleted: true });
     }
-    const input = await body(req);
+    let input = await body(req);
+    if (!operatorId && input.registryNumber && !input.name) {
+      const entry = (await loadRegistry(pool)).find((e) => e.registryNumber === text(input.registryNumber, 50));
+      if (!entry) return send(res, 404, { error: "Туроператора нет в реестре" });
+      input = { ...entry };
+    }
     const name = text(input.name, 200);
     if (!name) return send(res, 400, { error: "Укажите название туроператора" });
     const details = cleanFields(input, OPERATOR_FIELDS, 2000);
@@ -846,7 +907,16 @@ function createCrmDocumentsHandler({ pool, read, send, body, auth, canSeeDeal })
     ).rows[0].net;
     const requisites = withDefaults(await loadRequisites(db, orgId), orgId);
     const operators = await listOperators(db, orgId);
-    return { deal, tour: tour || {}, plans, paid: Number(paid) || 0, requisites, operators };
+    const registry = await loadRegistry(db);
+    return { deal, tour: tour || {}, plans, paid: Number(paid) || 0, requisites, operators, registry };
+  }
+  // Туроператор сделки в справочнике организации: по названию, а если менеджер написал его иначе
+  // («Пегас» вместо «Pegas Touristik») — через реестр по реестровому номеру.
+  function findOperator(ctx, name) {
+    const direct = matchOperator(ctx.operators, name);
+    if (direct) return direct;
+    const entry = matchRegistry(ctx.registry, name);
+    return entry ? ctx.operators.find((o) => o.registryNumber === entry.registryNumber) || null : null;
   }
   function matchOperator(operators, name) {
     const key = String(name || "")
@@ -884,7 +954,7 @@ function createCrmDocumentsHandler({ pool, read, send, body, auth, canSeeDeal })
   async function prepare(req, res, dealId, authUser) {
     const ctx = await loadDealContext(pool, dealId, authUser);
     if (!ctx) return send(res, 404, { error: "Сделка не найдена" });
-    const operator = matchOperator(ctx.operators, ctx.deal.operator);
+    const operator = findOperator(ctx, ctx.deal.operator);
     const counter = (
       await pool.query("SELECT contract_counter FROM crm_settings WHERE organization_id=$1", [authUser.organizationId])
     ).rows[0]?.contract_counter;
@@ -895,6 +965,12 @@ function createCrmDocumentsHandler({ pool, read, send, body, auth, canSeeDeal })
       operators: ctx.operators.map((o) => ({ id: o.id, name: o.name })),
       operatorId: operator?.id || null,
       missing: missingForContract({ ...ctx, operator }),
+      registrySuggestion: operator
+        ? null
+        : (() => {
+            const e = matchRegistry(ctx.registry, ctx.deal.operator);
+            return e ? { registryNumber: e.registryNumber, name: e.name, shortName: e.shortName } : null;
+          })(),
       travellers: { adults: ctx.deal.adults || 0, children: ctx.deal.children || 0 },
       customerName: ctx.deal.client_payload?.name || "",
       pdfAvailable: !!sofficePath(),
@@ -915,8 +991,7 @@ function createCrmDocumentsHandler({ pool, read, send, body, auth, canSeeDeal })
         await db.query("ROLLBACK");
         return send(res, 404, { error: "Сделка не найдена" });
       }
-      const operator =
-        ctx.operators.find((o) => o.id === input.operatorId) || matchOperator(ctx.operators, ctx.deal.operator);
+      const operator = ctx.operators.find((o) => o.id === input.operatorId) || findOperator(ctx, ctx.deal.operator);
       const today = isoDay(new Date());
       number = text(input.number, 50) || ctx.deal.contract_number;
       if (!number || number !== ctx.deal.contract_number)
@@ -1046,7 +1121,7 @@ function createCrmDocumentsHandler({ pool, read, send, body, auth, canSeeDeal })
         tour: ctx.tour,
         plans: ctx.plans,
         requisites: ctx.requisites,
-        operator: matchOperator(ctx.operators, ctx.deal.operator),
+        operator: findOperator(ctx, ctx.deal.operator),
         managerName,
         number: ctx.deal.contract_number || "",
         date: ctx.deal.contract_date || "",
@@ -1137,5 +1212,6 @@ module.exports = {
   KNOWN_TAGS,
   DEFAULT_TEMPLATE_PATH,
   DEFAULT_TEMPLATES,
-  invoiceItemName
+  invoiceItemName,
+  matchRegistry
 };
