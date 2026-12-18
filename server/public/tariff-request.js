@@ -6,7 +6,11 @@
     submit = document.getElementById("submit"),
     message = document.getElementById("message"),
     summaryName = document.getElementById("summary-name"),
-    summaryPrice = document.getElementById("summary-price");
+    summaryPrice = document.getElementById("summary-price"),
+    summaryMeta = document.getElementById("summary-meta"),
+    summaryFeatures = document.getElementById("summary-features"),
+    periodButtons = Array.from(document.querySelectorAll("#period-pills [data-period]"));
+  const periodNames = { 1: "1 месяц", 3: "3 месяца", 6: "6 месяцев", 12: "12 месяцев" };
   let tariffs = [],
     idempotencyKey = null;
   const money = (value) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(value) + " ₽";
@@ -19,13 +23,40 @@
     (window.crypto && crypto.randomUUID
       ? crypto.randomUUID()
       : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2));
+  const priceFor = (tariff, period) => (tariff ? Number((tariff.periodPrices || {})[String(period)] || 0) : 0);
+  const features = (tariff) => [
+    "Работа с подборками туров",
+    Array.isArray(tariff.availableTemplates)
+      ? tariff.availableTemplates.length + " доступных шаблонов"
+      : "Шаблоны подборок",
+    tariff.analyticsLevel === "advanced" ? "Расширенная аналитика" : "Базовая аналитика",
+    tariff.crmEnabled === true ? "CRM: сделки, оплаты, задачи" : "Без CRM"
+  ];
   const updateSummary = () => {
     const tariff = tariffs.find((item) => String(item.id) === select.value);
     summaryName.textContent = tariff ? tariff.name : "Выберите тариф";
     const period = Number(periodSelect.value),
-      price = tariff ? Number((tariff.periodPrices || {})[String(period)] || 0) : 0;
-    summaryPrice.textContent =
-      price > 0 ? money(price) + " за " + period + " мес." : "Для выбранного периода стоимость не задана";
+      price = priceFor(tariff, period);
+    periodButtons.forEach((button) => {
+      const value = Number(button.dataset.period);
+      button.setAttribute("aria-checked", String(value === period));
+      button.disabled = periodSelect.disabled || (tariff ? priceFor(tariff, value) <= 0 : false);
+    });
+    summaryMeta.textContent = tariff
+      ? (Number(tariff.userLimit) > 0 ? "До " + Number(tariff.userLimit) + " пользователей · " : "") +
+        periodNames[period]
+      : "Тариф и период появятся здесь";
+    summaryPrice.textContent = price > 0 ? money(price) : tariff ? "Для выбранного периода стоимость не задана" : "—";
+    summaryPrice.classList.toggle("of-summary-missing", Boolean(tariff) && price <= 0);
+    summaryFeatures.textContent = "";
+    if (tariff)
+      features(tariff).forEach((text) => {
+        const item = document.createElement("li");
+        item.textContent = text;
+        if (text === "Без CRM") item.className = "off";
+        summaryFeatures.append(item);
+      });
+    submit.textContent = price > 0 ? "Перейти к оплате · " + money(price) : "Перейти к оплате";
     submit.disabled = !tariff || price <= 0;
   };
   const load = async () => {
@@ -67,11 +98,23 @@
     }
   };
   select.addEventListener("change", () => {
+    const tariff = tariffs.find((item) => String(item.id) === select.value);
+    if (tariff && priceFor(tariff, periodSelect.value) <= 0) {
+      const available = [1, 3, 6, 12].find((p) => priceFor(tariff, p) > 0);
+      if (available) periodSelect.value = String(available);
+    }
     idempotencyKey = null;
     message.textContent = "";
     message.className = "";
     updateSummary();
   });
+  periodButtons.forEach((button) =>
+    button.addEventListener("click", () => {
+      if (button.disabled || periodSelect.value === button.dataset.period) return;
+      periodSelect.value = button.dataset.period;
+      periodSelect.dispatchEvent(new Event("change"));
+    })
+  );
   periodSelect.addEventListener("change", () => {
     idempotencyKey = null;
     message.textContent = "";
