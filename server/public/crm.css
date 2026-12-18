@@ -2107,3 +2107,53 @@ html {
     grid-template-columns: 1fr 1fr;
   }
 }
+.contract-form h4 {
+  margin: 16px 0 4px;
+  font-size: 14px;
+}
+.contract-missing {
+  background: #fff6e5;
+  border-radius: 10px;
+  padding: 8px 14px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.contract-missing p,
+.contract-missing ul {
+  margin: 4px 0;
+}
+.contract-tourist {
+  display: grid;
+  grid-template-columns: 18px 2fr 76px 150px 2fr;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0;
+}
+.contract-tourist input,
+.contract-tourist select {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.contract-format {
+  display: flex;
+  gap: 24px;
+}
+.contract-format label.checkline {
+  font-size: 13px;
+}
+.tour-contract-fields summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 8px 0;
+}
+@media (max-width: 700px) {
+  .contract-tourist {
+    grid-template-columns: 18px 1fr 1fr;
+  }
+  .contract-tourist input[name="t_name"],
+  .contract-tourist input[name="t_doc"] {
+    grid-column: 2 / -1;
+  }
+}

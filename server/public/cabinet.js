@@ -1082,6 +1082,8 @@
     if (currentUser.role === "admin") {
       const crmBox = $("crmSettingsSection");
       if (crmBox) crmBox.hidden = !(id === "settingsPanel" && window.__tbCrmAdmin);
+      const docsBox = $("crmDocumentsSection");
+      if (docsBox) docsBox.hidden = !(id === "settingsPanel" && window.__tbCrmAdmin);
       if (id === "settingsPanel" && window.__tbCrmAdmin && window.__tbLoadCrmSettings) window.__tbLoadCrmSettings();
     }
     document.querySelectorAll(".cabinet-tab").forEach((tab) => tab.classList.toggle("active", tab.dataset.tab === id));
@@ -3837,6 +3839,7 @@
           '"></label><label>Причины отказа (одна на строку)<textarea name="lossReasons" rows="5">' +
           crmEsc((s.lossReasons || []).join("\n")) +
           '</textarea></label></div><div class="actions"><button type="submit">Сохранить настройки CRM</button></div><div id="crmSettingsResult" class="result" aria-live="polite"></div></form>';
+        loadCrmDocuments();
         $("crmSettingsForm").addEventListener("submit", async (e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget),
@@ -3881,6 +3884,175 @@
         mount.textContent = err.message;
       }
     }
+    // Договоры: реквизиты агентства, справочник туроператоров и шаблон договора.
+    async function loadCrmDocuments() {
+      const mount = $("crmDocumentsMount");
+      if (!mount) return;
+      let s;
+      try {
+        const r = await fetch("/api/crm/documents/settings");
+        s = await r.json();
+        if (!r.ok) throw Error(s.error || "Не удалось загрузить настройки договоров");
+      } catch (err) {
+        mount.textContent = err.message;
+        return;
+      }
+      const field = (name, label, value, wide) =>
+        "<label" +
+        (wide ? ' class="wide"' : "") +
+        ">" +
+        crmEsc(label) +
+        '<input name="' +
+        name +
+        '" value="' +
+        crmEsc(value || "") +
+        '" maxlength="1000"></label>';
+      const area = (name, label, value) =>
+        '<label class="wide">' +
+        crmEsc(label) +
+        '<textarea name="' +
+        name +
+        '" rows="3" maxlength="2000">' +
+        crmEsc(value || "") +
+        "</textarea></label>";
+      const req = s.requisites || {};
+      const reqFields = s.requisiteFields || {};
+      const operatorForm = (o) =>
+        '<form class="crm-operator-form" data-operator="' +
+        crmEsc(o.id || "") +
+        '"><div class="field-grid settings-grid">' +
+        field("name", "Название (как в сделках)", o.name) +
+        Object.entries(s.operatorFields || {})
+          .map(([k, label]) =>
+            k === "financialGuarantee" || k === "agencyAgreement" ? area(k, label, o[k]) : field(k, label, o[k])
+          )
+          .join("") +
+        '</div><div class="actions"><button type="submit">' +
+        (o.id ? "Сохранить" : "Добавить туроператора") +
+        "</button>" +
+        (o.id ? '<button type="button" class="secondary" data-delete-operator>Удалить</button>' : "") +
+        '</div><div class="result" aria-live="polite"></div></form>';
+      const tpl = s.template || {};
+      mount.innerHTML =
+        '<p class="hint">Шаблон договора по умолчанию универсальный. Перед использованием желательно согласовать его с юристом вашей компании.</p>' +
+        '<div class="crm-template-box"><p>Шаблон: <b>' +
+        (tpl.custom
+          ? crmEsc(tpl.fileName) + "</b>, загружен " + crmEsc(new Date(tpl.uploadedAt).toLocaleDateString("ru-RU"))
+          : "универсальный шаблон TourBoard</b>") +
+        '</p><div class="actions"><a class="button secondary" href="/api/crm/documents/template?default=1">Скачать шаблон по умолчанию</a>' +
+        (tpl.custom
+          ? '<a class="button secondary" href="/api/crm/documents/template">Скачать текущий</a><button type="button" class="secondary" id="crmTemplateReset">Вернуть шаблон по умолчанию</button>'
+          : "") +
+        '<label class="button">Загрузить свой (.docx)<input type="file" id="crmTemplateFile" accept=".docx" hidden></label></div>' +
+        '<p class="hint">Чтобы изменить шаблон, скачайте его, поправьте в Word и загрузите обратно. Данные сделки подставляются вместо меток вида {{тур.отель}}.</p>' +
+        (s.pdfAvailable
+          ? ""
+          : '<p class="hint">Скачивание в PDF включится после установки LibreOffice на сервере. Word доступен уже сейчас.</p>') +
+        '<details><summary>Метки для шаблона</summary><ul class="crm-variables">' +
+        (s.variables || [])
+          .map((v) => "<li><code>{{" + crmEsc(v.name) + "}}</code> — " + crmEsc(v.label) + "</li>")
+          .join("") +
+        '</ul></details><div id="crmTemplateResult" class="result" aria-live="polite"></div></div>' +
+        '<form id="crmRequisitesForm"><h4 class="crm-settings-subhead">Реквизиты агентства для договора</h4><div class="field-grid settings-grid">' +
+        Object.entries(reqFields)
+          .map(([k, label]) => field(k, label, req[k]))
+          .join("") +
+        '</div><p class="hint">Должность подписанта пишите так, как она звучит в договоре: «генерального директора», «индивидуального предпринимателя».</p>' +
+        '<div class="actions"><button type="submit">Сохранить реквизиты</button></div><div id="crmRequisitesResult" class="result" aria-live="polite"></div></form>' +
+        '<h4 class="crm-settings-subhead">Туроператоры</h4><p class="hint">Данные туроператора попадают в договор. Название должно совпадать с тем, что менеджеры пишут в сделке.</p>' +
+        (s.operators || [])
+          .map(
+            (o) =>
+              '<details class="crm-operator"><summary>' +
+              crmEsc(o.name) +
+              (o.registryNumber ? " · " + crmEsc(o.registryNumber) : "") +
+              "</summary>" +
+              operatorForm(o) +
+              "</details>"
+          )
+          .join("") +
+        '<details class="crm-operator"><summary>＋ Добавить туроператора</summary>' +
+        operatorForm({}) +
+        "</details>";
+      const out = (id, text) => {
+        const el = $(id);
+        if (el) el.textContent = text;
+      };
+      $("crmRequisitesForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const requisites = Object.fromEntries(new FormData(e.currentTarget));
+        try {
+          const r = await fetch("/api/crm/documents/settings", {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ requisites })
+            }),
+            d = await r.json().catch(() => ({}));
+          if (!r.ok) throw Error(d.error || "Ошибка сохранения");
+          out("crmRequisitesResult", "Реквизиты сохранены.");
+        } catch (err) {
+          out("crmRequisitesResult", err.message);
+        }
+      });
+      mount.querySelectorAll(".crm-operator-form").forEach((form) => {
+        const id = form.dataset.operator;
+        const result = form.querySelector(".result");
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          try {
+            const r = await fetch("/api/crm/documents/operators" + (id ? "/" + encodeURIComponent(id) : ""), {
+                method: id ? "PUT" : "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(Object.fromEntries(new FormData(form)))
+              }),
+              d = await r.json().catch(() => ({}));
+            if (!r.ok) throw Error(d.error || "Ошибка сохранения");
+            await loadCrmDocuments();
+          } catch (err) {
+            result.textContent = err.message;
+          }
+        });
+        form.querySelector("[data-delete-operator]")?.addEventListener("click", async () => {
+          if (!confirm("Удалить туроператора из справочника?")) return;
+          const r = await fetch("/api/crm/documents/operators/" + encodeURIComponent(id), { method: "DELETE" });
+          if (r.ok) await loadCrmDocuments();
+          else result.textContent = "Не удалось удалить";
+        });
+      });
+      $("crmTemplateFile").addEventListener("change", async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (file.size > 5 * 1024 * 1024) return out("crmTemplateResult", "Файл больше 5 МБ.");
+        out("crmTemplateResult", "Проверяем шаблон…");
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          let bin = "";
+          for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+          const r = await fetch("/api/crm/documents/template", {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ fileName: file.name, contentBase64: btoa(bin) })
+            }),
+            d = await r.json().catch(() => ({}));
+          if (!r.ok) throw Error(d.error || "Не удалось загрузить шаблон");
+          await loadCrmDocuments();
+          out(
+            "crmTemplateResult",
+            d.unknownTags?.length
+              ? "Шаблон загружен. Эти метки не распознаны и останутся пустыми: " + d.unknownTags.join(", ")
+              : "Шаблон загружен."
+          );
+        } catch (err) {
+          out("crmTemplateResult", err.message);
+        }
+      });
+      $("crmTemplateReset")?.addEventListener("click", async () => {
+        if (!confirm("Вернуть универсальный шаблон TourBoard? Ваш шаблон будет удалён.")) return;
+        const r = await fetch("/api/crm/documents/template", { method: "DELETE" });
+        if (r.ok) await loadCrmDocuments();
+        else out("crmTemplateResult", "Не удалось вернуть шаблон");
+      });
+    }
     window.__tbLoadCrmSettings = loadCrmSettings;
     fetch("/api/crm/access")
       .then((r) => (r.ok ? r.json() : null))
@@ -3894,6 +4066,8 @@
           const box = $("crmSettingsSection");
           if (box && document.querySelector(".cabinet-tab.active")?.dataset.tab === "settingsPanel") {
             box.hidden = false;
+            const docsBox = $("crmDocumentsSection");
+            if (docsBox) docsBox.hidden = false;
             loadCrmSettings();
           }
         }

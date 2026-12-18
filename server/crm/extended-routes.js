@@ -2,6 +2,7 @@
 
 const crypto = require("crypto");
 const { listFinancialSnapshots } = require("./financial-snapshots");
+const { createCrmDocumentsHandler } = require("./documents");
 
 const DEFAULT_SETTINGS = {
   managers_can_view_all_deals: false,
@@ -1703,7 +1704,13 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     }
   }
 
+  const handleDocuments = createCrmDocumentsHandler({ pool, read, send, body, auth, canSeeDeal });
+
   return async function handleExtended(req, res, u) {
+    if (u.pathname.startsWith("/api/crm/documents/") || /^\/api\/crm\/deals\/[^/]+\/contract$/.test(u.pathname)) {
+      const handled = await handleDocuments(req, res, u);
+      if (handled !== false) return handled;
+    }
     if (u.pathname === "/api/crm/today" && req.method === "GET") {
       const a = await auth(req, res, false);
       return a ? today(req, res, a) : true;

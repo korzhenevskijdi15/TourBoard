@@ -832,6 +832,8 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
           retentionAmount: row.retention_amount == null ? null : Number(row.retention_amount),
           operator: row.operator,
           bookingNumber: row.booking_number,
+          contractNumber: row.contract_number || null,
+          contractDate: row.contract_date || null,
           lossReason: row.loss_reason,
           source: row.source,
           version: row.version,
