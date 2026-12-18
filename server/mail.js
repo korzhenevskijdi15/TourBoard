@@ -1,6 +1,7 @@
 "use strict";
 
-const DEFAULT_HOST = "smtp.spaceweb.ru";
+// SMTP.BZ relay: tourboard.online has SPF and DKIM (smtpbz._domainkey) for it.
+const DEFAULT_HOST = "connect.smtp.bz";
 const DEFAULT_PORT = 465;
 
 function channelConfig(channel, env = process.env) {
@@ -18,10 +19,13 @@ function channelConfig(channel, env = process.env) {
     env[prefix + "FROM"] ||
     (legacyOffers ? env.SMTP_FROM : "") ||
     (channel === "offers" ? "TourBoard <offers@tourboard.online>" : "TourBoard <info@tourboard.online>");
+  const port = Number(env[prefix + "PORT"] || env.SMTP_PORT || DEFAULT_PORT);
+  // Port 465 is implicit TLS; 587/2525/25 start plain and upgrade via STARTTLS.
+  const secureSetting = env[prefix + "SECURE"] ?? env.SMTP_SECURE;
   return {
     host: env[prefix + "HOST"] || env.SMTP_HOST || DEFAULT_HOST,
-    port: Number(env[prefix + "PORT"] || env.SMTP_PORT || DEFAULT_PORT),
-    secure: String(env[prefix + "SECURE"] ?? env.SMTP_SECURE ?? "true").toLowerCase() === "true",
+    port,
+    secure: secureSetting == null || secureSetting === "" ? port === 465 : String(secureSetting).toLowerCase() === "true",
     user,
     pass,
     from
