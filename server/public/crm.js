@@ -977,6 +977,8 @@
         return "подборка отвязана от сделки";
       case "deal_tour_snapshot_saved":
         return "тур сохранён в сделке";
+      case "contract_generated":
+        return "сформирован договор № " + (p.number || "") + (p.format === "pdf" ? " (PDF)" : " (Word)");
       case "deal_updated":
         return "изменены параметры сделки";
       case "deal_manager_changed":
@@ -1524,6 +1526,11 @@
       (s.secondary || [])
         .map((x) => '<button type="button" class="secondary" data-now="' + x[1] + '">' + esc(x[0]) + "</button>")
         .join("") +
+      (CONTRACT_STAGES.has(d.stage)
+        ? '<button type="button" class="secondary" data-now="contract">' +
+          (d.contractNumber ? "Договор № " + esc(d.contractNumber) : "Сформировать договор") +
+          "</button>"
+        : "") +
       (s.noRefuse ? "" : '<button type="button" class="quiet" data-now="refuse">Отказ</button>') +
       '</div><div id="nowSlot"></div></section>'
     );
@@ -1566,6 +1573,7 @@
       return $("#dealTaskForm")?.scrollIntoView({ behavior: "smooth", block: "center" });
     }
     if (action === "refuse") return refusalForm();
+    if (action === "contract") return contractForm();
     if (action === "cabinet") return (location.href = "/cabinet#collectionsPanel");
     if (action === "openCollection") {
       const c = (d.collections || []).find((x) => x.collection_id);
@@ -1827,6 +1835,15 @@
       (s.noFlight === true || d.hasFlight === false ? "checked" : "") +
       "> Тур без перелёта (этап «Ожидает вылета» пропускается, сделка завершается после полной оплаты)</label>" +
       f("url", "Ссылка на предложение", s.url, "url") +
+      '<details class="tour-contract-fields"' +
+      (s.flights || s.transfer || s.insurance || s.excursions || s.extras ? " open" : "") +
+      "><summary>Для договора: перелёт, трансфер, страховка</summary>" +
+      f("flights", "Рейсы (маршрут, дата, класс)", s.flights) +
+      f("transfer", "Трансфер", s.transfer) +
+      f("insurance", "Медицинская страховка", s.insurance) +
+      f("excursions", "Экскурсии", s.excursions) +
+      f("extras", "Дополнительные услуги", s.extras) +
+      "</details>" +
       '<p class="muted small">Остальные данные из подборки сохранятся без изменений.</p><button class="secondary">Сохранить тур</button></form>';
     $("#tourVariantSelect")?.addEventListener("change", (e) => {
       const [collectionId, index] = String(e.target.value || "").split(":");
@@ -1944,6 +1961,157 @@
       (el) => el.name && !el.value && el.type !== "hidden" && el.type !== "checkbox"
     );
     (first || form.elements[0])?.focus();
+  }
+  const CONTRACT_STAGES = new Set(["booking", "payment", "awaiting_departure", "completed"]);
+  // Договор из сделки. Паспортные данные вводятся здесь и уходят только в файл: форма их не
+  // сохраняет (ни черновиков, ни локального хранилища), после скачивания поля очищаются.
+  async function contractForm() {
+    const d = currentDeal;
+    $("#contractSlot")?.remove();
+    let info;
+    try {
+      info = await api("/api/crm/deals/" + encodeURIComponent(d.id) + "/contract");
+    } catch (e) {
+      return notice(e.message);
+    }
+    const box = document.createElement("form");
+    box.id = "contractSlot";
+    box.className = "inline-form contract-form";
+    box.autocomplete = "off";
+    const count = Math.max(
+      1,
+      Math.min(20, Number(info.travellers.adults || 0) + Number(info.travellers.children || 0))
+    );
+    const settingsLink = info.isAdmin
+      ? ' <a href="/cabinet#settingsPanel" target="_blank" rel="noopener">Заполнить в настройках</a>'
+      : " Попросите администратора заполнить их в настройках.";
+    const missing = info.missing || [];
+    const missingTour = missing.some((m) => m.area === "tour");
+    const touristRow = (i) =>
+      '<div class="contract-tourist" data-tourist>' +
+      '<span class="muted small">' +
+      (i + 1) +
+      ".</span>" +
+      '<input name="t_name" placeholder="ФИО латиницей, как в загранпаспорте" maxlength="200" autocomplete="off">' +
+      '<select name="t_gender"><option value="">Пол</option><option>М</option><option>Ж</option></select>' +
+      '<input name="t_birth" type="date" title="Дата рождения" autocomplete="off">' +
+      '<input name="t_doc" placeholder="Загранпаспорт: серия, номер" maxlength="300" autocomplete="off">' +
+      "</div>";
+    box.innerHTML =
+      "<h3>Договор № " +
+      esc(info.number) +
+      "</h3>" +
+      (missing.length
+        ? '<div class="contract-missing"><p>Не заполнено, в договоре останутся пропуски:</p><ul>' +
+          missing.map((m) => "<li>" + esc(m.label) + "</li>").join("") +
+          "</ul>" +
+          (missing.some((m) => m.area !== "tour")
+            ? '<p class="small">Реквизиты и туроператоры.' + settingsLink + "</p>"
+            : "") +
+          (missingTour ? '<button type="button" class="link-btn" data-contract-tour>Дополнить тур</button>' : "") +
+          "</div>"
+        : "") +
+      '<div class="formrow"><label>Номер договора<input name="number" value="' +
+      esc(info.number) +
+      '" maxlength="50"></label><label>Туроператор<select name="operatorId"><option value="">Не выбран</option>' +
+      (info.operators || [])
+        .map(
+          (o) =>
+            '<option value="' +
+            esc(o.id) +
+            '"' +
+            (o.id === info.operatorId ? " selected" : "") +
+            ">" +
+            esc(o.name) +
+            "</option>"
+        )
+        .join("") +
+      "</select></label></div>" +
+      "<h4>Заказчик</h4>" +
+      '<label>ФИО<input name="c_name" value="' +
+      esc(info.customerName) +
+      '" maxlength="200" autocomplete="off"></label>' +
+      '<div class="formrow"><label>Дата рождения<input name="c_birth" type="date" autocomplete="off"></label>' +
+      '<label>Паспорт: серия, номер, кем и когда выдан<input name="c_doc" maxlength="300" autocomplete="off"></label></div>' +
+      '<label>Адрес регистрации<input name="c_address" maxlength="300" autocomplete="off"></label>' +
+      "<h4>Туристы</h4>" +
+      '<div id="contractTourists">' +
+      Array.from({ length: count }, (_, i) => touristRow(i)).join("") +
+      "</div>" +
+      '<button type="button" class="link-btn" data-add-tourist>＋ Турист</button>' +
+      '<p class="muted small">Паспортные данные не сохраняются в TourBoard: они попадут только в файл договора.</p>' +
+      '<div class="formrow contract-format"><label class="checkline"><input type="radio" name="format" value="docx" checked> Word</label>' +
+      '<label class="checkline"><input type="radio" name="format" value="pdf"' +
+      (info.pdfAvailable ? "" : " disabled") +
+      "> PDF" +
+      (info.pdfAvailable ? "" : ' <span class="muted small">(пока недоступен на сервере)</span>') +
+      "</label></div>" +
+      '<div class="formrow"><button class="primary">Скачать договор</button><button type="button" class="quiet" data-cancel>Закрыть</button></div>';
+    ($("#nowSlot") || $("#dealDetail")).appendChild(box);
+    box.querySelector("[data-cancel]").addEventListener("click", () => box.remove());
+    box.querySelector("[data-contract-tour]")?.addEventListener("click", () => nowAction("tour"));
+    box.querySelector("[data-add-tourist]").addEventListener("click", () => {
+      const list = $("#contractTourists");
+      if (list.children.length >= 20) return;
+      list.insertAdjacentHTML("beforeend", touristRow(list.children.length));
+    });
+    box.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(box);
+      const tourists = [...box.querySelectorAll("[data-tourist]")].map((row) => ({
+        name: row.querySelector("[name=t_name]").value.trim(),
+        gender: row.querySelector("[name=t_gender]").value,
+        birthDate: row.querySelector("[name=t_birth]").value,
+        document: row.querySelector("[name=t_doc]").value.trim()
+      }));
+      const payload = {
+        format: fd.get("format") === "pdf" ? "pdf" : "docx",
+        number: String(fd.get("number") || "").trim(),
+        operatorId: fd.get("operatorId") || null,
+        customer: {
+          name: String(fd.get("c_name") || "").trim(),
+          birthDate: fd.get("c_birth") || "",
+          document: String(fd.get("c_doc") || "").trim(),
+          address: String(fd.get("c_address") || "").trim()
+        },
+        tourists: tourists.filter((t) => t.name || t.document)
+      };
+      const btn = box.querySelector("button.primary");
+      btn.disabled = true;
+      btn.textContent = "Формируем…";
+      try {
+        const r = await fetch("/api/crm/deals/" + encodeURIComponent(d.id) + "/contract", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (!r.ok) {
+          let err = {};
+          try {
+            err = await r.json();
+          } catch {}
+          throw Error(err.error || "Не удалось сформировать договор");
+        }
+        const blob = await r.blob();
+        const name = "Договор " + (payload.number || info.number) + (payload.format === "pdf" ? ".pdf" : ".docx");
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        box.reset();
+        await openDeal(d.id);
+        notice("Договор скачан: " + name);
+      } catch (err) {
+        notice(err.message);
+        btn.disabled = false;
+        btn.textContent = "Скачать договор";
+      }
+    });
   }
   function refusalForm() {
     const reasons = currentDeal.lossReasons || [];
