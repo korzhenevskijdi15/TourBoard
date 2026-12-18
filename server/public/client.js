@@ -578,6 +578,8 @@ function initCollectionControls(collection) {
     };
   if (!managerMode || !bar) return;
   bar.hidden = false;
+  const controlTitle = document.getElementById("collectionControlTitle");
+  if (controlTitle) controlTitle.textContent = value(collection.title, "Подборка");
   const allowedTemplates = Array.isArray(collection.availableTemplates) ? new Set(collection.availableTemplates) : null;
   menu.querySelectorAll("[data-template]").forEach((button) => {
     const key = button.dataset.template;
@@ -599,9 +601,14 @@ function initCollectionControls(collection) {
       button.setAttribute("aria-checked", String(active));
       button.classList.toggle("selected", active);
       button.innerHTML =
+        '<span class="template-check" aria-hidden="true">' +
+        (active ? "✓" : "") +
+        "</span><span>" +
         esc(templateLabels[button.dataset.template]) +
-        (active ? ' <span class="template-check" aria-hidden="true">✓</span>' : "");
+        "</span>";
     });
+    const templateName = document.getElementById("collectionTemplateName");
+    if (templateName) templateName.textContent = templateLabels[currentTemplate] || "";
   }
   refreshTemplateMenu();
   choose.onclick = () => {
