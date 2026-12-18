@@ -25,7 +25,8 @@ function channelConfig(channel, env = process.env) {
   return {
     host: env[prefix + "HOST"] || env.SMTP_HOST || DEFAULT_HOST,
     port,
-    secure: secureSetting == null || secureSetting === "" ? port === 465 : String(secureSetting).toLowerCase() === "true",
+    secure:
+      secureSetting == null || secureSetting === "" ? port === 465 : String(secureSetting).toLowerCase() === "true",
     user,
     pass,
     from

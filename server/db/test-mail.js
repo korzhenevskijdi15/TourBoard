@@ -31,7 +31,11 @@ assert.equal(smtpBz.port, 465);
 assert.equal(smtpBz.secure, true, "port 465 uses implicit TLS");
 const starttls = channelConfig("offers", { SMTP_PORT: "2525", SMTP_OFFERS_PASS: "x" });
 assert.equal(starttls.secure, false, "port 2525 upgrades via STARTTLS");
-assert.equal(channelConfig("offers", { SMTP_PORT: "587", SMTP_SECURE: "true" }).secure, true, "explicit SMTP_SECURE wins");
+assert.equal(
+  channelConfig("offers", { SMTP_PORT: "587", SMTP_SECURE: "true" }).secure,
+  true,
+  "explicit SMTP_SECURE wins"
+);
 
 const created = [];
 const factory = createMailTransportFactory({
