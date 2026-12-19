@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="/style.css?v=0.14.3" />
     <link rel="stylesheet" href="/expressive-cabinet.css?v=1.0.6" />
     <link rel="stylesheet" href="/vps-monitor.css?v=1.0.1" />
-    <link rel="stylesheet" href="/tb10.css?v=1.9.0" />
+    <link rel="stylesheet" href="/tb10.css?v=1.9.1" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -47,6 +47,25 @@
           ><svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg
           ><span>Отчёты</span></a
+        ><button type="button" class="tb10-pnav" data-tb10-proxy="organizationsTab" hidden>
+          <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M3 21h18M8 7h4M8 11h4M8 15h4"
+            /></svg
+          ><span>Организации</span></button
+        ><button type="button" class="tb10-pnav" data-tb10-proxy="creatorOrdersTab" hidden>
+          <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6" /></svg
+          ><span>Заказы</span></button
+        ><button type="button" class="tb10-pnav" data-tb10-proxy="tariffsTab" hidden>
+          <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 12l-8 8-9-9V3h8l9 9z" />
+            <circle cx="7.5" cy="7.5" r="1.5" /></svg
+          ><span>Тарифы</span></button
+        ><button type="button" class="tb10-pnav" data-tb10-proxy="creatorEventsTab" hidden>
+          <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg
+          ><span>Журнал</span></button
         ><button type="button" class="tb10-more" data-tb10-toggle="accountMenu" aria-label="Ещё">
           <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="5" cy="12" r="1.5" />
@@ -190,7 +209,10 @@
           </div>
           <div class="tb10-menu-mobile">
             <button type="button" data-tb10-proxy="clientsTab">Клиенты</button
-            ><a href="/crm#reports" data-tb10-proxy="crmReportsTab">Отчёты</a>
+            ><a href="/crm#reports" data-tb10-proxy="crmReportsTab">Отчёты</a
+            ><button type="button" data-tb10-proxy="parserReportsTab" hidden>Сбои расширения</button
+            ><button type="button" data-tb10-proxy="databaseControlTab" hidden>Контроль VPS</button
+            ><button type="button" data-tb10-proxy="userCreationTab" hidden>Создание пользователей</button>
           </div>
           <button type="button" class="cabinet-tab" data-tab="managerSettings" id="managerSettingsTab">
             <span>Персональные настройки</span></button
@@ -1261,6 +1283,6 @@
       <p class="note">TourBoard · защищённый кабинет с ролями.</p>
     </main>
     <script src="/cabinet.js?v=0.19.4"></script>
-    <script src="/tb10-shell.js?v=1.3.0"></script>
+    <script src="/tb10-shell.js?v=1.3.1"></script>
   </body>
 </html>
