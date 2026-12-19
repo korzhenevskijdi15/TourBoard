@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="/style.css?v=0.14.3" />
     <link rel="stylesheet" href="/expressive-cabinet.css?v=1.0.6" />
     <link rel="stylesheet" href="/vps-monitor.css?v=1.0.1" />
-    <link rel="stylesheet" href="/tb10.css?v=1.8.0" />
+    <link rel="stylesheet" href="/tb10.css?v=1.9.0" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -89,15 +89,36 @@
         </button>
         <div class="tb10-dropdown" id="platformMenu" hidden>
           <button type="button" class="cabinet-tab" data-tab="organizationsPanel" id="organizationsTab" hidden>
-            Организации</button
-          ><button type="button" class="cabinet-tab" data-tab="creatorOrdersPanel" id="creatorOrdersTab" hidden>
-            Заказы</button
-          ><button type="button" class="cabinet-tab" data-tab="tariffsPanel" id="tariffsTab" hidden>Тарифы</button
-          ><button type="button" class="cabinet-tab" data-tab="creatorEventsPanel" id="creatorEventsTab" hidden>
-            Журнал событий</button
-          ><button type="button" class="cabinet-tab" data-tab="parserReportsPanel" id="parserReportsTab" hidden>
-            Сбои расширения</button
-          ><button
+            <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M3 21h18M8 7h4M8 11h4M8 15h4"
+              /></svg
+            ><span>Организации</span>
+          </button>
+          <button type="button" class="cabinet-tab" data-tab="creatorOrdersPanel" id="creatorOrdersTab" hidden>
+            <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6" /></svg
+            ><span>Заказы</span>
+          </button>
+          <button type="button" class="cabinet-tab" data-tab="tariffsPanel" id="tariffsTab" hidden>
+            <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 12l-8 8-9-9V3h8l9 9z" />
+              <circle cx="7.5" cy="7.5" r="1.5" /></svg
+            ><span>Тарифы</span>
+          </button>
+          <button type="button" class="cabinet-tab" data-tab="creatorEventsPanel" id="creatorEventsTab" hidden>
+            <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg
+            ><span>Журнал событий</span>
+          </button>
+          <button type="button" class="cabinet-tab" data-tab="parserReportsPanel" id="parserReportsTab" hidden>
+            <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 9v4M12 17h.01M10.3 3.9L2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"
+              /></svg
+            ><span>Сбои расширения</span>
+          </button>
+          <button
             type="button"
             class="cabinet-tab"
             data-tab="databaseControlPanel"
@@ -105,9 +126,17 @@
             hidden
             style="display: none"
           >
-            Контроль VPS</button
-          ><button type="button" class="cabinet-tab" data-tab="userCreationPanel" id="userCreationTab" hidden>
-            Создание пользователей
+            <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="7" rx="2" />
+              <rect x="3" y="13" width="18" height="7" rx="2" />
+              <path d="M7 7.5h.01M7 16.5h.01" /></svg
+            ><span>Контроль VPS</span>
+          </button>
+          <button type="button" class="cabinet-tab" data-tab="userCreationPanel" id="userCreationTab" hidden>
+            <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="9" cy="8" r="4" />
+              <path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6" /></svg
+            ><span>Создание пользователей</span>
           </button>
         </div>
       </div>
@@ -1231,7 +1260,7 @@
       </section>
       <p class="note">TourBoard · защищённый кабинет с ролями.</p>
     </main>
-    <script src="/cabinet.js?v=0.19.3"></script>
+    <script src="/cabinet.js?v=0.19.4"></script>
     <script src="/tb10-shell.js?v=1.3.0"></script>
   </body>
 </html>

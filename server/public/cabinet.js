@@ -167,6 +167,7 @@
       $("userCreationTab")
     );
     $("platformMenuWrap").hidden = false;
+    document.body.classList.add("tb10-creator-nav");
     $("headerNewCollection").hidden = true;
     $("creatorAccountSettings").hidden = false;
   } else {
