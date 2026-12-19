@@ -6,6 +6,7 @@
 const assert = require("node:assert/strict");
 const { startTestServer, session, expectStatus } = require("./server-harness");
 const { clientIp, createRateLimiter } = require("../services/rate-limit");
+const { startFakeSmtp } = require("./fake-smtp");
 
 function unitChecks() {
   const limiter = createRateLimiter({ windowMs: 1000, max: 2 });
@@ -79,6 +80,99 @@ async function runScenario(server) {
   await expectStatus(guest, "POST", "/api/auth/login", 401, { username: "nobody-here", password: "x".repeat(12) });
 }
 
+// Суточный лимит писем с подборками: на пробном периоде 30 писем в сутки на организацию.
+async function runEmailQuotaScenario(server, smtp) {
+  const { baseUrl } = server;
+  const creator = session(baseUrl);
+  await expectStatus(creator, "POST", "/api/auth/login", 200, {
+    username: await server.creatorLogin(),
+    password: server.creatorPassword
+  });
+  const tariff = (
+    await expectStatus(creator, "POST", "/api/tariffs", [200, 201], {
+      name: "Лимит писем",
+      userLimit: 5,
+      analyticsLevel: "basic",
+      periodPrices: { 1: 1000, 3: 3000, 6: 6000, 12: 12000 },
+      availableTemplates: ["modern"]
+    })
+  ).json;
+  await expectStatus(creator, "POST", "/api/organizations", [200, 201], {
+    companyName: "Quota Travel",
+    username: "quota-admin",
+    password: "quota-admin-password",
+    adminName: "Quota Admin",
+    email: "quota-admin@example.com",
+    tariffId: (tariff.tariff || tariff).id,
+    trialPeriod: true
+  });
+  const admin = session(baseUrl);
+  await expectStatus(admin, "POST", "/api/auth/login", 200, {
+    username: "quota-admin",
+    password: "quota-admin-password"
+  });
+  const client = (
+    await expectStatus(admin, "POST", "/api/clients", 201, { name: "Клиент", email: "tourist@example.com" })
+  ).json;
+  const collection = (
+    await expectStatus(admin, "POST", "/api/collections", 201, { title: "Лимит", clientId: client.id, offers: [] })
+  ).json;
+  const email = { to: "tourist@example.com", subject: "Подборка", html: "<p>Туры</p>" };
+  for (let i = 0; i < 30; i++)
+    await expectStatus(admin, "POST", "/api/collections/" + collection.id + "/email", 200, email);
+  const limited = await expectStatus(admin, "POST", "/api/collections/" + collection.id + "/email", 429, email);
+  assert.equal(limited.json.code, "EMAIL_DAILY_LIMIT");
+  assert.equal(smtp.messages.filter((m) => m.to.includes("tourist@example.com")).length, 30);
+}
+
+// Вход Создателя с кодом на почту.
+async function runCreatorCodeScenario(server, smtp) {
+  const { baseUrl } = server;
+  const username = await server.creatorLogin();
+  const creator = session(baseUrl);
+  const codeFrom = () => {
+    const message = smtp.messages[smtp.messages.length - 1];
+    assert.ok(message, "the login code email is sent");
+    assert.deepEqual(message.to, [username]);
+    return message.text.match(/\b(\d{6})\b/)[1];
+  };
+
+  const first = await expectStatus(creator, "POST", "/api/auth/login", 403, {
+    username,
+    password: server.creatorPassword
+  });
+  assert.equal(first.json.code, "LOGIN_CODE_REQUIRED");
+  assert.ok(first.json.challenge);
+  await expectStatus(creator, "GET", "/api/auth/me", 401);
+  const code = codeFrom();
+  const wrong = code === "000000" ? "111111" : "000000";
+  await expectStatus(creator, "POST", "/api/auth/login/verify", 400, { challenge: first.json.challenge, code: wrong });
+  await expectStatus(creator, "POST", "/api/auth/login/verify", 400, { challenge: "nope", code });
+  await expectStatus(creator, "POST", "/api/auth/login/verify", 200, { challenge: first.json.challenge, code });
+  const me = await expectStatus(creator, "GET", "/api/auth/me", 200);
+  assert.equal(me.json.user.role, "creator");
+  await expectStatus(creator, "POST", "/api/auth/login/verify", 400, { challenge: first.json.challenge, code });
+
+  // После 5 неверных кодов вход нужно начинать заново.
+  const second = await expectStatus(session(baseUrl), "POST", "/api/auth/login", 403, {
+    username,
+    password: server.creatorPassword
+  });
+  const secondCode = codeFrom();
+  const bad = secondCode === "000000" ? "111111" : "000000";
+  for (let i = 0; i < 4; i++)
+    await expectStatus(creator, "POST", "/api/auth/login/verify", 400, { challenge: second.json.challenge, code: bad });
+  const expired = await expectStatus(creator, "POST", "/api/auth/login/verify", 400, {
+    challenge: second.json.challenge,
+    code: bad
+  });
+  assert.equal(expired.json.code, "LOGIN_CODE_EXPIRED");
+  await expectStatus(creator, "POST", "/api/auth/login/verify", 400, {
+    challenge: second.json.challenge,
+    code: secondCode
+  });
+}
+
 async function main() {
   unitChecks();
   const server = await startTestServer({ name: "security" });
@@ -90,7 +184,31 @@ async function main() {
   } finally {
     await server.stop();
   }
-  console.log("Security tests passed: rate limiter, client address, headers, extension origin, login lockout.");
+  const quotaSmtp = await startFakeSmtp();
+  const quotaServer = await startTestServer({ name: "security_quota", env: quotaSmtp.env() });
+  try {
+    await runEmailQuotaScenario(quotaServer, quotaSmtp);
+  } catch (error) {
+    if (quotaServer.output.length) console.error("Server output:\n" + quotaServer.output.join(""));
+    throw error;
+  } finally {
+    await quotaServer.stop();
+    await quotaSmtp.close();
+  }
+  const smtp = await startFakeSmtp();
+  const codeServer = await startTestServer({ name: "security_code", env: { ...smtp.env(), CREATOR_LOGIN_CODE: "on" } });
+  try {
+    await runCreatorCodeScenario(codeServer, smtp);
+  } catch (error) {
+    if (codeServer.output.length) console.error("Server output:\n" + codeServer.output.join(""));
+    throw error;
+  } finally {
+    await codeServer.stop();
+    await smtp.close();
+  }
+  console.log(
+    "Security tests passed: rate limiter, client address, headers, extension origin, login lockout, email daily limit, Creator login code."
+  );
 }
 
 main().catch((error) => {
