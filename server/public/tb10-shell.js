@@ -57,13 +57,15 @@
     if (event.key === "Escape") closeAll();
   });
 
-  // Меню разделов настроек повторяет пункты меню под аватаром: те же права и тот же активный пункт.
+  // Меню разделов настроек повторяет пункты меню под аватаром, а нижняя панель Создателя на телефоне —
+  // разделы платформы: те же права и тот же активный пункт.
+  var SYNCED_PROXIES = ".tb10-settings-nav [data-tb10-proxy], .tb10-nav > [data-tb10-proxy]";
   function syncSettingsNav() {
     var shown = 0;
-    document.querySelectorAll(".tb10-settings-nav [data-tb10-proxy]").forEach(function (proxy) {
+    document.querySelectorAll(SYNCED_PROXIES).forEach(function (proxy) {
       var target = document.getElementById(proxy.dataset.tb10Proxy);
       proxy.hidden = !isShown(target);
-      if (!proxy.hidden) shown++;
+      if (!proxy.hidden && proxy.closest(".tb10-settings-nav")) shown++;
       var active = !!target && target.classList.contains("active");
       proxy.classList.toggle("active", active);
       if (active) proxy.setAttribute("aria-current", "page");
@@ -72,7 +74,7 @@
     document.body.classList.toggle("tb10-settings-single", shown < 2);
   }
   function watchSettingsNav() {
-    var proxies = document.querySelectorAll(".tb10-settings-nav [data-tb10-proxy]");
+    var proxies = document.querySelectorAll(SYNCED_PROXIES);
     if (!proxies.length) return;
     syncSettingsNav();
     if (!window.MutationObserver) return;
