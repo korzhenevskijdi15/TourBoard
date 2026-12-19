@@ -17,24 +17,32 @@ npm install
 
 ```bash
 cd /opt/tourboard/server
-cp .env.example .env
 nano .env
 ```
 
-Укажите отдельные SMTP-учётные данные для каждого ящика. Оба канала используют SMTP SpaceWeb, но авторизуются независимо:
+Письма уходят через SMTP-релей [SMTP.BZ](https://smtp.bz). У домена `tourboard.online` для него уже настроены SPF и DKIM (`smtpbz._domainkey`), поэтому письма подписываются доменной подписью и меньше попадают в спам.
+
+Логин и пароль возьмите в кабинете SMTP.BZ на вкладке «Подключение и тариф». У SMTP.BZ одна учётная запись на аккаунт, поэтому оба канала (`offers` и `info`) используют один и тот же логин и пароль, а различаются только адресом отправителя:
 
 ```env
-SMTP_HOST=smtp.spaceweb.ru
+SMTP_HOST=connect.smtp.bz
 SMTP_PORT=465
 SMTP_SECURE=true
-SMTP_OFFERS_USER=offers@tourboard.online
-SMTP_OFFERS_PASS=ПАРОЛЬ_ЯЩИКА_OFFERS
+
+SMTP_OFFERS_USER=ЛОГИН_ИЗ_КАБИНЕТА_SMTP_BZ
+SMTP_OFFERS_PASS=ПАРОЛЬ_ИЗ_КАБИНЕТА_SMTP_BZ
 SMTP_OFFERS_FROM=TourBoard <offers@tourboard.online>
 
-SMTP_INFO_USER=info@tourboard.online
-SMTP_INFO_PASS=ПАРОЛЬ_ЯЩИКА_INFO
+SMTP_INFO_USER=ЛОГИН_ИЗ_КАБИНЕТА_SMTP_BZ
+SMTP_INFO_PASS=ПАРОЛЬ_ИЗ_КАБИНЕТА_SMTP_BZ
 SMTP_INFO_FROM=TourBoard <info@tourboard.online>
 ```
+
+Порт: 465 работает через SSL (`SMTP_SECURE=true`). Если хостинг закрывает 465, используйте `SMTP_PORT=2525` или `587` с `SMTP_SECURE=false` (соединение всё равно шифруется через STARTTLS). Если `SMTP_SECURE` не задан, режим выбирается по порту автоматически.
+
+Если в `.env` остались старые строки `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` от SpaceWeb, удалите их, чтобы они не мешали.
+
+Проверить отправку можно сервисом [mail-tester.com](https://www.mail-tester.com): в заголовках письма должна быть подпись `DKIM-Signature: ... d=tourboard.online`.
 
 Сохраните файл: Ctrl+O, Enter, Ctrl+X. Не публикуйте `.env` и не вставляйте пароль в браузер или расширение. Сервер автоматически читает этот файл при запуске.
 

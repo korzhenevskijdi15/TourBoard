@@ -25,6 +25,18 @@ assert.equal(info.from, "TourBoard <info@example.test>");
 assert.notEqual(offers.user, info.user);
 assert.throws(() => channelConfig("other", env), /Неизвестный почтовый канал/);
 
+const smtpBz = channelConfig("info", { SMTP_INFO_PASS: "x" });
+assert.equal(smtpBz.host, "connect.smtp.bz", "SMTP.BZ is the default relay");
+assert.equal(smtpBz.port, 465);
+assert.equal(smtpBz.secure, true, "port 465 uses implicit TLS");
+const starttls = channelConfig("offers", { SMTP_PORT: "2525", SMTP_OFFERS_PASS: "x" });
+assert.equal(starttls.secure, false, "port 2525 upgrades via STARTTLS");
+assert.equal(
+  channelConfig("offers", { SMTP_PORT: "587", SMTP_SECURE: "true" }).secure,
+  true,
+  "explicit SMTP_SECURE wins"
+);
+
 const created = [];
 const factory = createMailTransportFactory({
   env,
