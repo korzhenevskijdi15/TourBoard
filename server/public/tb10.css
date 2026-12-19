@@ -3200,3 +3200,133 @@ body.cabinet-expressive main .organization-user-count {
     transition: none;
   }
 }
+
+/* ---------- Кабинет Создателя: разделы платформы в боковом меню ---------- */
+html body.tb10-creator-nav header.tb10-header .tb10-platform {
+  position: fixed;
+  top: 68px;
+  bottom: 0;
+  left: 0;
+  z-index: 25;
+  width: 248px;
+  margin: 0;
+  padding: 20px 12px;
+  overflow-y: auto;
+  background: #fff;
+  border-right: 1px solid var(--tb10-line);
+  box-sizing: border-box;
+}
+html body.tb10-creator-nav header.tb10-header .tb10-platform[hidden] {
+  display: none;
+}
+html body.tb10-creator-nav header.tb10-header .tb10-platform-toggle {
+  display: block;
+  height: auto;
+  margin: 0 12px 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #80868b;
+  font: 500 12px/1.4 var(--tb10-font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+html body.tb10-creator-nav header.tb10-header .tb10-platform .tb10-dropdown,
+html body.tb10-creator-nav header.tb10-header .tb10-platform .tb10-dropdown[hidden] {
+  position: static;
+  display: flex !important;
+  flex-direction: column;
+  gap: 2px;
+  width: auto;
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+html body.tb10-creator-nav header.tb10-header .tb10-platform .tb10-dropdown > button {
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: var(--tb10-ink, #1f1f1f);
+  font: 500 14px/1.3 var(--tb10-font);
+  text-align: left;
+}
+html body.tb10-creator-nav header.tb10-header .tb10-platform .tb10-dropdown > button[hidden] {
+  display: none;
+}
+html body.tb10-creator-nav header.tb10-header .tb10-platform .tb10-dropdown > button .tb10-ic {
+  display: block;
+  width: 20px;
+  height: 20px;
+  color: var(--tb10-muted);
+}
+html body.tb10-creator-nav header.tb10-header .tb10-platform .tb10-dropdown > button:hover {
+  background: #f8f9fa;
+}
+html body.tb10-creator-nav header.tb10-header .tb10-platform .tb10-dropdown > button.active,
+html body.tb10-creator-nav header.tb10-header .tb10-platform .tb10-dropdown > button.active .tb10-ic {
+  background: var(--tb10-tonal);
+  color: var(--tb10-primary);
+}
+html body.tb10-creator-nav header.tb10-header .tb10-platform .tb10-dropdown > button.active .tb10-ic {
+  background: none;
+}
+html body.tb10-creator-nav > main {
+  width: auto !important;
+  max-width: none !important;
+  margin: 0 0 0 248px !important;
+  padding-right: 32px;
+  padding-left: 32px;
+  box-sizing: border-box;
+}
+@media (max-width: 760px) {
+  html body.tb10-creator-nav header.tb10-header .tb10-platform {
+    top: 56px;
+    right: 0;
+    bottom: auto;
+    width: auto;
+    height: 56px;
+    padding: 8px 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: 0;
+    border-bottom: 1px solid var(--tb10-line);
+    scrollbar-width: none;
+  }
+  html body.tb10-creator-nav header.tb10-header .tb10-platform::-webkit-scrollbar {
+    display: none;
+  }
+  html body.tb10-creator-nav header.tb10-header .tb10-platform-toggle {
+    display: none;
+  }
+  html body.tb10-creator-nav header.tb10-header .tb10-platform .tb10-dropdown,
+  html body.tb10-creator-nav header.tb10-header .tb10-platform .tb10-dropdown[hidden] {
+    flex-direction: row;
+    gap: 6px;
+    width: max-content;
+  }
+  html body.tb10-creator-nav header.tb10-header .tb10-platform .tb10-dropdown > button {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    min-height: 40px;
+    padding: 0 14px 0 12px;
+    gap: 8px;
+    white-space: nowrap;
+    background: #f1f3f4;
+  }
+  html body.tb10-creator-nav header.tb10-header .tb10-platform .tb10-dropdown > button .tb10-ic {
+    width: 18px;
+    height: 18px;
+  }
+  html body.tb10-creator-nav > main {
+    margin: 56px 0 0 !important;
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+}
