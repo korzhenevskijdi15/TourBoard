@@ -58,6 +58,22 @@
           </div>
           <div id="error" class="auth-error" aria-live="polite"></div>
         </form>
+        <form id="codeForm" hidden>
+          <label
+            >Код из письма<input
+              name="code"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              pattern="[0-9]{6}"
+              maxlength="6"
+              required
+          /></label>
+          <button type="submit">Подтвердить вход</button>
+          <div class="auth-small" style="text-align: center; margin-top: 12px">
+            <a href="/login" id="codeRestart">Войти заново</a>
+          </div>
+          <div id="codeError" class="auth-error" aria-live="polite"></div>
+        </form>
       </section>
     </main>
     <script src="/login.js"></script>

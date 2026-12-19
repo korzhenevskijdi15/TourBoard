@@ -129,6 +129,8 @@ async function startTestServer({
         PUBLIC_URL: baseUrl,
         NODE_ENV: "test",
         CREATOR_INITIAL_PASSWORD: creatorPassword,
+        // Код входа Создателя на почту проверяется отдельно в test-security.js.
+        CREATOR_LOGIN_CODE: "off",
         ...env
       },
       stdio: ["ignore", "pipe", "pipe"]

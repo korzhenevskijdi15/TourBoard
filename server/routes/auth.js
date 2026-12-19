@@ -16,8 +16,35 @@ const loginFailuresByIp = createRateLimiter({ windowMs: LOGIN_WINDOW_MS, max: 30
 const loginFailuresByUsername = createRateLimiter({ windowMs: LOGIN_WINDOW_MS, max: 10 });
 // Хеш для несуществующего логина: проверка пароля занимает столько же времени, и по задержке ответа
 // нельзя понять, есть ли такой пользователь.
+// Второй фактор для Создателя: после верного пароля на его почту уходит одноразовый код, и сессия
+// выдаётся только после ввода кода. Аварийно выключается CREATOR_LOGIN_CODE=off в server/.env
+// (например, если почтовый сервер недоступен).
+const LOGIN_CODE_TTL_MS = 10 * 60 * 1000;
+const LOGIN_CODE_ATTEMPTS = 5;
+const loginChallenges = new Map();
+function creatorLoginCodeEnabled() {
+  return String(process.env.CREATOR_LOGIN_CODE || "on").toLowerCase() !== "off";
+}
+function hashLoginCode(code) {
+  return crypto.createHash("sha256").update(String(code)).digest("hex");
+}
+function loginCodeEmail(user) {
+  const candidates = [user.username, user.settings?.email];
+  return (
+    candidates
+      .map((value) =>
+        String(value || "")
+          .trim()
+          .toLowerCase()
+      )
+      .find((value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) || ""
+  );
+}
+function cleanupLoginChallenges(now = Date.now()) {
+  for (const [key, value] of loginChallenges) if (value.expiresAt <= now) loginChallenges.delete(key);
+}
 const MISSING_USER_HASH = "scrypt$00000000000000000000000000000000$" + "0".repeat(128);
-const { emailLayout, paragraph, highlight, COLORS } = require("../email-layout");
+const { emailLayout, paragraph, highlight, COLORS, escapeHtml } = require("../email-layout");
 
 function createAuthRoutes(context) {
   return async function handleAuthRoute(req, res, u, db) {
@@ -314,10 +341,100 @@ function createAuthRoutes(context) {
           return send(res, 401, { error: "Неверный логин или пароль" });
         }
         loginFailuresByUsername.reset(userKey);
+        if (user.role === "creator" && creatorLoginCodeEnabled()) {
+          const to = loginCodeEmail(user);
+          if (!to)
+            return send(res, 503, {
+              error: "Для входа нужен код на почту, но у учётной записи Создателя не указан Email."
+            });
+          cleanupLoginChallenges();
+          for (const [key, value] of loginChallenges) if (value.userId === user.id) loginChallenges.delete(key);
+          const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0"),
+            challenge = crypto.randomBytes(32).toString("hex");
+          loginChallenges.set(challenge, {
+            userId: user.id,
+            codeHash: hashLoginCode(code),
+            expiresAt: Date.now() + LOGIN_CODE_TTL_MS,
+            attempts: 0,
+            ip,
+            userKey
+          });
+          try {
+            await resetMailTransport("info").sendMail({
+              from: mailFrom("info"),
+              to,
+              subject: "Код входа в TourBoard",
+              html: emailLayout({
+                title: "Вход в TourBoard",
+                preheader: "Код для входа действует 10 минут.",
+                body:
+                  paragraph("Код для входа в учётную запись Создателя:") +
+                  highlight({ value: code, tonal: true, code: true }) +
+                  paragraph(
+                    "Код действует 10 минут. Вход выполняется с адреса " +
+                      escapeHtml(ip || "неизвестно") +
+                      ". Если это были не вы, срочно смените пароль.",
+                    { size: 15, color: COLORS.muted, margin: "0" }
+                  )
+              }),
+              text:
+                "Код для входа в TourBoard: " +
+                code +
+                "\nКод действует 10 минут. Адрес входа: " +
+                (ip || "неизвестно") +
+                ". Если это были не вы, срочно смените пароль."
+            });
+          } catch (mailError) {
+            loginChallenges.delete(challenge);
+            console.error("Creator login code email error:", mailError.code || "", mailError.message);
+            return send(res, 503, { error: "Не удалось отправить код входа на почту. Попробуйте позже." });
+          }
+          // 403, а не 200: клиент, который не знает про код (например, расширение), не решит, что вход выполнен.
+          return send(res, 403, {
+            error: "Мы отправили код на почту. Введите его, чтобы войти.",
+            code: "LOGIN_CODE_REQUIRED",
+            challenge,
+            email: to.replace(/^(.).*(@.*)$/, "$1***$2")
+          });
+        }
         setSession(res, user);
         return send(res, 200, { user: safeUser(user) });
       } catch (e) {
         return send(res, 400, { error: e.message });
+      }
+    }
+    if (req.method === "POST" && u.pathname === "/api/auth/login/verify") {
+      try {
+        cleanupLoginChallenges();
+        const input = await body(req),
+          challenge = String(input.challenge || ""),
+          code = String(input.code || "").trim(),
+          record = loginChallenges.get(challenge);
+        if (!record)
+          return send(res, 400, { error: "Срок действия кода истёк. Войдите заново.", code: "LOGIN_CODE_EXPIRED" });
+        record.attempts++;
+        const supplied = Buffer.from(hashLoginCode(code), "hex"),
+          expected = Buffer.from(record.codeHash, "hex");
+        if (!/^[0-9]{6}$/.test(code) || !crypto.timingSafeEqual(supplied, expected)) {
+          // Неверный код считается неудачной попыткой входа: перебирать коды через новые письма тоже нельзя.
+          loginFailuresByUsername.hit(record.userKey);
+          if (record.attempts >= LOGIN_CODE_ATTEMPTS) {
+            loginChallenges.delete(challenge);
+            return send(res, 400, {
+              error: "Код введён неверно слишком много раз. Войдите заново.",
+              code: "LOGIN_CODE_EXPIRED"
+            });
+          }
+          return send(res, 400, { error: "Неверный код. Проверьте письмо и попробуйте ещё раз." });
+        }
+        loginChallenges.delete(challenge);
+        const user = read().users?.[record.userId];
+        if (!user || user.disabled)
+          return send(res, 400, { error: "Учётная запись недоступна", code: "LOGIN_CODE_EXPIRED" });
+        setSession(res, user);
+        return send(res, 200, { user: safeUser(user) });
+      } catch (e) {
+        return send(res, 400, { error: "Не удалось проверить код" });
       }
     }
     if (req.method === "POST" && u.pathname === "/api/auth/logout") {

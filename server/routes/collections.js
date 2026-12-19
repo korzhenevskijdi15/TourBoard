@@ -17,6 +17,15 @@ const { clientIp, createRateLimiter } = require("../services/rate-limit");
 const HOUR = 60 * 60 * 1000;
 const bookingRequestsByIp = createRateLimiter({ windowMs: HOUR, max: 10 });
 const bookingRequestsByCollection = createRateLimiter({ windowMs: HOUR, max: 30 });
+// Письма с подборками уходят с почты сервиса на любой адрес, поэтому их число в сутки ограничено
+// на организацию: на пробном периоде меньше, чтобы сервис нельзя было использовать для рассылок.
+const DAY = 24 * HOUR;
+const EMAILS_PER_DAY = { trial: 30, default: 300 };
+const MAX_EMAIL_IMAGES = 40;
+const collectionEmailsByOrganization = {
+  trial: createRateLimiter({ windowMs: DAY, max: EMAILS_PER_DAY.trial }),
+  default: createRateLimiter({ windowMs: DAY, max: EMAILS_PER_DAY.default })
+};
 const { emailLayout, paragraph, sectionLabel, infoRows } = require("../email-layout");
 
 const SERVER_DIR = path.join(__dirname, "..");
@@ -193,6 +202,26 @@ function createCollectionsRoutes(context) {
         if (!subject) return send(res, 400, { error: "Укажите тему письма" });
         if (!html || html.length > 8000000)
           return send(res, 400, { error: "Письмо пустое или слишком большое (максимум 8 МБ)" });
+        const quotaOrganizationId = user.role === "admin" ? user.id : user.adminId || user.id,
+          quotaKind = db.organizations?.[quotaOrganizationId]?.accessType === "trial" ? "trial" : "default",
+          emailQuota = collectionEmailsByOrganization[quotaKind],
+          quotaWait = emailQuota.retryAfter(quotaOrganizationId);
+        if (quotaWait)
+          return send(
+            res,
+            429,
+            {
+              error:
+                "Достигнут суточный лимит писем с подборками (" +
+                EMAILS_PER_DAY[quotaKind] +
+                "). Отправьте подборку ссылкой в мессенджер или попробуйте позже.",
+              code: "EMAIL_DAILY_LIMIT"
+            },
+            { "Retry-After": String(quotaWait) }
+          );
+        const inlineImages = html.match(/\bsrc\s*=\s*["']\s*data:image\//gi) || [];
+        if (inlineImages.length > MAX_EMAIL_IMAGES)
+          return send(res, 400, { error: "В письме слишком много картинок (максимум " + MAX_EMAIL_IMAGES + ")" });
         const transport = resetMailTransport("offers");
         // Compact the editor-generated computed CSS before transport.
         html = compactEmailHtmlStyles(html);
@@ -299,6 +328,7 @@ function createCollectionsRoutes(context) {
             .trim();
         const text = plainFromHtml(html);
         const info = await transport.sendMail({ from, to, subject, html, text, replyTo });
+        emailQuota.hit(quotaOrganizationId);
         if (pendingShare) {
           db.analyticsShares = db.analyticsShares || {};
           db.analyticsShares[shareId] = pendingShare;
