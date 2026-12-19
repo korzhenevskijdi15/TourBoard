@@ -8,6 +8,10 @@ const { DEFAULT_TIME_ZONE } = require("../time-zone");
 const { createTrialPeriod, normalizeTrialEmail } = require("../trial-period");
 
 const { NOT_HANDLED } = require("./not-handled");
+const { clientIp, createRateLimiter } = require("../services/rate-limit");
+
+// Регистрация открыта без входа и отправляет письмо: не больше 5 заявок в час с одного IP.
+const trialSignupsByIp = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 5 });
 
 function createTrialRoutes(context) {
   return async function handleTrialRoute(req, res, u, db) {
@@ -32,6 +36,11 @@ function createTrialRoutes(context) {
       try {
         const input = await body(req),
           email = normalizeTrialEmail(input.email);
+        if (!trialSignupsByIp.take(clientIp(req)))
+          return send(res, 429, {
+            error:
+              "Слишком много заявок с вашего адреса. Попробуйте через час или напишите нам на info@tourboard.online."
+          });
         if (
           Object.values(db.users || {}).some(
             (item) =>

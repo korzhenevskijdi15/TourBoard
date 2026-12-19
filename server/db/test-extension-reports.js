@@ -10,7 +10,7 @@ const { parseParserReport } = require("../extension-reports");
 
 const ADMIN_USERNAME = "parser-admin";
 const ADMIN_PASSWORD = "parser-admin-password";
-const EXTENSION_ORIGIN = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+const EXTENSION_ORIGIN = "chrome-extension://pnhhakielfikginbamegicaednabcbmi";
 
 function parsingChecks() {
   assert.equal(parseParserReport({ site: "evil.example", kind: "error" }), null, "unknown sites are rejected");

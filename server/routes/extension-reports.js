@@ -5,6 +5,7 @@
 
 const { recordParserReport, listParserReports, resolveParserReport } = require("../extension-reports");
 const { NOT_HANDLED } = require("./not-handled");
+const { clientIp } = require("../services/rate-limit");
 
 // Не больше 60 отчётов в час с одного IP: приём отчётов открыт без входа.
 const REPORTS_PER_HOUR = 60;
@@ -28,9 +29,7 @@ function createExtensionReportsRoutes(context) {
   return async function handleExtensionReportsRoute(req, res, u) {
     const { body, currentUser, pgStore, requireUser, send } = context;
     if (req.method === "POST" && u.pathname === "/api/extension/parser-reports") {
-      const ip = String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "")
-        .split(",")[0]
-        .trim();
+      const ip = clientIp(req);
       if (!reportAllowed(ip)) return send(res, 429, { error: "Слишком много отчётов" });
       try {
         const input = await body(req),

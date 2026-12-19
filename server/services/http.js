@@ -39,6 +39,18 @@ function applyCors(req, res) {
     res.setHeader("Vary", "Origin");
   }
 }
+// Защитные заголовки для всех ответов: только HTTPS, запрет встраивать страницы в чужие сайты
+// (защита от clickjacking), запрет угадывания типа файла, без полного адреса в Referer на чужие сайты.
+const SECURITY_HEADERS = {
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+  "Content-Security-Policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+  "X-Frame-Options": "SAMEORIGIN",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin"
+};
+function applySecurityHeaders(res) {
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
+}
 const publicPageMeta = {
   "/": {
     title: "TourBoard — подборки туров для туристических агентств",
@@ -148,12 +160,20 @@ function sendPage(res, file, routePath = "/", pageData = {}) {
 }
 function body(req) {
   return new Promise((resolve, reject) => {
-    let b = "";
+    let b = "",
+      tooLarge = false;
     req.on("data", (c) => {
+      if (tooLarge) return;
       b += c;
-      if (b.length > 10e6) reject(new Error("payload too large"));
+      if (b.length > 10e6) {
+        // Дальше тело не копится в памяти: остаток запроса читается вхолостую.
+        tooLarge = true;
+        b = "";
+        reject(new Error("payload too large"));
+      }
     });
     req.on("end", () => {
+      if (tooLarge) return;
       try {
         resolve(JSON.parse(b || "{}"));
       } catch {
@@ -168,4 +188,4 @@ function cookie(req, name) {
   return m ? decodeURIComponent(m[1]) : "";
 }
 
-module.exports = { send, applyCors, publicPageMeta, sendPage, body, cookie };
+module.exports = { send, applyCors, applySecurityHeaders, publicPageMeta, sendPage, body, cookie };

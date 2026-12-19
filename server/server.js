@@ -51,7 +51,7 @@ const { DATA, HOST, PORT, PUBLIC_URL } = require("./services/config");
 const { read, waitForDatabaseWrite, write } = require("./services/data-store");
 const { compactEmailHtmlStyles, mailFrom, resetMailTransport } = require("./services/email");
 const { recordAccessEvent, recordSystemEvent, recordTariffAssignment } = require("./services/events");
-const { applyCors, body, cookie, send, sendPage } = require("./services/http");
+const { applyCors, applySecurityHeaders, body, cookie, send, sendPage } = require("./services/http");
 const {
   defaultOrganization,
   ensureOrganization,
@@ -224,6 +224,7 @@ async function handleRequest(req, res) {
     });
     return res.end();
   }
+  applySecurityHeaders(res);
   applyCors(req, res);
   if (req.method === "OPTIONS") {
     res.writeHead(204);

@@ -8,6 +8,15 @@ const { hashAccountSetupToken } = require("../order-provisioning");
 const { organizationAccessState } = require("../subscription-access");
 
 const { NOT_HANDLED } = require("./not-handled");
+const { clientIp, createRateLimiter } = require("../services/rate-limit");
+
+// Защита от подбора пароля: неудачные попытки входа считаются по IP и по логину.
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const loginFailuresByIp = createRateLimiter({ windowMs: LOGIN_WINDOW_MS, max: 30 });
+const loginFailuresByUsername = createRateLimiter({ windowMs: LOGIN_WINDOW_MS, max: 10 });
+// Хеш для несуществующего логина: проверка пароля занимает столько же времени, и по задержке ответа
+// нельзя понять, есть ли такой пользователь.
+const MISSING_USER_HASH = "scrypt$00000000000000000000000000000000$" + "0".repeat(128);
 const { emailLayout, paragraph, highlight, COLORS } = require("../email-layout");
 
 function createAuthRoutes(context) {
@@ -105,9 +114,7 @@ function createAuthRoutes(context) {
             ok: true,
             message: "Если данные совпадают с настройками учётной записи, код отправлен на указанную почту."
           });
-        const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "")
-            .split(",")[0]
-            .trim(),
+        const ip = clientIp(req),
           requestKey = ip + ":" + username;
         if ((passwordResetRequests.get(requestKey) || 0) > Date.now())
           return send(res, 429, { error: "Повторно запросить код можно через минуту." });
@@ -286,9 +293,27 @@ function createAuthRoutes(context) {
           username = String(input.username || "")
             .trim()
             .toLowerCase(),
-          user = Object.values(db.users || {}).find((x) => x.username === username);
-        if (!user || user.disabled || !(await passwordVerify(String(input.password || ""), user.passwordHash)))
+          user = Object.values(db.users || {}).find((x) => x.username === username),
+          ip = clientIp(req),
+          userKey = "user:" + username,
+          wait = Math.max(loginFailuresByIp.retryAfter(ip), loginFailuresByUsername.retryAfter(userKey));
+        if (wait)
+          return send(
+            res,
+            429,
+            {
+              error: "Слишком много неудачных попыток входа. Попробуйте через " + Math.ceil(wait / 60) + " мин.",
+              code: "LOGIN_RATE_LIMITED"
+            },
+            { "Retry-After": String(wait) }
+          );
+        const passwordOk = await passwordVerify(String(input.password || ""), user?.passwordHash || MISSING_USER_HASH);
+        if (!user || user.disabled || !passwordOk) {
+          loginFailuresByIp.hit(ip);
+          loginFailuresByUsername.hit(userKey);
           return send(res, 401, { error: "Неверный логин или пароль" });
+        }
+        loginFailuresByUsername.reset(userKey);
         setSession(res, user);
         return send(res, 200, { user: safeUser(user) });
       } catch (e) {

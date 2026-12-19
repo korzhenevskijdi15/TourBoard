@@ -6,7 +6,20 @@ const { allowedOrigin, requestOrigin, validateRequestOrigin } = require("../csrf
 const options = { publicUrl: "https://tourboard.online", allowLocalhost: true };
 assert.equal(allowedOrigin("https://tourboard.online", options), true);
 assert.equal(allowedOrigin("https://www.tourboard.online", options), false);
-assert.equal(allowedOrigin("chrome-extension://abcdefghijklmnopabcdefghijklmnop", options), true);
+assert.equal(allowedOrigin("chrome-extension://pnhhakielfikginbamegicaednabcbmi", options), true);
+assert.equal(
+  allowedOrigin("chrome-extension://abcdefghijklmnopabcdefghijklmnop", options),
+  false,
+  "other extensions are not trusted"
+);
+assert.equal(
+  allowedOrigin("chrome-extension://abcdefghijklmnopabcdefghijklmnop", {
+    ...options,
+    extensionIds: ["abcdefghijklmnopabcdefghijklmnop"]
+  }),
+  true,
+  "extra extension IDs can be allowed"
+);
 assert.equal(allowedOrigin("chrome-extension://abcdefghijklmnopabcdefghijklmnox", options), false);
 assert.equal(allowedOrigin("http://localhost:8787", options), true);
 assert.equal(allowedOrigin("http://localhost:8787", { ...options, allowLocalhost: false }), false);

@@ -10,3 +10,9 @@ node_modules/
 
 # Screenshots from scripts/screenshots.js
 shots/
+
+# Server secrets and the local database mirror (full copy of all data)
+server/.env
+server/data.json
+server/data.json.*.tmp
+server/public/email-images/

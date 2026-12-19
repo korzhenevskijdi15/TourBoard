@@ -10,6 +10,13 @@ const { crmAccessState } = require("../crm/access");
 const { recordCollectionSent } = require("../crm/collection-sent");
 
 const { NOT_HANDLED } = require("./not-handled");
+const { clientIp, createRateLimiter } = require("../services/rate-limit");
+
+// Заявка «Забронировать» открыта без входа и отправляет письмо организации, поэтому частота ограничена:
+// с одного IP и по одной подборке.
+const HOUR = 60 * 60 * 1000;
+const bookingRequestsByIp = createRateLimiter({ windowMs: HOUR, max: 10 });
+const bookingRequestsByCollection = createRateLimiter({ windowMs: HOUR, max: 30 });
 const { emailLayout, paragraph, sectionLabel, infoRows } = require("../email-layout");
 
 const SERVER_DIR = path.join(__dirname, "..");
@@ -393,6 +400,13 @@ function createCollectionsRoutes(context) {
           });
         const item = db.collections?.[collectionId];
         if (!item) return send(res, 404, { error: "Подборка не найдена или ссылка устарела" });
+        const ip = clientIp(req);
+        if (bookingRequestsByIp.retryAfter(ip) || bookingRequestsByCollection.retryAfter(collectionId))
+          return send(res, 429, {
+            error: "Слишком много запросов. Попробуйте позже или свяжитесь с менеджером напрямую."
+          });
+        bookingRequestsByIp.hit(ip);
+        bookingRequestsByCollection.hit(collectionId);
         const offer = item.offers?.[offerIndex];
         if (!offer) return send(res, 404, { error: "Выбранный вариант не найден" });
         const suppliedShareToken = String(input.token || input.shareToken || "").trim();
@@ -573,14 +587,10 @@ function createCollectionsRoutes(context) {
         });
         return send(res, 200, { ok: true, message: "Запрос отправлен", messageId: info.messageId });
       } catch (e) {
+        // Форма открыта без входа: подробности о почтовом сервере остаются в журнале сервера.
         console.error("Booking request email error:", e.code || "", e.message);
         return send(res, 502, {
-          error:
-            e.code === "EAUTH"
-              ? "SMTP не принял логин или пароль. Проверьте SMTP_OFFERS_USER и SMTP_OFFERS_PASS (или старые SMTP_USER и SMTP_PASS)."
-              : e.code === "ETIMEDOUT" || e.code === "ECONNECTION"
-                ? "Не удалось подключиться к SMTP-серверу. Проверьте SMTP_HOST, порт и TLS."
-                : e.message || "Не удалось отправить запрос"
+          error: "Не удалось отправить запрос. Попробуйте позже или свяжитесь с менеджером напрямую."
         });
       }
     }

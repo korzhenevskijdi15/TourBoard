@@ -4,6 +4,15 @@
 // Маршруты перенесены из server.js без изменений; зависимости приходят из контекста сервера.
 
 const { NOT_HANDLED } = require("./not-handled");
+const { clientIp, createRateLimiter } = require("../services/rate-limit");
+
+// События статистики приходят без входа. Каждое событие сохраняет базу целиком, поэтому с одного IP
+// по одной ссылке учитывается не больше 30 событий за 10 минут: остальные пропускаются молча,
+// клиент этого не замечает, а накрутка и нагрузка на сервер ограничены.
+const analyticsEventsByIpAndShare = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 30 });
+function analyticsEventCounted(req, share) {
+  return analyticsEventsByIpAndShare.take(clientIp(req) + "|" + share.id);
+}
 
 function createAnalyticsRoutes(context) {
   return async function handleAnalyticsRoute(req, res, u, db) {
@@ -28,9 +37,11 @@ function createAnalyticsRoutes(context) {
         res.writeHead(404, { "Cache-Control": "no-store" });
         return res.end();
       }
-      recordAnalyticsEvent(db, share, "email_open");
-      write(db);
-      if (!(await waitForDatabaseWrite(res))) return;
+      if (analyticsEventCounted(req, share)) {
+        recordAnalyticsEvent(db, share, "email_open");
+        write(db);
+        if (!(await waitForDatabaseWrite(res))) return;
+      }
       const gif = Buffer.from("R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=", "base64");
       res.writeHead(200, {
         "Content-Type": "image/gif",
@@ -47,23 +58,28 @@ function createAnalyticsRoutes(context) {
         res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
         return res.end("Ссылка не найдена или устарела");
       }
-      recordAnalyticsEvent(db, share, "share_click", { viewerUserId: currentUser(req)?.id || null });
+      const counted = analyticsEventCounted(req, share);
+      if (counted) recordAnalyticsEvent(db, share, "share_click", { viewerUserId: currentUser(req)?.id || null });
       const booking = u.searchParams.get("booking") === "1",
         offerIndex = Number(u.searchParams.get("offerIndex"));
       if (booking && Number.isInteger(offerIndex) && offerIndex >= 0) {
         const collection = db.collections[share.collectionId];
         if (!collection.offers || offerIndex >= collection.offers.length) {
-          write(db);
-          if (!(await waitForDatabaseWrite(res))) return;
+          if (counted) {
+            write(db);
+            if (!(await waitForDatabaseWrite(res))) return;
+          }
           res.writeHead(302, {
             Location: PUBLIC_URL + "/c/" + encodeURIComponent(share.collectionId) + "?tb=" + encodeURIComponent(token),
             "Cache-Control": "no-store"
           });
           return res.end();
         }
-        recordAnalyticsEvent(db, share, "booking_click", { offerIndex });
-        write(db);
-        if (!(await waitForDatabaseWrite(res))) return;
+        if (counted) {
+          recordAnalyticsEvent(db, share, "booking_click", { offerIndex });
+          write(db);
+          if (!(await waitForDatabaseWrite(res))) return;
+        }
         res.writeHead(302, {
           Location:
             PUBLIC_URL +
@@ -78,8 +94,10 @@ function createAnalyticsRoutes(context) {
         });
         return res.end();
       }
-      write(db);
-      if (!(await waitForDatabaseWrite(res))) return;
+      if (counted) {
+        write(db);
+        if (!(await waitForDatabaseWrite(res))) return;
+      }
       res.writeHead(302, {
         Location: PUBLIC_URL + "/c/" + encodeURIComponent(share.collectionId) + "?tb=" + encodeURIComponent(token),
         "Cache-Control": "no-store",
@@ -186,6 +204,7 @@ function createAnalyticsRoutes(context) {
           collectionId = String(input.collectionId || "");
         if (!share || share.collectionId !== collectionId || !db.collections?.[collectionId])
           return send(res, 404, { error: "Отслеживаемая ссылка не найдена" });
+        if (!analyticsEventCounted(req, share)) return send(res, 200, { ok: true });
         recordAnalyticsEvent(db, share, "page_view", { viewerUserId: currentUser(req)?.id || null });
         write(db);
         return send(res, 200, { ok: true });
@@ -204,6 +223,7 @@ function createAnalyticsRoutes(context) {
           return send(res, 404, { error: "Отслеживаемая ссылка не найдена" });
         if (!["booking_click", "contact_click", "object_link_click", "outbound_click"].includes(action))
           return send(res, 400, { error: "Неизвестное событие" });
+        if (!analyticsEventCounted(req, share)) return send(res, 200, { ok: true });
         recordAnalyticsEvent(db, share, action, { viewerUserId: currentUser(req)?.id || null });
         write(db);
         return send(res, 200, { ok: true });
