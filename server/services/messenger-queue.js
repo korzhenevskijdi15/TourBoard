@@ -72,9 +72,18 @@ async function runMessengerQueue({ pool, read, transports, publicUrl }) {
         `SELECT c.chat_id,u.role,d.manager_id FROM messenger_connections c
          JOIN users u ON u.id=c.user_id AND u.organization_id=c.organization_id
          JOIN crm_deals d ON d.id=$5 AND d.organization_id=c.organization_id
+         JOIN organization_notifications n ON n.id=$6 AND n.organization_id=c.organization_id AND n.payload->>'dealId'=d.id
          WHERE c.user_id=$1 AND c.provider=$2 AND c.generation=$3 AND c.organization_id=$4
-           AND c.enabled AND u.role IN ('admin','manager') AND COALESCE(u.payload->>'disabled','false')<>'true'`,
-        [job.user_id, job.provider, job.generation, job.organization_id, job.deal_id]
+           AND c.enabled AND u.role IN ('admin','manager') AND COALESCE(u.payload->>'disabled','false')<>'true'
+           AND d.stage NOT IN ('completed','refused')
+           AND (n.notification_type<>'crm_share_not_opened' OR EXISTS (
+             SELECT 1 FROM crm_deal_collections dc
+             WHERE dc.organization_id=c.organization_id AND dc.deal_id=d.id AND dc.share_id=n.payload->>'shareId'
+               AND dc.sent_at IS NOT NULL AND dc.sent_at<=NOW()-INTERVAL '48 hours'
+               AND NOT EXISTS (SELECT 1 FROM analytics_events e WHERE e.organization_id=dc.organization_id
+                 AND e.share_id=dc.share_id AND e.event_type='page_view' AND COALESCE(e.payload->>'viewerUserId','')='')
+           ))`,
+        [job.user_id, job.provider, job.generation, job.organization_id, job.deal_id, job.event_key]
       );
       if (current.rowCount && (await messengerAllowed(pool, read, job.user_id, job.organization_id, job.provider)) && Object.hasOwn(SIGNALS, job.event_type)) {
         const recipient = current.rows[0];
