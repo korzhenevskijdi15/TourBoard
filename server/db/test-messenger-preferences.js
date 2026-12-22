@@ -7,8 +7,12 @@ const { messengerAllowed } = require("../services/messenger-access");
 
 async function main() {
   const preferences = {
-    signalTypes: [...SIGNAL_TYPES], scope: "own", quietEnabled: true,
-    quietStart: "22:00", quietEnd: "08:00", timeZone: "Europe/Moscow"
+    signalTypes: [...SIGNAL_TYPES],
+    scope: "own",
+    quietEnabled: true,
+    quietStart: "22:00",
+    quietEnd: "08:00",
+    timeZone: "Europe/Moscow"
   };
   assert.deepEqual(validatePreferences(preferences, "manager"), preferences);
   assert.throws(() => validatePreferences({ ...preferences, scope: "organization" }, "manager"));
@@ -20,7 +24,10 @@ async function main() {
   assert.equal(inQuietHours(preferences, new Date("2026-12-23T04:59:00Z")), true);
   assert.equal(inQuietHours(preferences, new Date("2026-12-23T05:00:00Z")), false);
   assert.equal(inQuietHours({ ...preferences, quietEnabled: false }, new Date("2026-12-22T20:00:00Z")), false);
-  assert.equal(inQuietHours({ ...preferences, quietStart: "09:00", quietEnd: "17:00" }, new Date("2026-12-22T09:00:00Z")), true);
+  assert.equal(
+    inQuietHours({ ...preferences, quietStart: "09:00", quietEnd: "17:00" }, new Date("2026-12-22T09:00:00Z")),
+    true
+  );
   const secret = "a".repeat(32);
   assert.equal(validSecret(secret, secret), true);
   assert.equal(validSecret(secret, "b".repeat(32)), false);
@@ -31,7 +38,11 @@ async function main() {
   assert.deepEqual(telegramStart({ message }), { chatId: "123", token });
   assert.equal(telegramStart({ message: { ...message, chat: { type: "group", id: 123 } } }), null);
   assert.equal(telegramStart({ message: { ...message, from: { id: 999, is_bot: false } } }), null);
-  const failPool = { query: async () => { throw Error("Unexpected query"); } };
+  const failPool = {
+    query: async () => {
+      throw Error("Unexpected query");
+    }
+  };
   assert.equal(await messengerAllowed(failPool, () => ({ users: {} }), "missing", "org", "telegram"), false);
   assert.equal(await messengerAllowed(failPool, () => ({}), "u", "org", "unknown"), false);
   console.log("Messenger preferences and security tests passed");
