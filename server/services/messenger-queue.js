@@ -43,6 +43,21 @@ async function collectSignals(pool, providers) {
   return result.rowCount;
 }
 
+function buildMessengerButtons(publicUrl, recipient) {
+  const buttons = [];
+  if (recipient.collection_id)
+    buttons.push({
+      text: "Открыть подборку",
+      url: new URL("/c/" + encodeURIComponent(recipient.collection_id), publicUrl).href
+    });
+  if (recipient.client_id)
+    buttons.push({
+      text: "Открыть карточку клиента",
+      url: new URL("/crm#client/" + encodeURIComponent(recipient.client_id), publicUrl).href
+    });
+  return buttons;
+}
+
 async function runMessengerQueue({ pool, read, transports, publicUrl }) {
   // A crashed sender may have reached the provider. Do not retry blindly.
   await pool.query(
@@ -69,10 +84,15 @@ async function runMessengerQueue({ pool, read, transports, publicUrl }) {
     let outcome = { status: "cancelled", reason: "access_revoked" };
     try {
       const current = await pool.query(
-        `SELECT c.chat_id,u.role,d.manager_id,n.payload->>'managerId' AS event_manager_id FROM messenger_connections c
+        `SELECT c.chat_id,u.role,d.manager_id,n.payload->>'managerId' AS event_manager_id,
+          client.id AS client_id,collection.id AS collection_id FROM messenger_connections c
          JOIN users u ON u.id=c.user_id AND u.organization_id=c.organization_id
          JOIN crm_deals d ON d.id=$5 AND d.organization_id=c.organization_id
          JOIN organization_notifications n ON n.id=$6 AND n.organization_id=c.organization_id AND n.payload->>'dealId'=d.id
+         LEFT JOIN clients client ON client.id=d.client_id AND client.organization_id=d.organization_id
+         LEFT JOIN analytics_shares share ON share.id=n.payload->>'shareId' AND share.organization_id=d.organization_id
+         LEFT JOIN collections collection ON collection.organization_id=d.organization_id
+           AND collection.id=COALESCE(share.collection_id,n.payload->>'collectionId')
          WHERE c.user_id=$1 AND c.provider=$2 AND c.generation=$3 AND c.organization_id=$4
            AND c.enabled AND u.role IN ('admin','manager') AND COALESCE(u.payload->>'disabled','false')<>'true'
            AND d.stage NOT IN ('completed','refused')
@@ -113,7 +133,8 @@ async function runMessengerQueue({ pool, read, transports, publicUrl }) {
           const url = new URL("/crm#deals", publicUrl);
           outcome = await transports[job.provider].send({
             chatId: recipient.chat_id,
-            text: "TourBoard · " + SIGNALS[job.event_type] + "\n" + url.href
+            text: "TourBoard · " + SIGNALS[job.event_type] + "\n" + url.href,
+            buttons: buildMessengerButtons(publicUrl, recipient)
           });
         }
       }
@@ -133,4 +154,4 @@ async function runMessengerQueue({ pool, read, transports, publicUrl }) {
   }
 }
 
-module.exports = { SIGNALS, collectSignals, runMessengerQueue };
+module.exports = { SIGNALS, collectSignals, runMessengerQueue, buildMessengerButtons };
