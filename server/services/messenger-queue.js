@@ -85,7 +85,11 @@ async function runMessengerQueue({ pool, read, transports, publicUrl }) {
            ))`,
         [job.user_id, job.provider, job.generation, job.organization_id, job.deal_id, job.event_key]
       );
-      if (current.rowCount && (await messengerAllowed(pool, read, job.user_id, job.organization_id, job.provider)) && Object.hasOwn(SIGNALS, job.event_type)) {
+      if (
+        current.rowCount &&
+        (await messengerAllowed(pool, read, job.user_id, job.organization_id, job.provider)) &&
+        Object.hasOwn(SIGNALS, job.event_type)
+      ) {
         const recipient = current.rows[0];
         const preferences = await getPreferences(pool, {
           userId: job.user_id,
