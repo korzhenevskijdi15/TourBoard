@@ -214,21 +214,21 @@ function createTariffsRoutes(context) {
           );
         }
         const record = {
-            id: row.id,
-            name: row.name,
-            publishOnSite: row.publish_on_site,
-            monthlyPrice: Number(row.monthly_price) || 0,
-            periodPrices: row.period_prices || { 1: Number(row.monthly_price) || 0 },
-            userLimit: row.user_limit,
-            availableTemplates: row.available_templates || [],
-            analyticsLevel: row.analytics_level,
-            crmEnabled: row.crm_enabled === true,
-            telegramEnabled: row.telegram_enabled === true,
-            maxEnabled: row.max_enabled === true,
-            status: row.status,
-            createdAt: row.created_at,
-            updatedAt: row.updated_at
-          };
+          id: row.id,
+          name: row.name,
+          publishOnSite: row.publish_on_site,
+          monthlyPrice: Number(row.monthly_price) || 0,
+          periodPrices: row.period_prices || { 1: Number(row.monthly_price) || 0 },
+          userLimit: row.user_limit,
+          availableTemplates: row.available_templates || [],
+          analyticsLevel: row.analytics_level,
+          crmEnabled: row.crm_enabled === true,
+          telegramEnabled: row.telegram_enabled === true,
+          maxEnabled: row.max_enabled === true,
+          status: row.status,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at
+        };
         db.tariffs = db.tariffs || {};
         db.tariffs[row.id] = record;
         await recordSystemEvent(
