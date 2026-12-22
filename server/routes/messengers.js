@@ -67,7 +67,13 @@ function createMessengerRoutes(context) {
     const providerName = provider === "max" ? "MAX" : "Telegram";
     if (webhook) {
       if (req.method !== "POST") return send(res, 405, { error: "Method not allowed" });
-      if (!config || !validSecret(config.secret, req.headers[provider === "max" ? "x-max-bot-api-secret" : "x-telegram-bot-api-secret-token"])) {
+      if (
+        !config ||
+        !validSecret(
+          config.secret,
+          req.headers[provider === "max" ? "x-max-bot-api-secret" : "x-telegram-bot-api-secret-token"]
+        )
+      ) {
         return send(res, 403, { error: "Forbidden" });
       }
       const start = (provider === "max" ? maxStart : telegramStart)(await body(req));
@@ -170,18 +176,20 @@ function createMessengerRoutes(context) {
     }
     if (path.endsWith("/link") && req.method === "POST") {
       const token = await issueLinkToken(pgStore.pool, args);
-      return send(res, 200, { url: (provider === "max" ? "https://max.ru/" : "https://t.me/") + config.username + "?start=" + token });
+      return send(res, 200, {
+        url: (provider === "max" ? "https://max.ru/" : "https://t.me/") + config.username + "?start=" + token
+      });
     }
     if (path.endsWith("/test") && req.method === "POST") {
       // Rate-limit test messages atomically in PostgreSQL.
       const current = await pgStore.pool.query(
         `UPDATE messenger_connections SET last_test_at=NOW()
-         WHERE user_id=$1 AND organization_id=$2 AND provider='telegram' AND enabled
+         WHERE user_id=$1 AND organization_id=$2 AND provider=$3 AND enabled
            AND (last_test_at IS NULL OR last_test_at<NOW()-INTERVAL '1 minute') RETURNING chat_id`,
         [user.id, organizationId, provider]
       );
       if (!current.rowCount) return send(res, 409, { error: "Подключите " + providerName + " или повторите через минуту" });
-      const result = await createTelegramTransport(config).send({
+      const result = await transport(config).send({
         chatId: current.rows[0].chat_id,
         text: "TourBoard: тестовое уведомление."
       });
