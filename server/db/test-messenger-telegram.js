@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 const { createTelegramTransport } = require("../services/messenger-telegram");
 const { buildMessengerButtons } = require("../services/messenger-queue");
+const { telegramConfig } = require("../routes/messengers");
 
 async function main() {
   const token = "123456:test_token";
@@ -55,6 +56,29 @@ async function main() {
   await assert.rejects(broken.send({ ...input, chatId: "-123" }));
   await assert.rejects(broken.send({ ...input, text: "" }));
   assert.throws(() => createTelegramTransport({ token: "" }));
+  const proxy = createTelegramTransport({
+    token,
+    apiBase: "http://127.0.0.1:8081",
+    fetchImpl: async (url, options) => {
+      assert.equal(url, "http://127.0.0.1:8081/bot123456:test_token/sendMessage");
+      assert.equal(options.redirect, "error");
+      assert.deepEqual(JSON.parse(options.body).reply_markup, { inline_keyboard: buttons.map((b) => [b]) });
+      return { ok: true, status: 200, json: async () => ({ ok: true, result: { message_id: 9 } }) };
+    }
+  });
+  assert.equal((await proxy.send({ ...input, buttons })).status, "sent");
+  assert.throws(() => createTelegramTransport({ token, apiBase: "http://example.test" }));
+  const env = {
+    TELEGRAM_BOT_TOKEN: token,
+    TELEGRAM_BOT_USERNAME: "test_bot",
+    TELEGRAM_WEBHOOK_SECRET: "a".repeat(32)
+  };
+  assert.equal(telegramConfig(env).apiBase, "https://api.telegram.org");
+  assert.equal(
+    telegramConfig({ ...env, TELEGRAM_API_BASE_URL: "http://127.0.0.1:8081" }).apiBase,
+    "http://127.0.0.1:8081"
+  );
+  assert.equal(telegramConfig({ ...env, TELEGRAM_API_BASE_URL: "http://example.test" }), null);
   console.log("Telegram transport tests passed");
 }
 

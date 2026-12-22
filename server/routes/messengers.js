@@ -31,7 +31,9 @@ function telegramConfig(env = process.env) {
   const secret = String(env.TELEGRAM_WEBHOOK_SECRET || "").trim();
   if (!/^\d+:[A-Za-z0-9_-]+$/.test(token)) return null;
   if (!/^[A-Za-z0-9_]{5,32}$/.test(username) || !/^[A-Za-z0-9_-]{32,256}$/.test(secret)) return null;
-  return { token, username, secret };
+  const apiBase = String(env.TELEGRAM_API_BASE_URL || "https://api.telegram.org").trim();
+  if (!["https://api.telegram.org", "http://127.0.0.1:8081"].includes(apiBase)) return null;
+  return { token, username, secret, apiBase };
 }
 
 function maxConfig(env = process.env) {
