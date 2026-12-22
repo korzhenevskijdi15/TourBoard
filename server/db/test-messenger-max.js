@@ -27,6 +27,27 @@ async function main() {
   });
   assert.deepEqual(await transport.send({ chatId: "123", text: "Test" }), { status: "sent", messageId: "mid.test" });
   await assert.rejects(transport.send({ chatId: "-123", text: "Test" }));
+  const buttons = [
+    { text: "Открыть подборку", url: "https://example.test/c/tour" },
+    { text: "Открыть карточку клиента", url: "https://example.test/crm#client/client" }
+  ];
+  const withButtons = createMaxTransport({
+    token,
+    fetchImpl: async (url, options) => {
+      assert.deepEqual(JSON.parse(options.body), {
+        text: "Test",
+        disable_link_preview: true,
+        attachments: [
+          { type: "inline_keyboard", payload: { buttons: buttons.map((button) => [{ type: "link", ...button }]) } }
+        ]
+      });
+      return { ok: true, status: 200, json: async () => ({ message: { body: { mid: "mid.buttons" } } }) };
+    }
+  });
+  assert.deepEqual(await withButtons.send({ chatId: "123", text: "Test", buttons }), {
+    status: "sent",
+    messageId: "mid.buttons"
+  });
   const failed = createMaxTransport({
     token,
     fetchImpl: async () => ({ ok: false, status: 403, json: async () => ({}) })

@@ -377,7 +377,7 @@ async function processInboxItem(pool, item) {
       "Запрос на бронирование",
       [name || "Клиент", offerTitle].filter(Boolean).join(" · ") +
         (existingDeal ? " · по открытой заявке" : " · новая заявка"),
-      { dealId: deal.id, clientId, managerId: deal.manager_id || null }
+      { dealId: deal.id, clientId, managerId: deal.manager_id || null, shareId, collectionId: shareCollectionId }
     );
   } catch (error) {
     await db.query("ROLLBACK").catch(() => {});
