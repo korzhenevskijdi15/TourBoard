@@ -84,8 +84,9 @@ const { createCrmRoutes } = require("./routes/crm");
 const { createAnalyticsRoutes } = require("./routes/analytics");
 const { createAuthRoutes } = require("./routes/auth");
 const { createNotificationsRoutes } = require("./routes/notifications");
-const { createMessengerRoutes, telegramConfig } = require("./routes/messengers");
+const { createMessengerRoutes, telegramConfig, maxConfig } = require("./routes/messengers");
 const { createTelegramTransport } = require("./services/messenger-telegram");
+const { createMaxTransport } = require("./services/messenger-max");
 const { runMessengerQueue } = require("./services/messenger-queue");
 const { createCreatorSystemRoutes } = require("./routes/creator-system");
 const { createExtensionReportsRoutes } = require("./routes/extension-reports");
@@ -372,9 +373,12 @@ async function start() {
     60 * 1000
   ).unref();
   await runtime.pendingDbWrite;
-  const messengerConfig = telegramConfig();
-  if (messengerConfig) {
-    const transports = { telegram: createTelegramTransport(messengerConfig) };
+  const telegram = telegramConfig();
+  const max = maxConfig();
+  const transports = {};
+  if (telegram) transports.telegram = createTelegramTransport(telegram);
+  if (max) transports.max = createMaxTransport(max);
+  if (Object.keys(transports).length) {
     let messengerRunning = false;
     const processMessengers = async () => {
       if (messengerRunning) return;

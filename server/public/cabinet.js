@@ -1235,73 +1235,141 @@
     welcomeText: "managerWelcomeText"
   };
   // Messenger settings are independent from the manager's public contact details.
-  let messengerBusy = false;
-  let messengerLinkExpires = 0;
-  let messengerState = null;
   const messengerPanel = $("messengerSettings");
   const messengerResult = $("messengerSettingsResult");
-  const messengerButtons = [
-    "messengerTelegramLink",
-    "messengerTelegramTest",
-    "messengerTelegramDisconnect",
-    "messengerTelegramRefresh"
-  ];
-  function clearMessengerLink() {
-    messengerLinkExpires = 0;
-    $("messengerTelegramOpen").removeAttribute("href");
-    $("messengerTelegramPending").hidden = true;
-  }
-  async function messengerRequest(suffix = "", method = "GET") {
-    const response = await fetch("/api/messengers/telegram" + suffix, {
-      method,
-      cache: "no-store",
-      ...(method === "POST" ? { headers: { "Content-Type": "application/json" }, body: "{}" } : {})
+
+  function createMessengerControls(provider, label, prefix, hostname) {
+    let busy = false;
+    let linkExpires = 0;
+    let state = null;
+    const element = (suffix) => $(prefix + suffix);
+    const buttons = ["Link", "Test", "Disconnect", "Refresh"].map(element);
+
+    function clearLink() {
+      linkExpires = 0;
+      element("Open").removeAttribute("href");
+      element("Pending").hidden = true;
+    }
+
+    async function request(suffix = "", method = "GET") {
+      const response = await fetch("/api/messengers/" + provider + suffix, {
+        method,
+        cache: "no-store",
+        ...(method === "POST" ? { headers: { "Content-Type": "application/json" }, body: "{}" } : {})
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw Error(data.error || "Не удалось выполнить запрос");
+      return data;
+    }
+
+    function render() {
+      const available = state?.available === true;
+      const connected = state?.connected === true;
+      element("Status").textContent = !state
+        ? "Не удалось проверить подключение"
+        : connected
+          ? available
+            ? "Подключён"
+            : "Подключён · уведомления временно недоступны"
+          : available
+            ? "Не подключён"
+            : "Пока недоступен";
+      element("Link").hidden = !available || connected;
+      element("Test").hidden = !available || !connected;
+      element("Disconnect").hidden = !connected;
+      if (connected || !available || Date.now() >= linkExpires) clearLink();
+    }
+
+    async function withAction(action) {
+      if (busy) return;
+      busy = true;
+      buttons.forEach((button) => (button.disabled = true));
+      try {
+        await action();
+      } catch (error) {
+        messengerResult.textContent = label + ": " + (error.message || "Не удалось выполнить запрос");
+      } finally {
+        busy = false;
+        buttons.forEach((button) => (button.disabled = false));
+      }
+    }
+
+    async function refresh() {
+      try {
+        state = await request();
+      } catch (error) {
+        state = null;
+        throw error;
+      } finally {
+        render();
+      }
+    }
+
+    element("Link").addEventListener("click", () =>
+      withAction(async () => {
+        messengerResult.textContent = "";
+        clearLink();
+        const data = await request("/link", "POST");
+        const url = new URL(data.url);
+        if (url.protocol !== "https:" || url.hostname !== hostname || url.username || url.password || url.port)
+          throw Error("Получена некорректная ссылка на бота");
+        element("Open").href = url.href;
+        linkExpires = Date.now() + 10 * 60 * 1000;
+        element("Pending").hidden = false;
+      })
+    );
+    element("Open").addEventListener("click", (event) => {
+      if (Date.now() >= linkExpires) {
+        event.preventDefault();
+        clearLink();
+        messengerResult.textContent = label + ": срок ссылки истёк. Нажмите «Подключить» ещё раз.";
+      }
     });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw Error(data.error || "Не удалось выполнить запрос");
-    return data;
+    element("Refresh").addEventListener("click", () =>
+      withAction(async () => {
+        messengerResult.textContent = "";
+        await refresh();
+        messengerResult.textContent = state?.connected
+          ? label + " успешно подключён."
+          : label + ": подключение пока не подтверждено. Запустите бота по ссылке.";
+      })
+    );
+    element("Test").addEventListener("click", () =>
+      withAction(async () => {
+        messengerResult.textContent = "";
+        const result = await request("/test", "POST");
+        messengerResult.textContent =
+          label +
+          ": " +
+          (result.status === "sent"
+            ? "Тестовое сообщение отправлено."
+            : result.status === "unknown"
+              ? "Доставка не подтверждена. Проверьте сообщения в мессенджере."
+              : "Не удалось отправить тестовое сообщение. Попробуйте позже.");
+      })
+    );
+    element("Disconnect").addEventListener("click", () => {
+      if (!confirm("Отключить уведомления в " + label + "?")) return;
+      void withAction(async () => {
+        messengerResult.textContent = "";
+        await request("/disconnect", "POST");
+        clearLink();
+        await refresh();
+        messengerResult.textContent = label + " отключён.";
+      });
+    });
+    return {
+      load: () => withAction(refresh),
+      refreshPending: () => {
+        if (linkExpires) void withAction(refresh);
+      }
+    };
   }
-  function renderMessengerSettings() {
-    const state = messengerState;
-    const available = state?.available === true;
-    const connected = state?.connected === true;
-    $("messengerTelegramStatus").textContent = !state
-      ? "Не удалось проверить подключение"
-      : connected
-        ? available
-          ? "Подключён"
-          : "Подключён · уведомления временно недоступны"
-        : available
-          ? "Не подключён"
-          : "Пока недоступен";
-    $("messengerTelegramLink").hidden = !available || connected;
-    $("messengerTelegramTest").hidden = !available || !connected;
-    $("messengerTelegramDisconnect").hidden = !connected;
-    if (connected || !available || Date.now() >= messengerLinkExpires) clearMessengerLink();
-  }
-  async function withMessengerAction(action) {
-    if (messengerBusy) return;
-    messengerBusy = true;
-    messengerButtons.forEach((id) => ($(id).disabled = true));
-    try {
-      await action();
-    } catch (error) {
-      messengerResult.textContent = error.message || "Не удалось выполнить запрос";
-    } finally {
-      messengerBusy = false;
-      messengerButtons.forEach((id) => ($(id).disabled = false));
-    }
-  }
-  async function refreshMessengerSettings() {
-    try {
-      messengerState = await messengerRequest();
-    } catch (error) {
-      messengerState = null;
-      throw error;
-    } finally {
-      renderMessengerSettings();
-    }
-  }
+
+  const messengerControls = [
+    createMessengerControls("telegram", "Telegram", "messengerTelegram", "t.me"),
+    createMessengerControls("max", "MAX", "messengerMax", "max.ru")
+  ];
   const messengerPreferencesForm = $("messengerPreferencesForm");
   async function preferencesRequest(input) {
     const response = await fetch("/api/messengers/preferences", {
@@ -1359,61 +1427,10 @@
   function loadMessengerSettings() {
     if (!["admin", "manager"].includes(currentUser.role)) return;
     void loadMessengerPreferences();
-    return withMessengerAction(refreshMessengerSettings);
+    return Promise.all(messengerControls.map((control) => control.load()));
   }
-  $("messengerTelegramLink").addEventListener("click", () =>
-    withMessengerAction(async () => {
-      messengerResult.textContent = "";
-      clearMessengerLink();
-      const data = await messengerRequest("/link", "POST");
-      const url = new URL(data.url);
-      if (url.protocol !== "https:" || url.hostname !== "t.me" || url.username || url.password || url.port)
-        throw Error("Получена некорректная ссылка на бота");
-      $("messengerTelegramOpen").href = url.href;
-      messengerLinkExpires = Date.now() + 10 * 60 * 1000;
-      $("messengerTelegramPending").hidden = false;
-    })
-  );
-  $("messengerTelegramOpen").addEventListener("click", (event) => {
-    if (Date.now() >= messengerLinkExpires) {
-      event.preventDefault();
-      clearMessengerLink();
-      messengerResult.textContent = "Срок ссылки истёк. Нажмите «Подключить» ещё раз.";
-    }
-  });
-  $("messengerTelegramRefresh").addEventListener("click", () =>
-    withMessengerAction(async () => {
-      messengerResult.textContent = "";
-      await refreshMessengerSettings();
-      messengerResult.textContent = messengerState?.connected
-        ? "Telegram успешно подключён."
-        : "Подключение пока не подтверждено. Нажмите «Начать» в боте.";
-    })
-  );
-  $("messengerTelegramTest").addEventListener("click", () =>
-    withMessengerAction(async () => {
-      messengerResult.textContent = "";
-      const result = await messengerRequest("/test", "POST");
-      messengerResult.textContent =
-        result.status === "sent"
-          ? "Тестовое сообщение отправлено."
-          : result.status === "unknown"
-            ? "Доставка не подтверждена. Проверьте сообщения в Telegram."
-            : "Не удалось отправить тестовое сообщение. Попробуйте позже.";
-    })
-  );
-  $("messengerTelegramDisconnect").addEventListener("click", () => {
-    if (!confirm("Отключить уведомления в Telegram?")) return;
-    void withMessengerAction(async () => {
-      messengerResult.textContent = "";
-      await messengerRequest("/disconnect", "POST");
-      clearMessengerLink();
-      await refreshMessengerSettings();
-      messengerResult.textContent = "Telegram отключён.";
-    });
-  });
   window.addEventListener("focus", () => {
-    if (!messengerPanel.hidden && messengerLinkExpires) void withMessengerAction(refreshMessengerSettings);
+    if (!messengerPanel.hidden) messengerControls.forEach((control) => control.refreshPending());
   });
 
   async function loadManagerSettings() {

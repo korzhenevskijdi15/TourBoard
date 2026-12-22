@@ -571,8 +571,20 @@
             </svg>
             <div>
               <strong>MAX</strong>
-              <p class="settings-hint">Подключение появится позже</p>
+              <p class="settings-hint" id="messengerMaxStatus" role="status">Проверяем подключение…</p>
             </div>
+          </div>
+          <div class="actions tb-messenger-actions">
+            <button type="button" class="secondary" id="messengerMaxLink" hidden>Подключить</button>
+            <button type="button" class="secondary" id="messengerMaxTest" hidden>Тестовое сообщение</button>
+            <button type="button" class="secondary" id="messengerMaxDisconnect" hidden>Отключить</button>
+          </div>
+        </div>
+        <div id="messengerMaxPending" hidden>
+          <p class="settings-hint">Откройте бота, нажмите «Начать», затем вернитесь сюда. Ссылка действует 10 минут.</p>
+          <div class="actions">
+            <a class="secondary" id="messengerMaxOpen" target="_blank" rel="noopener noreferrer">Открыть MAX</a>
+            <button type="button" class="secondary" id="messengerMaxRefresh">Проверить подключение</button>
           </div>
         </div>
         <div class="result" id="messengerSettingsResult" aria-live="polite"></div>
@@ -1414,7 +1426,7 @@
       </section>
       <p class="note">TourBoard · защищённый кабинет с ролями.</p>
     </main>
-    <script src="/cabinet.js?v=0.19.8"></script>
+    <script src="/cabinet.js?v=0.19.9"></script>
     <script src="/tb10-shell.js?v=1.3.1"></script>
   </body>
 </html>
