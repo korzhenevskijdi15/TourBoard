@@ -1,6 +1,6 @@
 "use strict";
 
-const { crmAccessState } = require("../crm/access");
+const { messengerAllowed } = require("./messenger-access");
 const { getPreferences, inQuietHours } = require("./messenger-preferences");
 
 const SIGNALS = Object.freeze({
@@ -8,14 +8,6 @@ const SIGNALS = Object.freeze({
   crm_booking_request: "Получен запрос на бронирование",
   crm_contact_clicked: "Клиент нажал на контакт в подборке"
 });
-
-function allowed(read, userId, organizationId) {
-  const db = read();
-  const user = db.users?.[userId];
-  if (!user || user.disabled) return false;
-  const access = crmAccessState(db, user);
-  return access.canWrite && access.organizationId === organizationId;
-}
 
 // Read durable in-app signals instead of coupling the CRM worker to delivery.
 async function collectSignals(pool, providers) {
@@ -27,9 +19,10 @@ async function collectSignals(pool, providers) {
      JOIN crm_deals d ON d.id=n.payload->>'dealId' AND d.organization_id=n.organization_id
      JOIN messenger_connections c ON c.organization_id=n.organization_id
      JOIN users u ON u.id=c.user_id AND u.organization_id=c.organization_id
+     JOIN messenger_platform_settings platform ON platform.provider=c.provider AND platform.enabled
      LEFT JOIN messenger_preferences p ON p.user_id=u.id AND p.organization_id=c.organization_id
      WHERE n.notification_type=ANY($1::text[]) AND c.provider=ANY($2::text[])
-       AND n.created_at>=NOW()-INTERVAL '24 hours' AND n.created_at>=c.connected_at
+       AND n.created_at>=NOW()-INTERVAL '24 hours' AND n.created_at>=c.connected_at AND n.created_at>=platform.updated_at
        AND c.enabled
        AND (p.user_id IS NULL OR n.notification_type=ANY(p.signal_types))
        AND ((d.manager_id=c.user_id AND n.payload->>'managerId'=c.user_id)
@@ -80,7 +73,7 @@ async function runMessengerQueue({ pool, read, transports, publicUrl }) {
            AND c.enabled AND u.role IN ('admin','manager') AND COALESCE(u.payload->>'disabled','false')<>'true'`,
         [job.user_id, job.provider, job.generation, job.organization_id, job.deal_id]
       );
-      if (current.rowCount && allowed(read, job.user_id, job.organization_id) && Object.hasOwn(SIGNALS, job.event_type)) {
+      if (current.rowCount && (await messengerAllowed(pool, read, job.user_id, job.organization_id, job.provider)) && Object.hasOwn(SIGNALS, job.event_type)) {
         const recipient = current.rows[0];
         const preferences = await getPreferences(pool, {
           userId: job.user_id,
@@ -121,4 +114,4 @@ async function runMessengerQueue({ pool, read, transports, publicUrl }) {
   }
 }
 
-module.exports = { SIGNALS, allowed, collectSignals, runMessengerQueue };
+module.exports = { SIGNALS, collectSignals, runMessengerQueue };
