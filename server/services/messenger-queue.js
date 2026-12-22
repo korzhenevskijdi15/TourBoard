@@ -1,0 +1,89 @@
+"use strict";
+
+const { crmAccessState } = require("../crm/access");
+
+const SIGNALS = Object.freeze({
+  crm_share_first_opened: "Клиент открыл подборку",
+  crm_booking_request: "Получен запрос на бронирование",
+  crm_contact_clicked: "Клиент нажал на контакт в подборке"
+});
+
+function allowed(read, userId, organizationId) {
+  const db = read();
+  const user = db.users?.[userId];
+  if (!user || user.disabled) return false;
+  const access = crmAccessState(db, user);
+  return access.canWrite && access.organizationId === organizationId;
+}
+
+// Use the existing notification ID as the deduplication key. No customer PII
+// is copied into the outbox or sent to external messengers.
+async function enqueueSignal(pool, { id, organizationId, type, dealId }) {
+  if (!Object.hasOwn(SIGNALS, type) || !id || !dealId) return 0;
+  const result = await pool.query(
+    `INSERT INTO messenger_outbox(user_id,provider,generation,organization_id,event_key,event_type,deal_id)
+     SELECT c.user_id,c.provider,c.generation,c.organization_id,$1,$3,d.id
+     FROM messenger_connections c
+     JOIN users u ON u.id=c.user_id AND u.organization_id=c.organization_id
+     JOIN crm_deals d ON d.id=$4 AND d.organization_id=c.organization_id
+     WHERE c.organization_id=$2 AND c.enabled AND c.connected_at<=NOW()
+       AND COALESCE(u.payload->>'disabled','false')<>'true'
+       AND ((u.role='manager' AND d.manager_id=u.id) OR (u.role='admin' AND d.manager_id=u.id))
+     ON CONFLICT(user_id,provider,generation,event_key) DO NOTHING`,
+    [id, organizationId, type, dealId]
+  );
+  return result.rowCount;
+}
+
+async function runMessengerQueue({ pool, read, transports, publicUrl }) {
+  // A crashed sender may have reached the provider. Do not retry blindly.
+  await pool.query(
+    "UPDATE messenger_outbox SET status='unknown',last_error='interrupted',locked_at=NULL WHERE status='sending' AND locked_at<NOW()-INTERVAL '5 minutes'"
+  );
+  const providers = Object.keys(transports).filter((key) => transports[key]?.send);
+  if (!providers.length) return;
+  for (let i = 0; i < 20; i++) {
+    const claimed = await pool.query(
+      `WITH candidate AS (
+        SELECT id FROM messenger_outbox WHERE status='pending' AND next_attempt_at<=NOW()
+          AND provider=ANY($1::text[]) ORDER BY next_attempt_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
+      ) UPDATE messenger_outbox o SET status='sending',attempts=attempts+1,locked_at=NOW()
+        FROM candidate WHERE o.id=candidate.id RETURNING o.*`,
+      [providers]
+    );
+    const job = claimed.rows[0];
+    if (!job) break;
+    let outcome = { status: "cancelled", reason: "access_revoked" };
+    try {
+      const current = await pool.query(
+        `SELECT c.chat_id FROM messenger_connections c
+         JOIN users u ON u.id=c.user_id AND u.organization_id=c.organization_id
+         JOIN crm_deals d ON d.id=$5 AND d.organization_id=c.organization_id AND d.manager_id=u.id
+         WHERE c.user_id=$1 AND c.provider=$2 AND c.generation=$3 AND c.organization_id=$4
+           AND c.enabled AND u.role IN ('admin','manager') AND COALESCE(u.payload->>'disabled','false')<>'true'`,
+        [job.user_id, job.provider, job.generation, job.organization_id, job.deal_id]
+      );
+      if (current.rowCount && allowed(read, job.user_id, job.organization_id) && Object.hasOwn(SIGNALS, job.event_type)) {
+        const url = new URL("/crm#deals", publicUrl);
+        outcome = await transports[job.provider].send({
+          chatId: current.rows[0].chat_id,
+          text: "TourBoard · " + SIGNALS[job.event_type] + "\n" + url.href
+        });
+      }
+    } catch {
+      outcome = { status: "unknown", reason: "delivery_exception" };
+    }
+    const retry = outcome.status === "retry" && job.attempts < 5;
+    const status = retry ? "pending" : outcome.status === "retry" ? "failed" : outcome.status;
+    const delay = Math.min(86400, Math.max(1, Number(outcome.retryAfter) || 60));
+    await pool.query(
+      `UPDATE messenger_outbox SET status=$2,last_error=$3,locked_at=NULL,
+        sent_at=CASE WHEN $2='sent' THEN NOW() ELSE sent_at END,
+        next_attempt_at=CASE WHEN $2='pending' THEN NOW()+($4::int * INTERVAL '1 second') ELSE next_attempt_at END
+        WHERE id=$1 AND status='sending'`,
+      [job.id, status, outcome.reason || null, delay]
+    );
+  }
+}
+
+module.exports = { SIGNALS, allowed, enqueueSignal, runMessengerQueue };
