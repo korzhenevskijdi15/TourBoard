@@ -101,7 +101,7 @@ function collectionOwnerAllowed(user, item, db) {
   return user.role === "manager" && (item.ownerId === user.id || (!item.ownerId && item.adminId === user.adminId));
 }
 // Просмотры и нажатия «Забронировать» по всем подборкам за один проход (для списка в кабинете).
-// Считаются так же, как на странице статистики: только события по ссылкам этой подборки.
+// Считаются так же, как на странице статистики: события по ссылкам и прямые просмотры.
 function collectionListStats(db) {
   const shareCollection = new Map(),
     stats = new Map();
@@ -111,7 +111,10 @@ function collectionListStats(db) {
     if (!stats.has(share.collectionId)) stats.set(share.collectionId, { views: 0, bookingClicks: 0 });
   }
   for (const event of db.analyticsEvents || []) {
-    if (!event || shareCollection.get(event.shareId) !== event.collectionId) continue;
+    if (!event || !db.collections?.[event.collectionId]) continue;
+    const direct = event.type === "page_view" && !event.shareId && event.source === "direct";
+    if (!direct && shareCollection.get(event.shareId) !== event.collectionId) continue;
+    if (!stats.has(event.collectionId)) stats.set(event.collectionId, { views: 0, bookingClicks: 0 });
     const entry = stats.get(event.collectionId);
     if (event.type === "page_view") entry.views++;
     else if (event.type === "booking_click") entry.bookingClicks++;

@@ -67,7 +67,7 @@ async function loadAnalytics() {
               "</td></tr>"
           )
           .join("")
-      : '<tr><td colspan="5">Пока нет отправок с отслеживаемыми ссылками.</td></tr>';
+      : '<tr><td colspan="5">Пока нет данных о просмотрах и отправках.</td></tr>';
     $("analyticsSourcesSection").hidden = data.analyticsLevel === "basic";
     $("analyticsOffers").innerHTML = data.offers.length
       ? data.offers
@@ -109,7 +109,7 @@ async function loadAnalytics() {
               " брон.</div></div>"
           )
           .join("")
-      : empty("Событий пока нет. После отправки отслеживаемой ссылки здесь появится динамика.");
+      : empty("Событий пока нет. После открытия подборки здесь появится динамика.");
     $("analyticsStatus").hidden = true;
     $("analyticsContent").hidden = false;
   } catch (error) {

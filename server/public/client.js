@@ -3250,17 +3250,30 @@ else
       .catch(() => null)
   ])
     .then(([collection, settings, auth]) => {
-      if (trackingToken)
-        fetch("/api/analytics/view", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: trackingToken, collectionId: collection.id })
-        }).catch(() => {});
       managerSettings = { ...managerSettings, ...settings };
       managerMode = !!auth && ["admin", "manager"].includes(auth.user?.role);
       updateHeaderContacts();
       initCollectionControls(collection);
       render(collection);
+      // Считаем только отрисованную, видимую клиентскую страницу, а не предпросмотр.
+      const recordView = () => {
+        if (document.visibilityState !== "visible") return;
+        document.removeEventListener("visibilitychange", recordView);
+        fetch("/api/analytics/view", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: trackingToken, collectionId: collection.id }),
+          keepalive: true
+        })
+          .then((response) => {
+            if (!response.ok) throw Error("HTTP " + response.status);
+          })
+          .catch((error) => console.warn("TourBoard analytics:", error.message));
+      };
+      if (window.parent === window) {
+        if (document.visibilityState === "visible") recordView();
+        else document.addEventListener("visibilitychange", recordView);
+      }
     })
     .catch((e) => {
       app.innerHTML = `<div class="client-error"><h1>Не удалось открыть подборку</h1><p>${esc(e.message)}</p><a href="https://bagtravels.ru/">Перейти на сайт туроператора</a></div>`;
