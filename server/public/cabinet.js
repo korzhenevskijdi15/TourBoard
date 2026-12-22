@@ -1296,8 +1296,63 @@
       renderMessengerSettings();
     }
   }
+  const messengerPreferencesForm = $("messengerPreferencesForm");
+  async function preferencesRequest(input) {
+    const response = await fetch("/api/messengers/preferences", {
+      cache: "no-store",
+      ...(input ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) } : {})
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Error(data.error || "Не удалось загрузить настройки уведомлений");
+    return data;
+  }
+  function renderMessengerPreferences(data) {
+    const form = messengerPreferencesForm;
+    form.querySelectorAll('input[name="signalTypes"]').forEach((input) => {
+      input.checked = data.signalTypes.includes(input.value);
+    });
+    form.elements.scope.value = currentUser.role === "admin" ? data.scope : "own";
+    form.elements.quietEnabled.checked = data.quietEnabled;
+    form.elements.quietStart.value = data.quietStart;
+    form.elements.quietEnd.value = data.quietEnd;
+    form.elements.timeZone.value = data.timeZone;
+    $("messengerScopeField").hidden = currentUser.role !== "admin";
+    form.hidden = false;
+  }
+  async function loadMessengerPreferences() {
+    try {
+      renderMessengerPreferences(await preferencesRequest());
+    } catch (error) {
+      $("messengerSettingsResult").textContent = error.message;
+    }
+  }
+  messengerPreferencesForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = messengerPreferencesForm;
+    const result = $("messengerPreferencesResult");
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    result.textContent = "";
+    try {
+      const input = {
+        signalTypes: Array.from(form.querySelectorAll('input[name="signalTypes"]:checked'), (item) => item.value),
+        scope: currentUser.role === "admin" ? form.elements.scope.value : "own",
+        quietEnabled: form.elements.quietEnabled.checked,
+        quietStart: form.elements.quietStart.value,
+        quietEnd: form.elements.quietEnd.value,
+        timeZone: form.elements.timeZone.value.trim()
+      };
+      renderMessengerPreferences(await preferencesRequest(input));
+      result.textContent = "Настройки уведомлений сохранены.";
+    } catch (error) {
+      result.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
   function loadMessengerSettings() {
     if (!["admin", "manager"].includes(currentUser.role)) return;
+    void loadMessengerPreferences();
     return withMessengerAction(refreshMessengerSettings);
   }
   $("messengerTelegramLink").addEventListener("click", () =>
