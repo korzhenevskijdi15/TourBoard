@@ -39,9 +39,15 @@ async function main() {
   assert.equal((await limited.send({ chatId: "123", text: "Test" })).retryAfter, 15);
   const route = createMessengerRoutes({
     send: (res, status, data) => ({ status, data }),
-    body: async () => { throw Error("Unauthenticated body must not be read"); }
+    body: async () => {
+      throw Error("Unauthenticated body must not be read");
+    }
   });
-  const denied = await route({ method: "POST", headers: {} }, {}, new URL("https://example.test/api/messengers/max/webhook"));
+  const denied = await route(
+    { method: "POST", headers: {} },
+    {},
+    new URL("https://example.test/api/messengers/max/webhook")
+  );
   assert.equal(denied.status, 403);
   console.log("MAX messenger tests passed");
 }
