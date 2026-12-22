@@ -84,6 +84,9 @@ const { createCrmRoutes } = require("./routes/crm");
 const { createAnalyticsRoutes } = require("./routes/analytics");
 const { createAuthRoutes } = require("./routes/auth");
 const { createNotificationsRoutes } = require("./routes/notifications");
+const { createMessengerRoutes, telegramConfig } = require("./routes/messengers");
+const { createTelegramTransport } = require("./services/messenger-telegram");
+const { runMessengerQueue } = require("./services/messenger-queue");
 const { createCreatorSystemRoutes } = require("./routes/creator-system");
 const { createExtensionReportsRoutes } = require("./routes/extension-reports");
 const { createTariffsRoutes } = require("./routes/tariffs");
@@ -200,6 +203,7 @@ const routeHandlers = [
   createAnalyticsRoutes,
   createAuthRoutes,
   createNotificationsRoutes,
+  createMessengerRoutes,
   createCreatorSystemRoutes,
   createExtensionReportsRoutes,
   createTariffsRoutes,
@@ -368,6 +372,24 @@ async function start() {
     60 * 1000
   ).unref();
   await runtime.pendingDbWrite;
+  const messengerConfig = telegramConfig();
+  if (messengerConfig) {
+    const transports = { telegram: createTelegramTransport(messengerConfig) };
+    let messengerRunning = false;
+    const processMessengers = async () => {
+      if (messengerRunning) return;
+      messengerRunning = true;
+      try {
+        await runMessengerQueue({ pool: runtime.pgStore.pool, read, transports, publicUrl: PUBLIC_URL });
+      } catch {
+        console.error("Messenger queue pass failed");
+      } finally {
+        messengerRunning = false;
+      }
+    };
+    setInterval(processMessengers, 15000).unref();
+    void processMessengers();
+  }
   app.listen(PORT, HOST, () => console.log(`TourBoard server: http://${HOST}:${PORT} (PostgreSQL)`));
 }
 start().catch((e) => {

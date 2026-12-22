@@ -144,6 +144,7 @@
     });
     $("organizationsTab").hidden = false;
     $("organizationsTab").style.display = "";
+    $("creatorIntegrationsTab").hidden = false;
     $("tariffsTab").hidden = false;
     $("tariffsTab").style.display = "";
     $("creatorEventsTab").hidden = false;
@@ -161,6 +162,7 @@
       $("organizationsTab"),
       $("creatorOrdersTab"),
       $("tariffsTab"),
+      $("creatorIntegrationsTab"),
       $("creatorEventsTab"),
       $("parserReportsTab"),
       $("databaseControlTab"),
@@ -219,6 +221,7 @@
     $("creatorAccountSettings").hidden = true;
   }
   $("passwordChangeSettings").hidden = currentUser.role === "creator";
+  $("messengerSettingsTab").hidden = !["admin", "manager"].includes(currentUser.role);
   const esc = (s) =>
     String(s ?? "").replace(
       /[&<>"']/g,
@@ -1059,6 +1062,7 @@
     "collectionsPanel",
     "tariffPanel",
     "managerSettings",
+    "messengerSettings",
     "organizationSettings",
     "managersPanel",
     "clientsPanel",
@@ -1066,6 +1070,7 @@
     "creatorOrdersPanel",
     "creatorOrderDetailPanel",
     "tariffsPanel",
+    "creatorIntegrationsPanel",
     "creatorEventsPanel",
     "parserReportsPanel",
     "databaseControlPanel",
@@ -1074,6 +1079,8 @@
     "editor"
   ];
   function activateCabinetTab(id) {
+    if (id === "creatorIntegrationsPanel" && currentUser.role !== "creator") return;
+    if (id === "messengerSettings" && !["admin", "manager"].includes(currentUser.role)) return;
     if (id === "creatorEventsPanel" && currentUser.role !== "creator") return;
     if (id === "parserReportsPanel" && currentUser.role !== "creator") return;
     cabinetTabSections.forEach((sectionId) => {
@@ -1101,6 +1108,7 @@
       }
       activateCabinetTab(tab.dataset.tab);
       if (tab.dataset.tab === "managerSettings" || tab.dataset.tab === "settingsPanel") loadManagerSettings();
+      if (tab.dataset.tab === "messengerSettings") void loadMessengerSettings();
       if (tab.dataset.tab === "managerSettings" && currentUser.role === "creator") loadCreatorNotificationSettings();
       if (
         (tab.dataset.tab === "organizationSettings" ||
@@ -1118,6 +1126,8 @@
       if (tab.dataset.tab === "organizationsPanel" && currentUser.role === "creator") loadOrganizations();
       if (tab.dataset.tab === "creatorOrdersPanel" && currentUser.role === "creator") loadCreatorOrders(1);
       if (tab.dataset.tab === "tariffsPanel" && currentUser.role === "creator") loadTariffs();
+      if (tab.dataset.tab === "creatorIntegrationsPanel" && currentUser.role === "creator")
+        void loadCreatorIntegrations();
       if (tab.dataset.tab === "creatorEventsPanel" && currentUser.role === "creator") loadCreatorEvents(1);
       if (tab.dataset.tab === "parserReportsPanel" && currentUser.role === "creator") loadParserReports();
       if (tab.dataset.tab === "databaseControlPanel" && currentUser.role === "creator") loadDatabaseControl();
@@ -1224,6 +1234,188 @@
     vk: "managerVk",
     welcomeText: "managerWelcomeText"
   };
+  // Messenger settings are independent from the manager's public contact details.
+  let messengerBusy = false;
+  let messengerLinkExpires = 0;
+  let messengerState = null;
+  const messengerPanel = $("messengerSettings");
+  const messengerResult = $("messengerSettingsResult");
+  const messengerButtons = [
+    "messengerTelegramLink",
+    "messengerTelegramTest",
+    "messengerTelegramDisconnect",
+    "messengerTelegramRefresh"
+  ];
+  function clearMessengerLink() {
+    messengerLinkExpires = 0;
+    $("messengerTelegramOpen").removeAttribute("href");
+    $("messengerTelegramPending").hidden = true;
+  }
+  async function messengerRequest(suffix = "", method = "GET") {
+    const response = await fetch("/api/messengers/telegram" + suffix, {
+      method,
+      cache: "no-store",
+      ...(method === "POST" ? { headers: { "Content-Type": "application/json" }, body: "{}" } : {})
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Error(data.error || "Не удалось выполнить запрос");
+    return data;
+  }
+  function renderMessengerSettings() {
+    const state = messengerState;
+    const available = state?.available === true;
+    const connected = state?.connected === true;
+    $("messengerTelegramStatus").textContent = !state
+      ? "Не удалось проверить подключение"
+      : connected
+        ? available
+          ? "Подключён"
+          : "Подключён · уведомления временно недоступны"
+        : available
+          ? "Не подключён"
+          : "Пока недоступен";
+    $("messengerTelegramLink").hidden = !available || connected;
+    $("messengerTelegramTest").hidden = !available || !connected;
+    $("messengerTelegramDisconnect").hidden = !connected;
+    if (connected || !available || Date.now() >= messengerLinkExpires) clearMessengerLink();
+  }
+  async function withMessengerAction(action) {
+    if (messengerBusy) return;
+    messengerBusy = true;
+    messengerButtons.forEach((id) => ($(id).disabled = true));
+    try {
+      await action();
+    } catch (error) {
+      messengerResult.textContent = error.message || "Не удалось выполнить запрос";
+    } finally {
+      messengerBusy = false;
+      messengerButtons.forEach((id) => ($(id).disabled = false));
+    }
+  }
+  async function refreshMessengerSettings() {
+    try {
+      messengerState = await messengerRequest();
+    } catch (error) {
+      messengerState = null;
+      throw error;
+    } finally {
+      renderMessengerSettings();
+    }
+  }
+  const messengerPreferencesForm = $("messengerPreferencesForm");
+  async function preferencesRequest(input) {
+    const response = await fetch("/api/messengers/preferences", {
+      cache: "no-store",
+      ...(input ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) } : {})
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Error(data.error || "Не удалось загрузить настройки уведомлений");
+    return data;
+  }
+  function renderMessengerPreferences(data) {
+    const form = messengerPreferencesForm;
+    form.querySelectorAll('input[name="signalTypes"]').forEach((input) => {
+      input.checked = data.signalTypes.includes(input.value);
+    });
+    form.elements.scope.value = currentUser.role === "admin" ? data.scope : "own";
+    form.elements.quietEnabled.checked = data.quietEnabled;
+    form.elements.quietStart.value = data.quietStart;
+    form.elements.quietEnd.value = data.quietEnd;
+    form.elements.timeZone.value = data.timeZone;
+    $("messengerScopeField").hidden = currentUser.role !== "admin";
+    form.hidden = false;
+  }
+  async function loadMessengerPreferences() {
+    try {
+      renderMessengerPreferences(await preferencesRequest());
+    } catch (error) {
+      $("messengerSettingsResult").textContent = error.message;
+    }
+  }
+  messengerPreferencesForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = messengerPreferencesForm;
+    const result = $("messengerPreferencesResult");
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    result.textContent = "";
+    try {
+      const input = {
+        signalTypes: Array.from(form.querySelectorAll('input[name="signalTypes"]:checked'), (item) => item.value),
+        scope: currentUser.role === "admin" ? form.elements.scope.value : "own",
+        quietEnabled: form.elements.quietEnabled.checked,
+        quietStart: form.elements.quietStart.value,
+        quietEnd: form.elements.quietEnd.value,
+        timeZone: form.elements.timeZone.value.trim()
+      };
+      renderMessengerPreferences(await preferencesRequest(input));
+      result.textContent = "Настройки уведомлений сохранены.";
+    } catch (error) {
+      result.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  function loadMessengerSettings() {
+    if (!["admin", "manager"].includes(currentUser.role)) return;
+    void loadMessengerPreferences();
+    return withMessengerAction(refreshMessengerSettings);
+  }
+  $("messengerTelegramLink").addEventListener("click", () =>
+    withMessengerAction(async () => {
+      messengerResult.textContent = "";
+      clearMessengerLink();
+      const data = await messengerRequest("/link", "POST");
+      const url = new URL(data.url);
+      if (url.protocol !== "https:" || url.hostname !== "t.me" || url.username || url.password || url.port)
+        throw Error("Получена некорректная ссылка на бота");
+      $("messengerTelegramOpen").href = url.href;
+      messengerLinkExpires = Date.now() + 10 * 60 * 1000;
+      $("messengerTelegramPending").hidden = false;
+    })
+  );
+  $("messengerTelegramOpen").addEventListener("click", (event) => {
+    if (Date.now() >= messengerLinkExpires) {
+      event.preventDefault();
+      clearMessengerLink();
+      messengerResult.textContent = "Срок ссылки истёк. Нажмите «Подключить» ещё раз.";
+    }
+  });
+  $("messengerTelegramRefresh").addEventListener("click", () =>
+    withMessengerAction(async () => {
+      messengerResult.textContent = "";
+      await refreshMessengerSettings();
+      messengerResult.textContent = messengerState?.connected
+        ? "Telegram успешно подключён."
+        : "Подключение пока не подтверждено. Нажмите «Начать» в боте.";
+    })
+  );
+  $("messengerTelegramTest").addEventListener("click", () =>
+    withMessengerAction(async () => {
+      messengerResult.textContent = "";
+      const result = await messengerRequest("/test", "POST");
+      messengerResult.textContent =
+        result.status === "sent"
+          ? "Тестовое сообщение отправлено."
+          : result.status === "unknown"
+            ? "Доставка не подтверждена. Проверьте сообщения в Telegram."
+            : "Не удалось отправить тестовое сообщение. Попробуйте позже.";
+    })
+  );
+  $("messengerTelegramDisconnect").addEventListener("click", () => {
+    if (!confirm("Отключить уведомления в Telegram?")) return;
+    void withMessengerAction(async () => {
+      messengerResult.textContent = "";
+      await messengerRequest("/disconnect", "POST");
+      clearMessengerLink();
+      await refreshMessengerSettings();
+      messengerResult.textContent = "Telegram отключён.";
+    });
+  });
+  window.addEventListener("focus", () => {
+    if (!messengerPanel.hidden && messengerLinkExpires) void withMessengerAction(refreshMessengerSettings);
+  });
+
   async function loadManagerSettings() {
     try {
       const r = await fetch("/api/settings"),
@@ -3139,6 +3331,81 @@
     ["journal", "Журнал"],
     ["premium", "Премиум"]
   ];
+  let creatorIntegrationsBusy = false;
+  async function loadCreatorIntegrations(change = null) {
+    if (currentUser.role !== "creator" || creatorIntegrationsBusy) return;
+    creatorIntegrationsBusy = true;
+    const list = $("creatorIntegrationsList");
+    const result = $("creatorIntegrationsResult");
+    const refresh = $("refreshCreatorIntegrations");
+    refresh.disabled = true;
+    list.querySelectorAll("button").forEach((button) => (button.disabled = true));
+    result.textContent = "";
+    try {
+      if (change) {
+        const response = await fetch("/api/creator/messengers", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(change)
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw Error(data.error || "Не удалось изменить интеграцию");
+      }
+      const response = await fetch("/api/creator/messengers", { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw Error(data.error || "Не удалось загрузить интеграции");
+      list.replaceChildren();
+      for (const provider of ["telegram", "max"]) {
+        const item = data.providers.find((entry) => entry.provider === provider);
+        if (!item) continue;
+        const row = document.createElement("article");
+        row.className = "tariff-row";
+        const main = document.createElement("div");
+        main.className = "tariff-row-main";
+        const title = document.createElement("h4");
+        title.textContent = provider === "telegram" ? "Telegram" : "MAX";
+        const state = document.createElement("p");
+        state.className = "meta";
+        state.textContent =
+          (item.enabled ? "Включён" : "Отключён") +
+          " · " +
+          (item.configured ? "Параметры бота заданы" : "Бот не настроен");
+        const metrics = document.createElement("p");
+        metrics.className = "meta";
+        metrics.textContent =
+          "Подключено: " +
+          Number(item.connected || 0) +
+          " · Отправлено за сутки: " +
+          Number(item.sent || 0) +
+          " · Ошибки за сутки: " +
+          Number(item.errors || 0);
+        main.append(title, state, metrics);
+        const actions = document.createElement("div");
+        actions.className = "tariff-row-actions";
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "secondary";
+        button.textContent = item.enabled ? "Отключить" : "Включить";
+        button.disabled = !item.configured && !item.enabled;
+        button.addEventListener("click", () => {
+          if (item.enabled && !confirm("Отключить этот мессенджер для всех организаций?")) return;
+          void loadCreatorIntegrations({ provider, enabled: !item.enabled });
+        });
+        actions.append(button);
+        row.append(main, actions);
+        list.append(row);
+      }
+      if (change) result.textContent = "Настройки интеграции сохранены.";
+    } catch (error) {
+      list.replaceChildren();
+      result.textContent = error.message || "Не удалось выполнить запрос";
+    } finally {
+      creatorIntegrationsBusy = false;
+      refresh.disabled = false;
+    }
+  }
+  $("refreshCreatorIntegrations").addEventListener("click", () => void loadCreatorIntegrations());
+
   let tariffsCache = [];
   function resetTariffForm(clearResult = true) {
     const form = $("tariffForm");
@@ -3165,6 +3432,7 @@
         return `<article class="tariff-row ${t.status === "archived" ? "tariff-row-archived" : ""}">
    <div class="tariff-row-main"><div class="tariff-row-heading"><h4>${esc(t.name)}</h4><span class="tariff-status ${t.status === "archived" ? "archived" : "active"}">${t.status === "archived" ? "Архивный" : "Активный"}</span></div>
     <div class="meta">Стоимость: ${[1, 3, 6, 12].map((period) => period + " мес. — " + Number((t.periodPrices || {})[String(period)] || 0).toLocaleString("ru-RU") + " ₽").join(" · ")} · Пользователей: до ${Number(t.userLimit).toLocaleString("ru-RU")} · ${t.analyticsLevel === "advanced" ? "Расширенная аналитика" : "Базовая аналитика"} · ${t.crmEnabled ? "CRM включена" : "Без CRM"}</div>
+    <div class="meta">Мессенджеры: ${[t.telegramEnabled && "Telegram", t.maxEnabled && "MAX"].filter(Boolean).join(", ") || "не включены"}</div>
     <div class="meta">Шаблоны: ${templateLabels.length ? templateLabels.map(esc).join(", ") : "не выбраны"}</div>
     <div class="meta">${t.publishOnSite ? "Предусмотрена публикация на сайте" : "Не публиковать на сайте"}</div>
    </div><div class="tariff-row-actions"><button type="button" class="secondary" data-tariff-edit="${esc(t.id)}">Редактировать</button>${t.status === "active" ? `<button type="button" class="danger" data-tariff-archive="${esc(t.id)}">В архив</button>` : `<button type="button" data-tariff-restore="${esc(t.id)}">Восстановить</button>`}</div>
@@ -3245,6 +3513,8 @@
       form.elements["price" + period].value = Number((tariff.periodPrices || {})[String(period)] || 0);
     form.elements.analyticsLevel.value = tariff.analyticsLevel;
     form.elements.crmEnabled.checked = tariff.crmEnabled === true;
+    form.elements.telegramEnabled.checked = tariff.telegramEnabled === true;
+    form.elements.maxEnabled.checked = tariff.maxEnabled === true;
     form.elements.publishOnSite.checked = !!tariff.publishOnSite;
     form
       .querySelectorAll('input[name="templates"]')
@@ -3288,6 +3558,8 @@
       analyticsLevel: String(data.get("analyticsLevel") || "basic"),
       publishOnSite: data.get("publishOnSite") === "on",
       crmEnabled: data.get("crmEnabled") === "on",
+      telegramEnabled: data.get("telegramEnabled") === "on",
+      maxEnabled: data.get("maxEnabled") === "on",
       availableTemplates: [...form.querySelectorAll('input[name="templates"]:checked')].map((input) => input.value)
     };
     const result = $("tariffFormResult");

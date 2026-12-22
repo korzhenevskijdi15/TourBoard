@@ -3300,3 +3300,72 @@ html body header.tb10-header nav.tb10-nav > .tb10-pnav {
     padding-left: 14px;
   }
 }
+
+/* Messenger settings use the same light cabinet tokens and outlined actions. */
+body.cabinet-expressive #messengerSettings .tb-messenger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--tb10-line);
+}
+body.cabinet-expressive #messengerSettings .tb-messenger-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+body.cabinet-expressive #messengerSettings .tb-messenger-info > svg {
+  box-sizing: content-box;
+  width: 22px;
+  height: 22px;
+  padding: 10px;
+  border-radius: 50%;
+  color: var(--tb10-primary);
+  background: var(--tb10-tonal);
+  flex-shrink: 0;
+}
+body.cabinet-expressive #messengerSettings .tb-messenger-info .settings-hint {
+  margin: 4px 0 0;
+}
+body.cabinet-expressive #messengerSettings .tb-messenger-actions {
+  margin: 0;
+}
+body.cabinet-expressive #messengerSettings .tb-messenger-actions button {
+  padding: 0 16px;
+}
+body.cabinet-expressive #messengerTelegramPending {
+  padding: 16px;
+  border: 1px solid var(--tb10-line);
+  border-radius: 16px;
+  background: var(--tb10-surface);
+  margin-bottom: 12px;
+}
+body.cabinet-expressive #messengerTelegramPending .actions {
+  margin-top: 12px;
+}
+body.cabinet-expressive #messengerTelegramOpen {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  text-decoration: none;
+  border: 1px solid var(--tb10-border);
+  border-radius: 999px;
+  color: var(--tb10-primary);
+  background: #fff;
+}
+body.cabinet-expressive #messengerSettings [hidden],
+body.cabinet-expressive #messengerSettings[hidden] {
+  display: none !important;
+}
+@media (max-width: 600px) {
+  body.cabinet-expressive #messengerSettings .tb-messenger-actions {
+    width: 100%;
+  }
+  body.cabinet-expressive #messengerSettings .tb-messenger-actions button {
+    flex: 1 1 auto;
+  }
+}
