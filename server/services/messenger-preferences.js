@@ -1,8 +1,14 @@
 "use strict";
 
-const SIGNAL_TYPES = Object.freeze(["crm_share_first_opened", "crm_booking_request", "crm_contact_clicked"]);
+const DEFAULT_SIGNAL_TYPES = ["crm_share_first_opened", "crm_booking_request", "crm_contact_clicked"];
+const SIGNAL_TYPES = Object.freeze([
+  ...DEFAULT_SIGNAL_TYPES,
+  "crm_share_reopened",
+  "crm_share_high_interest",
+  "crm_share_not_opened"
+]);
 const defaults = {
-  signalTypes: SIGNAL_TYPES,
+  signalTypes: DEFAULT_SIGNAL_TYPES,
   scope: "own",
   quietEnabled: false,
   quietStart: "22:00",
@@ -58,7 +64,7 @@ async function getPreferences(pool, { userId, organizationId, role }) {
     [userId, organizationId]
   );
   const row = result.rows[0];
-  if (!row) return { ...defaults, signalTypes: [...SIGNAL_TYPES] };
+  if (!row) return { ...defaults, signalTypes: [...DEFAULT_SIGNAL_TYPES] };
   return {
     signalTypes: row.signal_types,
     scope: role === "admin" ? row.scope : "own",
