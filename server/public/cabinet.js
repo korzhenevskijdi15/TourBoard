@@ -1126,7 +1126,8 @@
       if (tab.dataset.tab === "organizationsPanel" && currentUser.role === "creator") loadOrganizations();
       if (tab.dataset.tab === "creatorOrdersPanel" && currentUser.role === "creator") loadCreatorOrders(1);
       if (tab.dataset.tab === "tariffsPanel" && currentUser.role === "creator") loadTariffs();
-      if (tab.dataset.tab === "creatorIntegrationsPanel" && currentUser.role === "creator") void loadCreatorIntegrations();
+      if (tab.dataset.tab === "creatorIntegrationsPanel" && currentUser.role === "creator")
+        void loadCreatorIntegrations();
       if (tab.dataset.tab === "creatorEventsPanel" && currentUser.role === "creator") loadCreatorEvents(1);
       if (tab.dataset.tab === "parserReportsPanel" && currentUser.role === "creator") loadParserReports();
       if (tab.dataset.tab === "databaseControlPanel" && currentUser.role === "creator") loadDatabaseControl();
@@ -1412,8 +1413,7 @@
     });
   });
   window.addEventListener("focus", () => {
-    if (!messengerPanel.hidden && messengerLinkExpires)
-      void withMessengerAction(refreshMessengerSettings);
+    if (!messengerPanel.hidden && messengerLinkExpires) void withMessengerAction(refreshMessengerSettings);
   });
 
   async function loadManagerSettings() {
@@ -3373,9 +3373,12 @@
         const metrics = document.createElement("p");
         metrics.className = "meta";
         metrics.textContent =
-          "Подключено: " + Number(item.connected || 0) +
-          " · Отправлено за сутки: " + Number(item.sent || 0) +
-          " · Ошибки за сутки: " + Number(item.errors || 0);
+          "Подключено: " +
+          Number(item.connected || 0) +
+          " · Отправлено за сутки: " +
+          Number(item.sent || 0) +
+          " · Ошибки за сутки: " +
+          Number(item.errors || 0);
         main.append(title, state, metrics);
         const actions = document.createElement("div");
         actions.className = "tariff-row-actions";
