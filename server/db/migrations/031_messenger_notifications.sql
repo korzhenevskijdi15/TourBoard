@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS messenger_connections (
   chat_id TEXT NOT NULL,
   generation TEXT NOT NULL,
   enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  last_test_at TIMESTAMPTZ,
   connected_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (user_id, provider),
   UNIQUE (provider, chat_id),
