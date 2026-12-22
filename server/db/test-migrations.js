@@ -1975,10 +1975,11 @@ async function main() {
     const messengerDeal = "ci-messenger-unassigned-" + process.pid;
     const messengerEvent = "ci-messenger-booking-" + process.pid;
     const assignedEvent = messengerEvent + "-assigned";
-    await bootstrap.query(
-      "INSERT INTO crm_deals(id,organization_id,client_id,stage) VALUES($1,$2,$3,'new_lead')",
-      [messengerDeal, crmOrg, crmClient]
-    );
+    await bootstrap.query("INSERT INTO crm_deals(id,organization_id,client_id,stage) VALUES($1,$2,$3,'new_lead')", [
+      messengerDeal,
+      crmOrg,
+      crmClient
+    ]);
     await bootstrap.query("UPDATE messenger_platform_settings SET enabled=TRUE,updated_at=NOW() WHERE provider='max'");
     await bootstrap.query(
       "INSERT INTO messenger_connections(user_id,organization_id,provider,chat_id,generation) VALUES($1,$2,'max','101','admin-test'),($3,$2,'max','102','manager-test')",
@@ -2010,10 +2011,9 @@ async function main() {
     );
     assert.equal(messengerDuplicates.rows[0].count, 2, "Messenger routing must not duplicate deliveries");
     await bootstrap.query("DELETE FROM messenger_connections WHERE organization_id=$1", [crmOrg]);
-    await bootstrap.query(
-      "DELETE FROM organization_notifications WHERE id=ANY($1::text[])",
-      [[messengerEvent, assignedEvent]]
-    );
+    await bootstrap.query("DELETE FROM organization_notifications WHERE id=ANY($1::text[])", [
+      [messengerEvent, assignedEvent]
+    ]);
     await bootstrap.query("DELETE FROM crm_deals WHERE id=$1", [messengerDeal]);
     await bootstrap.query("UPDATE messenger_platform_settings SET enabled=FALSE WHERE provider='max'");
 
