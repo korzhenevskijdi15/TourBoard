@@ -24,8 +24,7 @@ function createMaxTransport({ token, fetchImpl = globalThis.fetch } = {}) {
       return { status: "unknown", reason: "transport_error" };
     }
     const mid = result?.message?.body?.mid;
-    if (response.ok && typeof mid === "string" && mid)
-      return { status: "sent", messageId: mid };
+    if (response.ok && typeof mid === "string" && mid) return { status: "sent", messageId: mid };
     if (response.status === 429) {
       const seconds = Number(response.headers?.get("retry-after"));
       return {
@@ -34,8 +33,7 @@ function createMaxTransport({ token, fetchImpl = globalThis.fetch } = {}) {
         reason: "rate_limit"
       };
     }
-    if ([400, 401, 403, 404].includes(response.status))
-      return { status: "failed", reason: "max_" + response.status };
+    if ([400, 401, 403, 404].includes(response.status)) return { status: "failed", reason: "max_" + response.status };
     return { status: "unknown", reason: "max_unconfirmed" };
   }
 
