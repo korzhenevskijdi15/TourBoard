@@ -4,9 +4,8 @@ try {
   });
 } catch (e) {}
 
-const afterLogin = location.pathname === "/crm" && /^#client\/.+/.test(location.hash)
-  ? "/crm" + location.hash
-  : "/cabinet";
+const afterLogin =
+  location.pathname === "/crm" && /^#client\/.+/.test(location.hash) ? "/crm" + location.hash : "/cabinet";
 
 (async () => {
   const status = await fetch("/api/auth/status").then((r) => r.json());
