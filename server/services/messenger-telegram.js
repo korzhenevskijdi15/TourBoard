@@ -5,7 +5,7 @@ function createTelegramTransport({ token, fetchImpl = globalThis.fetch } = {}) {
   const credential = String(token || "").trim();
   if (!/^\d+:[A-Za-z0-9_-]+$/.test(credential)) throw new Error("Invalid Telegram bot token");
 
-  async function send({ chatId, text }) {
+  async function send({ chatId, text, buttons = [] }) {
     if (!/^[1-9]\d{0,19}$/.test(String(chatId))) throw new Error("Invalid private chat ID");
     if (typeof text !== "string" || !text.trim() || text.length > 4096) throw new Error("Invalid message");
     let response, result;
@@ -16,7 +16,8 @@ function createTelegramTransport({ token, fetchImpl = globalThis.fetch } = {}) {
         body: JSON.stringify({
           chat_id: String(chatId),
           text,
-          link_preview_options: { is_disabled: true }
+          link_preview_options: { is_disabled: true },
+          ...(buttons.length ? { reply_markup: { inline_keyboard: buttons.map((button) => [button]) } } : {})
         }),
         signal: AbortSignal.timeout(10000),
         redirect: "error"
