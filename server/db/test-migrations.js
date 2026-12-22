@@ -53,7 +53,8 @@ async function main() {
       "028_crm_documents.sql",
       "029_crm_invoices.sql",
       "030_tour_operator_registry.sql",
-      "031_messenger_notifications.sql"
+      "031_messenger_notifications.sql",
+      "032_messenger_preferences.sql"
     ],
     "The expected ordered subscription migrations must be present"
   );
