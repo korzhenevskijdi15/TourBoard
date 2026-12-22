@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="/style.css?v=0.14.3" />
     <link rel="stylesheet" href="/expressive-cabinet.css?v=1.0.6" />
     <link rel="stylesheet" href="/vps-monitor.css?v=1.0.1" />
-    <link rel="stylesheet" href="/tb10.css?v=1.9.2" />
+    <link rel="stylesheet" href="/tb10.css?v=1.9.3" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -216,6 +216,7 @@
           </div>
           <button type="button" class="cabinet-tab" data-tab="managerSettings" id="managerSettingsTab">
             <span>Персональные настройки</span></button
+          ><button type="button" class="cabinet-tab" data-tab="messengerSettings" id="messengerSettingsTab" hidden>Уведомления</button
           ><button type="button" class="cabinet-tab" data-tab="organizationSettings" id="organizationTab">
             <span>Настройки организации</span></button
           ><button type="button" class="cabinet-tab" data-tab="managersPanel" id="managersTab" hidden>Менеджеры</button
@@ -244,6 +245,7 @@
       <h1 class="tb10-settings-title">Настройки</h1>
       <nav class="tb10-settings-nav" aria-label="Разделы настроек">
         <button type="button" class="quiet" data-tb10-proxy="managerSettingsTab">Профиль</button
+        ><button type="button" class="quiet" data-tb10-proxy="messengerSettingsTab" hidden>Уведомления</button
         ><button type="button" class="quiet" data-tb10-proxy="organizationTab">Организация</button
         ><button type="button" class="quiet" data-tb10-proxy="managersTab">Менеджеры</button
         ><button type="button" class="quiet" data-tb10-proxy="adminSettingsTab">Настройки CRM</button
@@ -397,49 +399,6 @@
             <div class="actions"><button type="submit" id="saveSettings">Сохранить настройки</button></div>
             <div id="settingsResult" class="result" aria-live="polite"></div>
           </form>
-          <section class="account-password-settings" id="messengerSettings" hidden aria-labelledby="messengerSettingsTitle">
-            <div class="toolbar">
-              <div>
-                <h4 id="messengerSettingsTitle">Уведомления в мессенджерах</h4>
-                <p class="settings-hint">Получайте сигналы об активности клиентов по вашим сделкам.</p>
-              </div>
-            </div>
-            <div class="tb-messenger-row">
-              <div class="tb-messenger-info">
-                <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M22 3 2 11l7 3 3 7 10-18ZM9 14 22 3" />
-                </svg>
-                <div>
-                  <strong>Telegram</strong>
-                  <p class="settings-hint" id="messengerTelegramStatus" role="status">Проверяем подключение…</p>
-                </div>
-              </div>
-              <div class="actions tb-messenger-actions">
-                <button type="button" class="secondary" id="messengerTelegramLink" hidden>Подключить</button>
-                <button type="button" class="secondary" id="messengerTelegramTest" hidden>Тестовое сообщение</button>
-                <button type="button" class="secondary" id="messengerTelegramDisconnect" hidden>Отключить</button>
-              </div>
-            </div>
-            <div id="messengerTelegramPending" hidden>
-              <p class="settings-hint">Откройте бота, нажмите «Начать», затем вернитесь сюда. Ссылка действует 10 минут.</p>
-              <div class="actions">
-                <a class="secondary" id="messengerTelegramOpen" target="_blank" rel="noopener noreferrer">Открыть Telegram</a>
-                <button type="button" class="secondary" id="messengerTelegramRefresh">Проверить подключение</button>
-              </div>
-            </div>
-            <div class="tb-messenger-row">
-              <div class="tb-messenger-info">
-                <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M20 11.5a8 8 0 0 1-8 8c-1.3 0-2.5-.3-3.6-.8L4 20l1.3-4.4A8 8 0 1 1 20 11.5Z" />
-                </svg>
-                <div>
-                  <strong>MAX</strong>
-                  <p class="settings-hint">Подключение появится позже</p>
-                </div>
-              </div>
-            </div>
-            <div class="result" id="messengerSettingsResult" aria-live="polite"></div>
-          </section>
           <div class="account-password-settings" id="passwordChangeSettings" hidden>
             <div class="toolbar">
               <div>
@@ -560,6 +519,49 @@
             </form>
           </div>
         </details>
+      </section>
+      <section class="panel manager-settings" id="messengerSettings" hidden aria-labelledby="messengerSettingsTitle">
+        <div class="toolbar">
+          <div>
+            <h3 id="messengerSettingsTitle">Уведомления в мессенджерах</h3>
+            <p class="settings-hint">Получайте сигналы об активности клиентов по вашим сделкам.</p>
+          </div>
+        </div>
+        <div class="tb-messenger-row">
+          <div class="tb-messenger-info">
+            <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M22 3 2 11l7 3 3 7 10-18ZM9 14 22 3" />
+            </svg>
+            <div>
+              <strong>Telegram</strong>
+              <p class="settings-hint" id="messengerTelegramStatus" role="status">Проверяем подключение…</p>
+            </div>
+          </div>
+          <div class="actions tb-messenger-actions">
+            <button type="button" class="secondary" id="messengerTelegramLink" hidden>Подключить</button>
+            <button type="button" class="secondary" id="messengerTelegramTest" hidden>Тестовое сообщение</button>
+            <button type="button" class="secondary" id="messengerTelegramDisconnect" hidden>Отключить</button>
+          </div>
+        </div>
+        <div id="messengerTelegramPending" hidden>
+          <p class="settings-hint">Откройте бота, нажмите «Начать», затем вернитесь сюда. Ссылка действует 10 минут.</p>
+          <div class="actions">
+            <a class="secondary" id="messengerTelegramOpen" target="_blank" rel="noopener noreferrer">Открыть Telegram</a>
+            <button type="button" class="secondary" id="messengerTelegramRefresh">Проверить подключение</button>
+          </div>
+        </div>
+        <div class="tb-messenger-row">
+          <div class="tb-messenger-info">
+            <svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 11.5a8 8 0 0 1-8 8c-1.3 0-2.5-.3-3.6-.8L4 20l1.3-4.4A8 8 0 1 1 20 11.5Z" />
+            </svg>
+            <div>
+              <strong>MAX</strong>
+              <p class="settings-hint">Подключение появится позже</p>
+            </div>
+          </div>
+        </div>
+        <div class="result" id="messengerSettingsResult" aria-live="polite"></div>
       </section>
       <section class="panel manager-settings" id="organizationSettings" hidden>
         <details class="admin-personal-settings settings-collapsible" id="organizationDetails">
@@ -1325,7 +1327,7 @@
       </section>
       <p class="note">TourBoard · защищённый кабинет с ролями.</p>
     </main>
-    <script src="/cabinet.js?v=0.19.5"></script>
+    <script src="/cabinet.js?v=0.19.6"></script>
     <script src="/tb10-shell.js?v=1.3.1"></script>
   </body>
 </html>
