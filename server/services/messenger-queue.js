@@ -58,6 +58,22 @@ function buildMessengerButtons(publicUrl, recipient) {
   return buttons;
 }
 
+function buildMessengerText(publicUrl, eventType, recipient) {
+  const clean = (value) => String(value || "").replace(/[\s\x00-\x1f\x7f]+/g, " ").trim().slice(0, 300);
+  const client = clean(recipient.client_name) || "Не указан";
+  const collection = clean(recipient.collection_title) || "Не указана";
+  return (
+    "TourBoard · " +
+    SIGNALS[eventType] +
+    "\n" +
+    new URL("/crm#deals", publicUrl).href +
+    "\n\nКлиент: " +
+    client +
+    "\nПодборка: " +
+    collection
+  );
+}
+
 async function runMessengerQueue({ pool, read, transports, publicUrl }) {
   // A crashed sender may have reached the provider. Do not retry blindly.
   await pool.query(
@@ -85,7 +101,10 @@ async function runMessengerQueue({ pool, read, transports, publicUrl }) {
     try {
       const current = await pool.query(
         `SELECT c.chat_id,u.role,d.manager_id,n.payload->>'managerId' AS event_manager_id,
-          client.id AS client_id,collection.id AS collection_id FROM messenger_connections c
+          client.id AS client_id,collection.id AS collection_id,
+          client.payload->>'name' AS client_name,
+          COALESCE(NULLIF(collection.payload->>'title',''),collection.payload->>'name') AS collection_title
+         FROM messenger_connections c
          JOIN users u ON u.id=c.user_id AND u.organization_id=c.organization_id
          JOIN crm_deals d ON d.id=$5 AND d.organization_id=c.organization_id
          JOIN organization_notifications n ON n.id=$6 AND n.organization_id=c.organization_id AND n.payload->>'dealId'=d.id
@@ -130,10 +149,9 @@ async function runMessengerQueue({ pool, read, transports, publicUrl }) {
             );
             continue;
           }
-          const url = new URL("/crm#deals", publicUrl);
           outcome = await transports[job.provider].send({
             chatId: recipient.chat_id,
-            text: "TourBoard · " + SIGNALS[job.event_type] + "\n" + url.href,
+            text: buildMessengerText(publicUrl, job.event_type, recipient),
             buttons: buildMessengerButtons(publicUrl, recipient)
           });
         }
@@ -154,4 +172,4 @@ async function runMessengerQueue({ pool, read, transports, publicUrl }) {
   }
 }
 
-module.exports = { SIGNALS, collectSignals, runMessengerQueue, buildMessengerButtons };
+module.exports = { SIGNALS, collectSignals, runMessengerQueue, buildMessengerButtons, buildMessengerText };
