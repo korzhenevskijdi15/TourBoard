@@ -38,7 +38,17 @@ function createMessengerRoutes(context) {
     const { body, pgStore, read, requireUser, send } = context;
     const path = u.pathname;
     const webhook = path === "/api/messengers/telegram/webhook";
-    if (!webhook && !["/api/messengers/telegram", "/api/messengers/telegram/link", "/api/messengers/telegram/disconnect", "/api/messengers/telegram/test", "/api/messengers/preferences", "/api/creator/messengers"].includes(path)) {
+    if (
+      !webhook &&
+      ![
+        "/api/messengers/telegram",
+        "/api/messengers/telegram/link",
+        "/api/messengers/telegram/disconnect",
+        "/api/messengers/telegram/test",
+        "/api/messengers/preferences",
+        "/api/creator/messengers"
+      ].includes(path)
+    ) {
       return NOT_HANDLED;
     }
     const config = telegramConfig();
@@ -49,7 +59,11 @@ function createMessengerRoutes(context) {
       }
       const start = telegramStart(await body(req));
       if (!start) return send(res, 200, { ok: true });
-      const linked = await consumeLinkToken(pgStore.pool, { ...start, provider: "telegram", authorize: (userId, organizationId) => messengerAllowed(pgStore.pool, read, userId, organizationId, "telegram") });
+      const linked = await consumeLinkToken(pgStore.pool, {
+        ...start,
+        provider: "telegram",
+        authorize: (userId, organizationId) => messengerAllowed(pgStore.pool, read, userId, organizationId, "telegram")
+      });
       if (linked) {
         await createTelegramTransport(config).send({
           chatId: start.chatId,
@@ -70,9 +84,12 @@ function createMessengerRoutes(context) {
             (SELECT COUNT(*)::int FROM messenger_outbox o WHERE o.provider=p.provider AND o.status IN ('failed','unknown') AND o.created_at>=NOW()-INTERVAL '24 hours') AS errors
            FROM messenger_platform_settings p ORDER BY p.provider`
         );
-        return send(res, 200, { providers: result.rows.map((row) => ({
-          ...row, configured: row.provider === "telegram" && !!config
-        })) });
+        return send(res, 200, {
+          providers: result.rows.map((row) => ({
+            ...row,
+            configured: row.provider === "telegram" && !!config
+          }))
+        });
       }
       if (req.method === "POST") {
         const input = await body(req);
@@ -83,10 +100,16 @@ function createMessengerRoutes(context) {
         const client = await pgStore.pool.connect();
         try {
           await client.query("BEGIN");
-          await client.query("UPDATE messenger_platform_settings SET enabled=$2,updated_at=NOW() WHERE provider=$1 AND enabled<>$2", [input.provider, input.enabled]);
+          await client.query(
+            "UPDATE messenger_platform_settings SET enabled=$2,updated_at=NOW() WHERE provider=$1 AND enabled<>$2",
+            [input.provider, input.enabled]
+          );
           if (!input.enabled) {
             await client.query("DELETE FROM messenger_link_tokens WHERE provider=$1", [input.provider]);
-            await client.query("UPDATE messenger_outbox SET status='cancelled',last_error='platform_disabled' WHERE provider=$1 AND status='pending'", [input.provider]);
+            await client.query(
+              "UPDATE messenger_outbox SET status='cancelled',last_error='platform_disabled' WHERE provider=$1 AND status='pending'",
+              [input.provider]
+            );
           }
           await client.query("COMMIT");
         } catch (error) {
