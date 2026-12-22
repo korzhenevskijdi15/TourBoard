@@ -5,6 +5,16 @@
 
 const { NOT_HANDLED } = require("./not-handled");
 const { clientIp, createRateLimiter } = require("../services/rate-limit");
+const { orgIdFor } = require("../services/organizations");
+
+const viewsByIpAndCollection = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 30 });
+function isInternalViewer(user, collection, db, collectionOrganizationId) {
+  if (!user) return false;
+  if (user.role === "creator") return true;
+  if (!["admin", "manager"].includes(user.role)) return false;
+  const organizationId = orgIdFor(user.role === "admin" ? user : db.users?.[user.adminId] || user);
+  return organizationId === collectionOrganizationId(db, collection);
+}
 
 // События статистики приходят без входа. Каждое событие сохраняет базу целиком, поэтому с одного IP
 // по одной ссылке учитывается не больше 30 событий за 10 минут: остальные пропускаются молча,
@@ -116,11 +126,21 @@ function createAnalyticsRoutes(context) {
       const shares = Object.values(db.analyticsShares || {}).filter((x) => x.collectionId === collectionId),
         shareIds = new Set(shares.map((x) => x.id));
       const events = (db.analyticsEvents || []).filter(
-        (x) => x.collectionId === collectionId && shareIds.has(x.shareId)
+        (x) => x.collectionId === collectionId &&
+          (shareIds.has(x.shareId) || (x.type === "page_view" && !x.shareId && x.source === "direct"))
       );
       const count = (type) => events.filter((x) => x.type === type).length;
-      const viewedShares = new Set(events.filter((x) => x.type === "page_view").map((x) => x.shareId));
-      const sourceNames = { telegram: "Telegram", whatsapp: "WhatsApp", max: "MAX", vk: "VK", email: "Email" };
+      const viewedShares = new Set(
+        events.filter((x) => x.type === "page_view" && shareIds.has(x.shareId)).map((x) => x.shareId)
+      );
+      const sourceNames = {
+        telegram: "Telegram",
+        whatsapp: "WhatsApp",
+        max: "MAX",
+        vk: "VK",
+        email: "Email",
+        direct: "Прямая ссылка"
+      };
       const sources = Object.entries(sourceNames)
         .map(([key, label]) => ({
           source: key,
@@ -202,12 +222,29 @@ function createAnalyticsRoutes(context) {
           token = String(input.token || ""),
           share = findAnalyticsShare(db, token),
           collectionId = String(input.collectionId || "");
-        if (!share || share.collectionId !== collectionId || !db.collections?.[collectionId])
-          return send(res, 404, { error: "Отслеживаемая ссылка не найдена" });
-        if (!analyticsEventCounted(req, share)) return send(res, 200, { ok: true });
-        recordAnalyticsEvent(db, share, "page_view", { viewerUserId: currentUser(req)?.id || null });
+        const collection = db.collections?.[collectionId];
+        if (!collection || (token && (!share || share.collectionId !== collectionId)))
+          return send(res, 404, { error: "Подборка или отслеживаемая ссылка не найдена" });
+        const viewer = currentUser(req);
+        if (isInternalViewer(viewer, collection, db, collectionOrganizationId))
+          return send(res, 200, { ok: true, counted: false });
+        if (/bot|crawler|spider|preview|facebookexternalhit|slackbot/i.test(req.headers["user-agent"] || ""))
+          return send(res, 200, { ok: true, counted: false });
+        if (!viewsByIpAndCollection.take(clientIp(req) + "|" + collectionId))
+          return send(res, 200, { ok: true, counted: false });
+        // Прямой просмотр не создаёт фиктивную отправку и не привязывается к сделке CRM.
+        const target = share || {
+          id: null,
+          collectionId,
+          clientId: collection.clientId || null,
+          managerId: collection.managerId || null,
+          organizationId: collectionOrganizationId(db, collection),
+          source: "direct"
+        };
+        recordAnalyticsEvent(db, target, "page_view", { viewerUserId: viewer?.id || null });
         write(db);
-        return send(res, 200, { ok: true });
+        if (!(await waitForDatabaseWrite(res))) return;
+        return send(res, 200, { ok: true, counted: true });
       } catch (e) {
         return send(res, 400, { error: "Не удалось записать событие" });
       }
