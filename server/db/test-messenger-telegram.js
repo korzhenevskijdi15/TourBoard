@@ -2,6 +2,7 @@
 
 const assert = require("node:assert/strict");
 const { createTelegramTransport } = require("../services/messenger-telegram");
+const { buildMessengerButtons } = require("../services/messenger-queue");
 
 async function main() {
   const token = "123456:test_token";
@@ -26,6 +27,14 @@ async function main() {
     link_preview_options: { is_disabled: true }
   });
   assert.equal(request.options.redirect, "error");
+  const buttons = buildMessengerButtons("https://example.test", { client_id: "client/1", collection_id: "tour/1" });
+  assert.deepEqual(buttons, [
+    { text: "Открыть подборку", url: "https://example.test/c/tour%2F1" },
+    { text: "Открыть карточку клиента", url: "https://example.test/crm#client/client%2F1" }
+  ]);
+  assert.deepEqual(buildMessengerButtons("https://example.test", {}), []);
+  await make(200, { ok: true, result: { message_id: 8 } }).send({ ...input, buttons });
+  assert.deepEqual(JSON.parse(request.options.body).reply_markup, { inline_keyboard: buttons.map((b) => [b]) });
   assert.deepEqual(await make(429, { error_code: 429, parameters: { retry_after: 12 } }).send(input), {
     status: "retry",
     retryAfter: 12,
