@@ -219,6 +219,7 @@
     $("creatorAccountSettings").hidden = true;
   }
   $("passwordChangeSettings").hidden = currentUser.role === "creator";
+  $("messengerSettingsTab").hidden = !["admin", "manager"].includes(currentUser.role);
   const esc = (s) =>
     String(s ?? "").replace(
       /[&<>"']/g,
@@ -1059,6 +1060,7 @@
     "collectionsPanel",
     "tariffPanel",
     "managerSettings",
+    "messengerSettings",
     "organizationSettings",
     "managersPanel",
     "clientsPanel",
@@ -1074,6 +1076,7 @@
     "editor"
   ];
   function activateCabinetTab(id) {
+    if (id === "messengerSettings" && !["admin", "manager"].includes(currentUser.role)) return;
     if (id === "creatorEventsPanel" && currentUser.role !== "creator") return;
     if (id === "parserReportsPanel" && currentUser.role !== "creator") return;
     cabinetTabSections.forEach((sectionId) => {
@@ -1101,6 +1104,7 @@
       }
       activateCabinetTab(tab.dataset.tab);
       if (tab.dataset.tab === "managerSettings" || tab.dataset.tab === "settingsPanel") loadManagerSettings();
+      if (tab.dataset.tab === "messengerSettings") void loadMessengerSettings();
       if (tab.dataset.tab === "managerSettings" && currentUser.role === "creator") loadCreatorNotificationSettings();
       if (
         (tab.dataset.tab === "organizationSettings" ||
@@ -1294,7 +1298,6 @@
   }
   function loadMessengerSettings() {
     if (!["admin", "manager"].includes(currentUser.role)) return;
-    messengerPanel.hidden = false;
     return withMessengerAction(refreshMessengerSettings);
   }
   $("messengerTelegramLink").addEventListener("click", () =>
@@ -1349,12 +1352,11 @@
     });
   });
   window.addEventListener("focus", () => {
-    if (!messengerPanel.hidden && !$("managerSettings").hidden && messengerLinkExpires)
+    if (!messengerPanel.hidden && messengerLinkExpires)
       void withMessengerAction(refreshMessengerSettings);
   });
 
   async function loadManagerSettings() {
-    void loadMessengerSettings();
     try {
       const r = await fetch("/api/settings"),
         s = await r.json();
