@@ -127,6 +127,35 @@ async function runScenario(server) {
   assert.equal(listed.views, 0);
   assert.equal(listed.bookingClicks, null);
 
+  // Просмотры по прямой и отслеживаемой ссылкам, включая исключение сотрудников.
+  const guest = session(baseUrl);
+  const view = { collectionId: id };
+  assert.equal((await expectStatus(admin, "POST", "/api/analytics/view", 200, view)).json.counted, false);
+  assert.equal((await expectStatus(manager, "POST", "/api/analytics/view", 200, view)).json.counted, false);
+  assert.equal((await expectStatus(guest, "POST", "/api/analytics/view", 200, view)).json.counted, true);
+  await expectStatus(guest, "POST", "/api/analytics/view", 404, { ...view, token: "invalid" });
+  await expectStatus(guest, "POST", "/api/analytics/view", 404, { collectionId: "missing" });
+  const directStats = (await expectStatus(admin, "GET", "/api/analytics/collection/" + id, 200)).json;
+  assert.equal(directStats.summary.views, 1);
+  assert.equal(directStats.summary.uniqueShareViews, 0);
+  const directList = (await expectStatus(admin, "GET", "/api/collections", 200)).json.find((x) => x.id === id);
+  assert.equal(directList.views, 1);
+  assert.equal(directList.sent, false, "direct views do not create tracked shares");
+  const share = (await expectStatus(admin, "POST", "/api/collections/" + id + "/shares", 201, {
+    source: "telegram"
+  })).json;
+  const trackedView = { ...view, token: share.trackingUrl.split("/").pop() };
+  assert.equal((await expectStatus(admin, "POST", "/api/analytics/view", 200, trackedView)).json.counted, false);
+  assert.equal((await expectStatus(guest, "POST", "/api/analytics/view", 200, trackedView)).json.counted, true);
+  assert.equal(
+    (await expectStatus(guest, "POST", "/api/analytics/view", 200, view, { "User-Agent": "TelegramBot" })).json.counted,
+    false
+  );
+  const stats = (await expectStatus(admin, "GET", "/api/analytics/collection/" + id, 200)).json;
+  assert.equal(stats.summary.views, 2);
+  assert.equal(stats.summary.uniqueShareViews, 1);
+  assert.equal((await expectStatus(admin, "GET", "/api/collections", 200)).json.find((x) => x.id === id).views, 2);
+
   // Ошибки и права.
   await expectStatus(admin, "POST", "/api/collections/" + id + "/offers", 400, { offers: [] });
   await expectStatus(admin, "POST", "/api/collections/" + id + "/offers", 400, {
