@@ -531,7 +531,10 @@ async function runAutomations(pool, writableOrgIds = null) {
         if (open.first_recorded && Number(open.total_views) >= 2 && Date.now() - latest.getTime() < 60 * 60 * 1000) {
           const hour = latest.toISOString().slice(0, 13);
           await notifyMessengerSignal(
-            pool, orgId, "crm_share_reopened", "Подборка открыта повторно",
+            pool,
+            orgId,
+            "crm_share_reopened",
+            "Подборка открыта повторно",
             { dealId: open.deal_id, managerId: open.manager_id, shareId: open.share_id },
             "messenger-reopen:" + orgId + ":" + open.share_id + ":" + hour
           );
@@ -539,7 +542,10 @@ async function runAutomations(pool, writableOrgIds = null) {
         if (Number(open.views_24h) >= 3) {
           if (Date.now() - latest.getTime() < 60 * 60 * 1000) {
             await notifyMessengerSignal(
-              pool, orgId, "crm_share_high_interest", "Повышенная активность по подборке",
+              pool,
+              orgId,
+              "crm_share_high_interest",
+              "Повышенная активность по подборке",
               { dealId: open.deal_id, managerId: open.manager_id, shareId: open.share_id },
               "messenger-interest:" + orgId + ":" + open.share_id + ":" + latest.toISOString().slice(0, 10)
             );
@@ -623,7 +629,10 @@ async function runAutomations(pool, writableOrgIds = null) {
         );
         if (row.sent_at && Date.now() - new Date(row.sent_at).getTime() < 49 * 60 * 60 * 1000) {
           await notifyMessengerSignal(
-            pool, orgId, "crm_share_not_opened", "Подборка не открыта 48 часов",
+            pool,
+            orgId,
+            "crm_share_not_opened",
+            "Подборка не открыта 48 часов",
             { dealId: row.deal_id, managerId: row.manager_id, shareId: row.share_id },
             "messenger-no-open:" + orgId + ":" + row.share_id
           );
