@@ -59,7 +59,11 @@ function buildMessengerButtons(publicUrl, recipient) {
 }
 
 function buildMessengerText(publicUrl, eventType, recipient) {
-  const clean = (value) => String(value || "").replace(/[\s\x00-\x1f\x7f]+/g, " ").trim().slice(0, 300);
+  const clean = (value) =>
+    String(value || "")
+      .replace(/[\s\x00-\x1f\x7f]+/g, " ")
+      .trim()
+      .slice(0, 300);
   const client = clean(recipient.client_name) || "Не указан";
   const collection = clean(recipient.collection_title) || "Не указана";
   return (
