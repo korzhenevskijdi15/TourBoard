@@ -3336,17 +3336,20 @@ body.cabinet-expressive #messengerSettings .tb-messenger-actions {
 body.cabinet-expressive #messengerSettings .tb-messenger-actions button {
   padding: 0 16px;
 }
-body.cabinet-expressive #messengerTelegramPending {
+body.cabinet-expressive #messengerTelegramPending,
+body.cabinet-expressive #messengerMaxPending {
   padding: 16px;
   border: 1px solid var(--tb10-line);
   border-radius: 16px;
   background: var(--tb10-surface);
   margin-bottom: 12px;
 }
-body.cabinet-expressive #messengerTelegramPending .actions {
+body.cabinet-expressive #messengerTelegramPending .actions,
+body.cabinet-expressive #messengerMaxPending .actions {
   margin-top: 12px;
 }
-body.cabinet-expressive #messengerTelegramOpen {
+body.cabinet-expressive #messengerTelegramOpen,
+body.cabinet-expressive #messengerMaxOpen {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
