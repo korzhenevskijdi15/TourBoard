@@ -35,6 +35,31 @@ async function enqueueSignal(pool, { id, organizationId, type, dealId }) {
   return result.rowCount;
 }
 
+// Read durable in-app signals instead of coupling the CRM worker to delivery.
+async function collectSignals(pool, providers) {
+  if (!providers.length) return 0;
+  const result = await pool.query(
+    `INSERT INTO messenger_outbox(user_id,provider,generation,organization_id,event_key,event_type,deal_id)
+     SELECT c.user_id,c.provider,c.generation,c.organization_id,n.id,n.notification_type,d.id
+     FROM organization_notifications n
+     JOIN crm_deals d ON d.id=n.payload->>'dealId' AND d.organization_id=n.organization_id
+     JOIN messenger_connections c ON c.organization_id=n.organization_id AND c.user_id=d.manager_id
+     JOIN users u ON u.id=c.user_id AND u.organization_id=c.organization_id
+     WHERE n.notification_type=ANY($1::text[]) AND c.provider=ANY($2::text[])
+       AND n.created_at>=NOW()-INTERVAL '24 hours' AND n.created_at>=c.connected_at
+       AND n.payload->>'managerId'=c.user_id AND c.enabled
+       AND u.role IN ('admin','manager') AND COALESCE(u.payload->>'disabled','false')<>'true'
+       AND NOT EXISTS (
+         SELECT 1 FROM messenger_outbox o WHERE o.user_id=c.user_id AND o.provider=c.provider
+           AND o.generation=c.generation AND o.event_key=n.id
+       )
+     ORDER BY n.created_at,n.id LIMIT 500
+     ON CONFLICT(user_id,provider,generation,event_key) DO NOTHING`,
+    [Object.keys(SIGNALS), providers]
+  );
+  return result.rowCount;
+}
+
 async function runMessengerQueue({ pool, read, transports, publicUrl }) {
   // A crashed sender may have reached the provider. Do not retry blindly.
   await pool.query(
@@ -42,6 +67,11 @@ async function runMessengerQueue({ pool, read, transports, publicUrl }) {
   );
   const providers = Object.keys(transports).filter((key) => transports[key]?.send);
   if (!providers.length) return;
+  await collectSignals(pool, providers);
+  await pool.query(
+    "UPDATE messenger_outbox SET status='cancelled',last_error='expired' WHERE status='pending' AND created_at<NOW()-INTERVAL '24 hours'"
+  );
+  await pool.query("DELETE FROM messenger_link_tokens WHERE expires_at<=NOW()");
   for (let i = 0; i < 20; i++) {
     const claimed = await pool.query(
       `WITH candidate AS (
@@ -86,4 +116,4 @@ async function runMessengerQueue({ pool, read, transports, publicUrl }) {
   }
 }
 
-module.exports = { SIGNALS, allowed, enqueueSignal, runMessengerQueue };
+module.exports = { SIGNALS, allowed, enqueueSignal, collectSignals, runMessengerQueue };
