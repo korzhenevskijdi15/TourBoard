@@ -1,7 +1,10 @@
 "use strict";
 
 // Transport only. Do not log request URLs: the Telegram token is part of the URL.
-function createTelegramTransport({ token, fetchImpl = globalThis.fetch } = {}) {
+function createTelegramTransport({ token, apiBase = "https://api.telegram.org", fetchImpl = globalThis.fetch } = {}) {
+  if (!["https://api.telegram.org", "http://127.0.0.1:8081"].includes(apiBase)) {
+    throw new Error("Invalid Telegram API base");
+  }
   const credential = String(token || "").trim();
   if (!/^\d+:[A-Za-z0-9_-]+$/.test(credential)) throw new Error("Invalid Telegram bot token");
 
@@ -10,7 +13,7 @@ function createTelegramTransport({ token, fetchImpl = globalThis.fetch } = {}) {
     if (typeof text !== "string" || !text.trim() || text.length > 4096) throw new Error("Invalid message");
     let response, result;
     try {
-      response = await fetchImpl("https://api.telegram.org/bot" + credential + "/sendMessage", {
+      response = await fetchImpl(apiBase + "/bot" + credential + "/sendMessage", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
