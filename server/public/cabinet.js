@@ -861,7 +861,7 @@
     const box = $("collections");
     box.textContent = "Загружаем…";
     try {
-      const r = await fetch("/api/collections");
+      const r = await fetch("/api/collections", { cache: "no-store" });
       if (!r.ok) throw Error("Не удалось получить список");
       collectionData = await r.json();
       renderCollections();
@@ -893,7 +893,7 @@
     const box = $("archivedCollections");
     if (!box) return;
     try {
-      const r = await fetch("/api/collections?status=archived");
+      const r = await fetch("/api/collections?status=archived", { cache: "no-store" });
       if (!r.ok) throw Error("Не удалось получить архив");
       archivedCollectionData = await r.json();
       renderArchivedCollections();
