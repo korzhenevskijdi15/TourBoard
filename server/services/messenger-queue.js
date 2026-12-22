@@ -6,7 +6,10 @@ const { getPreferences, inQuietHours } = require("./messenger-preferences");
 const SIGNALS = Object.freeze({
   crm_share_first_opened: "Клиент открыл подборку",
   crm_booking_request: "Получен запрос на бронирование",
-  crm_contact_clicked: "Клиент нажал на контакт в подборке"
+  crm_contact_clicked: "Клиент нажал на контакт в подборке",
+  crm_share_reopened: "Подборка открыта повторно",
+  crm_share_high_interest: "Повышенная активность по подборке",
+  crm_share_not_opened: "Подборка не открыта 48 часов"
 });
 
 // Read durable in-app signals instead of coupling the CRM worker to delivery.
@@ -24,7 +27,7 @@ async function collectSignals(pool, providers) {
      WHERE n.notification_type=ANY($1::text[]) AND c.provider=ANY($2::text[])
        AND n.created_at>=NOW()-INTERVAL '24 hours' AND n.created_at>=c.connected_at AND n.created_at>=platform.updated_at
        AND c.enabled
-       AND (p.user_id IS NULL OR n.notification_type=ANY(p.signal_types))
+       AND ((p.user_id IS NULL AND n.notification_type IN ('crm_share_first_opened','crm_booking_request','crm_contact_clicked')) OR n.notification_type=ANY(p.signal_types))
        AND ((d.manager_id=c.user_id AND n.payload->>'managerId'=c.user_id)
          OR (u.role='admin' AND p.scope='organization'))
        AND (p.user_id IS NULL OR n.created_at>=p.updated_at)
