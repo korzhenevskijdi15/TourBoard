@@ -29,7 +29,7 @@ async function collectSignals(pool, providers) {
        AND c.enabled
        AND ((p.user_id IS NULL AND n.notification_type IN ('crm_share_first_opened','crm_booking_request','crm_contact_clicked')) OR n.notification_type=ANY(p.signal_types))
        AND ((d.manager_id=c.user_id AND n.payload->>'managerId'=c.user_id)
-         OR (u.role='admin' AND p.scope='organization'))
+         OR (u.role='admin' AND (p.scope='organization' OR (d.manager_id IS NULL AND n.payload->>'managerId' IS NULL))))
        AND (p.user_id IS NULL OR n.created_at>=p.updated_at)
        AND u.role IN ('admin','manager') AND COALESCE(u.payload->>'disabled','false')<>'true'
        AND NOT EXISTS (
@@ -69,7 +69,7 @@ async function runMessengerQueue({ pool, read, transports, publicUrl }) {
     let outcome = { status: "cancelled", reason: "access_revoked" };
     try {
       const current = await pool.query(
-        `SELECT c.chat_id,u.role,d.manager_id FROM messenger_connections c
+        `SELECT c.chat_id,u.role,d.manager_id,n.payload->>'managerId' AS event_manager_id FROM messenger_connections c
          JOIN users u ON u.id=c.user_id AND u.organization_id=c.organization_id
          JOIN crm_deals d ON d.id=$5 AND d.organization_id=c.organization_id
          JOIN organization_notifications n ON n.id=$6 AND n.organization_id=c.organization_id AND n.payload->>'dealId'=d.id
@@ -98,7 +98,10 @@ async function runMessengerQueue({ pool, read, transports, publicUrl }) {
         });
         if (
           preferences.signalTypes.includes(job.event_type) &&
-          (recipient.manager_id === job.user_id || (recipient.role === "admin" && preferences.scope === "organization"))
+          ((recipient.manager_id === job.user_id && recipient.event_manager_id === job.user_id) ||
+            (recipient.role === "admin" &&
+              (preferences.scope === "organization" ||
+                (recipient.manager_id === null && recipient.event_manager_id === null))))
         ) {
           if (inQuietHours(preferences)) {
             await pool.query(
