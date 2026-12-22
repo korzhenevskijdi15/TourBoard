@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci
+      - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
       - run: |
           npm run format
           git diff --no-ext-diff -- server/crm/worker.js server/db/test-messenger-preferences.js server/public/cabinet.html server/public/cabinet.js server/routes/messengers.js server/routes/tariffs.js server/services/messenger-preferences.js server/services/messenger-queue.js
