@@ -4,6 +4,7 @@ const crypto = require("node:crypto");
 const { NOT_HANDLED } = require("./not-handled");
 const { issueLinkToken, consumeLinkToken, disconnect } = require("../services/messenger-connections");
 const { allowed } = require("../services/messenger-queue");
+const { getPreferences, savePreferences, validatePreferences } = require("../services/messenger-preferences");
 const { createTelegramTransport } = require("../services/messenger-telegram");
 const { organizationIdForCrm } = require("../crm/access");
 
@@ -37,7 +38,7 @@ function createMessengerRoutes(context) {
     const { body, pgStore, read, requireUser, send } = context;
     const path = u.pathname;
     const webhook = path === "/api/messengers/telegram/webhook";
-    if (!webhook && !["/api/messengers/telegram", "/api/messengers/telegram/link", "/api/messengers/telegram/disconnect", "/api/messengers/telegram/test"].includes(path)) {
+    if (!webhook && !["/api/messengers/telegram", "/api/messengers/telegram/link", "/api/messengers/telegram/disconnect", "/api/messengers/telegram/test", "/api/messengers/preferences"].includes(path)) {
       return NOT_HANDLED;
     }
     const config = telegramConfig();
@@ -62,6 +63,18 @@ function createMessengerRoutes(context) {
     const organizationId = organizationIdForCrm(user);
     if (!organizationId) return send(res, 403, { error: "Недоступно для этой роли" });
     const args = { userId: user.id, organizationId, provider: "telegram" };
+    if (path === "/api/messengers/preferences") {
+      const account = { ...args, role: user.role };
+      if (req.method === "GET") return send(res, 200, await getPreferences(pgStore.pool, account));
+      if (req.method !== "POST") return send(res, 405, { error: "Method not allowed" });
+      let input;
+      try {
+        input = validatePreferences(await body(req), user.role);
+      } catch (error) {
+        return send(res, 400, { error: error.message });
+      }
+      return send(res, 200, await savePreferences(pgStore.pool, account, input));
+    }
     if (path.endsWith("/disconnect") && req.method === "POST") {
       await disconnect(pgStore.pool, args);
       return send(res, 200, { ok: true });
