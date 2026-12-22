@@ -3302,11 +3302,6 @@ html body header.tb10-header nav.tb10-nav > .tb10-pnav {
 }
 
 /* Messenger settings use the same light cabinet tokens and outlined actions. */
-body.cabinet-expressive #messengerSettings {
-  margin-top: 24px;
-  padding-top: 24px;
-  border-top: 1px solid var(--tb10-line);
-}
 body.cabinet-expressive #messengerSettings .tb-messenger-row {
   display: flex;
   align-items: center;
