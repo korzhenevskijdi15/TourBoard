@@ -457,6 +457,19 @@ async function notifyOrganization(pool, organizationId, type, title, body, paylo
   }
 }
 
+// Messenger-only signals share the durable notification stream but not the bell.
+async function notifyMessengerSignal(pool, organizationId, type, title, payload, key) {
+  try {
+    await pool.query(
+      `INSERT INTO organization_notifications(id,organization_id,notification_type,title,body,payload,notification_key,read_at)
+       VALUES($1,$2,$3,$4,'',$5::jsonb,$6,NOW()) ON CONFLICT(notification_key) DO NOTHING`,
+      [makeId("org_notification"), organizationId, type, title, JSON.stringify(payload), key]
+    );
+  } catch (error) {
+    console.error("CRM messenger signal creation failed:", type, error.message);
+  }
+}
+
 async function runAutomations(pool, writableOrgIds = null) {
   const orgs = await pool.query(
     `SELECT DISTINCT orgs.organization_id,
@@ -475,14 +488,14 @@ async function runAutomations(pool, writableOrgIds = null) {
       // Only collections linked to open deals are scanned, so the per-minute cost does not grow with old history.
       const opens = await pool.query(
         `SELECT dc.share_id,dc.deal_id,dc.client_id,d.manager_id,d.destination,c.payload->>'name' AS client_name,
-         stats.first_open,stats.views_24h,
+         stats.first_open,stats.views_24h,stats.last_open,stats.total_views,
          EXISTS (SELECT 1 FROM crm_events ce WHERE ce.organization_id=dc.organization_id AND ce.share_id=dc.share_id
            AND ce.type='share_first_opened') AS first_recorded
        FROM crm_deal_collections dc
        JOIN crm_deals d ON d.id=dc.deal_id AND d.organization_id=dc.organization_id
        LEFT JOIN clients c ON c.id=dc.client_id AND c.organization_id=dc.organization_id
        CROSS JOIN LATERAL (
-         SELECT MIN(e.created_at) AS first_open,
+         SELECT MIN(e.created_at) AS first_open, MAX(e.created_at) AS last_open, COUNT(*)::int AS total_views,
            COUNT(*) FILTER (WHERE e.created_at>=NOW()-INTERVAL '24 hours')::int AS views_24h
          FROM analytics_events e
          WHERE e.organization_id=dc.organization_id AND e.share_id=dc.share_id AND e.event_type='page_view'
@@ -514,7 +527,23 @@ async function runAutomations(pool, writableOrgIds = null) {
             { dealId: open.deal_id, clientId: open.client_id, managerId: open.manager_id, shareId: open.share_id }
           );
         }
+        const latest = new Date(open.last_open);
+        if (open.first_recorded && Number(open.total_views) >= 2 && Date.now() - latest.getTime() < 60 * 60 * 1000) {
+          const hour = latest.toISOString().slice(0, 13);
+          await notifyMessengerSignal(
+            pool, orgId, "crm_share_reopened", "Подборка открыта повторно",
+            { dealId: open.deal_id, managerId: open.manager_id, shareId: open.share_id },
+            "messenger-reopen:" + orgId + ":" + open.share_id + ":" + hour
+          );
+        }
         if (Number(open.views_24h) >= 3) {
+          if (Date.now() - latest.getTime() < 60 * 60 * 1000) {
+            await notifyMessengerSignal(
+              pool, orgId, "crm_share_high_interest", "Повышенная активность по подборке",
+              { dealId: open.deal_id, managerId: open.manager_id, shareId: open.share_id },
+              "messenger-interest:" + orgId + ":" + open.share_id + ":" + latest.toISOString().slice(0, 10)
+            );
+          }
           await createTask(
             pool,
             orgId,
@@ -571,7 +600,7 @@ async function runAutomations(pool, writableOrgIds = null) {
       }
 
       const noOpen = await pool.query(
-        `SELECT dc.deal_id,dc.client_id,dc.share_id,d.manager_id
+        `SELECT dc.deal_id,dc.client_id,dc.share_id,d.manager_id,dc.sent_at
        FROM crm_deal_collections dc JOIN crm_deals d ON d.id=dc.deal_id AND d.organization_id=dc.organization_id
        WHERE dc.organization_id=$1 AND dc.sent_at IS NOT NULL AND dc.sent_at<=NOW()-INTERVAL '48 hours'
          AND d.stage NOT IN ('completed','refused')
@@ -580,7 +609,7 @@ async function runAutomations(pool, writableOrgIds = null) {
        LIMIT 100`,
         [orgId]
       );
-      for (const row of noOpen.rows)
+      for (const row of noOpen.rows) {
         await createTask(
           pool,
           orgId,
@@ -592,6 +621,14 @@ async function runAutomations(pool, writableOrgIds = null) {
           null,
           "share-no-open:" + row.share_id
         );
+        if (row.sent_at && Date.now() - new Date(row.sent_at).getTime() < 49 * 60 * 60 * 1000) {
+          await notifyMessengerSignal(
+            pool, orgId, "crm_share_not_opened", "Подборка не открыта 48 часов",
+            { dealId: row.deal_id, managerId: row.manager_id, shareId: row.share_id },
+            "messenger-no-open:" + orgId + ":" + row.share_id
+          );
+        }
+      }
 
       const paymentDue = await pool.query(
         `SELECT p.id,p.deal_id,p.direction,d.client_id,d.manager_id,p.due_at
