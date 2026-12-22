@@ -126,7 +126,8 @@ function createAnalyticsRoutes(context) {
       const shares = Object.values(db.analyticsShares || {}).filter((x) => x.collectionId === collectionId),
         shareIds = new Set(shares.map((x) => x.id));
       const events = (db.analyticsEvents || []).filter(
-        (x) => x.collectionId === collectionId &&
+        (x) =>
+          x.collectionId === collectionId &&
           (shareIds.has(x.shareId) || (x.type === "page_view" && !x.shareId && x.source === "direct"))
       );
       const count = (type) => events.filter((x) => x.type === type).length;
