@@ -17,7 +17,7 @@ function createTariffsRoutes(context) {
       if (user.role !== "creator") return send(res, 403, { error: "Доступно только Создателю" });
       try {
         const result = await pgStore.pool.query(
-          "SELECT id,name,publish_on_site,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled,status,created_at,updated_at FROM tariffs ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END,name"
+          "SELECT id,name,publish_on_site,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled,telegram_enabled,max_enabled,status,created_at,updated_at FROM tariffs ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END,name"
         );
         return send(
           res,
@@ -32,6 +32,8 @@ function createTariffsRoutes(context) {
             availableTemplates: row.available_templates || [],
             analyticsLevel: row.analytics_level,
             crmEnabled: row.crm_enabled === true,
+            telegramEnabled: row.telegram_enabled === true,
+            maxEnabled: row.max_enabled === true,
             status: row.status,
             createdAt: row.created_at,
             updatedAt: row.updated_at
@@ -77,7 +79,7 @@ function createTariffsRoutes(context) {
           return send(res, 400, { error: "Список шаблонов содержит недопустимые значения" });
         const id = "tariff_" + crypto.randomBytes(12).toString("hex");
         const result = await pgStore.pool.query(
-          "INSERT INTO tariffs(id,name,publish_on_site,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7::jsonb,$8,$9) RETURNING id,name,publish_on_site,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled,status,created_at,updated_at",
+          "INSERT INTO tariffs(id,name,publish_on_site,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled,telegram_enabled,max_enabled) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7::jsonb,$8,$9,$10,$11) RETURNING id,name,publish_on_site,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled,telegram_enabled,max_enabled,status,created_at,updated_at",
           [
             id,
             name,
@@ -87,7 +89,9 @@ function createTariffsRoutes(context) {
             userLimit,
             JSON.stringify(templates),
             analyticsLevel,
-            input.crmEnabled === true
+            input.crmEnabled === true,
+            input.telegramEnabled === true,
+            input.maxEnabled === true
           ]
         );
         const row = result.rows[0],
@@ -101,6 +105,8 @@ function createTariffsRoutes(context) {
             availableTemplates: row.available_templates || [],
             analyticsLevel: row.analytics_level,
             crmEnabled: row.crm_enabled === true,
+            telegramEnabled: row.telegram_enabled === true,
+            maxEnabled: row.max_enabled === true,
             status: row.status,
             createdAt: row.created_at,
             updatedAt: row.updated_at
@@ -117,7 +123,9 @@ function createTariffsRoutes(context) {
             periodPrices: row.period_prices || { 1: Number(row.monthly_price) || 0 },
             userLimit: row.user_limit,
             analyticsLevel: row.analytics_level,
-            crmEnabled: row.crm_enabled === true
+            crmEnabled: row.crm_enabled === true,
+            telegramEnabled: row.telegram_enabled === true,
+            maxEnabled: row.max_enabled === true
           },
           null,
           user.id
@@ -166,7 +174,7 @@ function createTariffsRoutes(context) {
         const previousTariff = await pgStore.pool.query("SELECT period_prices FROM tariffs WHERE id=$1", [id]),
           previousPrices = previousTariff.rows[0]?.period_prices || {};
         const result = await pgStore.pool.query(
-          "UPDATE tariffs SET name=$2,publish_on_site=$3,monthly_price=$4,period_prices=$5::jsonb,user_limit=$6,available_templates=$7::jsonb,analytics_level=$8,crm_enabled=$9,updated_at=NOW() WHERE id=$1 RETURNING id,name,publish_on_site,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled,status,created_at,updated_at",
+          "UPDATE tariffs SET name=$2,publish_on_site=$3,monthly_price=$4,period_prices=$5::jsonb,user_limit=$6,available_templates=$7::jsonb,analytics_level=$8,crm_enabled=$9,telegram_enabled=COALESCE($10,telegram_enabled),max_enabled=COALESCE($11,max_enabled),updated_at=NOW() WHERE id=$1 RETURNING id,name,publish_on_site,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled,telegram_enabled,max_enabled,status,created_at,updated_at",
           [
             id,
             name,
@@ -176,10 +184,13 @@ function createTariffsRoutes(context) {
             userLimit,
             JSON.stringify(templates),
             analyticsLevel,
-            input.crmEnabled === true
+            input.crmEnabled === true,
+            typeof input.telegramEnabled === "boolean" ? input.telegramEnabled : null,
+            typeof input.maxEnabled === "boolean" ? input.maxEnabled : null
           ]
         );
         if (!result.rowCount) return send(res, 404, { error: "Тариф не найден" });
+        const row = result.rows[0];
         const activeRenewals = await pgStore.pool.query(
           "SELECT organization_id,period_months FROM organization_auto_renewals WHERE tariff_id=$1 AND enabled=TRUE AND status='active'",
           [id]
@@ -202,8 +213,7 @@ function createTariffsRoutes(context) {
             ]
           );
         }
-        const row = result.rows[0],
-          record = {
+        const record = {
             id: row.id,
             name: row.name,
             publishOnSite: row.publish_on_site,
@@ -213,6 +223,8 @@ function createTariffsRoutes(context) {
             availableTemplates: row.available_templates || [],
             analyticsLevel: row.analytics_level,
             crmEnabled: row.crm_enabled === true,
+            telegramEnabled: row.telegram_enabled === true,
+            maxEnabled: row.max_enabled === true,
             status: row.status,
             createdAt: row.created_at,
             updatedAt: row.updated_at
@@ -229,7 +241,9 @@ function createTariffsRoutes(context) {
             periodPrices: row.period_prices || { 1: Number(row.monthly_price) || 0 },
             userLimit: row.user_limit,
             analyticsLevel: row.analytics_level,
-            crmEnabled: row.crm_enabled === true
+            crmEnabled: row.crm_enabled === true,
+            telegramEnabled: row.telegram_enabled === true,
+            maxEnabled: row.max_enabled === true
           },
           null,
           user.id
