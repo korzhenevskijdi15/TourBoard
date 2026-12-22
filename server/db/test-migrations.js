@@ -6,6 +6,7 @@ const path = require("node:path");
 const { Pool } = require("pg");
 const { PostgresStore } = require("./postgres-store");
 const { processInboxItem, runCrmWorker } = require("../crm/worker");
+const { collectSignals } = require("../services/messenger-queue");
 
 async function main() {
   const connectionString = process.env.DATABASE_URL;
@@ -1969,6 +1970,52 @@ async function main() {
       { first_events: 1, click_events: 1, first_notices: 1, click_notices: 1, call_tasks: 1 },
       "A repeated worker run must not duplicate events, notifications or tasks"
     );
+
+    // Unassigned deals belong to the administrator for messenger routing, not to arbitrary managers.
+    const messengerDeal = "ci-messenger-unassigned-" + process.pid;
+    const messengerEvent = "ci-messenger-booking-" + process.pid;
+    const assignedEvent = messengerEvent + "-assigned";
+    await bootstrap.query("INSERT INTO crm_deals(id,organization_id,client_id,stage) VALUES($1,$2,$3,'new_lead')", [
+      messengerDeal,
+      crmOrg,
+      crmClient
+    ]);
+    await bootstrap.query("UPDATE messenger_platform_settings SET enabled=TRUE,updated_at=NOW() WHERE provider='max'");
+    await bootstrap.query(
+      "INSERT INTO messenger_connections(user_id,organization_id,provider,chat_id,generation) VALUES($1,$2,'max','101','admin-test'),($3,$2,'max','102','manager-test')",
+      [crmUser, crmOrg, crmManagerId]
+    );
+    await bootstrap.query(
+      "INSERT INTO organization_notifications(id,organization_id,notification_type,title,body,payload) VALUES($1,$2,'crm_booking_request','Booking','',$3::jsonb),($4,$2,'crm_booking_request','Booking','',$5::jsonb)",
+      [
+        messengerEvent,
+        crmOrg,
+        JSON.stringify({ dealId: messengerDeal, managerId: null }),
+        assignedEvent,
+        JSON.stringify({ dealId: notifyDeal.payload.id, managerId: crmManagerId })
+      ]
+    );
+    await collectSignals(store.pool, ["max"]);
+    const messengerRecipients = await bootstrap.query(
+      "SELECT event_key,user_id FROM messenger_outbox WHERE event_key=ANY($1::text[]) ORDER BY event_key",
+      [[messengerEvent, assignedEvent]]
+    );
+    assert.deepEqual(messengerRecipients.rows, [
+      { event_key: messengerEvent, user_id: crmUser },
+      { event_key: assignedEvent, user_id: crmManagerId }
+    ]);
+    await collectSignals(store.pool, ["max"]);
+    const messengerDuplicates = await bootstrap.query(
+      "SELECT COUNT(*)::int AS count FROM messenger_outbox WHERE event_key=ANY($1::text[])",
+      [[messengerEvent, assignedEvent]]
+    );
+    assert.equal(messengerDuplicates.rows[0].count, 2, "Messenger routing must not duplicate deliveries");
+    await bootstrap.query("DELETE FROM messenger_connections WHERE organization_id=$1", [crmOrg]);
+    await bootstrap.query("DELETE FROM organization_notifications WHERE id=ANY($1::text[])", [
+      [messengerEvent, assignedEvent]
+    ]);
+    await bootstrap.query("DELETE FROM crm_deals WHERE id=$1", [messengerDeal]);
+    await bootstrap.query("UPDATE messenger_platform_settings SET enabled=FALSE WHERE provider='max'");
 
     const snapshotBeforePersist = await store.load();
     // Simulate a CRM worker creating a client after the app-state snapshot was loaded.
