@@ -1224,7 +1224,137 @@
     vk: "managerVk",
     welcomeText: "managerWelcomeText"
   };
+  // Messenger settings are independent from the manager's public contact details.
+  let messengerBusy = false;
+  let messengerLinkExpires = 0;
+  let messengerState = null;
+  const messengerPanel = $("messengerSettings");
+  const messengerResult = $("messengerSettingsResult");
+  const messengerButtons = [
+    "messengerTelegramLink",
+    "messengerTelegramTest",
+    "messengerTelegramDisconnect",
+    "messengerTelegramRefresh"
+  ];
+  function clearMessengerLink() {
+    messengerLinkExpires = 0;
+    $("messengerTelegramOpen").removeAttribute("href");
+    $("messengerTelegramPending").hidden = true;
+  }
+  async function messengerRequest(suffix = "", method = "GET") {
+    const response = await fetch("/api/messengers/telegram" + suffix, {
+      method,
+      cache: "no-store",
+      ...(method === "POST" ? { headers: { "Content-Type": "application/json" }, body: "{}" } : {})
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Error(data.error || "Не удалось выполнить запрос");
+    return data;
+  }
+  function renderMessengerSettings() {
+    const state = messengerState;
+    const available = state?.available === true;
+    const connected = state?.connected === true;
+    $("messengerTelegramStatus").textContent = !state
+      ? "Не удалось проверить подключение"
+      : connected
+        ? available
+          ? "Подключён"
+          : "Подключён · уведомления временно недоступны"
+        : available
+          ? "Не подключён"
+          : "Пока недоступен";
+    $("messengerTelegramLink").hidden = !available || connected;
+    $("messengerTelegramTest").hidden = !available || !connected;
+    $("messengerTelegramDisconnect").hidden = !connected;
+    if (connected || !available || Date.now() >= messengerLinkExpires) clearMessengerLink();
+  }
+  async function withMessengerAction(action) {
+    if (messengerBusy) return;
+    messengerBusy = true;
+    messengerButtons.forEach((id) => ($(id).disabled = true));
+    try {
+      await action();
+    } catch (error) {
+      messengerResult.textContent = error.message || "Не удалось выполнить запрос";
+    } finally {
+      messengerBusy = false;
+      messengerButtons.forEach((id) => ($(id).disabled = false));
+    }
+  }
+  async function refreshMessengerSettings() {
+    try {
+      messengerState = await messengerRequest();
+    } catch (error) {
+      messengerState = null;
+      throw error;
+    } finally {
+      renderMessengerSettings();
+    }
+  }
+  function loadMessengerSettings() {
+    if (!["admin", "manager"].includes(currentUser.role)) return;
+    messengerPanel.hidden = false;
+    return withMessengerAction(refreshMessengerSettings);
+  }
+  $("messengerTelegramLink").addEventListener("click", () =>
+    withMessengerAction(async () => {
+      messengerResult.textContent = "";
+      clearMessengerLink();
+      const data = await messengerRequest("/link", "POST");
+      const url = new URL(data.url);
+      if (url.protocol !== "https:" || url.hostname !== "t.me" || url.username || url.password || url.port)
+        throw Error("Получена некорректная ссылка на бота");
+      $("messengerTelegramOpen").href = url.href;
+      messengerLinkExpires = Date.now() + 10 * 60 * 1000;
+      $("messengerTelegramPending").hidden = false;
+    })
+  );
+  $("messengerTelegramOpen").addEventListener("click", (event) => {
+    if (Date.now() >= messengerLinkExpires) {
+      event.preventDefault();
+      clearMessengerLink();
+      messengerResult.textContent = "Срок ссылки истёк. Нажмите «Подключить» ещё раз.";
+    }
+  });
+  $("messengerTelegramRefresh").addEventListener("click", () =>
+    withMessengerAction(async () => {
+      messengerResult.textContent = "";
+      await refreshMessengerSettings();
+      messengerResult.textContent = messengerState?.connected
+        ? "Telegram успешно подключён."
+        : "Подключение пока не подтверждено. Нажмите «Начать» в боте.";
+    })
+  );
+  $("messengerTelegramTest").addEventListener("click", () =>
+    withMessengerAction(async () => {
+      messengerResult.textContent = "";
+      const result = await messengerRequest("/test", "POST");
+      messengerResult.textContent =
+        result.status === "sent"
+          ? "Тестовое сообщение отправлено."
+          : result.status === "unknown"
+            ? "Доставка не подтверждена. Проверьте сообщения в Telegram."
+            : "Не удалось отправить тестовое сообщение. Попробуйте позже.";
+    })
+  );
+  $("messengerTelegramDisconnect").addEventListener("click", () => {
+    if (!confirm("Отключить уведомления в Telegram?")) return;
+    void withMessengerAction(async () => {
+      messengerResult.textContent = "";
+      await messengerRequest("/disconnect", "POST");
+      clearMessengerLink();
+      await refreshMessengerSettings();
+      messengerResult.textContent = "Telegram отключён.";
+    });
+  });
+  window.addEventListener("focus", () => {
+    if (!messengerPanel.hidden && !$("managerSettings").hidden && messengerLinkExpires)
+      void withMessengerAction(refreshMessengerSettings);
+  });
+
   async function loadManagerSettings() {
+    void loadMessengerSettings();
     try {
       const r = await fetch("/api/settings"),
         s = await r.json();
