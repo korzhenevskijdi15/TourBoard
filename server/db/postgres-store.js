@@ -68,7 +68,7 @@ class PostgresStore {
       const db = stateResult.rows[0].payload || {};
       // Keep all reads on one repeatable-read snapshot, but execute them sequentially.
       const tariffRows = await client.query(
-        "SELECT id,name,publish_on_site,user_limit,available_templates,analytics_level,crm_enabled,status,monthly_price,period_prices,created_at,updated_at FROM tariffs"
+        "SELECT id,name,publish_on_site,user_limit,available_templates,analytics_level,crm_enabled,telegram_enabled,max_enabled,status,monthly_price,period_prices,created_at,updated_at FROM tariffs"
       );
       const orgs = await client.query("SELECT id,admin_id,payload FROM organizations");
       const users = await client.query("SELECT id,organization_id,role,payload FROM users");
@@ -93,6 +93,8 @@ class PostgresStore {
             availableTemplates: row.available_templates || [],
             analyticsLevel: row.analytics_level,
             crmEnabled: row.crm_enabled === true,
+            telegramEnabled: row.telegram_enabled === true,
+            maxEnabled: row.max_enabled === true,
             status: row.status,
             monthlyPrice: Number(row.monthly_price || 0),
             periodPrices: row.period_prices || { 1: Number(row.monthly_price || 0) },
