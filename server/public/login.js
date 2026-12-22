@@ -4,6 +4,10 @@ try {
   });
 } catch (e) {}
 
+const afterLogin = location.pathname === "/crm" && /^#client\/.+/.test(location.hash)
+  ? "/crm" + location.hash
+  : "/cabinet";
+
 (async () => {
   const status = await fetch("/api/auth/status").then((r) => r.json());
   if (status.setupRequired) {
@@ -12,7 +16,7 @@ try {
   }
   const me = await fetch("/api/auth/me");
   if (me.ok) {
-    location.replace("/cabinet");
+    location.replace(afterLogin);
     return;
   }
   // Второй шаг входа Создателя: код из письма.
@@ -49,7 +53,7 @@ try {
         }
         throw Error(d.error || "Не удалось проверить код");
       }
-      location.replace("/cabinet");
+      location.replace(afterLogin);
     } catch (err) {
       error.textContent = err.message;
     }
@@ -68,7 +72,7 @@ try {
         d = await r.json();
       if (d.code === "LOGIN_CODE_REQUIRED") return showCodeStep(d);
       if (!r.ok) throw Error(d.error || "Не удалось войти");
-      location.replace("/cabinet");
+      location.replace(afterLogin);
     } catch (err) {
       error.textContent = err.message;
     }
