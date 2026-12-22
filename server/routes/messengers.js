@@ -188,7 +188,8 @@ function createMessengerRoutes(context) {
            AND (last_test_at IS NULL OR last_test_at<NOW()-INTERVAL '1 minute') RETURNING chat_id`,
         [user.id, organizationId, provider]
       );
-      if (!current.rowCount) return send(res, 409, { error: "Подключите " + providerName + " или повторите через минуту" });
+      if (!current.rowCount)
+        return send(res, 409, { error: "Подключите " + providerName + " или повторите через минуту" });
       const result = await transport(config).send({
         chatId: current.rows[0].chat_id,
         text: "TourBoard: тестовое уведомление."
