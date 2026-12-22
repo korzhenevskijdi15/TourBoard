@@ -141,9 +141,11 @@ async function runScenario(server) {
   const directList = (await expectStatus(admin, "GET", "/api/collections", 200)).json.find((x) => x.id === id);
   assert.equal(directList.views, 1);
   assert.equal(directList.sent, false, "direct views do not create tracked shares");
-  const share = (await expectStatus(admin, "POST", "/api/collections/" + id + "/shares", 201, {
-    source: "telegram"
-  })).json;
+  const share = (
+    await expectStatus(admin, "POST", "/api/collections/" + id + "/shares", 201, {
+      source: "telegram"
+    })
+  ).json;
   const trackedView = { ...view, token: share.trackingUrl.split("/").pop() };
   assert.equal((await expectStatus(admin, "POST", "/api/analytics/view", 200, trackedView)).json.counted, false);
   assert.equal((await expectStatus(guest, "POST", "/api/analytics/view", 200, trackedView)).json.counted, true);
@@ -154,7 +156,8 @@ async function runScenario(server) {
   const stats = (await expectStatus(admin, "GET", "/api/analytics/collection/" + id, 200)).json;
   assert.equal(stats.summary.views, 2);
   assert.equal(stats.summary.uniqueShareViews, 1);
-  assert.equal((await expectStatus(admin, "GET", "/api/collections", 200)).json.find((x) => x.id === id).views, 2);
+  const updatedList = (await expectStatus(admin, "GET", "/api/collections", 200)).json;
+  assert.equal(updatedList.find((x) => x.id === id).views, 2);
 
   // Ошибки и права.
   await expectStatus(admin, "POST", "/api/collections/" + id + "/offers", 400, { offers: [] });
