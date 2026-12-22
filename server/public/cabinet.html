@@ -562,6 +562,40 @@
           </div>
         </div>
         <div class="result" id="messengerSettingsResult" aria-live="polite"></div>
+        <form id="messengerPreferencesForm" hidden>
+          <div class="toolbar">
+            <div>
+              <h4>Типы уведомлений</h4>
+              <p class="settings-hint">Выберите события для подключённых мессенджеров.</p>
+            </div>
+          </div>
+          <div class="field-grid settings-grid">
+            <label class="checkbox-setting"><input type="checkbox" name="signalTypes" value="crm_share_first_opened" />Первое открытие подборки</label>
+            <label class="checkbox-setting"><input type="checkbox" name="signalTypes" value="crm_booking_request" />Запрос на бронирование</label>
+            <label class="checkbox-setting"><input type="checkbox" name="signalTypes" value="crm_contact_clicked" />Нажатие на контакт в подборке</label>
+            <label id="messengerScopeField" hidden>Получать уведомления
+              <select name="scope">
+                <option value="own">Только по своим сделкам</option>
+                <option value="organization">По всем сделкам организации</option>
+              </select>
+            </label>
+          </div>
+          <div class="toolbar">
+            <div>
+              <h4>Тихие часы</h4>
+              <p class="settings-hint">Уведомления будут отложены до окончания тихих часов.</p>
+            </div>
+          </div>
+          <label class="checkbox-setting"><input type="checkbox" name="quietEnabled" />Включить тихие часы</label>
+          <div class="field-grid settings-grid">
+            <label>Начало<input type="time" name="quietStart" required /></label>
+            <label>Окончание<input type="time" name="quietEnd" required /></label>
+            <label>Часовой пояс<input name="timeZone" list="organizationTimeZones" required maxlength="100" /></label>
+          </div>
+          <div class="actions"><button type="submit">Сохранить настройки</button></div>
+          <div class="result" id="messengerPreferencesResult" aria-live="polite"></div>
+        </form>
+
       </section>
       <section class="panel manager-settings" id="organizationSettings" hidden>
         <details class="admin-personal-settings settings-collapsible" id="organizationDetails">
@@ -1327,7 +1361,7 @@
       </section>
       <p class="note">TourBoard · защищённый кабинет с ролями.</p>
     </main>
-    <script src="/cabinet.js?v=0.19.6"></script>
+    <script src="/cabinet.js?v=0.19.7"></script>
     <script src="/tb10-shell.js?v=1.3.1"></script>
   </body>
 </html>
