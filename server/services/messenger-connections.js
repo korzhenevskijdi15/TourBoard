@@ -28,7 +28,7 @@ async function issueLinkToken(pool, { userId, organizationId, provider }) {
 }
 
 // Only call from an authenticated provider webhook with a verified private chat.
-async function consumeLinkToken(pool, { provider, token, chatId }) {
+async function consumeLinkToken(pool, { provider, token, chatId, authorize }) {
   validateProvider(provider);
   if (!/^[A-Za-z0-9_-]{43}$/.test(String(token))) return false;
   if (!/^[1-9]\d{0,19}$/.test(String(chatId))) return false;
@@ -48,6 +48,10 @@ async function consumeLinkToken(pool, { provider, token, chatId }) {
       return false;
     }
     const row = result.rows[0];
+    if (typeof authorize !== "function" || !(await authorize(row.user_id, row.organization_id))) {
+      await db.query("ROLLBACK");
+      return false;
+    }
     // Replacing a connection removes its pending deliveries. A chat owned by another
     // account cannot be silently transferred: the unique constraint rejects it.
     await db.query("DELETE FROM messenger_connections WHERE user_id=$1 AND provider=$2", [row.user_id, provider]);
