@@ -2010,9 +2010,10 @@ async function main() {
     );
     assert.equal(messengerDuplicates.rows[0].count, 2, "Messenger routing must not duplicate deliveries");
     await bootstrap.query("DELETE FROM messenger_connections WHERE organization_id=$1", [crmOrg]);
-    await bootstrap.query("DELETE FROM organization_notifications WHERE id=ANY($1::text[])", [
-      [messengerEvent, assignedEvent]
-    ]);
+    await bootstrap.query(
+      "DELETE FROM organization_notifications WHERE id=ANY($1::text[])",
+      [[messengerEvent, assignedEvent]]
+    );
     await bootstrap.query("DELETE FROM crm_deals WHERE id=$1", [messengerDeal]);
     await bootstrap.query("UPDATE messenger_platform_settings SET enabled=FALSE WHERE provider='max'");
 
