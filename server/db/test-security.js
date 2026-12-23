@@ -122,7 +122,13 @@ async function runEmailQuotaScenario(server, smtp) {
     await expectStatus(admin, "POST", "/api/collections/" + collection.id + "/email", 200, email);
   const limited = await expectStatus(admin, "POST", "/api/collections/" + collection.id + "/email", 429, email);
   assert.equal(limited.json.code, "EMAIL_DAILY_LIMIT");
-  assert.equal(smtp.messages.filter((m) => m.to.includes("tourist@example.com")).length, 30);
+  const collectionMessages = smtp.messages.filter((m) => m.to.includes("tourist@example.com"));
+  assert.equal(collectionMessages.length, 30);
+  for (const message of collectionMessages) {
+    assert.equal(message.from, "quota-admin=example.com@tourboard.online");
+    assert.match(message.raw, /^From: "?Quota Travel"? <quota-admin=example\.com@tourboard\.online>$/m);
+    assert.match(message.raw, /^Reply-To: quota-admin@example\.com$/m);
+  }
 }
 
 // Вход Создателя с кодом на почту.
