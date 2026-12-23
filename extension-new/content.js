@@ -53,14 +53,26 @@
     };
   }
 
+  function delfinStay(node) {
+    const row = node.closest(".offers__row") || node;
+    const dateNode = row.querySelector(".offers__col_date,[class*='offers__col_date']");
+    const nightsNode = row.querySelector(".offers__col_nights,[class*='offers__col_night']");
+    const text = norm(row.innerText || row.textContent);
+    const date = norm(dateNode?.innerText || dateNode?.textContent || text).match(/\d{2}\.\d{2}\.\d{4}/);
+    const nights = norm(nightsNode?.innerText || nightsNode?.textContent || text).match(/(\d+)\s*ноч(?:ей|и|ь)(?![а-яё])/i);
+    const params = new URL(location.href).searchParams;
+    return {
+      date: date?.[0] || params.get("date") || "",
+      nights: nights?.[1] || params.get("nights[0]") || params.get("nights") || ""
+    };
+  }
+
   function runSearchParser() {
     const BUTTON_CLASS = "tsp-add-button",
       PRICE_RE =
         /(?:\d[\d\s\u00a0\u202f]*)(?:[.,]\d{1,2})?\s*(?:₽|руб(?:лей|ля|ль)?\.?|р\.|\$|€|₸|₺|₾|֏|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)/i;
     const params = new URL(location.href).searchParams;
-    const queryDate = params.get("date") || "",
-      queryNights = params.get("nights[0]") || params.get("nights") || "",
-      guests = delfinGuestData(params),
+    const guests = delfinGuestData(params),
       queryAdults = guests.adults,
       queryChildren = guests.children;
     const priceFrom = (s) => {
@@ -232,8 +244,7 @@
           text = norm(offerNode.innerText || offerNode.textContent),
           hotel = titleOf(card),
           locationText = locationOf(card);
-        const date = text.match(/\d{2}\.\d{2}\.\d{4}/),
-          nights = text.match(/\d+\s*ночей?/i),
+        const stay = delfinStay(offerNode),
           img = imageOf(card);
         const offer = {
           source: "Дельфин",
@@ -242,8 +253,7 @@
           location: locationText,
           price,
           currency: currencyFromText(price) || "RUB",
-          date: queryDate || (date ? date[0] : ""),
-          nights: queryNights || (nights ? (nights[0].match(/\d+/) || [])[0] : ""),
+          ...stay,
           adults: queryAdults,
           children: queryChildren,
           childAges: guests.childAges,
@@ -260,7 +270,16 @@
           offerText: text.slice(0, 1200),
           createdAt: new Date().toISOString()
         };
-        offer.fingerprint = [location.href, offer.hotel, offer.price, offer.room, offer.tariff, offer.meal].join("|");
+        offer.fingerprint = [
+          location.href,
+          offer.hotel,
+          offer.price,
+          offer.room,
+          offer.tariff,
+          offer.meal,
+          offer.date,
+          offer.nights
+        ].join("|");
         return offer;
       };
       btn.addEventListener("click", async (e) => {
@@ -1168,9 +1187,7 @@
     /(?:\d[\d\s\u00a0\u202f]*)(?:[.,]\d{1,2})?\s*(?:₽|руб(?:лей|ля|ль)?\.?|р\.|\$|€|₸|₺|₾|֏|USD|EUR|KZT|BYN|TRY|AED|GEL|AMD|UAH)/i;
   const url = new URL(location.href),
     params = url.searchParams;
-  const queryDate = params.get("date") || "",
-    queryNights = params.get("nights[0]") || params.get("nights") || "",
-    guests = delfinGuestData(params, visible),
+  const guests = delfinGuestData(params, visible),
     queryAdults = guests.adults,
     queryChildren = guests.children;
   const PAGE_TITLE = (document.querySelector("h1")?.innerText || document.title || "").trim();
@@ -1434,8 +1451,7 @@
     const hotel =
       hotelDetailTitle() || titleFrom(hotelContainer, node) || titleFrom(node, node) || PAGE_TITLE || "Отель";
     const img = hotelImage(hotelContainer) || hotelImage(node);
-    const dateLine = text.match(/\d{2}\.\d{2}\.\d{4}/),
-      nightsLine = text.match(/\d+\s*ночей?/i);
+    const stay = delfinStay(node);
     const offer = {
       source: "Дельфин",
       sourceUrl: location.href,
@@ -1443,8 +1459,7 @@
       location: hotelDetailLocation(),
       price: priceFrom(priceNode.innerText || priceNode.textContent),
       currency: currencyFromText(priceNode.innerText || priceNode.textContent) || "RUB",
-      date: queryDate || (dateLine ? dateLine[0] : ""),
-      nights: queryNights || (nightsLine ? (nightsLine[0].match(/\d+/) || [])[0] : ""),
+      ...stay,
       adults: queryAdults,
       children: queryChildren,
       childAges: guests.childAges,
@@ -1469,7 +1484,9 @@
       offer.room,
       offer.tariff,
       offer.meal,
-      offer.cancellation
+      offer.cancellation,
+      offer.date,
+      offer.nights
     ].join("|");
     return offer;
   }
