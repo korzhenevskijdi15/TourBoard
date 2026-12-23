@@ -59,7 +59,9 @@
     const nightsNode = row.querySelector(".offers__col_nights,[class*='offers__col_night']");
     const text = norm(row.innerText || row.textContent);
     const date = norm(dateNode?.innerText || dateNode?.textContent || text).match(/\d{2}\.\d{2}\.\d{4}/);
-    const nights = norm(nightsNode?.innerText || nightsNode?.textContent || text).match(/(\d+)\s*ноч(?:ей|и|ь)(?![а-яё])/i);
+    const nights = norm(nightsNode?.innerText || nightsNode?.textContent || text).match(
+      /(\d+)\s*ноч(?:ей|и|ь)(?![а-яё])/i
+    );
     const params = new URL(location.href).searchParams;
     return {
       date: date?.[0] || params.get("date") || "",
