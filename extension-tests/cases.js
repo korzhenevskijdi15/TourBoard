@@ -15,6 +15,46 @@
 //   only     — папка расширения, для которой этот случай: "extension" или "extension-new"
 module.exports = [
   {
+    name: "delfin: hotel dates updated without reload",
+    url: "https://www.delfin-tour.ru/hotels/516.html?date=27.12.2026&nights%5B0%5D=3&adults=2",
+    fixture: "delfin-hotel.html",
+    buttons: 1,
+    before: async (page) => {
+      await page.evaluate(() => {
+        history.replaceState(null, "", "?date=05.07.2027&nights%5B0%5D=10&adults=2");
+      });
+    },
+    offers: [{ expect: { date: "05.07.2027", nights: "10", endDate: "15.07.2027" } }]
+  },
+  {
+    name: "delfin: search row dates override URL and distinguish equal prices",
+    url: "https://delfin-tour.ru/search/?date=27.12.2026&nights=3&adults=2",
+    fixture: "delfin-search.html",
+    buttons: 3,
+    before: async (page) => {
+      await page.evaluate(() => {
+        const first = document.querySelector(".offers__row");
+        const second = first.nextElementSibling;
+        const third = first.cloneNode(true);
+        third.querySelector(".tsp-add-button").remove();
+        third.querySelector("[data-tsp-bound]").removeAttribute("data-tsp-bound");
+        first.parentElement.append(third);
+        [first, second, third].forEach((row, i) => {
+          const stay = document.createElement("div");
+          stay.className = "offers__col_date";
+          stay.textContent = ["05.07.2027 1 ночь", "06.07.2027 2 ночи", "07.07.2027 10 ночей"][i];
+          row.prepend(stay);
+        });
+      });
+      await page.waitForFunction(() => document.querySelectorAll(".tsp-add-button").length === 3);
+    },
+    offers: [
+      { expect: { date: "05.07.2027", nights: "1", endDate: "06.07.2027", price: "96 450" } },
+      { expect: { date: "06.07.2027", nights: "2", endDate: "08.07.2027" } },
+      { expect: { date: "07.07.2027", nights: "10", endDate: "17.07.2027", price: "96 450" } }
+    ]
+  },
+  {
     name: "ostrovok: страница отеля, два тарифа",
     url: "https://ostrovok.ru/hotel/russia/sochi/mid123/morskaya_zvezda/?dates=20.06.2027-27.06.2027&guests=2and5",
     fixture: "ostrovok-hotel.html",
