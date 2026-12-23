@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { channelConfig, createMailTransportFactory } = require("../mail");
+const { channelConfig, createMailTransportFactory, collectionMailHeaders } = require("../mail");
 
 const env = {
   SMTP_HOST: "smtp.example.test",
@@ -64,5 +64,40 @@ assert.throws(
     }).getTransport("info"),
   /SMTP_INFO_PASS/
 );
+
+const headers = (settings) => collectionMailHeaders(settings, "TourBoard <offers@tourboard.online>");
+assert.deepEqual(headers({ companyName: 'Туроператор "Рюкзак путешествий"', email: "reservation@bagtravels.ru" }), {
+  from: { name: 'Туроператор "Рюкзак путешествий"', address: "reservation=bagtravels.ru@tourboard.online" },
+  replyTo: "reservation@bagtravels.ru"
+});
+assert.deepEqual(headers({ companyName: "  Another Travel  ", email: " sales+team@example.com " }), {
+  from: { name: "Another Travel", address: "sales+team=example.com@tourboard.online" },
+  replyTo: "sales+team@example.com"
+});
+assert.deepEqual(headers({ companyName: " ", email: "info@example.org" }), {
+  from: { name: "TourBoard", address: "info=example.org@tourboard.online" },
+  replyTo: "info@example.org"
+});
+for (const email of ["", "invalid", "a..b@example.org", "a@-example.org", "a@x..org", "a@example.org,b@example.org", "a@example.org\r\nBcc:x@example.org", "a@пример.рф"]) {
+  assert.deepEqual(headers({ companyName: "Travel", email }), {
+    from: { name: "Travel", address: "offers@tourboard.online" },
+    replyTo: undefined
+  });
+}
+const longEmail = "a".repeat(60) + "@example.org";
+assert.deepEqual(headers({ email: longEmail }), {
+  from: { name: "TourBoard", address: "offers@tourboard.online" },
+  replyTo: longEmail
+});
+const boundaryEmail = "a".repeat(52) + "@example.org";
+assert.equal(headers({ email: boundaryEmail }).from.address, boundaryEmail.replace("@", "=") + "@tourboard.online");
+assert.equal(headers({ email: "a".repeat(53) + "@example.org" }).from.address, "offers@tourboard.online");
+assert.equal(headers({ companyName: "Travel\r\nBcc: other@example.org" }).from.name, "Travel  Bcc: other@example.org");
+assert.deepEqual(collectionMailHeaders({ companyName: "Travel" }, "Custom <offers@example.test>"), {
+  from: { name: "Travel", address: "offers@example.test" },
+  replyTo: undefined
+});
+assert.equal(factory.getFrom("info"), "TourBoard <info@example.test>");
+assert.equal(factory.getFrom("offers"), "TourBoard <offers@example.test>");
 
 console.log("Mail channel tests passed");
