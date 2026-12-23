@@ -8,6 +8,7 @@ const fs = require("fs");
 const path = require("path");
 const { crmAccessState } = require("../crm/access");
 const { recordCollectionSent } = require("../crm/collection-sent");
+const { collectionMailHeaders } = require("../mail");
 
 const { NOT_HANDLED } = require("./not-handled");
 const { clientIp, createRateLimiter } = require("../services/rate-limit");
@@ -258,7 +259,8 @@ function createCollectionsRoutes(context) {
         const adminId = user.role === "admin" ? user.id : user.adminId,
           admin = db.users?.[adminId],
           settings = admin ? orgSettingsFor(db, admin) : { ...defaultOrganization, ...(db.organization || {}) };
-        const organizationEmail = String(settings.email || "").trim(),
+        const { from, replyTo } = collectionMailHeaders(settings, mailFrom("offers"));
+        const organizationEmail = replyTo || "",
           sameEmail = (a, b) =>
             String(a || "")
               .trim()
@@ -313,8 +315,6 @@ function createCollectionsRoutes(context) {
             token +
             '.gif" width="1" height="1" alt="" style="display:none!important;width:1px;height:1px;border:0">';
         }
-        const from = mailFrom("offers"),
-          replyTo = organizationEmail || undefined;
         const plainFromHtml = (source) =>
           source
             .replace(/<\/\s*(p|div|tr|h[1-6])\s*>/gi, "\n")
