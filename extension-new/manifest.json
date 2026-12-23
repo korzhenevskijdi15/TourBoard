@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TourBoard (новый дизайн)",
-  "version": "0.21.2",
+  "version": "0.21.3",
   "description": "Собирайте туристические предложения и создавайте клиентские подборки в TourBoard.",
   "permissions": [
     "storage"
