@@ -40,21 +40,18 @@ function collectionMailbox(value) {
   const parts = email.split("@");
   if (parts.length !== 2) return "";
   const [local, domain] = parts;
-  if (local.length > 64 || !/^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/i.test(local))
-    return "";
+  const dotAtom = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/i;
+  if (local.length > 64 || !dotAtom.test(local)) return "";
   const labels = domain.split(".");
-  if (
-    labels.length < 2 ||
-    !labels.every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))
-  )
-    return "";
+  if (labels.length < 2 || !labels.every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))) return "";
   return email;
 }
 
 function collectionMailHeaders(settings = {}, fallbackFrom = channelConfig("offers").from) {
-  const name = String(settings.companyName || "")
-    .replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ")
-    .trim() || "TourBoard";
+  const name =
+    String(settings.companyName || "")
+      .replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ")
+      .trim() || "TourBoard";
   const replyTo = collectionMailbox(settings.email) || undefined;
   const alias = replyTo ? replyTo.replace("@", "=") : "";
   const configuredAddress = String(fallbackFrom).match(/<([^<>]+)>\s*$/)?.[1] || fallbackFrom;
