@@ -78,7 +78,16 @@ assert.deepEqual(headers({ companyName: " ", email: "info@example.org" }), {
   from: { name: "TourBoard", address: "info=example.org@tourboard.online" },
   replyTo: "info@example.org"
 });
-for (const email of ["", "invalid", "a..b@example.org", "a@-example.org", "a@x..org", "a@example.org,b@example.org", "a@example.org\r\nBcc:x@example.org", "a@пример.рф"]) {
+for (const email of [
+  "",
+  "invalid",
+  "a..b@example.org",
+  "a@-example.org",
+  "a@x..org",
+  "a@example.org,b@example.org",
+  "a@example.org\r\nBcc:x@example.org",
+  "a@пример.рф"
+]) {
   assert.deepEqual(headers({ companyName: "Travel", email }), {
     from: { name: "Travel", address: "offers@tourboard.online" },
     replyTo: undefined
