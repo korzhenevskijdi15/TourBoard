@@ -33,6 +33,36 @@ function channelConfig(channel, env = process.env) {
   };
 }
 
+// Accept one ASCII dot-atom mailbox, never an address list or a header value.
+function collectionMailbox(value) {
+  const email = String(value || "").trim();
+  if (email.length > 254) return "";
+  const parts = email.split("@");
+  if (parts.length !== 2) return "";
+  const [local, domain] = parts;
+  if (local.length > 64 || !/^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/i.test(local))
+    return "";
+  const labels = domain.split(".");
+  if (
+    labels.length < 2 ||
+    !labels.every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))
+  )
+    return "";
+  return email;
+}
+
+function collectionMailHeaders(settings = {}, fallbackFrom = channelConfig("offers").from) {
+  const name = String(settings.companyName || "")
+    .replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ")
+    .trim() || "TourBoard";
+  const replyTo = collectionMailbox(settings.email) || undefined;
+  const alias = replyTo ? replyTo.replace("@", "=") : "";
+  const configuredAddress = String(fallbackFrom).match(/<([^<>]+)>\s*$/)?.[1] || fallbackFrom;
+  const fallbackAddress = collectionMailbox(configuredAddress) || "offers@tourboard.online";
+  const address = alias && alias.length <= 64 ? alias + "@tourboard.online" : fallbackAddress;
+  return { from: { name, address }, replyTo };
+}
+
 function createMailTransportFactory({ env = process.env, loadNodemailer = () => require("nodemailer") } = {}) {
   const transports = new Map();
   function getConfig(channel) {
@@ -65,4 +95,4 @@ function createMailTransportFactory({ env = process.env, loadNodemailer = () => 
   return { getTransport, getFrom, getConfig };
 }
 
-module.exports = { channelConfig, createMailTransportFactory };
+module.exports = { channelConfig, createMailTransportFactory, collectionMailHeaders };
