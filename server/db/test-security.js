@@ -126,7 +126,7 @@ async function runEmailQuotaScenario(server, smtp) {
   assert.equal(collectionMessages.length, 30);
   for (const message of collectionMessages) {
     assert.equal(message.from, "quota-admin=example.com@tourboard.online");
-    assert.match(message.raw, /^From: Quota Travel <quota-admin=example\.com@tourboard\.online>$/m);
+    assert.match(message.raw, /^From: "?Quota Travel"? <quota-admin=example\.com@tourboard\.online>$/m);
     assert.match(message.raw, /^Reply-To: quota-admin@example\.com$/m);
   }
 }
