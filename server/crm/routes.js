@@ -962,7 +962,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
         return send(res, 404, { error: "Сделка не найдена" });
       }
       if (method === "GET") {
-        const [tour, collections, tasks, events, crmSettingsRow] = await Promise.all([
+        const [tour, collections, tasks, events, crmSettingsRow, firstResponse] = await Promise.all([
           dbClient.query("SELECT snapshot,copied_at FROM crm_deal_tour WHERE deal_id=$1 AND organization_id=$2", [
             dealId,
             auth.organizationId
@@ -972,14 +972,18 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
             [dealId, auth.organizationId]
           ),
           dbClient.query(
-            "SELECT id,type,text,due_at,due_on::text AS due_on,result,completed_at,assignee_id,source,dedupe_key,suppressed_at,version FROM crm_tasks WHERE deal_id=$1 AND organization_id=$2 ORDER BY due_at NULLS LAST",
+            "SELECT id,type,text,due_at,due_on::text AS due_on,result,contact_outcome,completed_at,assignee_id,source,dedupe_key,suppressed_at,version FROM crm_tasks WHERE deal_id=$1 AND organization_id=$2 ORDER BY due_at NULLS LAST",
             [dealId, auth.organizationId]
           ),
           dbClient.query(
             "SELECT id,type,actor_id,source,payload,created_at FROM crm_events WHERE deal_id=$1 AND organization_id=$2 ORDER BY created_at DESC,id DESC LIMIT 100",
             [dealId, auth.organizationId]
           ),
-          dbClient.query("SELECT loss_reasons FROM crm_settings WHERE organization_id=$1", [auth.organizationId])
+          dbClient.query("SELECT loss_reasons FROM crm_settings WHERE organization_id=$1", [auth.organizationId]),
+          dbClient.query(
+            "SELECT created_at FROM crm_events WHERE deal_id=$1 AND organization_id=$2 AND type='first_response_recorded'",
+            [dealId, auth.organizationId]
+          )
         ]);
         await dbClient.query("COMMIT");
         return send(res, 200, {
@@ -1006,6 +1010,8 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
           version: row.version,
           createdAt: row.created_at,
           updatedAt: row.updated_at,
+          responseTrackingEnabled: row.response_tracking_enabled,
+          firstResponseAt: firstResponse.rows[0]?.created_at || null,
           tour: tour.rows[0] ? { snapshot: tour.rows[0].snapshot, copiedAt: tour.rows[0].copied_at } : null,
           hasFlight: tour.rows[0] ? tourHasFlight(jsonObject(tour.rows[0].snapshot)) : null,
           collections: await (async () => {

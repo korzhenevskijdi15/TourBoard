@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const { listFinancialSnapshots } = require("./financial-snapshots");
 const { createCrmDocumentsHandler } = require("./documents");
 const { organizationTimeZone, parseTaskDeadline } = require("./task-deadline");
+const { CONTACT_OUTCOMES, recordFirstResponse, responseReport } = require("./first-response");
 
 const DEFAULT_SETTINGS = {
   managers_can_view_all_deals: false,
@@ -165,7 +166,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     const query = await pool.query(
       `WITH visible AS MATERIALIZED (
         SELECT t.id,t.deal_id,t.client_id,t.assignee_id,t.type,t.text,t.due_at,t.due_on::text AS due_on,
-          t.result,t.completed_at,t.source,t.dedupe_key,t.suppressed_at,t.version,t.created_at,t.updated_at,
+          t.result,t.contact_outcome,t.completed_at,t.source,t.dedupe_key,t.suppressed_at,t.version,t.created_at,t.updated_at,
           d.manager_id AS deal_manager_id,d.destination,d.stage,d.adults,d.children,d.date_from,
           c.payload->>'name' AS client_name,
           CASE
@@ -236,7 +237,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
             ? "AND t.completed_at IS NOT NULL"
             : "";
       const result = await pool.query(
-        `SELECT t.id,t.deal_id,t.client_id,t.assignee_id,t.type,t.text,t.due_at,t.due_on::text AS due_on,t.result,t.completed_at,t.source,
+        `SELECT t.id,t.deal_id,t.client_id,t.assignee_id,t.type,t.text,t.due_at,t.due_on::text AS due_on,t.result,t.contact_outcome,t.completed_at,t.source,
                 t.dedupe_key,t.suppressed_at,t.version,t.created_at,t.updated_at,d.manager_id AS deal_manager_id,
                 d.destination,c.payload->>'name' AS client_name
          FROM crm_tasks t LEFT JOIN crm_deals d ON d.id=t.deal_id AND d.organization_id=t.organization_id
@@ -416,6 +417,19 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
               .trim()
               .slice(0, 2000) || null
           : task.result;
+      const hasOutcome = Object.prototype.hasOwnProperty.call(input, "contactOutcome");
+      if (
+        hasOutcome &&
+        (input.completed !== true ||
+          task.completed_at ||
+          task.suppressed_at ||
+          task.type !== "call" ||
+          nextType !== "call" ||
+          (input.contactOutcome !== null && !CONTACT_OUTCOMES.has(input.contactOutcome)))
+      )
+        throw err(400, "Итог контакта можно указать при завершении открытой задачи звонка");
+      const contactOutcome =
+        completedAt && nextType === "call" ? (hasOutcome ? input.contactOutcome : task.contact_outcome) : null;
       let followUp = null;
       if (input.followUp != null) {
         if (input.completed !== true || task.completed_at || !input.followUp || typeof input.followUp !== "object")
@@ -435,7 +449,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       const previousDueAt = task.due_at ? new Date(task.due_at).toISOString() : null;
       const deadlineChanged = dueAt !== previousDueAt || dueOn !== (task.due_on || null);
       const updated = await db.query(
-        "UPDATE crm_tasks SET text=$1,type=$2,due_at=$3,assignee_id=$4,completed_at=$5,due_on=$9,result=$10,version=version+1,updated_at=NOW() WHERE id=$6 AND organization_id=$7 AND version=$8 RETURNING version,updated_at",
+        "UPDATE crm_tasks SET text=$1,type=$2,due_at=$3,assignee_id=$4,completed_at=$5,due_on=$9,result=$10,contact_outcome=$11,version=version+1,updated_at=NOW() WHERE id=$6 AND organization_id=$7 AND version=$8 RETURNING version,updated_at",
         [
           nextText,
           nextType,
@@ -446,7 +460,8 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
           authUser.organizationId,
           task.version,
           dueOn,
-          result
+          result,
+          contactOutcome
         ]
       );
       if (!updated.rowCount) throw err(409, "Задача изменилась. Обновите данные.", "VERSION_CONFLICT");
@@ -466,10 +481,21 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
             ...(deadlineChanged
               ? { previousDueAt, previousDueOn: task.due_on || null, dueAt, dueOn, deadlineChanged: true }
               : {}),
-            ...(input.completed === true ? { result } : {})
+            ...(input.completed === true ? { result, ...(hasOutcome ? { contactOutcome } : {}) } : {})
           })
         ]
       );
+      // A manager authorized to complete this assigned call can confirm its
+      // outcome, including on an assigned task on another manager's deal.
+      // No other deal fields are altered; client-only tasks never mark a deal.
+      if (hasOutcome && contactOutcome === "answered" && task.deal_id) {
+        await recordFirstResponse(db, {
+          organizationId: authUser.organizationId,
+          dealId: task.deal_id,
+          actorId: authUser.user.id,
+          taskId
+        });
+      }
       if (followUp) {
         await db.query(
           "INSERT INTO crm_tasks(id,organization_id,deal_id,client_id,assignee_id,type,text,due_at,due_on,source) VALUES($1,$2,$3,$4,$5,'call',$6,$7,$8,'manual')",
@@ -511,8 +537,61 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
         dueAt,
         dueOn,
         result,
+        contactOutcome,
         followUpId: followUp?.id || null
       });
+    } catch (e) {
+      await db.query("ROLLBACK").catch(() => {});
+      if (e.statusCode) return send(res, e.statusCode, { error: e.message, code: e.code });
+      throw e;
+    } finally {
+      db.release();
+    }
+  }
+
+  async function markDealResponse(req, res, dealId, authUser) {
+    const input = await body(req);
+    if (input.confirmed !== true) return send(res, 400, { error: "Подтвердите, что ответ клиенту уже дан" });
+    const db = await pool.connect();
+    try {
+      await db.query("BEGIN");
+      // Same write scope as the existing deal operations, regardless of
+      // whether the manager is permitted to view all deals.
+      const managerId = authUser.user.role === "manager" ? authUser.user.id : null;
+      const found = await db.query(
+        `SELECT response_tracking_enabled,stage FROM crm_deals
+         WHERE id=$1 AND organization_id=$2 AND ($3::text IS NULL OR manager_id IS NULL OR manager_id=$3)
+         FOR NO KEY UPDATE`,
+        [dealId, authUser.organizationId, managerId]
+      );
+      if (!found.rowCount) throw err(404, "Сделка не найдена");
+      if (!found.rows[0].response_tracking_enabled) throw err(422, "Заявка создана до запуска учёта первого ответа");
+      const existing = await db.query(
+        "SELECT created_at FROM crm_events WHERE organization_id=$1 AND deal_id=$2 AND type='first_response_recorded'",
+        [authUser.organizationId, dealId]
+      );
+      let recordedAt = existing.rows[0]?.created_at || null;
+      if (!recordedAt) {
+        if (["completed", "refused"].includes(found.rows[0].stage))
+          throw err(422, "Отметка доступна только в активной сделке");
+        recordedAt = await recordFirstResponse(db, {
+          organizationId: authUser.organizationId,
+          dealId,
+          actorId: authUser.user.id,
+          managerId
+        });
+        // A concurrent task may have recorded the response first.
+        if (!recordedAt) {
+          const prior = await db.query(
+            "SELECT created_at FROM crm_events WHERE organization_id=$1 AND deal_id=$2 AND type='first_response_recorded'",
+            [authUser.organizationId, dealId]
+          );
+          recordedAt = prior.rows[0]?.created_at || null;
+        }
+      }
+      if (!recordedAt) throw err(409, "Не удалось зафиксировать ответ. Обновите сделку.");
+      await db.query("COMMIT");
+      return send(res, 200, { id: dealId, firstResponseAt: recordedAt });
     } catch (e) {
       await db.query("ROLLBACK").catch(() => {});
       if (e.statusCode) return send(res, e.statusCode, { error: e.message, code: e.code });
@@ -862,6 +941,33 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     const fromAt = from ? localDateTimeToISOString(from, 0, 0, 0, 0, timeZone) : null;
     const toExclusive = to ? localDateTimeToISOString(addOneDay(to), 0, 0, 0, 0, timeZone) : null;
 
+    const responseFilter = u.searchParams.get("response") || "";
+    const responseActive = u.searchParams.get("responseActive") || "";
+    const afterAt = u.searchParams.get("responseAfterAt") || null;
+    const afterId = u.searchParams.get("responseAfterId") || null;
+    const cursorTimestamp = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}(?::?\d{2})?)$/;
+    if (
+      !["", "recorded", "missing"].includes(responseFilter) ||
+      !["", "0", "1"].includes(responseActive) ||
+      !!afterAt !== !!afterId ||
+      ((afterAt || responseActive) && !responseFilter) ||
+      (afterAt && (!cursorTimestamp.test(afterAt) || !Number.isFinite(Date.parse(afterAt)) || afterId.length > 200))
+    )
+      return send(res, 400, { error: "Проверьте фильтр первого ответа" });
+    const responseOptions = {
+      organizationId: authUser.organizationId,
+      managerId: ownScope ? authUser.user.id : null,
+      fromAt,
+      toExclusive,
+      filter: responseFilter,
+      activeOnly: responseActive === "1",
+      afterAt,
+      afterId
+    };
+    const responseTracking = await responseReport(pool, responseOptions);
+    if (responseFilter)
+      return send(res, 200, { responseTracking, period: { from: from || null, to: to || null, timeZone } });
+
     const eventParams = [authUser.organizationId];
     const eventFilters = [];
     if (ownScope) {
@@ -1061,6 +1167,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     const result = {
       period: { from: from || null, to: to || null, timeZone },
       financialHistory,
+      responseTracking,
       stages,
       activity,
       sales: sales.rows[0],
@@ -1092,6 +1199,12 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
         ["Продажи", "Средний чек, коп.", sales.rows[0].average_amount],
         ["Активность", "Завершено", activity.completed],
         ["Активность", "Отказы", activity.refused],
+        ["Первый ответ", "Новые заявки с учётом", responseTracking.total],
+        ["Первый ответ", "Ответ зафиксирован", responseTracking.recorded],
+        ["Первый ответ", "Ответ не зафиксирован (активные)", responseTracking.missingActive],
+        ["Первый ответ", "Ответ не зафиксирован (закрытые)", responseTracking.missingClosed],
+        ["Первый ответ", "Доля с отметкой, %", responseTracking.percentage ?? "—"],
+        ["Первый ответ", "Медиана времени до отметки, сек.", responseTracking.medianSeconds ?? "—"],
         ["Долги", "Долг туристов, коп.", financial.rows[0].customer_debt],
         ["Долги", "Остаток оператору, коп.", financial.rows[0].operator_balance],
         ["Возвраты", "К возврату туристам, коп.", financial.rows[0].customer_refund_due],
@@ -1900,6 +2013,11 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       return a ? deleteDraft(req, res, decodeURIComponent(draftMatch[1]), a) : true;
     }
 
+    const responseMatch = u.pathname.match(/^\/api\/crm\/deals\/([^/]+)\/first-response$/);
+    if (responseMatch && req.method === "POST") {
+      const a = await auth(req, res, true);
+      return a ? markDealResponse(req, res, decodeURIComponent(responseMatch[1]), a) : true;
+    }
     const dealCollectionsMatch = u.pathname.match(/^\/api\/crm\/deals\/([^/]+)\/collections$/);
     if (dealCollectionsMatch && ["POST", "DELETE"].includes(req.method)) {
       const a = await auth(req, res, true);
