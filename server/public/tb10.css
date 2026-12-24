@@ -4288,3 +4288,135 @@ body.tb10-crm main button.deal-signal-action > span {
 body.tb10-crm main #togglePaymentForm[aria-expanded="true"] {
   display: none;
 }
+
+/* Search shares the existing dropdown and keyboard navigation. */
+html body header.tb10-header .tb10-search-results {
+  width: max(100%, 490px);
+  max-width: calc(100vw - 24px);
+}
+html body header.tb10-header .tb10-search-deal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+html body header.tb10-header .tb10-search-deal-text {
+  min-width: 0;
+  flex: 1;
+}
+html body header.tb10-header .tb10-search-stage {
+  flex: none;
+  max-width: 40%;
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 11px;
+  color: var(--tb10-primary);
+  background: var(--tb10-tonal);
+  text-align: center;
+  line-height: 1.25;
+}
+html body header.tb10-header .tb10-search-stage.amber {
+  color: var(--tb10-amber);
+  background: var(--tb10-amber-bg);
+}
+html body header.tb10-header .tb10-search-stage.muted {
+  color: var(--tb10-muted);
+  background: var(--tb10-surface);
+}
+@media (max-width: 1180px) {
+  html body header.tb10-header .tb10-search-results {
+    width: auto;
+  }
+}
+
+body.tb10-crm main .client-create-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 24px;
+}
+body.tb10-crm main .client-create-actions > :is(button, a) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  border-radius: 999px;
+  text-decoration: none;
+  font-size: 15px;
+}
+body.tb10-crm main .client-create-actions > a.secondary {
+  color: var(--tb10-primary);
+  background: #fff;
+  border: 1px solid var(--tb10-border);
+}
+body.tb10-crm main .client-overview-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+body.tb10-crm main .client-overview-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  gap: 7px;
+  padding: 18px 20px;
+  border-radius: 20px;
+  border: 1px solid var(--tb10-line);
+}
+body.tb10-crm main .client-overview-tile small {
+  color: var(--tb10-muted);
+  font-size: 13px;
+}
+body.tb10-crm main .client-overview-tile strong {
+  font-size: 21px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+body.tb10-crm main .client-trip-value {
+  color: var(--tb10-primary);
+}
+body.tb10-crm main .client-overview-tile .client-overview-link {
+  align-self: flex-end;
+  min-height: 30px;
+  margin-top: auto;
+  padding: 3px 4px;
+  color: var(--tb10-primary);
+  text-align: left;
+  white-space: normal;
+}
+body.tb10-crm main .client-debt-details {
+  width: 100%;
+  color: var(--tb10-primary);
+  font-size: 13px;
+}
+body.tb10-crm main .client-debt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--tb10-line);
+}
+body.tb10-crm #dealClientContext {
+  color: var(--tb10-primary);
+  margin: -5px 0 7px;
+}
+@media (max-width: 700px) {
+  body.tb10-crm main .client-overview-tiles {
+    grid-template-columns: 1fr;
+  }
+}
+@media (min-width: 1181px) and (max-width: 1320px) {
+  html body header.tb10-header .tb10-search-results {
+    left: auto;
+    right: 0;
+  }
+}
+html body header.tb10-header .tb10-search-group:not(:first-child) {
+  border-top: 1px solid var(--tb10-line);
+  padding-top: 8px;
+}
+html body header.tb10-header .tb10-search-deal-extra {
+  margin-top: 2px;
+}

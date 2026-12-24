@@ -188,6 +188,53 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
     return send(res, 200, { items, page, limit, total: count.rows[0].total, role: auth.user.role });
   }
 
+  // Narrow, read-only search for the shared header. Reuse the deal visibility rule,
+  // never return finance, snapshots, or another organization's records.
+  async function searchDeals(req, res, u) {
+    const preliminary = requireCrmUser(req, res, { hasCrmData: true });
+    if (!preliminary) return true;
+    const present = await hasCrmData(preliminary.organizationId);
+    const auth = requireCrmUser(req, res, { hasCrmData: present });
+    if (!auth) return true;
+    const q = normalizeSearch(u.searchParams.get("q")).slice(0, 150);
+    if (q.length < 2) return send(res, 200, { items: [] });
+    const phone = /^[+\d\s()-]+$/.test(q) ? q.replace(/\D/g, "") : "";
+    const settings = await pool.query("SELECT managers_can_view_all_deals FROM crm_settings WHERE organization_id=$1", [
+      auth.organizationId
+    ]);
+    const managerId =
+      auth.user.role === "manager" && settings.rows[0]?.managers_can_view_all_deals !== true ? auth.user.id : null;
+    const result = await pool.query(
+      `SELECT d.id,d.stage,d.destination,d.date_from::text,d.date_to::text,d.booking_number,
+              c.payload->>'name' AS client_name,
+              COALESCE(t.snapshot->>'hotel',t.snapshot->>'hotelName',t.snapshot->>'name') AS hotel
+       FROM crm_deals d
+       JOIN clients c ON c.organization_id=d.organization_id AND c.id=d.client_id
+       LEFT JOIN crm_deal_tour t ON t.organization_id=d.organization_id AND t.deal_id=d.id
+       WHERE d.organization_id=$1 AND ($2::text IS NULL OR d.manager_id=$2 OR d.manager_id IS NULL)
+         AND (strpos(replace(lower(concat_ws(' ',d.id,d.booking_number,d.destination,c.payload->>'name',
+                c.payload->>'email',c.payload->>'phone',t.snapshot->>'hotel',t.snapshot->>'hotelName',
+                t.snapshot->>'name')),'ё','е'),$3)>0
+              OR ($4<>'' AND strpos(regexp_replace(coalesce(c.payload->>'phone',''),'[^0-9]','','g'),$4)>0))
+       ORDER BY CASE WHEN lower(d.id)=$3 OR lower(coalesce(d.booking_number,''))=$3 THEN 0
+                     WHEN d.stage NOT IN ('completed','refused') THEN 1 ELSE 2 END,
+                d.updated_at DESC,d.id LIMIT 5`,
+      [auth.organizationId, managerId, q, phone.length >= 3 ? phone : ""]
+    );
+    return send(res, 200, {
+      items: result.rows.map((row) => ({
+        id: row.id,
+        stage: row.stage,
+        destination: row.destination,
+        dateFrom: row.date_from,
+        dateTo: row.date_to,
+        bookingNumber: row.booking_number,
+        clientName: row.client_name,
+        hotel: row.hotel
+      }))
+    });
+  }
+
   // Client card per mockups: purchases, totals, deals, and how the client reacted to collections.
   async function clientOverview(req, res, clientId) {
     const preliminary = requireCrmUser(req, res, { hasCrmData: true });
@@ -211,7 +258,10 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       ).managers_can_view_all_deals
         ? auth.user.id
         : null;
-    const [dealsResult, sharesResult] = await Promise.all([
+    const timeZone = organizationTimeZone(read, auth.organizationId);
+    // Finance has a stricter scope than general deal visibility for managers.
+    const financeManagerId = auth.user.role === "manager" ? auth.user.id : null;
+    const [dealsResult, sharesResult, nextTrip, debtsResult] = await Promise.all([
       pool.query(
         `SELECT id,stage,destination,date_from,date_to,sale_amount,manager_id,created_at FROM crm_deals
          WHERE organization_id=$1 AND client_id=$2 AND ($3::text IS NULL OR manager_id=$3 OR manager_id IS NULL)
@@ -233,16 +283,71 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
          ORDER BY COALESCE((SELECT MAX(dc.sent_at) FROM crm_deal_collections dc WHERE dc.organization_id=s.organization_id AND dc.share_id=s.id),s.created_at) DESC
          LIMIT 50`,
         [auth.organizationId, clientId]
+      ),
+      pool.query(
+        `SELECT id,destination,date_from::text,date_to::text,stage FROM crm_deals
+         WHERE organization_id=$1 AND client_id=$2 AND ($3::text IS NULL OR manager_id=$3 OR manager_id IS NULL)
+           AND stage IN ('booking','payment','awaiting_departure','completed')
+           AND date_from >= (NOW() AT TIME ZONE $4)::date
+         ORDER BY date_from,id LIMIT 1`,
+        [auth.organizationId, clientId, managerId, timeZone]
+      ),
+      pool.query(
+        `WITH balances AS (
+          SELECT d.id,d.destination,
+            (CASE WHEN d.stage='refused' THEN d.retention_amount
+                  ELSE COALESCE(d.sale_amount,NULLIF(plan.amount,0)) END) - COALESCE(paid.net,0) AS balance,
+            plan.next_due
+          FROM crm_deals d
+          LEFT JOIN LATERAL (
+            SELECT SUM(p.amount) AS amount,
+              MIN(p.due_at) FILTER (WHERE p.status IN ('expected','partial')) AS next_due
+            FROM crm_payment_plans p WHERE p.organization_id=d.organization_id AND p.deal_id=d.id
+              AND p.direction='customer_to_agency' AND p.status<>'cancelled'
+          ) plan ON TRUE
+          LEFT JOIN LATERAL (
+            SELECT SUM(CASE WHEN p.direction='customer_to_agency' THEN p.amount
+                            WHEN p.direction='agency_to_customer' THEN -p.amount ELSE 0 END) AS net
+            FROM crm_payments p WHERE p.organization_id=d.organization_id AND p.deal_id=d.id AND p.voided_at IS NULL
+          ) paid ON TRUE
+          WHERE d.organization_id=$1 AND d.client_id=$2
+            AND ($3::text IS NULL OR d.manager_id=$3 OR d.manager_id IS NULL)
+        )
+        SELECT id,destination,balance,next_due FROM balances WHERE balance>0
+        ORDER BY next_due NULLS LAST,id`,
+        [auth.organizationId, clientId, financeManagerId]
       )
     ]);
+    const trip = nextTrip.rows[0];
+    const debts = debtsResult.rows.map((row) => ({
+      id: row.id,
+      destination: row.destination,
+      balance: Number(row.balance),
+      dueAt: row.next_due
+    }));
     const purchased = dealsResult.rows.filter((row) => PURCHASE_STAGES.has(row.stage));
     const total = purchased.reduce((sum, row) => sum + Number(row.sale_amount || 0), 0);
     return send(res, 200, {
-      client: { id: clientId, ...jsonObject(clientResult.rows[0].payload) },
+      client: { ...jsonObject(clientResult.rows[0].payload), id: clientId },
+      canWrite: auth.access.canWrite === true,
       stats: {
         purchases: purchased.length,
         total,
         averageCheck: purchased.length ? Math.round(total / purchased.length) : null
+      },
+      nextTrip: trip
+        ? {
+            id: trip.id,
+            destination: trip.destination,
+            dateFrom: trip.date_from,
+            dateTo: trip.date_to,
+            stage: trip.stage
+          }
+        : null,
+      customerDebt: {
+        amount: debts.reduce((sum, item) => sum + item.balance, 0),
+        deals: debts,
+        restricted: financeManagerId !== null
       },
       deals: dealsResult.rows.map((row) => ({
         id: row.id,
@@ -2223,6 +2328,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       if (profileMatch && ["GET", "PUT"].includes(req.method)) {
         return await clientProfile(req, res, decodeURIComponent(profileMatch[1]), req.method);
       }
+      if (req.method === "GET" && u.pathname === "/api/crm/deals/search") return await searchDeals(req, res, u);
       if (req.method === "GET" && u.pathname === "/api/crm/deals") return await listDeals(req, res, u);
       if (req.method === "POST" && u.pathname === "/api/crm/deals") return await createDeal(req, res);
       const settlementMatch = u.pathname.match(/^\/api\/crm\/deals\/([^/]+)\/operator-settlement\/(close|reopen)$/);

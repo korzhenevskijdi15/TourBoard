@@ -100,7 +100,7 @@
     if (badge && window.MutationObserver)
       new MutationObserver(updateAvatar).observe(badge, { childList: true, subtree: true, characterData: true });
   }
-  // Поиск в шапке: клиенты (имя, телефон, Email) и подборки (название, клиент). Данные берутся из тех же
+  // Поиск в шапке: клиенты, подборки и ограниченная серверная выдача по сделкам. Данные берутся из тех же
   // списков, что видит пользователь в кабинете, поэтому права не меняются. Загружаются при первом открытии.
   var SEARCH_ICON =
     '<svg class="tb10-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>';
@@ -143,7 +143,7 @@
       SEARCH_ICON +
       '</button><div class="tb10-search-field">' +
       SEARCH_ICON +
-      '<input type="search" id="tb10SearchInput" placeholder="Клиент, телефон, подборка" autocomplete="off" aria-label="Поиск по клиентам и подборкам" aria-expanded="false" aria-controls="tb10SearchResults" role="combobox" /></div>' +
+      '<input type="search" id="tb10SearchInput" placeholder="Клиент, сделка, подборка" autocomplete="off" aria-label="Поиск по клиентам, сделкам и подборкам" aria-expanded="false" aria-controls="tb10SearchResults" role="combobox" /></div>' +
       '<div class="tb10-search-results" id="tb10SearchResults" role="listbox" hidden></div>';
     header.insertBefore(box, anchor);
     header.classList.add("tb10-has-search");
@@ -151,7 +151,13 @@
       results = box.querySelector(".tb10-search-results"),
       data = null,
       loading = null,
-      active = -1;
+      active = -1,
+      searchOpen = false,
+      dealTimer = null,
+      dealRequest = 0,
+      dealQuery = "",
+      dealItems = [],
+      dealState = "";
     function load() {
       if (!loading)
         loading = Promise.all([
@@ -171,14 +177,98 @@
           data = {
             clients: Array.isArray(all[0]) ? all[0] : [],
             collections: Array.isArray(all[1]) ? all[1] : [],
-            crm: !!(access && access.allowed && access.canWrite !== false)
+            crm: !!(access && access.allowed && access.canWrite !== false),
+            deals: !!(access && access.allowed)
           };
-          render();
+          if (searchOpen) render();
         });
       return loading;
     }
     function clientHref(client) {
       return data.crm ? "/crm#client/" + encodeURIComponent(client.id) : "/cabinet#clientsPanel";
+    }
+    var dealStages = {
+      new_lead: "Новая заявка",
+      collection_sent: "Подборка отправлена",
+      discussion: "Обсуждение",
+      booking: "Бронь",
+      payment: "Оплата",
+      awaiting_departure: "Ожидает вылета",
+      completed: "Завершена",
+      refused: "Отказ"
+    };
+    function dateLabel(date) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(date || ""));
+      return m ? m[3] + "." + m[2] + "." + m[1] : "";
+    }
+    function dealItem(deal) {
+      var from = dateLabel(deal.dateFrom),
+        to = dateLabel(deal.dateTo);
+      var dates =
+        from === to
+          ? from
+          : from && to && from.slice(3) === to.slice(3)
+            ? from.slice(0, 2) + "–" + to
+            : from && to && from.slice(6) === to.slice(6)
+              ? from.slice(0, 5) + "–" + to
+              : [from, to].filter(Boolean).join("–");
+      var title = deal.destination || deal.hotel || "Сделка " + deal.id;
+      var detail = [deal.clientName || "Клиент", dates].filter(Boolean).join(" · ");
+      var extra = [
+        deal.hotel && deal.hotel !== title ? deal.hotel : "",
+        deal.bookingNumber ? "Бронь " + deal.bookingNumber : ""
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      if (deal.id.toLowerCase().includes(dealQuery.toLowerCase())) extra = "ID: " + deal.id;
+      var tone =
+        deal.stage === "payment"
+          ? "amber"
+          : deal.stage === "completed" || deal.stage === "refused"
+            ? "muted"
+            : "purple";
+      return (
+        '<a class="tb10-search-item tb10-search-deal" role="option" href="/crm#deal/' +
+        encodeURIComponent(deal.id) +
+        '"><span class="tb10-search-deal-text"><strong>' +
+        escapeHtml(title) +
+        '</strong><small title="' +
+        escapeHtml(detail) +
+        '">' +
+        escapeHtml(detail) +
+        "</small>" +
+        (extra
+          ? '<small class="tb10-search-deal-extra" title="' + escapeHtml(extra) + '">' + escapeHtml(extra) + "</small>"
+          : "") +
+        '</span><span class="tb10-search-stage ' +
+        tone +
+        '">' +
+        escapeHtml(dealStages[deal.stage] || "Сделка") +
+        "</span></a>"
+      );
+    }
+    function queryDeals(query) {
+      if (query === dealQuery) return;
+      clearTimeout(dealTimer);
+      var request = ++dealRequest;
+      dealQuery = query;
+      dealItems = [];
+      dealState = query.length >= 2 ? "loading" : "";
+      if (!data.deals || !dealState) return;
+      dealTimer = setTimeout(function () {
+        getJson("/api/crm/deals/search?q=" + encodeURIComponent(query))
+          .then(function (response) {
+            if (request !== dealRequest || !searchOpen || input.value.trim() !== query) return;
+            dealItems = response && Array.isArray(response.items) ? response.items : [];
+            dealState = response && Array.isArray(response.items) ? "done" : "error";
+            render();
+          })
+          .catch(function () {
+            if (request !== dealRequest || !searchOpen || input.value.trim() !== query) return;
+            dealState = "error";
+            render();
+          });
+      }, 250);
     }
     function item(href, title, meta, attrs) {
       return (
@@ -195,8 +285,13 @@
     }
     function render() {
       var query = input.value.trim();
+      var previous = query === dealQuery ? items()[active] : null;
+      var previousHref = previous && previous.getAttribute("href");
       active = -1;
-      if (!query) {
+      if (!searchOpen || !query) {
+        clearTimeout(dealTimer);
+        dealRequest++;
+        dealQuery = "";
         results.hidden = true;
         input.setAttribute("aria-expanded", "false");
         return;
@@ -207,6 +302,7 @@
         results.innerHTML = '<p class="tb10-search-empty">Загружаем…</p>';
         return;
       }
+      queryDeals(query);
       var clients = data.clients
           .filter(function (c) {
             return matches(query, [c.name, c.email, c.phone], c.phone);
@@ -232,6 +328,15 @@
               );
             })
             .join("");
+      if (data.deals && query.length >= 2 && (dealItems.length || dealState === "loading" || dealState === "error")) {
+        html +=
+          '<p class="tb10-search-group">Сделки</p>' +
+          (dealState === "loading"
+            ? '<p class="tb10-search-empty">Ищем сделки…</p>'
+            : dealState === "error"
+              ? '<p class="tb10-search-empty">Не удалось загрузить сделки</p>'
+              : dealItems.map(dealItem).join(""));
+      }
       if (collections.length)
         html +=
           '<p class="tb10-search-group">Подборки</p>' +
@@ -246,6 +351,12 @@
             })
             .join("");
       results.innerHTML = html || '<p class="tb10-search-empty">Ничего не найдено</p>';
+      if (previousHref) {
+        var index = items().findIndex(function (el) {
+          return el.getAttribute("href") === previousHref;
+        });
+        if (index >= 0) highlight(index);
+      }
     }
     function items() {
       return Array.prototype.slice.call(results.querySelectorAll(".tb10-search-item"));
@@ -261,15 +372,21 @@
       list[active].scrollIntoView({ block: "nearest" });
     }
     function closeSearch() {
+      searchOpen = false;
+      clearTimeout(dealTimer);
+      dealRequest++;
+      dealQuery = "";
       results.hidden = true;
       input.setAttribute("aria-expanded", "false");
       header.classList.remove("tb10-search-open");
     }
     input.addEventListener("focus", function () {
+      searchOpen = true;
       load();
       if (input.value.trim()) render();
     });
     input.addEventListener("input", function () {
+      searchOpen = true;
       load();
       render();
     });
