@@ -3151,6 +3151,71 @@
     $("#clientsView").classList.remove("client-open");
     renderClients();
   }
+  function tripDates(trip) {
+    if (!trip?.dateFrom) return "";
+    const format = (v, opts) => new Date(v + "T12:00:00Z").toLocaleDateString("ru-RU", { ...opts, timeZone: "UTC" });
+    const from = trip.dateFrom.slice(0, 10);
+    const to = trip.dateTo?.slice(0, 10);
+    const full = { day: "numeric", month: "long", year: "numeric" };
+    if (!to || to === from) return format(from, full);
+    if (from.slice(0, 7) === to.slice(0, 7)) return Number(from.slice(8)) + "–" + format(to, full);
+    return format(from, full) + " – " + format(to, full);
+  }
+  function clientOverviewTiles(overview) {
+    const trip = overview.nextTrip;
+    const debt = overview.customerDebt;
+    if (!debt && !trip) return "";
+    const link = (id, label) =>
+      '<button type="button" class="quiet client-overview-link" data-deal="' +
+      esc(id) +
+      '">' +
+      esc(label) +
+      " →</button>";
+    const debtRows = debt?.deals || [];
+    const nearest = debtRows.find((d) => d.dueAt);
+    const note =
+      (debt?.restricted ? "По доступным оплатам · " : "") +
+      (debtRows.length
+        ? debtRows.length + " " + plural(debtRows.length, "сделка", "сделки", "сделок")
+        : "Нет рассчитанного остатка") +
+      (nearest ? " · доплата до " + shortDate(nearest.dueAt) : "");
+    return (
+      '<div class="client-overview-tiles"><section class="panel client-overview-tile">' +
+      '<small>Ближайшая поездка</small><strong class="' +
+      (trip ? "client-trip-value" : "") +
+      '">' +
+      esc(trip ? tripDates(trip) : "Нет запланированных") +
+      "</strong>" +
+      '<span class="muted small">' +
+      esc(trip?.destination || (trip ? stageName(trip.stage) : "Подтверждённые поездки с датой")) +
+      "</span>" +
+      (trip ? link(trip.id, "Открыть") : "") +
+      '</section><section class="panel client-overview-tile"><small>Остаток к оплате</small><strong class="' +
+      (debtRows.length ? "amber-text" : "") +
+      '">' +
+      esc(debt ? paymentRubles(debt.amount) : "—") +
+      '</strong><span class="muted small">' +
+      esc(debt ? note : "Нет данных") +
+      "</span>" +
+      (debtRows.length === 1
+        ? link(debtRows[0].id, "Открыть")
+        : debtRows.length > 1
+          ? '<details class="client-debt-details"><summary>Показать сделки</summary>' +
+            debtRows
+              .map(
+                (d) =>
+                  '<div class="client-debt-row">' +
+                  link(d.id, d.destination || "Сделка") +
+                  "<span>" +
+                  esc(paymentRubles(d.balance)) +
+                  "</span></div>"
+              )
+              .join("") +
+            "</details>"
+          : "") +
+      "</section></div>"
+    );
+  }
   async function openClient(id) {
     try {
       let c = clients.find((x) => x.id === id);
@@ -3160,7 +3225,8 @@
       ]);
       clientProfile = profile;
       c = c || { id, ...overview.client };
-      const archived = !!(c.profile?.archivedAt || profile.archivedAt);
+      const archived = !!(c.profile?.archivedAt || profile.archivedAt || overview.client?.archivedAt);
+      const canCreate = !archived && overview.canWrite === true;
       view("clients");
       $("#clientsView").classList.add("client-open");
       const prefs = [
@@ -3209,14 +3275,21 @@
         (companions ? esc(companions) : '<span class="muted">Не указано</span>') +
         "</p>" +
         (profile.comment ? "<h3>Комментарий</h3><p>" + esc(profile.comment) + "</p>" : "") +
-        (archived ? "" : '<a class="primary wide" href="/cabinet#collectionsPanel">＋ Подборка для клиента</a>') +
+        (canCreate
+          ? '<div class="client-create-actions"><button type="button" class="primary wide" id="clientNewDeal">＋ Новая заявка</button>' +
+            '<a class="secondary wide" href="/cabinet#new?clientId=' +
+            encodeURIComponent(id) +
+            '">＋ Подборка для клиента</a></div>'
+          : "") +
         '</aside><div class="client-main"><div class="client-stats"><div class="panel stat"><small>Покупок</small><strong>' +
         (st.purchases || 0) +
         '</strong></div><div class="panel stat"><small>Сумма туров</small><strong>' +
         money(st.total || 0) +
         '</strong></div><div class="panel stat"><small>Средний чек</small><strong>' +
         money(st.averageCheck) +
-        '</strong></div></div><section class="panel"><h2>Сделки</h2>' +
+        "</strong></div></div>" +
+        clientOverviewTiles(overview) +
+        '<section class="panel"><h2>Сделки</h2>' +
         ((overview.deals || [])
           .map(
             (d) =>
@@ -3300,6 +3373,7 @@
           : "") +
         "</div></div>";
       $("#clientBack").addEventListener("click", closeClientCard);
+      $("#clientNewDeal")?.addEventListener("click", () => newDeal(null, c));
       const contactsForm = $("#clientContactsForm");
       if (contactsForm) {
         watchDuplicates(contactsForm, $("#contactsDupHint"), null, id);
@@ -3336,8 +3410,14 @@
           }
         });
       }
-      $$("#clientDetailSlot [data-deal]").forEach((el) =>
-        el.addEventListener("click", () => openDeal(el.dataset.deal))
+      // Clicks are handled once by the shared document handler. Existing rows also support Enter.
+      $$("#clientDetailSlot .client-deal[data-deal]").forEach((el) =>
+        el.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            openDeal(el.dataset.deal);
+          }
+        })
       );
       const profileForm = $("#clientProfileForm");
       if (profileForm) {
@@ -3903,15 +3983,17 @@
       .querySelectorAll("input")
       .forEach((i) => (i.disabled = !isNew));
   }
-  function newDeal(draft) {
+  function newDeal(draft, contextClient = null) {
     if (draft instanceof Event) draft = null;
     const form = $("#dealForm");
     const sel = $("#dealClient");
     form.reset();
+    const availableClients = clients.filter((c) => !c.profile?.archivedAt);
+    if (contextClient && !availableClients.some((c) => c.id === contextClient.id))
+      availableClients.unshift(contextClient);
     sel.innerHTML =
       '<option value="">Выберите клиента</option><option value="__new">＋ Новый клиент</option>' +
-      clients
-        .filter((c) => !c.profile?.archivedAt)
+      availableClients
         .map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name || c.phone || c.id) + "</option>")
         .join("");
     $("#dealFormError").textContent = "";
@@ -3919,10 +4001,17 @@
     form.querySelector(".draft-status")?.remove();
     form.querySelectorAll(".pii-warning").forEach((x) => x.remove());
     if (draft) fillForm(form, draft.draft_payload);
+    if (contextClient) sel.value = contextClient.id;
+    const clientHint = $("#dealClientContext");
+    clientHint.hidden = !contextClient;
+    clientHint.dataset.clientId = contextClient?.id || "";
     toggleNewClient();
     if (!form._dealWired) {
       form._dealWired = true;
-      sel.addEventListener("change", toggleNewClient);
+      sel.addEventListener("change", () => {
+        toggleNewClient();
+        clientHint.hidden = !clientHint.dataset.clientId || sel.value !== clientHint.dataset.clientId;
+      });
       watchDuplicates(form, $("#dealDupHint"), (id) => {
         sel.value = id;
         toggleNewClient();

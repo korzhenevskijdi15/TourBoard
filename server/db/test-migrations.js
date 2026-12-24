@@ -1439,6 +1439,30 @@ async function main() {
       !managerDealIds.includes(otherManagerDeal.payload.id),
       "Manager must not see another manager's deal by default"
     );
+    const search = (q) => invokeCrm("GET", "/api/crm/deals/search?q=" + encodeURIComponent(q));
+    assert.deepEqual(
+      (await search(otherManagerDeal.payload.id)).payload.items,
+      [],
+      "Deal search obeys manager visibility"
+    );
+    assert.equal((await search(managerDeal.payload.id)).payload.items[0].id, managerDeal.payload.id);
+    assert.equal((await search(unassignedDeal.payload.id)).payload.items[0].id, unassignedDeal.payload.id);
+    await bootstrap.query("UPDATE crm_deals SET sale_amount=9876543 WHERE id=$1", [otherManagerDeal.payload.id]);
+    await bootstrap.query("UPDATE crm_settings SET managers_can_view_all_deals=TRUE WHERE organization_id=$1", [
+      crmOrg
+    ]);
+    assert.equal((await search(otherManagerDeal.payload.id)).payload.items[0].id, otherManagerDeal.payload.id);
+    const managerOverview = await invokeCrm("GET", "/api/crm/clients/" + crmClient + "/overview");
+    assert.equal(managerOverview.payload.customerDebt.restricted, true);
+    assert.ok(managerOverview.payload.deals.some((d) => d.id === otherManagerDeal.payload.id));
+    assert.ok(
+      !managerOverview.payload.customerDebt.deals.some((d) => d.id === otherManagerDeal.payload.id),
+      "Deal visibility must never grant access to another manager's finance"
+    );
+    await bootstrap.query("UPDATE crm_settings SET managers_can_view_all_deals=FALSE WHERE organization_id=$1", [
+      crmOrg
+    ]);
+    await bootstrap.query("UPDATE crm_deals SET sale_amount=NULL WHERE id=$1", [otherManagerDeal.payload.id]);
     const hiddenFinance = await invokeCrm("GET", "/api/crm/deals/" + otherManagerDeal.payload.id + "/finance");
     assert.equal(hiddenFinance.statusCode, 404, "Manager must not access another manager's finance");
     const managerFinance = await invokeCrm("GET", "/api/crm/deals/" + managerDeal.payload.id + "/finance");
@@ -1714,6 +1738,84 @@ async function main() {
       true,
       "A collection linked to a purchased deal must be marked as leading to purchase"
     );
+    // Isolated client: future confirmed trip, unconfirmed nearer request, cancelled trip,
+    // a refund, voided payment, and independent debt sums (no netting against overpayment).
+    const uxClient = "ci-ux-client-" + process.pid;
+    const foreignClient = "ci-ux-foreign-" + process.pid;
+    const uxTrip = "ux-trip-" + process.pid;
+    const uxEarlier = "ux-earlier-" + process.pid;
+    const uxRefused = "ux-refused-" + process.pid;
+    const uxPaid = "ux-paid-" + process.pid;
+    const uxForeignDeal = "ux-foreign-deal-" + process.pid;
+    await bootstrap.query(
+      "INSERT INTO clients(id,organization_id,payload) VALUES ($1,$2,$3::jsonb),($4,$5,$3::jsonb)",
+      [
+        uxClient,
+        crmOrg,
+        JSON.stringify({ name: "Ёлкина UX", phone: "+7 900 000 12 34", email: "ux@example.test" }),
+        foreignClient,
+        otherCrmOrg
+      ]
+    );
+    await bootstrap.query(
+      `INSERT INTO crm_deals(id,organization_id,client_id,stage,destination,date_from,date_to,sale_amount,booking_number) VALUES
+        ($1,$2,$3,'payment','Демонстрационное направление',CURRENT_DATE+5,CURRENT_DATE+12,14500025,'UX-BR-42'),
+        ($4,$2,$3,'new_lead','Запрос без брони',CURRENT_DATE+1,CURRENT_DATE+2,NULL,NULL),
+        ($5,$2,$3,'refused','Отказ',CURRENT_DATE+2,CURRENT_DATE+3,9000000,NULL),
+        ($6,$2,$3,'completed','Без перелёта',CURRENT_DATE+8,CURRENT_DATE+10,10000,NULL),
+        ($7,$8,$9,'payment','Демонстрационное направление',CURRENT_DATE+1,CURRENT_DATE+2,88888888,'UX-BR-42')`,
+      [uxTrip, crmOrg, uxClient, uxEarlier, uxRefused, uxPaid, uxForeignDeal, otherCrmOrg, foreignClient]
+    );
+    await bootstrap.query("INSERT INTO crm_deal_tour(id,deal_id,organization_id,snapshot) VALUES($1,$2,$3,$4::jsonb)", [
+      uxTrip + "-tour",
+      uxTrip,
+      crmOrg,
+      JSON.stringify({ hotel: "Отель Лазурь UX" })
+    ]);
+    await bootstrap.query(
+      `INSERT INTO crm_payments(id,organization_id,deal_id,direction,amount,paid_at) VALUES
+        ($1,$2,$3,'customer_to_agency',10000000,NOW()),
+        ($4,$2,$3,'agency_to_customer',100,NOW()),
+        ($5,$2,$6,'customer_to_agency',20000,NOW())`,
+      [uxTrip + "-paid", crmOrg, uxTrip, uxTrip + "-refund", uxPaid + "-over", uxPaid]
+    );
+    for (const q of [
+      uxTrip,
+      "ux-br-42",
+      "елкина ux",
+      "Отель Лазурь UX",
+      "9000001234",
+      "ux@example.test",
+      "демонстрационное направление"
+    ]) {
+      const result = await search(q);
+      assert.equal(result.statusCode, 200);
+      assert.ok(
+        result.payload.items.some((d) => d.id === uxTrip),
+        "Search must find " + q
+      );
+      assert.ok(!result.payload.items.some((d) => d.id === uxForeignDeal), "Search never crosses organizations");
+      assert.ok(result.payload.items.length <= 5);
+    }
+    assert.equal((await search(uxPaid)).payload.items[0].stage, "completed");
+    assert.equal((await search(uxRefused)).payload.items[0].stage, "refused");
+    assert.deepEqual((await search("%_")).payload.items, [], "Search metacharacters must be literal");
+    assert.deepEqual((await search("а")).payload.items, []);
+    const uxOverview = await invokeCrm("GET", "/api/crm/clients/" + uxClient + "/overview");
+    assert.equal(uxOverview.payload.nextTrip.id, uxTrip, "Earliest confirmed future trip wins");
+    assert.equal(uxOverview.payload.customerDebt.amount, 4500125);
+    assert.deepEqual(
+      uxOverview.payload.customerDebt.deals.map((d) => d.id),
+      [uxTrip]
+    );
+    const uxFinance = await invokeCrm("GET", "/api/crm/deals/" + uxTrip + "/finance");
+    assert.equal(uxOverview.payload.customerDebt.amount, uxFinance.payload.customer.balance);
+    assert.equal(uxOverview.payload.canWrite, true);
+    activeCrmCanWrite = false;
+    assert.equal((await invokeCrm("GET", "/api/crm/clients/" + uxClient + "/overview")).payload.canWrite, false);
+    activeCrmCanWrite = true;
+    await bootstrap.query("DELETE FROM crm_deals WHERE client_id IN ($1,$2)", [uxClient, foreignClient]);
+    await bootstrap.query("DELETE FROM clients WHERE id IN ($1,$2)", [uxClient, foreignClient]);
     const missingOverview = await invokeCrm("GET", "/api/crm/clients/missing-client/overview");
     assert.equal(missingOverview.statusCode, 404);
 

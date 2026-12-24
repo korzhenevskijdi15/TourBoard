@@ -918,7 +918,7 @@
     if (
       ["admin", "manager"].includes(currentUser.role) &&
       $("collectionClientSelect") &&
-      !$("collectionClientSelect").value
+      ($("collectionClientSelect").disabled || !$("collectionClientSelect").value)
     ) {
       setResult("Выберите клиента для этой подборки.");
       return;
@@ -963,12 +963,13 @@
     resetForm();
     loadClientOptions();
   };
-  $("startNewCollection").onclick = () => {
+  function startNewCollection(clientId = "") {
     resetForm();
-    loadClientOptions();
     activateCabinetTab("editor");
     $("formTitle").textContent = "Новая подборка";
-  };
+    loadClientOptions(clientId, !!clientId);
+  }
+  $("startNewCollection").onclick = () => startNewCollection();
   $("headerNewCollection").onclick = () => {
     if (editRoute) location.href = "/cabinet#new";
     else $("startNewCollection").click();
@@ -2042,13 +2043,22 @@
       save.disabled = false;
     }
   });
-  async function loadClientOptions(selected = "") {
+  let clientOptionsRequest = 0;
+  async function loadClientOptions(selected = "", fromCrm = false) {
     const select = $("collectionClientSelect");
     if (!select || !["admin", "manager"].includes(currentUser.role)) return;
+    const request = ++clientOptionsRequest;
+    if (fromCrm) select.disabled = true;
     try {
       const r = await fetch("/api/clients"),
         data = await r.json();
       if (!r.ok) throw Error(data.error || "Не удалось загрузить клиентов");
+      let available = data.some((c) => c.id === selected);
+      if (fromCrm && available) {
+        const profile = await fetch("/api/crm/clients/" + encodeURIComponent(selected) + "/profile");
+        available = profile.ok && !(await profile.json()).archivedAt;
+      }
+      if (request !== clientOptionsRequest) return;
       select.innerHTML =
         '<option value="">Клиент не выбран</option>' +
         data
@@ -2057,9 +2067,15 @@
               `<option value="${esc(c.id)}">${esc(c.name || "Клиент без имени")}${c.phone ? " · " + esc(c.phone) : ""}${c.email ? " · " + esc(c.email) : ""}</option>`
           )
           .join("");
-      select.value = selected || "";
+      select.value = available ? selected : "";
+      if (fromCrm && !available) setResult("Клиент из CRM недоступен. Выберите другого клиента из списка.");
+      if (fromCrm) select.dispatchEvent(new Event("change", { bubbles: true }));
     } catch (e) {
+      if (request !== clientOptionsRequest) return;
       select.innerHTML = '<option value="">Не удалось загрузить клиентов</option>';
+      if (fromCrm) setResult("Не удалось выбрать клиента из CRM. Попробуйте ещё раз.");
+    } finally {
+      if (request === clientOptionsRequest) select.disabled = document.body.classList.contains("subscription-readonly");
     }
   }
   async function loadClients() {
@@ -4402,13 +4418,14 @@
   {
     const requestedTab = location.hash.slice(1);
     if (
-      requestedTab === "new" &&
+      (requestedTab === "new" || requestedTab.startsWith("new?")) &&
       !editRoute &&
       currentUser.role !== "creator" &&
       !document.body.classList.contains("subscription-readonly")
     ) {
+      const clientId = new URLSearchParams(requestedTab.split("?")[1] || "").get("clientId") || "";
       history.replaceState(null, "", location.pathname);
-      $("startNewCollection").click();
+      startNewCollection(clientId);
     }
     if (requestedTab && (cabinetTabSections.includes(requestedTab) || requestedTab === "settingsPanel")) {
       const tab = document.querySelector('.cabinet-tab[data-tab="' + requestedTab + '"]');
