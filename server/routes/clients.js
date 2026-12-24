@@ -10,7 +10,7 @@ const { readClientFile, classifyClients, summarize, exportClients } = require(".
 
 async function organizationClients(pool, organizationId) {
   const result = await pool.query(
-    `SELECT c.payload, p.archived_at
+    `SELECT c.payload, p.archived_at, to_char(p.birthday, 'YYYY-MM-DD') AS birthday
      FROM clients c LEFT JOIN crm_client_profiles p ON p.client_id=c.id AND p.organization_id=c.organization_id
      WHERE c.organization_id=$1 ORDER BY c.id`,
     [organizationId]
@@ -31,7 +31,7 @@ function createClientsRoutes(context) {
       const rows = template ? [] : await organizationClients(pgStore.pool, user.id);
       const clients = rows
         .filter((row) => !row.archived_at && !row.payload?.archivedAt && !row.payload?.mergedInto)
-        .map((row) => row.payload);
+        .map((row) => ({ ...row.payload, birthday: row.birthday }));
       const buffer = await exportClients(clients, format);
       res.writeHead(200, {
         "Content-Type":
@@ -75,12 +75,29 @@ function createClientsRoutes(context) {
           createdBy: user.id,
           createdAt
         }));
-        if (created.length)
+        if (created.length) {
           await tx.query(
             `INSERT INTO clients(id,organization_id,payload)
              SELECT value->>'id',$1,value FROM jsonb_array_elements($2::jsonb) AS value`,
             [user.id, JSON.stringify(created)]
           );
+          const profiles = result.add.flatMap((row, index) =>
+            row.birthday
+              ? [{
+                  id: "crm_profile_" + crypto.randomBytes(12).toString("hex"),
+                  client_id: created[index].id,
+                  birthday: row.birthday
+                }]
+              : []
+          );
+          if (profiles.length)
+            await tx.query(
+              `INSERT INTO crm_client_profiles(id,organization_id,client_id,birthday,preferences,tags,companions,version,created_at,updated_at)
+               SELECT id,$1,client_id,birthday,'{}'::jsonb,'[]'::jsonb,'[]'::jsonb,1,NOW(),NOW()
+               FROM jsonb_to_recordset($2::jsonb) AS p(id text,client_id text,birthday date)`,
+              [user.id, JSON.stringify(profiles)]
+            );
+        }
         await tx.query("COMMIT");
       } catch (error) {
         await tx.query("ROLLBACK").catch(() => {});

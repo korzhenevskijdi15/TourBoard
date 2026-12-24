@@ -6,11 +6,12 @@ const yauzl = require("yauzl");
 const MAX_FILE = 3 * 1024 * 1024;
 const MAX_ROWS = 5000;
 const MAX_COLUMNS = 50;
-const HEADERS = ["Имя", "Телефон", "Email"];
+const HEADERS = ["Имя", "Телефон", "Email", "Дата рождения"];
 const ALIASES = {
   name: ["имя", "фио", "клиент", "имя клиента", "ф.и.о.", "name", "full name", "full_name", "client name"],
   phone: ["телефон", "номер телефона", "мобильный", "мобильный телефон", "phone", "mobile", "telephone"],
-  email: ["email", "e-mail", "почта", "электронная почта", "эл. почта", "адрес электронной почты"]
+  email: ["email", "e-mail", "почта", "электронная почта", "эл. почта", "адрес электронной почты"],
+  birthday: ["дата рождения", "день рождения", "д.р.", "birthday", "birth date", "birthdate", "date of birth", "dob"]
 };
 
 function parseCsv(text, delimiter) {
@@ -144,6 +145,7 @@ async function readXlsx(buffer) {
       if (value == null) return;
       if (typeof value === "string") cells[index - 1] = value;
       else if (typeof value === "number" && Number.isSafeInteger(value)) cells[index - 1] = String(value);
+      else if (value instanceof Date && Number.isFinite(value.getTime())) cells[index - 1] = value;
       else if (value.richText) cells[index - 1] = cell.text;
       else if (value.hyperlink && !value.formula) cells[index - 1] = String(value.text || "");
       else cells[index - 1] = null;
@@ -151,6 +153,25 @@ async function readXlsx(buffer) {
     if (cells.some((value) => value === null || String(value || "").trim())) rows.push({ row: number, cells });
   });
   return rows;
+}
+
+// Birthdays are calendar dates, never timezone-dependent instants.
+function parseBirthday(value) {
+  if (value == null || value === "") return null;
+  let text = value instanceof Date ? value.toISOString().slice(0, 10) : String(value).trim();
+  if (!text) return null;
+  const local = text.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if (local) text = local[3] + "-" + local[2].padStart(2, "0") + "-" + local[1].padStart(2, "0");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || text.startsWith("0000")) throw Error("Некорректная дата рождения");
+  const date = new Date(text + "T00:00:00Z");
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== text)
+    throw Error("Некорректная дата рождения");
+  if (text > new Date().toISOString().slice(0, 10)) throw Error("Дата рождения не может быть в будущем");
+  return text;
+}
+
+function formatBirthday(value) {
+  return value ? String(value).slice(0, 10).split("-").reverse().join(".") : "";
 }
 
 async function readClientFile(input) {
@@ -171,6 +192,15 @@ async function readClientFile(input) {
     let error = "";
     for (const [key, index] of Object.entries(columns)) {
       if (cells[index] === null) error = "Формула или неподдерживаемый тип ячейки";
+      if (key === "birthday") {
+        try {
+          values.birthday = parseBirthday(cells[index]);
+        } catch (e) {
+          error ||= e.message;
+        }
+        continue;
+      }
+      if (cells[index] instanceof Date) error ||= "Неподдерживаемый тип ячейки";
       let value = String(cells[index] ?? "").trim();
       // Reverse the protective apostrophe added by our CSV export.
       if (format === "csv" && /^'(?:[=+\-@]|'[=+\-@])/.test(value)) value = value.slice(1);
@@ -184,7 +214,7 @@ async function readClientFile(input) {
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) error ||= "Некорректный Email";
     if (phone && !/\d/.test(phone)) error ||= "Некорректный телефон";
     if (/[\u0000-\u001f]/.test(name + phone + email)) error ||= "Недопустимый управляющий символ";
-    return { row, name, phone, email, error };
+    return { row, name, phone, email, birthday: values.birthday || null, error };
   });
 }
 
@@ -232,7 +262,7 @@ function summarize(result) {
     added: result.add.length,
     duplicates: result.skipped.length,
     invalid: result.invalid.length,
-    sample: result.add.slice(0, 10).map(({ row, name, phone, email }) => ({ row, name, phone, email })),
+    sample: result.add.slice(0, 10).map(({ row, name, phone, email, birthday }) => ({ row, name, phone, email, birthday })),
     issues: [...result.skipped, ...result.invalid].sort((a, b) => a.row - b.row).slice(0, 50)
   };
 }
@@ -244,16 +274,20 @@ function csvCell(value) {
 }
 
 async function exportClients(clients, format) {
-  const rows = [HEADERS, ...clients.map((client) => [client.name || "", client.phone || "", client.email || ""])];
+  const rows = [
+    HEADERS,
+    ...clients.map((client) => [client.name || "", client.phone || "", client.email || "", formatBirthday(client.birthday)])
+  ];
   if (format === "csv") return Buffer.from("\uFEFF" + rows.map((row) => row.map(csvCell).join(";")).join("\r\n"), "utf8");
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("Клиенты");
-  sheet.columns = [{ width: 35 }, { width: 25 }, { width: 38 }];
+  sheet.columns = [{ width: 35 }, { width: 25 }, { width: 38 }, { width: 20 }];
   sheet.addRows(rows.map((row) => row.map(String)));
   sheet.getRow(1).font = { bold: true };
   sheet.views = [{ state: "frozen", ySplit: 1 }];
-  sheet.autoFilter = "A1:C1";
+  sheet.autoFilter = "A1:D1";
   sheet.getColumn(2).numFmt = "@";
+  sheet.getColumn(4).numFmt = "@";
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 

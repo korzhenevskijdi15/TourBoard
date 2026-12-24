@@ -10,12 +10,12 @@
       (allowImport ? '<button type="button" data-import aria-expanded="false">Импорт</button>' : "") +
       '<button type="button" data-export aria-expanded="false">Экспорт</button></div>' +
       '<div class="transfer-panel" data-export-panel hidden><strong>Экспорт клиентской базы</strong>' +
-      '<p>Все активные клиенты организации: имя, телефон и Email. Архивные клиенты не выгружаются.</p>' +
+      '<p>Все активные клиенты организации: имя, телефон, Email и дата рождения. Архивные клиенты не выгружаются.</p>' +
       '<div class="transfer-links"><a href="/api/clients/export?format=xlsx" download>Скачать Excel (.xlsx)</a>' +
       '<a href="/api/clients/export?format=csv" download>Скачать CSV</a></div></div>' +
       (allowImport
         ? '<div class="transfer-panel" data-import-panel hidden><strong>Импорт клиентов</strong>' +
-          '<p>CSV или Excel (.xlsx), до 5000 строк и 3 МБ. Первый лист, первая строка — заголовки: Имя, Телефон, Email. Телефоны в Excel рекомендуется хранить как текст.</p>' +
+          '<p>CSV или Excel (.xlsx), до 5000 строк и 3 МБ. Первый лист, первая строка — заголовки: Имя, Телефон, Email, Дата рождения. Дата необязательна (ДД.ММ.ГГГГ или ГГГГ-ММ-ДД). Телефоны в Excel рекомендуется хранить как текст.</p>' +
           '<div class="transfer-links"><a href="/api/clients/export?format=xlsx&amp;template=1" download>Шаблон Excel</a>' +
           '<a href="/api/clients/export?format=csv&amp;template=1" download>Шаблон CSV</a></div>' +
           '<label>Файл клиентской базы<input type="file" accept=".csv,.xlsx" data-file></label>' +
@@ -86,7 +86,8 @@
         const list = document.createElement("ul");
         for (const client of result.sample) {
           const line = document.createElement("li");
-          line.textContent = [client.name, client.phone, client.email].filter(Boolean).join(" · ");
+          const birthday = client.birthday ? client.birthday.split("-").reverse().join(".") : "";
+          line.textContent = [client.name, client.phone, client.email, birthday].filter(Boolean).join(" · ");
           list.append(line);
         }
         report.append(list);
