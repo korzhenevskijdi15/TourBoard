@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="/style.css?v=0.14.3" />
     <link rel="stylesheet" href="/expressive-cabinet.css?v=1.0.6" />
     <link rel="stylesheet" href="/vps-monitor.css?v=1.0.1" />
-    <link rel="stylesheet" href="/tb10.css?v=1.9.5" />
+    <link rel="stylesheet" href="/tb10.css?v=1.9.6" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -758,6 +758,7 @@
           </div>
           <button type="button" id="createClientButton">+ Создать</button>
         </div>
+        <div id="clientTransfer" class="client-transfer" hidden></div>
         <form id="clientCreateForm" class="client-create-form" hidden>
           <div class="field-grid settings-grid">
             <label>Имя клиента<input name="name" maxlength="150" placeholder="Имя клиента" /></label
@@ -1425,7 +1426,8 @@
       <p class="note">TourBoard · защищённый кабинет с ролями.</p>
     </main>
     <script src="/notification-menu.js?v=1"></script>
-    <script src="/cabinet.js?v=0.19.10"></script>
+    <script src="/client-transfer.js?v=2"></script>
+    <script src="/cabinet.js?v=0.19.11"></script>
     <script src="/tb10-shell.js?v=1.3.1"></script>
   </body>
 </html>

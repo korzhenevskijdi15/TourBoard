@@ -771,11 +771,26 @@
         })
         .join("") || '<div class="empty">Клиенты не найдены</div>';
   }
+  async function loadAllClients() {
+    const first = await api("/api/crm/clients?limit=100");
+    const items = first.items || [];
+    const pages = Math.ceil(Number(first.total || items.length) / 100);
+    // Keep imported clients available to the existing search and deal client selector.
+    for (let page = 2; page <= pages; page += 5) {
+      const batch = await Promise.all(
+        Array.from({ length: Math.min(5, pages - page + 1) }, (_, index) =>
+          api("/api/crm/clients?limit=100&page=" + (page + index))
+        )
+      );
+      for (const result of batch) items.push(...(result.items || []));
+    }
+    return { ...first, items: [...new Map(items.map((client) => [client.id, client])).values()] };
+  }
   async function load() {
     try {
       const [d, c, t] = await Promise.all([
         api("/api/crm/deals?" + dealQuery()),
-        api("/api/crm/clients?limit=100"),
+        loadAllClients(),
         api("/api/crm/tasks?status=open&limit=100")
       ]);
       deals = d.items || [];
@@ -3471,6 +3486,12 @@
       if (sn) sn.hidden = a.role !== "admin";
       $("#readonlyBanner").hidden = a.canWrite !== false;
       document.body.classList.toggle("crm-readonly", a.canWrite === false);
+      if (a.role === "admin") {
+        window.TBClientTransfer.mount($("#clientTransfer"), {
+          allowImport: a.canWrite !== false,
+          onImported: load
+        });
+      }
       if (a.role === "admin") {
         $("#managerFilterLabel").hidden = false;
         try {

@@ -3472,3 +3472,74 @@ html body header.tb10-header .tb10-bell-actions button:disabled {
     width: auto;
   }
 }
+
+/* Client database transfer, shared by the CRM and basic cabinet. */
+.client-transfer {
+  margin: 0 0 16px;
+  color: var(--tb10-ink);
+}
+#clientsView.client-open > .client-transfer,
+.client-transfer [hidden] {
+  display: none;
+}
+.client-transfer .transfer-toolbar,
+.client-transfer .transfer-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.client-transfer .transfer-panel {
+  margin-top: 12px;
+  padding: 16px;
+  border: 1px solid var(--tb10-line);
+  border-radius: 16px;
+  background: #fff;
+}
+.client-transfer .transfer-panel p {
+  margin: 8px 0;
+  color: var(--tb10-muted);
+  font-size: 13px;
+}
+.client-transfer .transfer-links a {
+  color: var(--tb10-primary);
+  font-size: 14px;
+}
+.client-transfer .transfer-panel input[type="file"] {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  margin: 12px 0;
+  font: inherit;
+}
+.client-transfer .transfer-report {
+  margin: 12px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.client-transfer .transfer-report ul {
+  max-height: 220px;
+  overflow: auto;
+  padding-left: 20px;
+}
+.client-transfer .transfer-toolbar button,
+.client-transfer .transfer-panel button {
+  min-height: 36px;
+  width: auto;
+  padding: 6px 16px;
+  border: 1px solid var(--tb10-border);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--tb10-primary);
+  font: 500 14px/1.3 var(--tb10-font);
+  cursor: pointer;
+}
+.client-transfer .transfer-panel button[data-confirm] {
+  border-color: var(--tb10-primary);
+  background: var(--tb10-primary);
+  color: #fff;
+}
+.client-transfer button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

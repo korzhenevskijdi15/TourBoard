@@ -6,10 +6,134 @@
 const crypto = require("crypto");
 
 const { NOT_HANDLED } = require("./not-handled");
+const { readClientFile, classifyClients, summarize, exportClients } = require("../client-transfer");
+
+async function organizationClients(pool, organizationId) {
+  const result = await pool.query(
+    `SELECT c.payload, p.archived_at, to_char(p.birthday, 'YYYY-MM-DD') AS birthday
+     FROM clients c LEFT JOIN crm_client_profiles p ON p.client_id=c.id AND p.organization_id=c.organization_id
+     WHERE c.organization_id=$1 ORDER BY c.id`,
+    [organizationId]
+  );
+  return result.rows;
+}
 
 function createClientsRoutes(context) {
   return async function handleClientsRoute(req, res, u, db) {
     const { body, collectionOwnerAllowed, pgStore, requireUser, send, write } = context;
+    if (req.method === "GET" && u.pathname === "/api/clients/export") {
+      const user = context.requireAdmin(req, res);
+      if (!user) return;
+      const format = u.searchParams.get("format");
+      if (!["csv", "xlsx"].includes(format)) return send(res, 400, { error: "Выберите CSV или XLSX" });
+      const template = u.searchParams.get("template") === "1";
+      await context.pendingDbWrite;
+      const rows = template ? [] : await organizationClients(pgStore.pool, user.id);
+      const clients = rows
+        .filter((row) => !row.archived_at && !row.payload?.archivedAt && !row.payload?.mergedInto)
+        .map((row) => ({ ...row.payload, birthday: row.birthday }));
+      const buffer = await exportClients(clients, format);
+      res.writeHead(200, {
+        "Content-Type":
+          format === "csv"
+            ? "text/csv; charset=utf-8"
+            : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition":
+          'attachment; filename="' +
+          (template ? "tourboard-client-template" : "tourboard-clients") +
+          "." +
+          format +
+          '"',
+        "Cache-Control": "no-store"
+      });
+      return res.end(buffer);
+    }
+    if (req.method === "POST" && ["/api/clients/import/preview", "/api/clients/import"].includes(u.pathname)) {
+      const user = context.requireAdmin(req, res);
+      if (!user) return;
+      let rows;
+      try {
+        rows = await readClientFile(await body(req));
+      } catch (error) {
+        return send(res, 400, { error: error.message || "Не удалось прочитать файл" });
+      }
+      await context.pendingDbWrite;
+      if (u.pathname.endsWith("/preview")) {
+        const existing = await organizationClients(pgStore.pool, user.id);
+        return send(
+          res,
+          200,
+          summarize(
+            classifyClients(
+              rows,
+              existing.map((row) => row.payload)
+            )
+          )
+        );
+      }
+      // Match the CRM client-create lock; recheck all duplicates when committing, not only at preview.
+      const tx = await pgStore.pool.connect();
+      let result, created;
+      try {
+        await tx.query("BEGIN");
+        await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", ["crm-client-create:" + user.id]);
+        const existing = await organizationClients(tx, user.id);
+        result = classifyClients(
+          rows,
+          existing.map((row) => row.payload)
+        );
+        const createdAt = new Date().toISOString();
+        created = result.add.map((row) => ({
+          id: "client_" + crypto.randomBytes(12).toString("hex"),
+          adminId: user.id,
+          organizationId: user.id,
+          name: row.name,
+          phone: row.phone,
+          email: row.email,
+          createdBy: user.id,
+          createdAt
+        }));
+        if (created.length) {
+          await tx.query(
+            `INSERT INTO clients(id,organization_id,payload)
+             SELECT value->>'id',$1,value FROM jsonb_array_elements($2::jsonb) AS value`,
+            [user.id, JSON.stringify(created)]
+          );
+          const profiles = result.add.flatMap((row, index) =>
+            row.birthday
+              ? [
+                  {
+                    id: "crm_profile_" + crypto.randomBytes(12).toString("hex"),
+                    client_id: created[index].id,
+                    birthday: row.birthday
+                  }
+                ]
+              : []
+          );
+          if (profiles.length)
+            await tx.query(
+              `INSERT INTO crm_client_profiles(id,organization_id,client_id,birthday,preferences,tags,companions,version,created_at,updated_at)
+               SELECT id,$1,client_id,birthday,'{}'::jsonb,'[]'::jsonb,'[]'::jsonb,1,NOW(),NOW()
+               FROM jsonb_to_recordset($2::jsonb) AS p(id text,client_id text,birthday date)`,
+              [user.id, JSON.stringify(profiles)]
+            );
+        }
+        await tx.query("COMMIT");
+      } catch (error) {
+        await tx.query("ROLLBACK").catch(() => {});
+        throw error;
+      } finally {
+        tx.release();
+      }
+      if (created.length) {
+        // The extension and collections use the same in-memory registry as CRM.
+        const state = context.read();
+        state.clients = state.clients || {};
+        for (const client of created) state.clients[client.id] = client;
+        await write(state);
+      }
+      return send(res, 200, summarize(result));
+    }
     if (req.method === "GET" && u.pathname === "/api/clients") {
       const user = requireUser(req, res);
       if (!user) return;
