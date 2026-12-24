@@ -492,6 +492,7 @@ async function main() {
     );
 
     let activeCrmUser = { id: crmUser, role: "admin" };
+    let activeCrmCanWrite = true;
     const { createCrmHandler } = require("../crm/routes");
     const crmHandler = createCrmHandler({
       pool: bootstrap,
@@ -500,10 +501,10 @@ async function main() {
         tariffs: { "ci-crm-team": { id: "ci-crm-team", name: "Команда", analyticsLevel: "basic" } }
       }),
       write: async () => {},
-      requireCrmUser: (_req, _res, options = {}) => ({
+      requireCrmUser: (_req, _res) => ({
         user: activeCrmUser,
         organizationId: crmOrg,
-        access: { allowed: true, canWrite: options.write !== true || true }
+        access: { allowed: true, canWrite: activeCrmCanWrite }
       }),
       send: (res, status, payload) => {
         res.statusCode = status;
@@ -683,6 +684,22 @@ async function main() {
     assert.equal(financeAfterPartial.payload.plans[0].status, "partial");
     assert.equal(financeAfterPartial.payload.plans[0].balance, 6000);
     assert.equal(financeAfterPartial.payload.customer.balance, 6000);
+    assert.deepEqual(financeAfterPartial.payload.paymentPermissions, {
+      customer_to_agency: true,
+      agency_to_operator: true,
+      agency_to_customer: true,
+      operator_to_agency: true
+    });
+    activeCrmCanWrite = false;
+    const readOnlyFinance = await invokeCrm("GET", "/api/crm/deals/" + financeDealId + "/finance");
+    assert.deepEqual(readOnlyFinance.payload.paymentPermissions, {
+      customer_to_agency: false,
+      agency_to_operator: false,
+      agency_to_customer: false,
+      operator_to_agency: false
+    });
+    assert.equal(readOnlyFinance.payload.customer.balance, 6000);
+    activeCrmCanWrite = true;
     const excessiveRefund = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payments", {
       direction: "agency_to_customer",
       amount: 5000,
@@ -1424,6 +1441,17 @@ async function main() {
     );
     const hiddenFinance = await invokeCrm("GET", "/api/crm/deals/" + otherManagerDeal.payload.id + "/finance");
     assert.equal(hiddenFinance.statusCode, 404, "Manager must not access another manager's finance");
+    const managerFinance = await invokeCrm("GET", "/api/crm/deals/" + managerDeal.payload.id + "/finance");
+    assert.deepEqual(
+      managerFinance.payload.paymentPermissions,
+      {
+        customer_to_agency: true,
+        agency_to_operator: false,
+        agency_to_customer: false,
+        operator_to_agency: false
+      },
+      "The UI can offer only the manager's permitted payment operations"
+    );
     const operatorPaymentDenied = await invokeCrm("POST", "/api/crm/deals/" + managerDeal.payload.id + "/payments", {
       direction: "agency_to_operator",
       amount: 1000,

@@ -62,6 +62,58 @@ function main() {
   assert.equal(stages.find((row) => row.stage === "refused").conversion_from_previous, 20);
   assert.equal(stages.find((row) => row.stage === "payment").conversion_from_previous, 0);
   assert.equal(stages.find((row) => row.stage === "booking").sales, 800000);
+  const { parseRubles, amountForInput, paymentPreview } = require("../public/crm-payment-preview");
+  const finance = {
+    customer: { netPaid: 10000000, balance: 14500025 },
+    operator: { netPaid: 8000000, balance: 14000050 },
+    operatorSettlement: { closed: false },
+    paymentPermissions: {
+      customer_to_agency: true,
+      agency_to_operator: true,
+      agency_to_customer: true,
+      operator_to_agency: true
+    }
+  };
+  const frozen = JSON.stringify(finance);
+  assert.equal(parseRubles("145000.25"), 14500025);
+  assert.equal(parseRubles("0,01"), 1);
+  for (const amount of ["", "0", "-1", "1.001", "1e2", "999999999999999999999999"])
+    assert.equal(parseRubles(amount), null);
+  assert.equal(amountForInput(14500025), "145000.25");
+  assert.equal(amountForInput(10), "0.10");
+  assert.deepEqual(paymentPreview(finance, "customer_to_agency", 5000000).forecast, {
+    netPaid: 15000000,
+    balance: 9500025
+  });
+  const full = paymentPreview(finance, "customer_to_agency", null);
+  assert.equal(full.shortcut, 14500025);
+  assert.equal(full.forecast, null);
+  assert.deepEqual(paymentPreview(finance, "customer_to_agency", full.shortcut).forecast, {
+    netPaid: 24500025,
+    balance: 0
+  });
+  assert.deepEqual(paymentPreview(finance, "customer_to_agency", 14500026).forecast, {
+    netPaid: 24500026,
+    balance: -1
+  });
+  assert.equal(paymentPreview(finance, "agency_to_operator", null).shortcut, 14000050);
+  assert.deepEqual(paymentPreview(finance, "agency_to_customer", 100).forecast, {
+    netPaid: 9999900,
+    balance: 14500125
+  });
+  assert.equal(paymentPreview(finance, "agency_to_customer", null).shortcut, null);
+  assert.equal(paymentPreview(finance, "operator_to_agency", null).shortcut, null);
+  assert.match(paymentPreview(finance, "agency_to_customer", 10000001).error, /Возврат превышает/);
+  const closed = { ...finance, operatorSettlement: { closed: true } };
+  assert.equal(paymentPreview(closed, "agency_to_operator", 100).shortcut, null);
+  assert.equal(paymentPreview(closed, "agency_to_operator", 100).forecast, null);
+  const restricted = { ...finance, paymentPermissions: { customer_to_agency: true } };
+  assert.equal(paymentPreview(restricted, "agency_to_operator", 100).shortcut, null);
+  assert.equal(paymentPreview(restricted, "agency_to_operator", 100).forecast, null);
+  const unknown = { ...finance, customer: { netPaid: 0, balance: null } };
+  assert.equal(paymentPreview(unknown, "customer_to_agency", 100).shortcut, null);
+  assert.deepEqual(paymentPreview(unknown, "customer_to_agency", 100).forecast, { netPaid: 100, balance: null });
+  assert.equal(JSON.stringify(finance), frozen, "Preview must not mutate the actual financial amounts");
   console.log("CRM extended route helper tests passed.");
 }
 

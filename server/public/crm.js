@@ -294,6 +294,9 @@
     finance = null,
     clientProfile = null,
     crmRole = null;
+  let crmAccessCanWrite = false,
+    crmAccessUserId = null,
+    dealOpenRequest = 0;
   function notice(t) {
     const n = $("#notice");
     n.textContent = t;
@@ -301,6 +304,7 @@
     n.scrollIntoView({ block: "nearest" });
   }
   function view(name) {
+    if (name !== "detail") dealOpenRequest++;
     if (name === "settings") {
       location.href = "/cabinet#settingsPanel";
       return;
@@ -386,19 +390,48 @@
     '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>';
   const taskCalendarIcon =
     '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/></svg>';
+  const dealArrowIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>';
+  const dealPlusIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+  function dealWriteAllowed(d) {
+    if (!crmAccessCanWrite || document.body.classList.contains("crm-readonly")) return false;
+    return crmRole === "admin" || (crmRole === "manager" && (!d.managerId || d.managerId === crmAccessUserId));
+  }
+  function isActiveDeal(d) {
+    return !["completed", "refused"].includes(d.stage);
+  }
+  function quickActionButton(action, label, icon) {
+    return (
+      '<button type="button" class="deal-quick-action" data-deal-action="' +
+      action +
+      '" title="' +
+      esc(label) +
+      '" aria-label="' +
+      esc(label) +
+      '">' +
+      icon +
+      "</button>"
+    );
+  }
   function dealTaskStatus(d) {
     const t = d.signals?.nextTask;
     const state = t
       ? taskDueLabel(t.dueAt, t.dueOn)
-      : { tone: ["completed", "refused"].includes(d.stage) ? "muted" : "amber", label: "Нет задач" };
+      : { tone: isActiveDeal(d) ? "amber" : "muted", label: "Нет задач" };
+    const action = t
+      ? quickActionButton("tasks", "Открыть задачи", dealArrowIcon)
+      : dealWriteAllowed(d) && isActiveDeal(d)
+        ? quickActionButton("task-add", "Добавить задачу", dealPlusIcon)
+        : "";
     return (
-      '<span class="deal-task-indicator task-tone-' +
+      '<span class="deal-task-controls"><span class="deal-task-indicator task-tone-' +
       state.tone +
       '" title="' +
       esc(t ? t.text + " · " + state.detail : state.label) +
       '">' +
       (t ? taskClockIcon : taskNoneIcon) +
       esc(state.label) +
+      "</span>" +
+      action +
       "</span>"
     );
   }
@@ -410,7 +443,7 @@
       s.nextCustomerPlanDueAt &&
       ["booking", "payment", "awaiting_departure"].includes(d.stage)
     )
-      return ["amber", "Доплата до " + shortDate(s.nextCustomerPlanDueAt)];
+      return ["amber", "Доплата до " + shortDate(s.nextCustomerPlanDueAt), "payment"];
     if (s.shareViews24h >= 3)
       return ["green", "Открыл " + s.shareViews24h + " " + plural(s.shareViews24h, "раз", "раза", "раз")];
     if (s.lastSentAt && !s.shareViews && now - new Date(s.lastSentAt).getTime() >= 48 * 3600e3) {
@@ -418,15 +451,43 @@
       return ["amber", "Не открыта " + days + " " + plural(days, "день", "дня", "дней")];
     }
     if (d.stage === "new_lead" && !s.lastSentAt)
-      return s.linkedCollections > 0 ? ["purple", "Отправить подборку"] : ["purple", "Нужна подборка"];
+      return s.linkedCollections > 0 ? ["purple", "Отправить подборку", "next"] : ["purple", "Нужна подборка", "next"];
     if (s.shareViews > 0)
       return ["green", "Открыта " + s.shareViews + " " + plural(s.shareViews, "раз", "раза", "раз")];
-    if (d.stage === "booking") return ["purple", "Получить оплату"];
-    if (d.stage === "payment" && s.customerBalance > 0) return ["amber", "Ожидает оплаты"];
+    if (d.stage === "booking") return ["purple", "Получить оплату", "payment"];
+    if (d.stage === "payment" && s.customerBalance > 0) return ["amber", "Ожидает оплаты", "payment"];
     if (d.stage === "awaiting_departure" && s.customerBalance === 0) return ["green", "Оплачено"];
     if (s.nextTask?.text)
       return ["purple", s.nextTask.text.length > 30 ? s.nextTask.text.slice(0, 29).trim() + "…" : s.nextTask.text];
     return null;
+  }
+  function dealChipMarkup(d, chip) {
+    if (!chip) return "";
+    const action = chip[2];
+    const canJump =
+      dealWriteAllowed(d) &&
+      isActiveDeal(d) &&
+      (action === "next" || (action === "payment" && d.saleAmount != null && Number(d.signals?.customerBalance) > 0));
+    if (canJump) {
+      const title = action === "payment" ? "Открыть форму платежа" : "Открыть следующий шаг";
+      return (
+        '<button type="button" class="chip chip-' +
+        chip[0] +
+        ' deal-signal-action" data-deal-action="' +
+        action +
+        '" title="' +
+        title +
+        '" aria-label="' +
+        esc(chip[1] + ". " + title) +
+        '">' +
+        "<span>" +
+        esc(chip[1]) +
+        "</span>" +
+        dealArrowIcon +
+        "</button>"
+      );
+    }
+    return '<span class="chip chip-' + chip[0] + '">' + esc(chip[1]) + "</span>";
   }
   function dealMeta(d) {
     const parts = [d.destination || "Направление не указано"];
@@ -450,7 +511,7 @@
       '</div><div class="deal-price">' +
       money(d.saleAmount ?? d.budget) +
       "</div>" +
-      (chip ? '<span class="chip chip-' + chip[0] + '">' + esc(chip[1]) + "</span>" : "") +
+      dealChipMarkup(d, chip) +
       '<div class="deal-task-strip">' +
       dealTaskStatus(d) +
       "</div>" +
@@ -605,7 +666,7 @@
       case "task":
         return dealTaskStatus(d);
       case "signal":
-        return chip ? '<span class="chip chip-' + chip[0] + '">' + esc(chip[1]) + "</span>" : "—";
+        return dealChipMarkup(d, chip) || "—";
       case "hotel":
         return value(d.hotel);
       case "paid":
@@ -1176,23 +1237,7 @@
         }
       });
     wireCustomerPlan();
-    const pay = $("#paymentForm");
-    if (pay)
-      pay.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const v = Object.fromEntries(new FormData(pay));
-        v.amount = Math.round(Number(v.amount) * 100);
-        v.paidAt = new Date(v.paidAt + "T12:00:00").toISOString();
-        try {
-          await api("/api/crm/deals/" + encodeURIComponent(currentDeal.id) + "/payments", {
-            method: "POST",
-            body: JSON.stringify(v)
-          });
-          await refreshDeal();
-        } catch (err) {
-          notice(err.message);
-        }
-      });
+    wirePaymentForm();
     $("#refreshFinance")?.addEventListener("click", () => refreshDeal());
     $("#closeSettlement")?.addEventListener("click", async () => {
       const amount = prompt("Итоговая сумма расчёта с оператором, ₽");
@@ -1223,6 +1268,153 @@
         notice(e.message);
       }
     });
+  }
+  const paymentRubles = (kopecks) =>
+    kopecks == null
+      ? "—"
+      : new Intl.NumberFormat("ru-RU", {
+          minimumFractionDigits: kopecks % 100 ? 2 : 0,
+          maximumFractionDigits: 2
+        }).format(kopecks / 100) + " ₽";
+  function wirePaymentForm() {
+    const form = $("#paymentForm"),
+      helpers = window.TBCrmPaymentPreview;
+    if (!form || !helpers) return;
+    const dealId = currentDeal.id,
+      snapshot = finance,
+      amount = form.elements.amount,
+      direction = form.elements.direction,
+      reason = form.elements.reason,
+      reasonLabel = form.querySelector("[data-payment-reason-label]"),
+      reasonWrap = form.querySelector("[data-payment-reason]"),
+      shortcut = $("#paymentFullBalance"),
+      preview = $("#paymentForecast"),
+      error = $("#paymentFormError"),
+      save = form.querySelector('button[type="submit"]'),
+      close = $("#closePaymentForm"),
+      toggle = $("#togglePaymentForm");
+    let submitting = false,
+      state;
+    function update() {
+      const parsed = helpers.parseRubles(amount.value);
+      state = helpers.paymentPreview(snapshot, direction.value, parsed);
+      const needsReason = state.refund || state.closed;
+      reasonWrap.hidden = !needsReason;
+      reason.required = needsReason;
+      reason.disabled = !needsReason || submitting;
+      reasonLabel.textContent = state.refund
+        ? state.closed
+          ? "Причина возврата и переоткрытия расчёта"
+          : "Причина возврата"
+        : "Причина переоткрытия расчёта";
+      shortcut.hidden = state.shortcut == null;
+      if (state.shortcut != null) shortcut.textContent = "Весь остаток " + paymentRubles(state.shortcut);
+      shortcut.disabled = submitting;
+      const invalid =
+        amount.value && parsed == null ? "Укажите положительную сумму с точностью до копеек." : state.error || "";
+      amount.setCustomValidity(invalid);
+      error.textContent =
+        invalid ||
+        (state.closed
+          ? "Расчёт с оператором закрыт. После сохранения он будет переоткрыт по указанной причине."
+          : state.forecast?.balance < 0 && !state.refund
+            ? "Платёж превышает остаток. Проверьте сумму."
+            : "");
+      error.hidden = !error.textContent;
+      error.classList.toggle("error", !!invalid);
+      error.classList.toggle("payment-warning", !invalid && !!error.textContent);
+      if (state.forecast) {
+        const { netPaid, balance } = state.forecast;
+        const paidLabel = state.operator ? "Оплачено оператору" : "Внесено";
+        const balanceLabel =
+          balance == null
+            ? "Остаток не определён"
+            : balance < 0
+              ? "Переплата: " + paymentRubles(-balance)
+              : "Остаток: " + paymentRubles(balance);
+        preview.innerHTML =
+          '<small>После сохранения (предварительно)</small><div class="payment-forecast-values"><b class="green-text">' +
+          paidLabel +
+          ": " +
+          esc(paymentRubles(netPaid)) +
+          '</b><b class="' +
+          (balance == null ? "muted" : balance === 0 ? "green-text" : "task-tone-amber") +
+          '">' +
+          esc(balanceLabel) +
+          "</b></div>";
+      } else {
+        preview.textContent = state.closed
+          ? "Прогноз недоступен для закрытого расчёта."
+          : state.error
+            ? "Проверьте сумму."
+            : "Введите сумму, чтобы увидеть расчёт после сохранения.";
+      }
+      save.disabled = submitting || !!invalid;
+    }
+    direction.addEventListener("change", () => {
+      // A value from one financial flow must never be copied inadvertently to another.
+      amount.value = "";
+      reason.value = "";
+      update();
+    });
+    amount.addEventListener("input", update);
+    shortcut.addEventListener("click", () => {
+      if (submitting || state.shortcut == null) return;
+      amount.value = helpers.amountForInput(state.shortcut);
+      update();
+      amount.focus();
+    });
+    close.addEventListener("click", () => {
+      if (submitting) return;
+      $("#paymentFormSlot").hidden = true;
+      toggle.setAttribute("aria-expanded", "false");
+      toggle.focus();
+    });
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (submitting || currentDeal?.id !== dealId || !snapshot.paymentPermissions?.[direction.value]) return;
+      update();
+      const parsed = helpers.parseRubles(amount.value);
+      if (parsed == null || state.error || !form.reportValidity()) return;
+      const v = Object.fromEntries(new FormData(form));
+      v.amount = parsed;
+      v.paidAt = new Date(v.paidAt + "T12:00:00").toISOString();
+      if (state.closed && !state.refund) {
+        v.settlementReopenReason = v.reason;
+        delete v.reason;
+      }
+      if (state.closed && state.refund) v.settlementReopenReason = v.reason;
+      submitting = true;
+      save.disabled = true;
+      shortcut.disabled = true;
+      close.disabled = true;
+      toggle.disabled = true;
+      // Disable input controls while the one real POST is pending. The payload is already captured.
+      [...form.elements].forEach((el) => {
+        el.disabled = true;
+      });
+      try {
+        await api("/api/crm/deals/" + encodeURIComponent(dealId) + "/payments", {
+          method: "POST",
+          body: JSON.stringify(v)
+        });
+        if (currentDeal?.id === dealId && !$("#detailView").hidden) await refreshDeal();
+        await load();
+      } catch (err) {
+        if (!form.isConnected) return;
+        submitting = false;
+        [...form.elements].forEach((el) => {
+          el.disabled = false;
+        });
+        toggle.disabled = false;
+        update();
+        error.textContent = err.message;
+        error.hidden = false;
+        error.classList.add("error");
+        error.classList.remove("payment-warning");
+      }
+    });
+    update();
   }
   function wireCustomerPlan() {
     const form = $("#customerPlanForm");
@@ -1476,6 +1668,32 @@
       .filter((p) => p.direction === dir && p.balance > 0 && ["expected", "partial"].includes(p.status))
       .sort((a, b) => new Date(a.dueAt) - new Date(b.dueAt))[0];
   }
+  function paymentFormMarkup(f) {
+    const directions = [
+      ["customer_to_agency", "Оплата от туриста"],
+      ["agency_to_operator", "Оплата оператору"],
+      ["agency_to_customer", "Возврат туристу"],
+      ["operator_to_agency", "Возврат от оператора"]
+    ].filter(([key]) => f.paymentPermissions?.[key] === true);
+    if (!directions.length) return '<p class="muted">Запись платежей недоступна с текущими правами.</p>';
+    return (
+      '<button type="button" class="primary" id="togglePaymentForm" aria-expanded="false" aria-controls="paymentFormSlot">＋ Внести оплату</button>' +
+      '<div id="paymentFormSlot" hidden><form id="paymentForm" class="inline-form payment-entry-form">' +
+      '<div class="payment-form-heading"><h3>Внести оплату</h3><button type="button" class="quiet" id="closePaymentForm" aria-label="Закрыть форму платежа">×</button></div>' +
+      '<label>Операция<select name="direction">' +
+      directions.map(([key, label]) => '<option value="' + key + '">' + label + "</option>").join("") +
+      "</select></label>" +
+      '<div class="payment-amount-row"><div class="payment-amount-field"><label>Сумма, ₽<input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>' +
+      '<button type="button" class="secondary payment-full-balance" id="paymentFullBalance" hidden>Весь остаток</button></div>' +
+      '<label>Дата<input name="paidAt" type="date" required value="' +
+      esc(taskDay(Date.now())) +
+      '"></label></div>' +
+      '<label>Способ оплаты<input name="method" placeholder="Перевод, карта, наличные"></label>' +
+      '<label data-payment-reason hidden><span data-payment-reason-label>Причина возврата</span><input name="reason" maxlength="1000" disabled></label>' +
+      '<p id="paymentFormError" role="status" hidden></p><div class="payment-form-footer"><div class="payment-forecast" id="paymentForecast" aria-live="polite"></div>' +
+      '<button type="submit" class="primary">Сохранить платёж</button></div></form></div>'
+    );
+  }
   function paymentsMarkup(d, f) {
     const c = f.customer || {},
       o = f.operator || {},
@@ -1485,35 +1703,44 @@
     const isAdmin = crmRole === "admin";
     return (
       '<section class="panel deal-block"><div class="panelhead"><h2>Оплаты</h2><button class="quiet" id="refreshFinance">Обновить</button></div><div class="pay-tiles"><div class="pay-tile"><small>Стоимость</small><strong>' +
-      money(d.saleAmount ?? c.amountDue) +
+      paymentRubles(d.saleAmount ?? c.amountDue) +
       '</strong></div><div class="pay-tile green"><small>Внесено туристом</small><strong>' +
-      money(c.netPaid) +
+      paymentRubles(c.netPaid) +
       '</strong></div><div class="pay-tile ' +
-      (Number(c.balance) > 0 ? "amber" : "green") +
+      (c.balance == null ? "" : Number(c.balance) !== 0 ? "amber" : "green") +
       '"><small>' +
-      (Number(c.balance) > 0 ? "Остаток" + (cp ? " до " + shortDate(cp.dueAt) : "") : "Оплачено полностью") +
+      (c.balance == null
+        ? "Остаток не определён"
+        : Number(c.balance) < 0
+          ? "Переплата"
+          : Number(c.balance) > 0
+            ? "Остаток" + (cp ? " до " + shortDate(cp.dueAt) : "")
+            : "Оплачено полностью") +
       "</small><strong>" +
-      money(Math.max(0, Number(c.balance || 0))) +
+      paymentRubles(c.balance == null ? null : Math.abs(c.balance)) +
       '</strong></div></div><div class="pay-row"><span>Оплачено туроператору' +
       (Number(o.balance) > 0
-        ? '<small class="muted"> · осталось ' + money(o.balance) + (op ? " до " + shortDate(op.dueAt) : "") + "</small>"
+        ? '<small class="muted"> · осталось ' +
+          paymentRubles(o.balance) +
+          (op ? " до " + shortDate(op.dueAt) : "") +
+          "</small>"
         : "") +
       "</span><b>" +
-      money(o.netPaid ?? 0) +
+      paymentRubles(o.netPaid ?? 0) +
       '</b></div><div class="pay-row"><span>' +
       (cm.actualConfirmed ? "Комиссия агентства" : "Ожидаемая комиссия") +
       '</span><b class="green-text">' +
-      money(cm.actual ?? cm.expected) +
-      '</b></div><button class="primary" id="togglePaymentForm">＋ Внести оплату</button><div id="paymentFormSlot" hidden><form id="paymentForm" class="inline-form"><label>Операция<select name="direction"><option value="customer_to_agency">Оплата от туриста</option><option value="agency_to_operator">Оплата оператору</option><option value="agency_to_customer">Возврат туристу</option><option value="operator_to_agency">Возврат от оператора</option></select></label><div class="formrow"><label>Сумма, ₽<input name="amount" type="number" min="1" step="1" required></label><label>Дата<input name="paidAt" type="date" required value="' +
-      new Date().toISOString().slice(0, 10) +
-      '"></label></div><label>Способ оплаты<input name="method" placeholder="Перевод, карта, наличные"></label><label>Причина (для возврата)<input name="reason"></label><button class="primary">Сохранить платёж</button></form></div><h3 class="sub-h">Платежи</h3><div id="paymentHistory">' +
+      paymentRubles(cm.actual ?? cm.expected) +
+      "</b></div>" +
+      paymentFormMarkup(f) +
+      '<h3 class="sub-h">Платежи</h3><div id="paymentHistory">' +
       ((f.payments || [])
         .map(
           (p) =>
             '<div class="pay-item' +
             (p.voided_at ? " voided" : "") +
             '"><div><b>' +
-            money(p.amount) +
+            paymentRubles(p.amount) +
             "</b> · " +
             shortDate(p.paid_at) +
             "<small>" +
@@ -1522,7 +1749,7 @@
             esc(paymentMethod(p.method)) +
             (p.voided_at ? " · аннулирован" + (p.void_reason ? ": " + esc(p.void_reason) : "") : "") +
             "</small></div>" +
-            (isAdmin && !p.voided_at
+            (isAdmin && f.paymentPermissions?.customer_to_agency === true && !p.voided_at
               ? '<button class="quiet danger-text" data-void-payment="' + esc(p.id) + '">Аннулировать</button>'
               : "") +
             "</div>"
@@ -1819,7 +2046,7 @@
           title: "Получить доплату",
           lead:
             Number(c.balance) > 0
-              ? "Осталось получить " + money(c.balance) + ". После полной оплаты этап сменится сам."
+              ? "Осталось получить " + paymentRubles(c.balance) + ". После полной оплаты этап сменится сам."
               : "Турист оплатил полностью.",
           checks: [
             [Number(c.balance) <= 0 && c.balance != null, "Турист оплатил полностью"],
@@ -1933,6 +2160,8 @@
       return stageHint("tour", "Заполните недостающее и нажмите «Сохранить тур»: сделка перейдёт в «Бронь».");
     }
     if (action === "payment") {
+      if (finance && finance.paymentPermissions?.customer_to_agency !== true)
+        return notice("Внесение платежа недоступно с текущими правами.");
       if (d.saleAmount == null) return stageHint("tour", "Сначала укажите стоимость продажи.");
       return stageHint("payment", "Внесите оплату от туриста.");
     }
@@ -1967,7 +2196,7 @@
       .sort((a, b) => (a.due_at ? new Date(a.due_at) : Infinity) - (b.due_at ? new Date(b.due_at) : Infinity));
     const done = all.filter((t) => t.completed_at);
     return (
-      '<section class="panel deal-block"><h2>Задачи</h2>' +
+      '<section id="dealTasksPanel" class="panel deal-block"><h2 tabindex="-1">Задачи</h2>' +
       (open
         .map((t) => {
           const due = taskDueLabel(t.due_at, t.due_on),
@@ -2063,9 +2292,11 @@
       "</section>"
     );
   }
-  async function openDeal(id) {
+  async function openDeal(id, initialAction = null) {
+    const request = ++dealOpenRequest;
     try {
       const d = await api("/api/crm/deals/" + encodeURIComponent(id));
+      if (request !== dealOpenRequest) return;
       if (!currentDeal || currentDeal.id !== d.id) {
         planDetailsOpen = false;
         financeExpanded = false;
@@ -2099,13 +2330,48 @@
         $$("#dealDetail .hist-more").forEach((x) => (x.hidden = false));
         e.currentTarget.hidden = true;
       });
-      await loadFinance(d.id);
+      // Task actions do not depend on access to the finance section.
+      if (initialAction === "tasks" || initialAction === "task-add") jumpToDealTasks(d, initialAction);
+      const loaded = await loadFinance(d.id, request);
+      if (request !== dealOpenRequest || !loaded) return;
+      if (initialAction === "payment") {
+        if (
+          dealWriteAllowed(d) &&
+          isActiveDeal(d) &&
+          finance?.paymentPermissions?.customer_to_agency === true &&
+          d.saleAmount != null &&
+          Number(finance.customer?.balance) > 0
+        ) {
+          await stageHint("payment", "");
+        } else {
+          scrollDealTarget($("#financeSlot"));
+          notice("Проверьте актуальные данные оплаты: остаток изменился или операция недоступна.");
+        }
+      } else if (initialAction === "next") {
+        // Keep the deal context, focus the existing next action; never send a collection or move a stage.
+        scrollDealTarget($("#nowBox .now-actions button.primary") || $("#nowBox"));
+      }
     } catch (e) {
-      notice(e.message);
+      if (request === dealOpenRequest) notice(e.message);
     }
   }
-  async function loadFinance(id) {
-    finance = await api("/api/crm/deals/" + encodeURIComponent(id) + "/finance");
+  function scrollDealTarget(el) {
+    if (!el) return;
+    if (!el.matches("button,input,textarea,select,[tabindex]")) el.tabIndex = -1;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.focus({ preventScroll: true });
+  }
+  function jumpToDealTasks(d, action) {
+    const open = (d.tasks || []).some((t) => !t.completed_at && !t.suppressed_at);
+    if (action === "task-add" && !open && dealWriteAllowed(d) && isActiveDeal(d)) {
+      addTaskForm();
+      scrollDealTarget($("#dealTaskForm input[name=text]"));
+    } else scrollDealTarget($("#dealTasksPanel h2"));
+  }
+  async function loadFinance(id, request = dealOpenRequest) {
+    const data = await api("/api/crm/deals/" + encodeURIComponent(id) + "/finance");
+    if (request !== dealOpenRequest || currentDeal?.id !== id || $("#detailView").hidden) return false;
+    finance = data;
     renderNow();
     const slot = $("#financeSlot");
     const d = currentDeal || {};
@@ -2114,13 +2380,15 @@
       slot.innerHTML =
         '<section class="panel finance-collapsed"><b>Оплаты</b> · появятся после брони: план предоплаты, платежи туриста, оплата туроператору, комиссия. <button class="link-btn" id="showFinance">Открыть сейчас</button></section>';
       $("#showFinance").addEventListener("click", openFinanceFull);
-      return;
+      return true;
     }
     if (slot) slot.innerHTML = paymentsMarkup(d, finance);
     wireFinance();
     $("#togglePaymentForm")?.addEventListener("click", () => {
       const s = $("#paymentFormSlot");
       s.hidden = !s.hidden;
+      $("#togglePaymentForm").setAttribute("aria-expanded", String(!s.hidden));
+      if (!s.hidden) $("#paymentForm input[name=amount]")?.focus({ preventScroll: true });
     });
     $$("[data-void-payment]").forEach((b) =>
       b.addEventListener("click", async () => {
@@ -2138,6 +2406,7 @@
         }
       })
     );
+    return true;
   }
   function editTourSnapshot(d) {
     const s = d.tour?.snapshot || {};
@@ -2327,18 +2596,30 @@
     } else if (kind === "payment") {
       if (!$("#paymentFormSlot")) {
         financeExpanded = true;
-        await loadFinance(currentDeal.id);
+        if (!(await loadFinance(currentDeal.id))) return;
       }
+      if (!$("#paymentFormSlot")) return notice("Внесение платежа недоступно с текущими правами.");
       const slot = $("#paymentFormSlot");
       if (slot && slot.hidden) $("#togglePaymentForm")?.click();
       form = $("#paymentForm");
+      if (form) {
+        const direction = form.elements.direction;
+        if (![...direction.options].some((option) => option.value === "customer_to_agency"))
+          return notice("Внесение платежа от туриста недоступно с текущими правами.");
+        if (direction.value !== "customer_to_agency") {
+          direction.value = "customer_to_agency";
+          direction.dispatchEvent(new Event("change"));
+        }
+      }
     }
     if (!form) return notice(text);
     form.querySelector(".notice-inline")?.remove();
-    const hint = document.createElement("p");
-    hint.className = "notice-inline";
-    hint.textContent = text;
-    form.prepend(hint);
+    if (text) {
+      const hint = document.createElement("p");
+      hint.className = "notice-inline";
+      hint.textContent = text;
+      form.prepend(hint);
+    }
     form.scrollIntoView({ behavior: "smooth", block: "center" });
     const first = [...form.elements].find(
       (el) => el.name && !el.value && el.type !== "hidden" && el.type !== "checkbox"
@@ -3727,7 +4008,8 @@
   document.addEventListener("click", (e) => {
     const deal = e.target.closest("[data-deal]");
     if (deal) {
-      openDeal(deal.dataset.deal);
+      const shortcut = e.target.closest("[data-deal-action]");
+      openDeal(deal.dataset.deal, shortcut?.dataset.dealAction || null);
       return;
     }
     const client = e.target.closest("[data-client]");
@@ -3946,9 +4228,13 @@
     try {
       const a = await api("/api/crm/access");
       crmRole = a.role || crmRole;
+      crmAccessCanWrite = a.canWrite === true;
+      crmAccessUserId = a.userId || null;
+      document.body.classList.toggle("crm-readonly", !crmAccessCanWrite);
       try {
         crmMe = (await api("/api/auth/me")).user || null;
       } catch {}
+      crmAccessUserId = crmAccessUserId || crmMe?.id || null;
       loadDealColumnPrefs();
       renderDeals();
       orgMessengers = a.messengers || {};
