@@ -56,7 +56,8 @@ async function main() {
       "030_tour_operator_registry.sql",
       "031_messenger_notifications.sql",
       "032_messenger_preferences.sql",
-      "033_messenger_access.sql"
+      "033_messenger_access.sql",
+      "034_crm_task_deadline_and_result.sql"
     ],
     "The expected ordered subscription migrations must be present"
   );
@@ -2016,6 +2017,129 @@ async function main() {
     ]);
     await bootstrap.query("DELETE FROM crm_deals WHERE id=$1", [messengerDeal]);
     await bootstrap.query("UPDATE messenger_platform_settings SET enabled=FALSE WHERE provider='max'");
+
+    {
+      // CRM overview: page totals and stage totals must include rows outside the first 100.
+      activeCrmUser = { id: crmUser, role: "admin" };
+      const batchPrefix = "ci-deal-page-" + process.pid + "-";
+      const batchDestination = "Проверка страниц " + process.pid;
+      await bootstrap.query(
+        `INSERT INTO crm_deals(id,organization_id,client_id,manager_id,stage,destination,budget,sale_amount,date_from,source)
+       SELECT $1||n,$2,$3,CASE WHEN n <= 120 THEN $4 ELSE $5 END,
+         CASE WHEN n <= 121 THEN 'new_lead' WHEN n <= 124 THEN 'payment' WHEN n=125 THEN 'awaiting_departure' ELSE 'completed' END,
+         $6,n*1000,CASE WHEN n>121 THEN n*1000 ELSE NULL END,
+         (NOW() AT TIME ZONE 'Europe/Moscow')::date + CASE WHEN n=125 THEN 3 ELSE 60 END,'manual'
+       FROM generate_series(1,126) AS n`,
+        [batchPrefix, crmOrg, crmClient, crmManagerId, otherManagerId, batchDestination]
+      );
+      const batchUrl = "/api/crm/deals?destination=" + encodeURIComponent(batchDestination);
+      const page1 = (await invokeCrm("GET", batchUrl + "&quick=active&limit=10&sort=amount&direction=asc")).payload;
+      assert.equal(page1.total, 125);
+      assert.equal(page1.amount, 7875000);
+      assert.equal(page1.items.length, 10);
+      assert.equal(page1.items[0].id, batchPrefix + "1");
+      assert.equal(page1.stages.new_lead.count, 121);
+      assert.equal(page1.counts.all, 126);
+      const page13 = (await invokeCrm("GET", batchUrl + "&quick=active&limit=10&page=13&sort=amount&direction=asc"))
+        .payload;
+      assert.equal(page13.items.length, 5);
+      assert.equal(page13.items.at(-1).id, batchPrefix + "125");
+      assert.equal(page13.amount, page1.amount);
+      const emptyPage = (await invokeCrm("GET", batchUrl + "&quick=active&limit=10&page=99")).payload;
+      assert.equal(emptyPage.items.length, 0);
+      assert.equal(emptyPage.total, 125);
+      const board = (await invokeCrm("GET", batchUrl + "&quick=active&mode=kanban&limit=20")).payload;
+      assert.equal(board.items.filter((x) => x.stage === "new_lead").length, 20);
+      assert.equal(board.items.length, 24);
+      assert.equal(board.stages.new_lead.count, 121);
+      const secondBoard = (
+        await invokeCrm("GET", batchUrl + "&quick=active&stage=new_lead&mode=kanban&limit=20&page=2")
+      ).payload;
+      assert.equal(secondBoard.items.length, 20);
+      assert.ok(secondBoard.items.every((x) => !board.items.some((a) => a.id === x.id)));
+      assert.equal((await invokeCrm("GET", batchUrl + "&quick=all")).payload.total, 126);
+      assert.equal((await invokeCrm("GET", batchUrl + "&quick=payment_due")).payload.total, 4);
+      assert.equal((await invokeCrm("GET", batchUrl + "&quick=departure")).payload.total, 1);
+      assert.equal((await invokeCrm("GET", batchUrl + "&departureFrom=2027-02-30")).statusCode, 400);
+      assert.equal((await invokeCrm("GET", batchUrl + "&sort=constructor")).statusCode, 400);
+      activeCrmUser = { id: crmManagerId, role: "manager" };
+      const scoped = (await invokeCrm("GET", batchUrl + "&quick=active")).payload;
+      assert.equal(scoped.total, 120, "Pagination must not leak other managers' counts");
+      assert.equal(scoped.counts.all, 120);
+      activeCrmUser = { id: crmUser, role: "admin" };
+
+      const dateTask = await invokeCrm("POST", "/api/crm/tasks", {
+        dealId: batchPrefix + "1",
+        type: "call",
+        text: "Дата без времени",
+        dueOn: "2031-02-01"
+      });
+      assert.equal(dateTask.statusCode, 201);
+      assert.equal(dateTask.payload.dueAt, "2031-02-01T20:59:59.999Z");
+      assert.equal(dateTask.payload.dueOn, "2031-02-01");
+      const timedTask = await invokeCrm("POST", "/api/crm/tasks", {
+        dealId: batchPrefix + "2",
+        type: "call",
+        text: "Точное время",
+        dueLocal: "2020-01-02T10:00"
+      });
+      assert.equal(timedTask.statusCode, 201);
+      assert.equal(timedTask.payload.dueAt, "2020-01-02T07:00:00.000Z");
+      assert.equal(timedTask.payload.dueOn, null);
+      await bootstrap.query(
+        "INSERT INTO crm_tasks(id,organization_id,deal_id,type,text,due_at,suppressed_at) VALUES($1,$2,$3,'call','Подавленная',NOW()-INTERVAL '1 day',NOW())",
+        [batchPrefix + "suppressed", crmOrg, batchPrefix + "3"]
+      );
+      const overdue = (await invokeCrm("GET", batchUrl + "&quick=overdue")).payload;
+      assert.equal(overdue.total, 1);
+      assert.equal(overdue.items[0].id, batchPrefix + "2");
+      assert.equal((await invokeCrm("GET", batchUrl + "&quick=no_tasks")).payload.total, 123);
+      const move = await invokeCrm("PATCH", "/api/crm/tasks/" + timedTask.payload.id, {
+        version: 1,
+        dueLocal: "2031-02-02T10:00"
+      });
+      assert.equal(move.statusCode, 200);
+      assert.equal(move.payload.dueAt, "2031-02-02T07:00:00.000Z");
+      assert.equal((await invokeCrm("GET", batchUrl + "&quick=overdue")).payload.total, 0);
+      const movedDeal = (await invokeCrm("GET", "/api/crm/deals/" + batchPrefix + "2")).payload;
+      assert.ok(
+        movedDeal.events.some(
+          (e) =>
+            e.type === "task_updated" &&
+            e.payload.deadlineChanged &&
+            e.payload.previousDueAt === "2020-01-02T07:00:00.000Z"
+        )
+      );
+      const completedTask = await invokeCrm("PATCH", "/api/crm/tasks/" + timedTask.payload.id, {
+        version: move.payload.version,
+        completed: true,
+        result: "Клиент подтвердил дату",
+        followUp: { text: "Проверить ответ", dueOn: "2031-02-03" }
+      });
+      assert.equal(completedTask.statusCode, 200);
+      assert.ok(completedTask.payload.followUpId);
+      const repeated = await invokeCrm("PATCH", "/api/crm/tasks/" + timedTask.payload.id, {
+        version: move.payload.version,
+        completed: true,
+        followUp: { text: "Дубликат", dueOn: "2031-02-03" }
+      });
+      assert.equal(repeated.statusCode, 409);
+      const finalTaskDeal = (await invokeCrm("GET", "/api/crm/deals/" + batchPrefix + "2")).payload;
+      assert.equal(finalTaskDeal.tasks.length, 2);
+      assert.equal(finalTaskDeal.tasks.find((t) => t.id === timedTask.payload.id).result, "Клиент подтвердил дату");
+      assert.equal(finalTaskDeal.tasks.find((t) => t.id === completedTask.payload.followUpId).due_on, "2031-02-03");
+      assert.ok(finalTaskDeal.events.some((e) => e.payload?.result === "Клиент подтвердил дату"));
+      const { parseTaskDeadline } = require("../crm/task-deadline");
+      assert.deepEqual(parseTaskDeadline({ dueOn: "2026-03-29" }, "Europe/Berlin"), {
+        dueOn: "2026-03-29",
+        dueAt: "2026-03-29T21:59:59.999Z"
+      });
+      assert.throws(() => parseTaskDeadline({ dueLocal: "2026-03-29T02:30" }, "Europe/Berlin"), /местного времени/);
+      await bootstrap.query("DELETE FROM crm_deals WHERE organization_id=$1 AND destination=$2", [
+        crmOrg,
+        batchDestination
+      ]);
+    }
 
     const snapshotBeforePersist = await store.load();
     // Simulate a CRM worker creating a client after the app-state snapshot was loaded.

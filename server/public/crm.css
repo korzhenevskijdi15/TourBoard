@@ -1132,21 +1132,11 @@ form select {
     min-width: 0;
     width: 100%;
   }
-  .view-toggle {
-    display: none;
-  }
   .kanban {
     grid-template-columns: 1fr;
-    display: grid;
   }
   .kanban-col {
     min-height: 0;
-  }
-  #dealTable {
-    display: none !important;
-  }
-  #kanban {
-    display: grid !important;
   }
 }
 [hidden] {

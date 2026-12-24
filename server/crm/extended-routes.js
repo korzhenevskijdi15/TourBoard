@@ -3,6 +3,7 @@
 const crypto = require("crypto");
 const { listFinancialSnapshots } = require("./financial-snapshots");
 const { createCrmDocumentsHandler } = require("./documents");
+const { organizationTimeZone, parseTaskDeadline } = require("./task-deadline");
 
 const DEFAULT_SETTINGS = {
   managers_can_view_all_deals: false,
@@ -152,15 +153,16 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       const status = u.searchParams.get("status") || "open";
       if (!["open", "completed", "all"].includes(status)) return send(res, 400, { error: "Неизвестный фильтр задач" });
       const visibility = taskVisibilitySql(authUser);
+      const timeZone = organizationTimeZone(read, authUser.organizationId);
       const params = [authUser.organizationId, ...visibility.params.slice(1)];
       let statusSql =
         status === "open"
-          ? "AND t.completed_at IS NULL"
+          ? "AND t.completed_at IS NULL AND t.suppressed_at IS NULL"
           : status === "completed"
             ? "AND t.completed_at IS NOT NULL"
             : "";
       const result = await pool.query(
-        `SELECT t.id,t.deal_id,t.client_id,t.assignee_id,t.type,t.text,t.due_at,t.completed_at,t.source,
+        `SELECT t.id,t.deal_id,t.client_id,t.assignee_id,t.type,t.text,t.due_at,t.due_on::text AS due_on,t.result,t.completed_at,t.source,
                 t.dedupe_key,t.suppressed_at,t.version,t.created_at,t.updated_at,d.manager_id AS deal_manager_id,
                 d.destination,c.payload->>'name' AS client_name
          FROM crm_tasks t LEFT JOIN crm_deals d ON d.id=t.deal_id AND d.organization_id=t.organization_id
@@ -173,7 +175,8 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       return send(res, 200, {
         items: result.rows.map((row) => ({ ...row, unassignedDeal: !!row.deal_id && !row.deal_manager_id })),
         page,
-        limit
+        limit,
+        timeZone
       });
     }
 
@@ -189,9 +192,14 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     const text = String(input.text || "")
       .trim()
       .slice(0, 2000);
-    const dueAt = input.dueAt ? new Date(input.dueAt) : null;
-    if (!text || !TASK_TYPES.has(type) || (dueAt && !Number.isFinite(dueAt.getTime())))
-      return send(res, 400, { error: "Проверьте тип, текст и срок задачи." });
+    let deadline;
+    try {
+      deadline = parseTaskDeadline(input, organizationTimeZone(read, authUser.organizationId));
+    } catch (error) {
+      return send(res, 400, { error: error.message });
+    }
+    const { dueAt, dueOn } = deadline;
+    if (!text || !TASK_TYPES.has(type)) return send(res, 400, { error: "Проверьте тип, текст и срок задачи." });
     if (!dealId && !clientId) return send(res, 400, { error: "Задача должна быть связана со сделкой или клиентом." });
     const db = await pool.connect();
     try {
@@ -220,7 +228,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       }
       const taskId = id("crm_task");
       await db.query(
-        "INSERT INTO crm_tasks(id,organization_id,deal_id,client_id,assignee_id,type,text,due_at,source) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'manual')",
+        "INSERT INTO crm_tasks(id,organization_id,deal_id,client_id,assignee_id,type,text,due_at,due_on,source) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'manual')",
         [
           taskId,
           authUser.organizationId,
@@ -229,7 +237,8 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
           assigneeId,
           type,
           text,
-          dueAt?.toISOString() || null
+          dueAt,
+          dueOn
         ]
       );
       await db.query(
@@ -240,7 +249,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
           dealId,
           clientId || deal?.client_id || null,
           authUser.user.id,
-          JSON.stringify({ taskId, type, dueAt: dueAt?.toISOString() || null })
+          JSON.stringify({ taskId, type, dueAt, dueOn })
         ]
       );
       await db.query("COMMIT");
@@ -251,7 +260,8 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
         assigneeId,
         type,
         text,
-        dueAt: dueAt?.toISOString() || null,
+        dueAt,
+        dueOn,
         version: 1
       });
     } catch (e) {
@@ -269,7 +279,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     try {
       await db.query("BEGIN");
       const found = await db.query(
-        `SELECT t.*,d.manager_id AS deal_manager_id,d.client_id AS deal_client_id
+        `SELECT t.*,t.due_on::text AS due_on,d.manager_id AS deal_manager_id,d.client_id AS deal_client_id
          FROM crm_tasks t LEFT JOIN crm_deals d ON d.id=t.deal_id AND d.organization_id=t.organization_id
          WHERE t.id=$1 AND t.organization_id=$2 FOR UPDATE OF t`,
         [taskId, authUser.organizationId]
@@ -313,21 +323,56 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
             .slice(0, 2000)
         : task.text;
       const nextType = input.type == null ? task.type : String(input.type);
-      const dueAt = input.dueAt === undefined ? task.due_at : input.dueAt ? new Date(input.dueAt) : null;
-      if (!nextText || !TASK_TYPES.has(nextType) || (dueAt && !Number.isFinite(new Date(dueAt).getTime())))
-        throw err(400, "Проверьте поля задачи");
+      const timeZone = organizationTimeZone(read, authUser.organizationId);
+      let deadline;
+      try {
+        deadline = parseTaskDeadline(input, timeZone, task);
+      } catch (error) {
+        throw err(400, error.message);
+      }
+      const { dueAt, dueOn } = deadline;
+      if (!nextText || !TASK_TYPES.has(nextType)) throw err(400, "Проверьте поля задачи");
       const completedAt = input.completed === true ? new Date() : input.completed === false ? null : task.completed_at;
+      if (Object.prototype.hasOwnProperty.call(input, "result") && !completedAt)
+        throw err(400, "Результат записывается при завершении задачи");
+      const result = !completedAt
+        ? null
+        : Object.prototype.hasOwnProperty.call(input, "result")
+          ? String(input.result || "")
+              .trim()
+              .slice(0, 2000) || null
+          : task.result;
+      let followUp = null;
+      if (input.followUp != null) {
+        if (input.completed !== true || task.completed_at || !input.followUp || typeof input.followUp !== "object")
+          throw err(400, "Следующий контакт можно назначить при завершении открытой задачи");
+        const text = String(input.followUp.text || "")
+          .trim()
+          .slice(0, 2000);
+        let deadline;
+        try {
+          deadline = parseTaskDeadline(input.followUp, timeZone);
+        } catch (error) {
+          throw err(400, error.message);
+        }
+        if (!text || !deadline.dueAt) throw err(400, "Укажите текст и срок следующего контакта");
+        followUp = { id: id("crm_task"), text, ...deadline };
+      }
+      const previousDueAt = task.due_at ? new Date(task.due_at).toISOString() : null;
+      const deadlineChanged = dueAt !== previousDueAt || dueOn !== (task.due_on || null);
       const updated = await db.query(
-        "UPDATE crm_tasks SET text=$1,type=$2,due_at=$3,assignee_id=$4,completed_at=$5,version=version+1,updated_at=NOW() WHERE id=$6 AND organization_id=$7 AND version=$8 RETURNING version,updated_at",
+        "UPDATE crm_tasks SET text=$1,type=$2,due_at=$3,assignee_id=$4,completed_at=$5,due_on=$9,result=$10,version=version+1,updated_at=NOW() WHERE id=$6 AND organization_id=$7 AND version=$8 RETURNING version,updated_at",
         [
           nextText,
           nextType,
-          dueAt ? new Date(dueAt).toISOString() : null,
+          dueAt,
           nextAssignee,
           completedAt,
           taskId,
           authUser.organizationId,
-          task.version
+          task.version,
+          dueOn,
+          result
         ]
       );
       if (!updated.rowCount) throw err(409, "Задача изменилась. Обновите данные.", "VERSION_CONFLICT");
@@ -339,11 +384,61 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
           task.deal_id,
           task.client_id,
           authUser.user.id,
-          JSON.stringify({ taskId, completed: !!completedAt, assigneeId: nextAssignee })
+          JSON.stringify({
+            taskId,
+            text: nextText,
+            completed: !!completedAt,
+            assigneeId: nextAssignee,
+            ...(deadlineChanged
+              ? { previousDueAt, previousDueOn: task.due_on || null, dueAt, dueOn, deadlineChanged: true }
+              : {}),
+            ...(input.completed === true ? { result } : {})
+          })
         ]
       );
+      if (followUp) {
+        await db.query(
+          "INSERT INTO crm_tasks(id,organization_id,deal_id,client_id,assignee_id,type,text,due_at,due_on,source) VALUES($1,$2,$3,$4,$5,'call',$6,$7,$8,'manual')",
+          [
+            followUp.id,
+            authUser.organizationId,
+            task.deal_id,
+            task.client_id,
+            nextAssignee,
+            followUp.text,
+            followUp.dueAt,
+            followUp.dueOn
+          ]
+        );
+        await db.query(
+          "INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,actor_id,source,payload) VALUES($1,$2,$3,$4,'task_created',$5,'user',$6::jsonb)",
+          [
+            id("crm_event"),
+            authUser.organizationId,
+            task.deal_id,
+            task.client_id,
+            authUser.user.id,
+            JSON.stringify({
+              taskId: followUp.id,
+              type: "call",
+              dueAt: followUp.dueAt,
+              dueOn: followUp.dueOn,
+              previousTaskId: taskId
+            })
+          ]
+        );
+      }
       await db.query("COMMIT");
-      return send(res, 200, { id: taskId, version: updated.rows[0].version, completedAt, assigneeId: nextAssignee });
+      return send(res, 200, {
+        id: taskId,
+        version: updated.rows[0].version,
+        completedAt,
+        assigneeId: nextAssignee,
+        dueAt,
+        dueOn,
+        result,
+        followUpId: followUp?.id || null
+      });
     } catch (e) {
       await db.query("ROLLBACK").catch(() => {});
       if (e.statusCode) return send(res, e.statusCode, { error: e.message, code: e.code });
@@ -357,12 +452,12 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     const visibility = taskVisibilitySql(authUser);
     const params = [authUser.organizationId, ...visibility.params.slice(1)];
     const tasksResult = await pool.query(
-      `SELECT t.id,t.deal_id,t.client_id,t.assignee_id,t.type,t.text,t.due_at,t.completed_at,t.version,
+      `SELECT t.id,t.deal_id,t.client_id,t.assignee_id,t.type,t.text,t.due_at,t.due_on::text AS due_on,t.result,t.completed_at,t.version,
               d.manager_id AS deal_manager_id,d.destination,d.stage,d.adults,d.children,d.date_from,
               c.payload->>'name' AS client_name
        FROM crm_tasks t LEFT JOIN crm_deals d ON d.id=t.deal_id AND d.organization_id=t.organization_id
        LEFT JOIN clients c ON c.id=COALESCE(t.client_id,d.client_id) AND c.organization_id=t.organization_id
-       WHERE t.organization_id=$1 AND ${visibility.sql} AND t.completed_at IS NULL
+       WHERE t.organization_id=$1 AND ${visibility.sql} AND t.completed_at IS NULL AND t.suppressed_at IS NULL
          AND (t.due_at IS NULL OR t.due_at < NOW() + INTERVAL '30 days')
        ORDER BY t.due_at NULLS FIRST LIMIT 100`,
       params
@@ -444,6 +539,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     }));
     return send(res, 200, {
       tasks: tasksResult.rows,
+      timeZone: organizationTimeZone(read, authUser.organizationId),
       upcomingPayments: payments.rows,
       upcomingDepartures: departures.rows,
       inboxCount: inbox.rows[0].count,
