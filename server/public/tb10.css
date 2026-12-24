@@ -4039,3 +4039,252 @@ body.tb10-crm main .deal-task input[data-task][aria-expanded="true"]:checked {
   border-color: var(--tb10-primary);
   background: radial-gradient(circle, var(--tb10-primary) 0 32%, #fff 34%);
 }
+
+/* CRM: actions from a deal card are navigation shortcuts, not status mutations. */
+body.tb10-crm main .deal-task-controls {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  width: 100%;
+  gap: 7px;
+  min-width: 0;
+}
+body.tb10-crm main .deal-task-controls .deal-task-indicator {
+  min-width: 0;
+  white-space: normal;
+}
+body.tb10-crm main .deal-quick-action {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--tb10-border);
+  border-radius: 50%;
+  color: var(--tb10-primary);
+  background: #fff;
+  box-shadow: none;
+}
+body.tb10-crm main .deal-quick-action:hover,
+body.tb10-crm main .deal-signal-action:hover {
+  box-shadow: 0 0 0 1px var(--tb10-primary);
+}
+body.tb10-crm main .deal-quick-action svg,
+body.tb10-crm main .deal-signal-action svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+body.tb10-crm main button.deal-signal-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 0;
+  height: auto;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+body.tb10-crm main button.deal-signal-action.chip-purple {
+  color: var(--tb10-primary);
+  background: var(--tb10-tonal);
+}
+body.tb10-crm main button.deal-signal-action.chip-amber {
+  color: var(--tb10-amber);
+  background: var(--tb10-amber-bg);
+}
+body.tb10-crm main .deal-table [data-deal-col="task"] {
+  min-width: 158px;
+}
+body.tb10-crm main .deal-card .deal-task-controls {
+  gap: 4px;
+}
+body.tb10-crm main .deal-card .deal-quick-action {
+  width: 24px;
+  height: 24px;
+}
+
+/* The preview belongs to the existing payment form; figures outside stay factual. */
+body.tb10-crm main .payment-entry-form {
+  margin-top: 12px;
+  padding: 16px;
+  border: 1px solid var(--tb10-line);
+  border-radius: 16px;
+  background: var(--tb10-surface);
+}
+body.tb10-crm main .payment-form-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+body.tb10-crm main .payment-form-heading h3 {
+  margin: 0;
+  font-size: 18px;
+}
+body.tb10-crm main .payment-form-heading button {
+  min-height: 0;
+  padding: 2px 6px;
+  border: none;
+  background: transparent;
+  color: var(--tb10-muted);
+  font-size: 20px;
+  line-height: 1;
+}
+body.tb10-crm main .payment-entry-form label {
+  margin: 0 0 12px;
+  color: var(--tb10-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+body.tb10-crm main .payment-entry-form label[hidden] {
+  display: none;
+}
+body.tb10-crm main .payment-entry-form label input,
+body.tb10-crm main .payment-entry-form label select {
+  display: block;
+  width: 100%;
+  height: 42px;
+  min-width: 0;
+  margin: 6px 0 0;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--tb10-ink);
+  font-size: 14px;
+}
+body.tb10-crm main .payment-amount-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+body.tb10-crm main .payment-amount-field {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+body.tb10-crm main .payment-amount-field label {
+  flex: 1 1 0;
+  min-width: 0;
+}
+body.tb10-crm main .payment-full-balance {
+  flex: 0 1 auto;
+  margin: 0 0 12px;
+  min-height: 42px;
+  height: auto;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--tb10-border);
+  background: #fff;
+  color: var(--tb10-primary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+body.tb10-crm main .payment-full-balance:hover {
+  background: var(--tb10-tonal);
+}
+body.tb10-crm main .payment-form-footer {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  margin-top: 10px;
+}
+body.tb10-crm main .payment-forecast {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--tb10-line);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--tb10-muted);
+  font-size: 12px;
+}
+body.tb10-crm main .payment-forecast small {
+  margin-bottom: 4px;
+  font-size: 11px;
+}
+body.tb10-crm main .payment-forecast-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 13px;
+}
+body.tb10-crm main .payment-forecast-values b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+body.tb10-crm main .payment-form-footer button.primary {
+  flex: none;
+  align-self: center;
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+body.tb10-crm main .payment-warning {
+  color: var(--tb10-amber);
+  font-size: 13px;
+  background: var(--tb10-amber-bg);
+  padding: 9px 12px;
+  border-radius: 12px;
+}
+@media (max-width: 760px) {
+  body.tb10-crm main .deal-table [data-deal-col="task"] {
+    min-width: 145px;
+  }
+  body.tb10-crm main .deal-quick-action {
+    width: 30px;
+    height: 30px;
+  }
+  body.tb10-crm main .payment-amount-row {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  body.tb10-crm main .payment-form-footer {
+    flex-direction: column;
+  }
+  body.tb10-crm main .payment-form-footer button.primary {
+    width: 100%;
+  }
+}
+@media (max-width: 480px) {
+  body.tb10-crm main .payment-amount-field {
+    flex-wrap: wrap;
+  }
+  body.tb10-crm main .payment-amount-field label {
+    flex-basis: 100%;
+  }
+}
+
+body.tb10-crm main button.deal-signal-action {
+  min-width: 0;
+  max-width: 100%;
+  text-align: left;
+}
+body.tb10-crm main button.deal-signal-action > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.tb10-crm main #togglePaymentForm[aria-expanded="true"] {
+  display: none;
+}

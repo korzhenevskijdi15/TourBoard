@@ -1620,12 +1620,30 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
         return send(res, 404, { error: "Сделка не найдена" });
       }
       const summary = await financeSummary(db, deal, auth);
+      // The form shows only operations the current user can perform. POST still checks
+      // the same permissions again inside its own transaction before any write.
+      const canWrite = auth.access.canWrite === true;
+      const operatorAllowed =
+        canWrite &&
+        (await managerFinancePermission(db, auth, "operator_payments")) &&
+        (!deal.operator_settlement_closed || (await settlementPermission(db, auth)));
+      const refundAllowed = canWrite && (await managerFinancePermission(db, auth, "refunds"));
+      const paymentPermissions = {
+        customer_to_agency: canWrite,
+        agency_to_operator: operatorAllowed,
+        agency_to_customer: refundAllowed,
+        operator_to_agency: operatorAllowed && refundAllowed
+      };
       const payments = await db.query(
         "SELECT id,plan_id,direction,amount,paid_at,method,comment,reason,voided_at,void_reason,created_by,created_at FROM crm_payments WHERE organization_id=$1 AND deal_id=$2 ORDER BY paid_at DESC,created_at DESC",
         [auth.organizationId, dealId]
       );
       await db.query("COMMIT");
-      return send(res, 200, { ...summary, payments: payments.rows.map((p) => ({ ...p, amount: Number(p.amount) })) });
+      return send(res, 200, {
+        ...summary,
+        paymentPermissions,
+        payments: payments.rows.map((p) => ({ ...p, amount: Number(p.amount) }))
+      });
     } catch (e) {
       await db.query("ROLLBACK").catch(() => {});
       throw e;
