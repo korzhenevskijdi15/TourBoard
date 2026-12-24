@@ -2076,6 +2076,15 @@
       box.textContent = "Ошибка: " + e.message;
     }
   }
+  if (currentUser.role === "admin") {
+    window.TBClientTransfer.mount($("clientTransfer"), {
+      allowImport: !subscriptionAccess?.restricted,
+      onImported: async () => {
+        await loadClients();
+        await loadClientOptions();
+      }
+    });
+  }
   $("clientSearch").addEventListener("input", renderClients);
   $("createClientButton").addEventListener("click", () => {
     $("clientCreateForm").hidden = false;
