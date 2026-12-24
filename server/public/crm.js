@@ -310,6 +310,7 @@
       return;
     }
     if (!$("#" + name + "View")) name = "today";
+    if (name === "tasks" && !$("#todayView").hidden) taskGroupFilter = "all";
     $$(".view").forEach((x) => (x.hidden = true));
     $("#" + name + "View").hidden = false;
     $$("nav button").forEach((x) =>
@@ -324,7 +325,10 @@
     if (name === "today") loadToday();
     if (name === "deals") renderDeals();
     if (name === "clients") renderClients();
-    if (name === "tasks") renderTasks();
+    if (name === "tasks") {
+      renderTasks();
+      if (!taskGroupsLoading) reloadTaskGroups();
+    }
     if (name === "inbox") loadInbox();
     if (name === "reports") loadReports();
     if (name === "settings") loadSettings();
@@ -375,12 +379,12 @@
     return d.toISOString().slice(0, 10);
   }
   function taskDueLabel(dueAt, dueOn, now = Date.now()) {
-    if (!dueAt) return { tone: "muted", label: "Без срока", detail: "Без срока" };
+    if (!dueAt && !dueOn) return { tone: "muted", label: "Без срока", detail: "Без срока" };
     const today = taskDay(now),
       day = dueOn || taskDay(dueAt);
     const dateLabel = day === today ? "Сегодня" : day === shiftTaskDay(today, 1) ? "Завтра" : shortDate(day);
     const text = dateLabel + (dueOn ? "" : ", " + timeInOrg(dueAt));
-    return new Date(dueAt).getTime() < now
+    return (dueOn ? dueOn < today : new Date(dueAt).getTime() < now)
       ? { tone: "red", label: "Просрочено", detail: "Просрочено · " + text.toLowerCase() }
       : { tone: day === today ? "purple" : "muted", label: text, detail: text };
   }
@@ -903,23 +907,241 @@
       renderDeals();
     };
   }
-  function taskRow(t) {
+  const taskGroups = [
+    ["overdue", "Просроченные"],
+    ["today", "Сегодня"],
+    ["tomorrow", "Завтра"],
+    ["later", "Позже"],
+    ["no_due", "Без срока"]
+  ];
+  const TASK_PREVIEW_LIMIT = 2,
+    TASK_PAGE_SIZE = 20;
+  let taskGroupCounts = null,
+    taskGroupRows = {},
+    taskGroupFilter = "all",
+    taskGroupsLoading = false,
+    taskGroupError = "",
+    taskGroupRequest = 0;
+  let expandedTaskGroups = new Set(
+    window.matchMedia("(max-width: 760px)").matches ? ["overdue"] : ["overdue", "today", "tomorrow"]
+  );
+  function allTaskCount() {
+    return Object.values(taskGroupCounts || {}).reduce((sum, count) => sum + count, 0);
+  }
+  function taskGroupsAreCurrent(data) {
+    return taskGroups.every(([key]) => Number(data.counts?.[key]) === Number(taskGroupCounts?.[key]));
+  }
+  function updateTaskRows() {
+    tasks = taskGroups.flatMap(([key]) => taskGroupRows[key] || []);
+  }
+  function taskGroupFooter(key) {
+    const count = taskGroupCounts[key],
+      shown = (taskGroupRows[key] || []).length;
+    return shown < count
+      ? '<div class="task-group-footer"><button type="button" class="secondary" data-task-more="' +
+          key +
+          '">Показать ещё ' +
+          Math.min(TASK_PAGE_SIZE, count - shown) +
+          " " +
+          plural(Math.min(TASK_PAGE_SIZE, count - shown), "задачу", "задачи", "задач") +
+          '</button><small class="muted">Осталось ' +
+          (count - shown) +
+          "</small></div>"
+      : "";
+  }
+  function taskGroupPanel(key, label) {
+    const count = taskGroupCounts[key],
+      rows = taskGroupRows[key] || [];
+    const expanded = expandedTaskGroups.has(key);
     return (
-      '<div class="task-row"><span><span class="task-title">' +
-      esc(t.text) +
-      '</span><br><span class="task-sub">' +
-      esc(t.client_name || "") +
-      " · " +
-      date(t.completed_at) +
-      (t.result ? "<br>" + esc(t.result) : "") +
-      "</span></span></div>"
+      '<section class="panel task-group" data-task-group="' +
+      key +
+      '"><button type="button" class="task-group-heading" data-task-toggle="' +
+      key +
+      '" aria-expanded="' +
+      expanded +
+      '" aria-controls="taskGroupBody-' +
+      key +
+      '"><span class="task-group-label">' +
+      esc(label) +
+      '<span class="task-count task-count-' +
+      key +
+      '">' +
+      count +
+      '</span></span><span class="task-group-meta">' +
+      (expanded ? '<small class="muted">Показано ' + rows.length + " из " + count + "</small>" : "") +
+      '<svg viewBox="0 0 24 24" class="task-group-chevron" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></button>' +
+      '<div class="task-group-body" id="taskGroupBody-' +
+      key +
+      '"' +
+      (expanded ? "" : " hidden") +
+      '><div class="task-group-rows tasklist">' +
+      (rows.length ? rows.map(todayTaskRow).join("") : '<div class="empty">В этой группе нет задач</div>') +
+      "</div>" +
+      taskGroupFooter(key) +
+      "</div></section>"
     );
   }
   function renderTasks() {
-    $("#tasksList").innerHTML = tasks.length
-      ? tasks.map((t) => (t.completed_at ? taskRow(t) : todayTaskRow(t))).join("")
-      : '<div class="empty">Задач пока нет</div>';
+    const slot = $("#tasksList");
+    if (!taskGroupCounts) {
+      $("#taskGroupSummary").textContent = "";
+      $("#taskGroupFilters").innerHTML = "";
+      slot.innerHTML = taskGroupError
+        ? '<div class="panel"><p class="error">' +
+          esc(taskGroupError) +
+          '</p><button class="secondary" type="button" data-task-retry>Повторить</button></div>'
+        : '<div class="panel empty">Загружаем задачи…</div>';
+      return;
+    }
+    const total = allTaskCount();
+    $("#taskGroupSummary").innerHTML =
+      "<strong>Открытых задач: " +
+      total +
+      "</strong><small>Часовой пояс организации: " +
+      esc(taskTimeZone) +
+      "</small>";
+    const filters = $("#taskGroupFilters"),
+      left = filters.scrollLeft;
+    filters.innerHTML = [["all", "Все"], ...taskGroups]
+      .map(([key, label]) => {
+        const active = taskGroupFilter === key;
+        return (
+          '<button type="button" class="deal-quick' +
+          (active ? " active" : "") +
+          '" data-task-filter="' +
+          key +
+          '" aria-pressed="' +
+          active +
+          '">' +
+          esc(label) +
+          "<span>" +
+          (key === "all" ? total : taskGroupCounts[key]) +
+          "</span></button>"
+        );
+      })
+      .join("");
+    filters.scrollLeft = left;
+    slot.innerHTML =
+      (taskGroupError
+        ? '<div class="task-group-refresh-error" role="alert">' +
+          esc(taskGroupError) +
+          ' <button class="quiet" type="button" data-task-retry>Обновить</button></div>'
+        : "") +
+      (total === 0 && taskGroupFilter === "all"
+        ? '<div class="panel empty">Открытых задач нет</div>'
+        : taskGroups
+            .filter(([key]) => taskGroupFilter === "all" || taskGroupFilter === key)
+            .map(([key, label]) => taskGroupPanel(key, label))
+            .join(""));
   }
+  async function reloadTaskGroups() {
+    const request = ++taskGroupRequest;
+    taskGroupsLoading = true;
+    taskGroupError = "";
+    try {
+      const data = await api("/api/crm/tasks?status=open&grouped=1&limit=" + TASK_PREVIEW_LIMIT);
+      if (request !== taskGroupRequest) return;
+      if (!data.counts || !Array.isArray(data.items)) throw Error("Не удалось получить группы задач.");
+      const initial = !taskGroupCounts;
+      taskGroupCounts = Object.fromEntries(taskGroups.map(([key]) => [key, Number(data.counts[key] || 0)]));
+      taskGroupRows = Object.fromEntries(
+        taskGroups.map(([key]) => [key, data.items.filter((t) => t.due_group === key)])
+      );
+      taskTimeZone = data.timeZone || taskTimeZone;
+      if (initial && !taskGroupCounts.overdue && taskGroupCounts.today) expandedTaskGroups.add("today");
+      updateTaskRows();
+      renderTasks();
+    } catch (e) {
+      if (request === taskGroupRequest) {
+        taskGroupError = e.message;
+        renderTasks();
+      }
+    } finally {
+      if (request === taskGroupRequest) taskGroupsLoading = false;
+    }
+  }
+  async function loadMoreTasks(key, button) {
+    if (taskGroupsLoading || button.disabled) return;
+    const request = taskGroupRequest,
+      shown = taskGroupRows[key]?.length || 0;
+    button.disabled = true;
+    const previousLabel = button.textContent;
+    button.textContent = "Загружаем…";
+    try {
+      const data = await api(
+        "/api/crm/tasks?status=open&grouped=1&group=" +
+          encodeURIComponent(key) +
+          "&limit=" +
+          TASK_PAGE_SIZE +
+          "&offset=" +
+          shown
+      );
+      if (request !== taskGroupRequest) return;
+      if (
+        !taskGroupsAreCurrent(data) ||
+        data.timeZone !== taskTimeZone ||
+        data.items.some((t) => t.due_group !== key || tasks.some((old) => old.id === t.id)) ||
+        (!data.items.length && shown < taskGroupCounts[key])
+      ) {
+        await reloadTaskGroups();
+        return;
+      }
+      taskGroupRows[key] = [...taskGroupRows[key], ...data.items];
+      updateTaskRows();
+      // Keep any open editor, scroll position and current group while appending rows.
+      const panel = $('[data-task-group="' + key + '"]');
+      if (panel && button.isConnected) {
+        panel.querySelector(".task-group-rows").insertAdjacentHTML("beforeend", data.items.map(todayTaskRow).join(""));
+        panel.querySelector(".task-group-meta small").textContent =
+          "Показано " + taskGroupRows[key].length + " из " + taskGroupCounts[key];
+        const footer = panel.querySelector(".task-group-footer");
+        if (footer) footer.outerHTML = taskGroupFooter(key);
+        panel.querySelector("[data-task-more]")?.focus({ preventScroll: true });
+      } else renderTasks();
+    } catch (e) {
+      if (request === taskGroupRequest) {
+        button.disabled = false;
+        button.textContent = previousLabel;
+        notice(e.message);
+      }
+    }
+  }
+  $("#taskGroupFilters").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-task-filter]");
+    if (!b) return;
+    taskGroupFilter = b.dataset.taskFilter;
+    if (taskGroupFilter !== "all") expandedTaskGroups.add(taskGroupFilter);
+    renderTasks();
+    const active = $('[data-task-filter="' + taskGroupFilter + '"]');
+    active?.focus({ preventScroll: true });
+  });
+  $("#tasksList").addEventListener("click", (e) => {
+    const retry = e.target.closest("[data-task-retry]");
+    if (retry) return reloadTaskGroups();
+    const more = e.target.closest("[data-task-more]");
+    if (more) return loadMoreTasks(more.dataset.taskMore, more);
+    const toggle = e.target.closest("[data-task-toggle]");
+    if (!toggle) return;
+    const key = toggle.dataset.taskToggle;
+    const body = $("#taskGroupBody-" + key);
+    const expanded = body.hidden;
+    if (expanded) expandedTaskGroups.add(key);
+    else expandedTaskGroups.delete(key);
+    toggle.setAttribute("aria-expanded", String(expanded));
+    body.hidden = !expanded;
+    const meta = toggle.querySelector(".task-group-meta");
+    meta.querySelector("small")?.remove();
+    if (expanded)
+      meta.insertAdjacentHTML(
+        "afterbegin",
+        '<small class="muted">Показано ' +
+          (taskGroupRows[key] || []).length +
+          " из " +
+          taskGroupCounts[key] +
+          "</small>"
+      );
+  });
   let todayData = null;
   function renderToday() {}
   function signalCard(x) {
@@ -970,7 +1192,7 @@
     );
   }
   function taskCanWrite(t, detail = false) {
-    if (document.body.classList.contains("crm-readonly")) return false;
+    if (document.body.classList.contains("crm-readonly") || (!detail && !crmAccessCanWrite)) return false;
     if (detail && crmRole === "manager" && crmMe?.id)
       return (
         t.assignee_id === crmMe.id ||
@@ -1048,18 +1270,38 @@
       renderTodayHeading();
       const now = Date.now(),
         today = taskDay(now);
-      const list = (d.tasks || []).filter(
-        (t) => !t.due_at || (t.due_on || taskDay(t.due_at)) <= today || new Date(t.due_at).getTime() < now
+      const list = (d.tasks || []).filter((t) =>
+        t.due_group
+          ? ["overdue", "today", "no_due"].includes(t.due_group)
+          : !t.due_at || (t.due_on || taskDay(t.due_at)) <= today || new Date(t.due_at).getTime() < now
       );
-      const later = (d.tasks || []).length - list.length;
+      const later = d.taskCounts
+        ? Number(d.taskCounts.tomorrow || 0) + Number(d.taskCounts.later || 0)
+        : (d.tasks || []).length - list.length;
+      const hiddenToday = d.taskCounts
+        ? Math.max(
+            0,
+            Number(d.taskCounts.overdue || 0) +
+              Number(d.taskCounts.today || 0) +
+              Number(d.taskCounts.no_due || 0) -
+              list.length
+          )
+        : 0;
       $("#todayTasks").innerHTML =
         (list.map(todayTaskRow).join("") || '<div class="empty">На сегодня задач нет</div>') +
+        (hiddenToday > 0
+          ? '<button type="button" class="quiet" data-view="tasks">Ещё ' +
+            hiddenToday +
+            " " +
+            plural(hiddenToday, "открытая задача", "открытые задачи", "открытых задач") +
+            " →</button>"
+          : "") +
         (later > 0
           ? '<button type="button" class="quiet" data-view="tasks">Ещё ' +
             later +
             " " +
             plural(later, "задача", "задачи", "задач") +
-            " на ближайшие дни →</button>"
+            " на будущие дни →</button>"
           : "");
       $("#todaySignals").innerHTML =
         (d.signals || []).slice(0, 12).map(signalCard).join("") || '<div class="empty">Новых сигналов нет</div>';
@@ -1186,19 +1428,12 @@
   }
   async function load() {
     try {
-      const [, c, t] = await Promise.all([
-        reloadDeals(),
-        loadAllClients(),
-        api("/api/crm/tasks?status=open&limit=100")
-      ]);
+      const [, c] = await Promise.all([reloadDeals(), loadAllClients(), reloadTaskGroups()]);
       clients = c.items || [];
       crmRole = c.role || crmRole;
-      tasks = t.items || [];
-      taskTimeZone = t.timeZone || taskTimeZone;
       populateDealFilters();
       renderDeals();
       renderClients();
-      renderTasks();
       if (!$("#todayView").hidden) loadToday();
     } catch (e) {
       notice(e.message);
@@ -4326,6 +4561,8 @@
       crmAccessUserId = crmAccessUserId || crmMe?.id || null;
       loadDealColumnPrefs();
       renderDeals();
+      if (taskGroupCounts) renderTasks();
+      if (todayData && !$("#todayView").hidden) loadToday();
       orgMessengers = a.messengers || {};
       $("#userRole").textContent = a.role === "admin" ? "Администратор" : "Менеджер";
       $("#userName").textContent = a.name || "";

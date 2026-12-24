@@ -4420,3 +4420,153 @@ html body header.tb10-header .tb10-search-group:not(:first-child) {
 html body header.tb10-header .tb10-search-deal-extra {
   margin-top: 2px;
 }
+
+/* Task due groups reuse the existing task rows and editors. */
+body.tb10-crm main .task-group-summary {
+  display: grid;
+  gap: 5px;
+  color: var(--tb10-ink);
+  text-align: right;
+}
+body.tb10-crm main .task-group-summary small {
+  color: var(--tb10-muted);
+  font-size: 12px;
+}
+body.tb10-crm main .task-group-filters {
+  margin-bottom: 20px;
+}
+body.tb10-crm main .task-groups {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+body.tb10-crm main .task-group {
+  padding: 0 22px;
+  min-width: 0;
+}
+body.tb10-crm main button.task-group-heading {
+  display: flex;
+  width: 100%;
+  min-height: 56px;
+  height: auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 10px 0;
+  color: var(--tb10-ink);
+  text-align: left;
+}
+body.tb10-crm main .task-group-label,
+body.tb10-crm main .task-group-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+body.tb10-crm main .task-group-label {
+  font-size: 18px;
+  font-weight: 600;
+}
+body.tb10-crm main .task-group-meta small {
+  font-size: 12px;
+  white-space: nowrap;
+}
+body.tb10-crm main .task-count {
+  min-width: 25px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  color: var(--tb10-muted);
+  background: var(--tb10-surface);
+  font-size: 12px;
+  text-align: center;
+  font-weight: 500;
+}
+body.tb10-crm main .task-count-overdue {
+  color: var(--tb10-red);
+  background: var(--tb10-red-bg);
+}
+body.tb10-crm main .task-count-today {
+  color: var(--tb10-primary);
+  background: var(--tb10-tonal);
+}
+body.tb10-crm main .task-group-chevron {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  stroke: var(--tb10-muted);
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+body.tb10-crm main [aria-expanded="true"] > .task-group-meta .task-group-chevron {
+  transform: rotate(180deg);
+}
+body.tb10-crm main .task-group-body[hidden] {
+  display: none;
+}
+body.tb10-crm main .task-group-rows {
+  gap: 0;
+}
+body.tb10-crm main .task-group-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--tb10-line);
+  padding: 10px 0;
+}
+body.tb10-crm main .task-group-footer button.secondary {
+  min-height: 32px;
+  height: auto;
+  border-radius: 999px;
+  color: var(--tb10-primary);
+  font-size: 13px;
+}
+body.tb10-crm main .task-group-refresh-error {
+  color: var(--tb10-red);
+  padding: 10px 14px;
+}
+@media (max-width: 760px) {
+  body.tb10-crm main .task-group-summary {
+    text-align: left;
+    width: 100%;
+  }
+  body.tb10-crm main .task-group {
+    padding: 0 14px;
+  }
+  body.tb10-crm main .task-group-label {
+    font-size: 16px;
+  }
+  body.tb10-crm main .task-group-meta small {
+    display: none;
+  }
+  body.tb10-crm main .task-group .task-row {
+    flex-wrap: wrap;
+  }
+  body.tb10-crm main .task-group .task-row > label {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+}
+@media (max-width: 760px) {
+  body.tb10-crm main #tasksView .pagehead > div:first-child > p.muted {
+    display: none;
+  }
+  body.tb10-crm main #tasksView .task-group .task-row {
+    padding: 10px 0;
+    gap: 6px 10px;
+  }
+  body.tb10-crm main #tasksView .task-group .task-row label {
+    gap: 10px;
+  }
+  body.tb10-crm main #tasksView .task-group-summary {
+    gap: 3px;
+  }
+  body.tb10-crm main #tasksView .task-group-footer {
+    padding: 8px 0;
+  }
+}
