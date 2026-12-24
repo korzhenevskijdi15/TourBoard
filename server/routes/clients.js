@@ -35,9 +35,15 @@ function createClientsRoutes(context) {
       const buffer = await exportClients(clients, format);
       res.writeHead(200, {
         "Content-Type":
-          format === "csv" ? "text/csv; charset=utf-8" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          format === "csv"
+            ? "text/csv; charset=utf-8"
+            : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition":
-          'attachment; filename="' + (template ? "tourboard-client-template" : "tourboard-clients") + "." + format + '"',
+          'attachment; filename="' +
+          (template ? "tourboard-client-template" : "tourboard-clients") +
+          "." +
+          format +
+          '"',
         "Cache-Control": "no-store"
       });
       return res.end(buffer);
@@ -54,7 +60,16 @@ function createClientsRoutes(context) {
       await context.pendingDbWrite;
       if (u.pathname.endsWith("/preview")) {
         const existing = await organizationClients(pgStore.pool, user.id);
-        return send(res, 200, summarize(classifyClients(rows, existing.map((row) => row.payload))));
+        return send(
+          res,
+          200,
+          summarize(
+            classifyClients(
+              rows,
+              existing.map((row) => row.payload)
+            )
+          )
+        );
       }
       // Match the CRM client-create lock; recheck all duplicates when committing, not only at preview.
       const tx = await pgStore.pool.connect();
@@ -63,7 +78,10 @@ function createClientsRoutes(context) {
         await tx.query("BEGIN");
         await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", ["crm-client-create:" + user.id]);
         const existing = await organizationClients(tx, user.id);
-        result = classifyClients(rows, existing.map((row) => row.payload));
+        result = classifyClients(
+          rows,
+          existing.map((row) => row.payload)
+        );
         const createdAt = new Date().toISOString();
         created = result.add.map((row) => ({
           id: "client_" + crypto.randomBytes(12).toString("hex"),
@@ -83,11 +101,13 @@ function createClientsRoutes(context) {
           );
           const profiles = result.add.flatMap((row, index) =>
             row.birthday
-              ? [{
-                  id: "crm_profile_" + crypto.randomBytes(12).toString("hex"),
-                  client_id: created[index].id,
-                  birthday: row.birthday
-                }]
+              ? [
+                  {
+                    id: "crm_profile_" + crypto.randomBytes(12).toString("hex"),
+                    client_id: created[index].id,
+                    birthday: row.birthday
+                  }
+                ]
               : []
           );
           if (profiles.length)

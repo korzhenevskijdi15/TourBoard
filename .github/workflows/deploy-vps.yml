@@ -45,12 +45,7 @@ jobs:
       - name: Install development tools
         run: npm install --no-package-lock --no-audit --no-fund
       - name: Check JavaScript formatting (Prettier)
-        run: |
-          if ! npm run format:check; then
-            npx prettier --write server/client-transfer.js server/db/test-client-transfer.js server/public/client-transfer.js server/routes/clients.js
-            git diff -- server/client-transfer.js server/db/test-client-transfer.js server/public/client-transfer.js server/routes/clients.js
-            exit 1
-          fi
+        run: npm run format:check
       - name: Install server dependencies
         working-directory: server
         run: npm install --no-package-lock

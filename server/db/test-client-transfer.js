@@ -24,7 +24,9 @@ async function main() {
   assert.equal(plan.skipped.length, 1);
   assert.equal(plan.invalid.length, 1);
   const clients = [{ name: "=1+1", phone: "+79001234567", email: "one@example.com", birthday: "1985-06-15" }];
-  const badDates = await readClientFile(file("csv", "Имя;Дата рождения\nA;29.02.2023\nB;31.04.2000\nC;2999-01-01\nD;2000-02-29"));
+  const badDates = await readClientFile(
+    file("csv", "Имя;Дата рождения\nA;29.02.2023\nB;31.04.2000\nC;2999-01-01\nD;2000-02-29")
+  );
   assert.equal(badDates.filter((row) => row.error).length, 3);
   assert.equal(badDates[3].birthday, "2000-02-29");
   const oldFormat = await readClientFile(file("csv", "Имя;Email\nИван;ivan@example.com"));
@@ -125,9 +127,7 @@ async function main() {
     const crm = (await expectStatus(admin, "GET", "/api/crm/clients", 200)).json;
     assert.equal(crm.total, 2);
     const anna = crm.items.find((client) => client.email === "anna@example.com");
-    const profile = (
-      await expectStatus(admin, "GET", "/api/crm/clients/" + anna.id + "/profile", 200)
-    ).json;
+    const profile = (await expectStatus(admin, "GET", "/api/crm/clients/" + anna.id + "/profile", 200)).json;
     assert.equal(String(profile.birthday).slice(0, 10), "1992-02-29");
     await expectStatus(admin, "PUT", "/api/crm/clients/" + anna.id + "/profile", 200, {
       ...profile,
@@ -143,7 +143,9 @@ async function main() {
     assert.doesNotMatch(template.text, /anna@example.com/);
     await expectStatus(other, "POST", "/api/clients/import", 200, file("xlsx", xlsx));
     assert.equal((await expectStatus(other, "GET", "/api/clients", 200)).json.length, 1);
-    console.log("Client transfer tests passed: preview, duplicate protection, CSV/XLSX round trip and tenant isolation.");
+    console.log(
+      "Client transfer tests passed: preview, duplicate protection, CSV/XLSX round trip and tenant isolation."
+    );
   } finally {
     await server.stop();
   }

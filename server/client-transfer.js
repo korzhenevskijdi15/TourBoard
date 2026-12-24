@@ -179,8 +179,7 @@ async function readClientFile(input) {
   if (!["csv", "xlsx"].includes(format)) throw Error("Выберите файл CSV или XLSX");
   if (typeof input.content !== "string" || input.content.length > Math.ceil(MAX_FILE / 3) * 4)
     throw Error("Файл слишком большой (максимум 3 МБ)");
-  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(input.content) || input.content.length % 4)
-    throw Error("Некорректный файл");
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(input.content) || input.content.length % 4) throw Error("Некорректный файл");
   const buffer = Buffer.from(input.content, "base64");
   if (!buffer.length || buffer.length > MAX_FILE) throw Error("Файл пустой или превышает 3 МБ");
   const rows = format === "csv" ? readCsv(buffer) : await readXlsx(buffer);
@@ -262,7 +261,9 @@ function summarize(result) {
     added: result.add.length,
     duplicates: result.skipped.length,
     invalid: result.invalid.length,
-    sample: result.add.slice(0, 10).map(({ row, name, phone, email, birthday }) => ({ row, name, phone, email, birthday })),
+    sample: result.add
+      .slice(0, 10)
+      .map(({ row, name, phone, email, birthday }) => ({ row, name, phone, email, birthday })),
     issues: [...result.skipped, ...result.invalid].sort((a, b) => a.row - b.row).slice(0, 50)
   };
 }
@@ -276,9 +277,15 @@ function csvCell(value) {
 async function exportClients(clients, format) {
   const rows = [
     HEADERS,
-    ...clients.map((client) => [client.name || "", client.phone || "", client.email || "", formatBirthday(client.birthday)])
+    ...clients.map((client) => [
+      client.name || "",
+      client.phone || "",
+      client.email || "",
+      formatBirthday(client.birthday)
+    ])
   ];
-  if (format === "csv") return Buffer.from("\uFEFF" + rows.map((row) => row.map(csvCell).join(";")).join("\r\n"), "utf8");
+  if (format === "csv")
+    return Buffer.from("\uFEFF" + rows.map((row) => row.map(csvCell).join(";")).join("\r\n"), "utf8");
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("Клиенты");
   sheet.columns = [{ width: 35 }, { width: 25 }, { width: 38 }, { width: 20 }];
