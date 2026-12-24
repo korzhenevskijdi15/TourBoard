@@ -289,6 +289,8 @@ async function main() {
       "Organization-wide manager reports must use organization snapshots, not manager-only snapshots"
     );
 
+    await testFirstResponse(pool, suffix);
+
     console.log(
       "CRM financial snapshot integration tests passed: PostgreSQL balances, organization time zone, organization/manager scopes, daily idempotency, history, tariff entitlements and reports API."
     );
@@ -297,6 +299,286 @@ async function main() {
     await pool.query("DELETE FROM clients WHERE id=$1", [clientId]).catch(() => {});
     await pool.query("DELETE FROM users WHERE id=$1", [managerId]).catch(() => {});
     await pool.end();
+  }
+}
+
+async function testFirstResponse(pool, suffix) {
+  const org = "ci-response-org-" + suffix,
+    otherOrg = "ci-response-other-org-" + suffix;
+  const admin = "ci-response-admin-" + suffix,
+    manager = "ci-response-manager-" + suffix,
+    otherManager = "ci-response-second-" + suffix,
+    foreignAdmin = "ci-response-foreign-" + suffix;
+  const client = "ci-response-client-" + suffix,
+    otherClient = "ci-response-foreign-client-" + suffix;
+  const deal = (name) => "ci-response-" + suffix + "-" + name;
+  const at = "2025-01-02T21:00:00.001234Z"; // Jan 3 in Moscow
+  let actor = { id: admin, role: "admin" },
+    authOrg = org,
+    mode = "full",
+    requestBody = {};
+  const state = {
+    organizations: {
+      [org]: { tariffId: "tracked", timeZone: "Europe/Moscow" },
+      [otherOrg]: { tariffId: "tracked", timeZone: "Europe/Moscow" }
+    },
+    tariffs: { tracked: { name: "Команда", analyticsLevel: "basic" } }
+  };
+  const handler = createCrmHandler({
+    pool,
+    read: () => state,
+    write: async () => {},
+    requireCrmUser: (_req, res, options = {}) => {
+      if (mode === "read_only" && options.write) {
+        res.statusCode = 403;
+        return null;
+      }
+      return { organizationId: authOrg, user: actor, access: { mode } };
+    },
+    send: (res, statusCode, payload) => {
+      res.statusCode = statusCode;
+      res.payload = payload;
+      return true;
+    },
+    body: async () => requestBody
+  });
+  const call = async (method, path, input = {}) => {
+    requestBody = input;
+    const res = {};
+    await handler({ method }, res, new URL("http://localhost/api/crm" + path));
+    return res;
+  };
+  const create = async (
+    name,
+    {
+      managerId = manager,
+      stage = "new_lead",
+      createdAt = at,
+      tracked = true,
+      organizationId = org,
+      clientId = client
+    } = {}
+  ) => {
+    await pool.query(
+      "INSERT INTO crm_deals(id,organization_id,client_id,manager_id,stage,created_at,destination,response_tracking_enabled) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
+      [deal(name), organizationId, clientId, managerId, stage, createdAt, name, tracked]
+    );
+  };
+  const tasks = async (name, dealName, type = "call", assigneeId = manager) => {
+    await pool.query(
+      "INSERT INTO crm_tasks(id,organization_id,deal_id,client_id,assignee_id,text,type) VALUES($1,$2,$3,$4,$5,'Тестовый контакт',$6)",
+      [deal(name), org, dealName ? deal(dealName) : null, client, assigneeId, type]
+    );
+  };
+  const patch = (name, input) => call("PATCH", "/tasks/" + deal(name), input);
+  const mark = (name, input = { confirmed: true }) => call("POST", "/deals/" + deal(name) + "/first-response", input);
+  const detail = (name) => call("GET", "/deals/" + deal(name));
+  const report = async (extra = "") => {
+    const r = await call("GET", "/reports/summary?from=2025-01-03&to=2025-01-03" + extra);
+    assert.equal(r.statusCode, 200);
+    return r.payload.responseTracking;
+  };
+  try {
+    await pool.query("INSERT INTO organizations(id,admin_id,payload) VALUES($1,$2,'{}'),($3,$4,'{}')", [
+      org,
+      admin,
+      otherOrg,
+      foreignAdmin
+    ]);
+    await pool.query(
+      `INSERT INTO users(id,organization_id,role,payload) VALUES($1,$2,'admin','{}'),($3,$2,'manager','{"name":"A"}'),($4,$2,'manager','{"name":"B"}'),($5,$6,'admin','{}')`,
+      [admin, org, manager, otherManager, foreignAdmin, otherOrg]
+    );
+    await pool.query(
+      `INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,'{"name":"Demo A"}'),($3,$4,'{"name":"Demo B"}')`,
+      [client, org, otherClient, otherOrg]
+    );
+    await create("direct");
+    await create("call");
+    await create("missed");
+    await create("free-text");
+    await create("closed", { stage: "refused" });
+    await create("old", { tracked: false });
+    await create("outside", { createdAt: "2025-01-02T20:59:59Z" });
+    await create("other-manager", { managerId: otherManager });
+    await create("foreign", { organizationId: otherOrg, clientId: otherClient, managerId: null });
+    for (let i = 0; i < 23; i++) await create("unmarked-" + String(i).padStart(2, "0"));
+    await tasks("call-task", "call");
+    await tasks("missed-task", "missed");
+    await tasks("free-task", "free-text");
+    await tasks("payment-task", "free-text", "payment");
+    await tasks("legacy-task", "old");
+    await tasks("client-task", null);
+    await tasks("other-task", "other-manager", "call", otherManager);
+
+    const trackedDefault = await pool.query(
+      "INSERT INTO crm_deals(id,organization_id,client_id,stage) VALUES($1,$2,$3,'new_lead') RETURNING response_tracking_enabled",
+      [deal("default"), org, client]
+    );
+    assert.equal(trackedDefault.rows[0].response_tracking_enabled, true);
+    const before = (await detail("direct")).payload;
+    assert.equal(before.responseTrackingEnabled, true);
+    assert.equal(before.firstResponseAt, null);
+    assert.equal((await mark("direct", {})).statusCode, 400);
+    assert.equal((await mark("closed")).statusCode, 422);
+    assert.equal((await mark("old")).statusCode, 422);
+    assert.equal((await mark("foreign")).statusCode, 404);
+    const concurrent = await Promise.all([mark("direct"), mark("direct")]);
+    for (const r of concurrent) assert.equal(r.statusCode, 200);
+    assert.equal(+new Date(concurrent[0].payload.firstResponseAt), +new Date(concurrent[1].payload.firstResponseAt));
+    const after = (await detail("direct")).payload;
+    assert.ok(after.firstResponseAt);
+    assert.equal(after.version, before.version);
+    assert.equal(after.stage, before.stage);
+    assert.equal(+new Date(after.updatedAt), +new Date(before.updatedAt));
+    assert.equal(after.events.filter((x) => x.type === "first_response_recorded").length, 1);
+
+    actor = { id: manager, role: "manager" };
+    assert.equal((await mark("other-manager")).statusCode, 404);
+    assert.equal(
+      (await patch("other-task", { version: 1, completed: true, contactOutcome: "answered" })).statusCode,
+      404
+    );
+    assert.equal(
+      (await patch("payment-task", { version: 1, completed: true, contactOutcome: "answered" })).statusCode,
+      400
+    );
+    assert.equal((await patch("call-task", { version: 1, contactOutcome: "answered" })).statusCode, 400);
+    assert.equal(
+      (await patch("call-task", { version: 1, completed: true, contactOutcome: "unknown" })).statusCode,
+      400
+    );
+    const failedFollowUp = await patch("call-task", {
+      version: 1,
+      completed: true,
+      contactOutcome: "answered",
+      followUp: { text: "" }
+    });
+    assert.equal(failedFollowUp.statusCode, 400);
+    assert.equal((await detail("call")).payload.firstResponseAt, null);
+    const answered = await patch("call-task", {
+      version: 1,
+      completed: true,
+      contactOutcome: "answered",
+      result: "Обсудили заявку"
+    });
+    assert.equal(answered.statusCode, 200);
+    assert.equal(answered.payload.contactOutcome, "answered");
+    const answeredDeal = (await detail("call")).payload;
+    assert.ok(answeredDeal.firstResponseAt);
+    assert.equal(answeredDeal.tasks.find((t) => t.id === deal("call-task")).contact_outcome, "answered");
+    assert.equal((await patch("call-task", { version: 2, completed: false })).statusCode, 200);
+    assert.equal(
+      +new Date((await detail("call")).payload.firstResponseAt),
+      +new Date(answeredDeal.firstResponseAt),
+      "Reopening an administrative task does not erase the factual answer mark"
+    );
+    assert.equal(
+      (await patch("call-task", { version: 3, completed: true, contactOutcome: "answered" })).statusCode,
+      200
+    );
+    const repeated = (await detail("call")).payload;
+    assert.equal(+new Date(repeated.firstResponseAt), +new Date(answeredDeal.firstResponseAt));
+    assert.equal(repeated.events.filter((x) => x.type === "first_response_recorded").length, 1);
+    assert.equal(
+      (await patch("missed-task", { version: 1, completed: true, contactOutcome: "unreachable" })).statusCode,
+      200
+    );
+    assert.equal(
+      (await patch("free-task", { version: 1, completed: true, result: "Ответил клиенту" })).statusCode,
+      200
+    );
+    assert.equal(
+      (await patch("legacy-task", { version: 1, completed: true, contactOutcome: "answered" })).statusCode,
+      200
+    );
+    assert.equal(
+      (await patch("client-task", { version: 1, completed: true, contactOutcome: "answered" })).statusCode,
+      200
+    );
+    for (const name of ["missed", "free-text", "old"]) assert.equal((await detail(name)).payload.firstResponseAt, null);
+    // Client opens a share / clicks contact and task text alone are not answer events.
+    await pool.query(
+      "INSERT INTO crm_events(id,organization_id,deal_id,client_id,type,source) VALUES($1,$2,$3,$4,'contact_clicked','system')",
+      [deal("click"), org, deal("missed"), client]
+    );
+
+    // Simulate two known recorded times to check the exact median and that
+    // a response after the chosen creation period is still counted.
+    await pool.query(
+      "UPDATE crm_events SET created_at=(SELECT created_at FROM crm_deals WHERE id=$1)+INTERVAL '10 minutes' WHERE organization_id=$2 AND deal_id=$1 AND type='first_response_recorded'",
+      [deal("direct"), org]
+    );
+    await pool.query(
+      "UPDATE crm_events SET created_at=(SELECT created_at FROM crm_deals WHERE id=$1)+INTERVAL '2 days 30 minutes' WHERE organization_id=$2 AND deal_id=$1 AND type='first_response_recorded'",
+      [deal("call"), org]
+    );
+    let stats = await report();
+    assert.equal(stats.total, 28);
+    assert.equal(stats.recorded, 2);
+    assert.equal(stats.missing, 26);
+    assert.equal(stats.missingActive, 25);
+    assert.equal(stats.missingClosed, 1);
+    assert.equal(stats.medianSeconds, (2 * 86400) / 2 + 20 * 60);
+    assert.equal(stats.percentage, 7.1);
+    const empty = (await call("GET", "/reports/summary?from=2024-01-01&to=2024-01-01")).payload.responseTracking;
+    assert.equal(empty.total, 0);
+    assert.equal(empty.medianSeconds, null);
+    assert.equal(empty.percentage, null);
+    let list = await report("&response=missing&responseActive=1"),
+      ids = new Set();
+    assert.equal(list.filteredTotal, 25);
+    for (;;) {
+      for (const row of list.items) {
+        assert.ok(!ids.has(row.id));
+        ids.add(row.id);
+        assert.ok(row.elapsed_seconds > 0);
+      }
+      if (!list.next) break;
+      list = await report(
+        "&response=missing&responseActive=1&responseAfterAt=" +
+          encodeURIComponent(list.next.at) +
+          "&responseAfterId=" +
+          encodeURIComponent(list.next.id)
+      );
+    }
+    assert.equal(ids.size, 25);
+    assert.ok(!ids.has(deal("old")));
+    assert.ok(!ids.has(deal("other-manager")));
+    assert.ok(!ids.has(deal("foreign")));
+    const recorded = await report("&response=recorded");
+    assert.equal(recorded.filteredTotal, 2);
+    assert.ok(recorded.items.every((x) => x.answered_at));
+    const closed = await report("&response=missing");
+    assert.equal(closed.filteredTotal, 26);
+    assert.equal((await call("GET", "/reports/summary?response=unknown")).statusCode, 400);
+    assert.equal(
+      (await call("GET", "/reports/summary?response=missing&responseAfterAt=bad&responseAfterId=x")).statusCode,
+      400
+    );
+    await pool.query("INSERT INTO crm_settings(id,organization_id,managers_can_view_all_deals) VALUES($1,$2,TRUE)", [
+      deal("settings"),
+      org
+    ]);
+    stats = await report();
+    assert.equal(stats.total, 29);
+    assert.equal((await mark("other-manager")).statusCode, 404, "View-all does not give deal write permission");
+    mode = "read_only";
+    assert.equal((await mark("missed")).statusCode, 403);
+    assert.equal((await call("GET", "/reports/summary")).statusCode, 403);
+    mode = "full";
+    state.tariffs.tracked.analyticsLevel = "none";
+    assert.equal((await call("GET", "/reports/summary?response=missing")).statusCode, 403);
+    state.tariffs.tracked.analyticsLevel = "basic";
+    actor = { id: foreignAdmin, role: "admin" };
+    authOrg = otherOrg;
+    assert.equal((await report()).total, 1);
+    assert.equal((await mark("direct")).statusCode, 404);
+    console.log(
+      "CRM first response integration tests passed: explicit task/deal outcomes, idempotency, cohort, median, cursor, permissions and tenant isolation."
+    );
+  } finally {
+    await pool.query("DELETE FROM organizations WHERE id=ANY($1::text[])", [[org, otherOrg]]);
   }
 }
 

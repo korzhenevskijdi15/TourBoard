@@ -4570,3 +4570,210 @@ body.tb10-crm main .task-group-refresh-error {
     padding: 8px 0;
   }
 }
+
+/* Explicit first response: existing report, deal header and task editor. */
+body.tb10-crm main .deal-first-response {
+  margin: 14px 0;
+}
+body.tb10-crm main .response-status,
+body.tb10-crm main .response-confirm,
+body.tb10-crm main .response-report-head,
+body.tb10-crm main .response-list-head,
+body.tb10-crm main .response-list-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+body.tb10-crm main .response-status,
+body.tb10-crm main .response-confirm {
+  background: var(--tb10-surface);
+  border-radius: 18px;
+  padding: 12px 16px;
+  font-size: 13px;
+}
+body.tb10-crm main .response-status > div {
+  overflow-wrap: anywhere;
+}
+body.tb10-crm main .response-status.responded b {
+  color: #137333;
+}
+body.tb10-crm main .response-status.unmarked b {
+  color: #986000;
+}
+body.tb10-crm main .response-confirm {
+  margin-top: 8px;
+  background: var(--tb10-tonal);
+  align-items: flex-end;
+}
+body.tb10-crm main .response-confirm h3 {
+  font-size: 16px;
+  margin: 0 0 6px;
+}
+body.tb10-crm main .response-confirm p {
+  margin: 5px 0;
+}
+body.tb10-crm main .response-confirm-actions,
+body.tb10-crm main .response-list-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+body.tb10-crm main .response-confirm[hidden],
+body.tb10-crm main .response-list[hidden],
+body.crm-readonly main #markFirstResponse,
+body.crm-readonly main .response-confirm {
+  display: none;
+}
+body.tb10-crm main .contact-outcome {
+  margin: 0 0 8px;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+body.tb10-crm main .contact-outcome legend {
+  font-size: 12px;
+  color: var(--tb10-muted);
+}
+body.tb10-crm main .contact-outcome-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+body.tb10-crm main .contact-outcome-options label {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--tb10-ink);
+  margin: 6px 0 0;
+  cursor: pointer;
+}
+body.tb10-crm main .contact-outcome-options input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  flex: none;
+  appearance: auto;
+  accent-color: var(--tb10-primary);
+}
+body.tb10-crm main .response-report-head h3 {
+  margin: 0 0 5px;
+}
+body.tb10-crm main .response-report-head p {
+  margin: 0;
+}
+body.tb10-crm main .response-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+body.tb10-crm main .response-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+  text-align: left;
+  min-width: 0;
+  min-height: 108px;
+  height: auto;
+  padding: 16px 18px;
+  white-space: normal;
+  border: 1px solid transparent;
+  border-radius: 18px;
+  background: var(--tb10-surface);
+  color: var(--tb10-ink);
+  box-shadow: none;
+}
+body.tb10-crm main .response-metric small,
+body.tb10-crm main .response-metric span {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--tb10-muted);
+}
+body.tb10-crm main .response-metric strong {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+body.tb10-crm main .response-metric.recorded strong,
+body.tb10-crm main .response-metric.recorded span {
+  color: var(--tb10-primary);
+}
+body.tb10-crm main .response-metric.missing strong,
+body.tb10-crm main .response-metric.missing span {
+  color: #986000;
+}
+body.tb10-crm main button.response-metric[aria-pressed="true"] {
+  border-color: var(--tb10-primary);
+  background: var(--tb10-tonal);
+}
+body.tb10-crm main button.response-metric.missing[aria-pressed="true"] {
+  border-color: #b06000;
+  background: #fef7e0;
+}
+body.tb10-crm main button.response-metric:disabled {
+  opacity: 1;
+  cursor: default;
+}
+body.tb10-crm main .response-report-note {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 14px 0 6px;
+}
+body.tb10-crm main #responseList {
+  border-top: 1px solid var(--tb10-line);
+  margin-top: 14px;
+  padding-top: 14px;
+}
+body.tb10-crm main #responseList[hidden] {
+  display: none;
+}
+body.tb10-crm main .response-list-head h4 {
+  font-size: 16px;
+  margin: 0;
+}
+body.tb10-crm main .response-list-table {
+  margin: 12px 0;
+  min-width: 790px;
+}
+body.tb10-crm main .response-list-table td {
+  overflow-wrap: anywhere;
+}
+body.tb10-crm main .response-list-footer {
+  margin-top: 8px;
+}
+@media (max-width: 760px) {
+  body.tb10-crm main .response-metrics {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  body.tb10-crm main .response-metric {
+    min-height: 88px;
+    padding: 13px 15px;
+  }
+  body.tb10-crm main .response-status,
+  body.tb10-crm main .response-confirm,
+  body.tb10-crm main .response-report-head,
+  body.tb10-crm main .response-list-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  body.tb10-crm main .response-confirm-actions {
+    align-self: flex-end;
+  }
+  body.tb10-crm main .response-list-actions {
+    flex-shrink: 1;
+  }
+  body.tb10-crm main .contact-outcome-options {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+}

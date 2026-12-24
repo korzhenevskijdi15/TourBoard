@@ -330,7 +330,7 @@
       if (!taskGroupsLoading) reloadTaskGroups();
     }
     if (name === "inbox") loadInbox();
-    if (name === "reports") loadReports();
+    if (name === "reports") loadReports(reportPeriod.from, reportPeriod.to);
     if (name === "settings") loadSettings();
   }
   function plural(n, one, few, many) {
@@ -1816,6 +1816,8 @@
         return "план оплаты изменён";
       case "payment_plan_cancelled":
         return "план оплаты отменён";
+      case "first_response_recorded":
+        return "зафиксирован первый ответ клиенту";
       case "task_created":
         return "создана задача";
       case "task_updated":
@@ -1829,7 +1831,10 @@
             dueText(p.dueAt, p.dueOn)
           );
         return p.completed
-          ? "задача выполнена" + (p.text ? " «" + p.text + "»" : "") + (p.result ? " · Результат: " + p.result : "")
+          ? "задача выполнена" +
+              (p.text ? " «" + p.text + "»" : "") +
+              (p.contactOutcome ? " · " + contactOutcomeLabel(p.contactOutcome) : "") +
+              (p.result ? " · Результат: " + p.result : "")
           : "задача обновлена";
       case "operator_settlement_closed":
         return "расчёт с оператором закрыт";
@@ -2118,6 +2123,84 @@
     forwarded_share_request: "заявка по пересланной ссылке",
     manual: "вручную"
   };
+  function responseDate(value, timeZone = taskTimeZone) {
+    if (!value) return "—";
+    return shortDate(taskDay(value, timeZone)) + ", " + timeInOrg(value, timeZone);
+  }
+  function responseDuration(seconds) {
+    if (seconds == null || !Number.isFinite(Number(seconds))) return "—";
+    const mins = Math.floor(Math.max(0, Number(seconds)) / 60);
+    if (mins < 1) return "менее 1 мин";
+    const hours = Math.floor(mins / 60),
+      days = Math.floor(hours / 24);
+    return (
+      (days ? days + " д " : "") + (hours % 24 ? (hours % 24) + " ч " : "") + (mins % 60 ? (mins % 60) + " мин" : "") ||
+      "менее 1 мин"
+    );
+  }
+  function dealResponseMarkup(d) {
+    if (d.responseTrackingEnabled !== true) return "";
+    const answered = d.firstResponseAt;
+    const canMark = !answered && dealWriteAllowed(d) && isActiveDeal(d);
+    return (
+      '<section class="deal-first-response"><div class="response-status ' +
+      (answered ? "responded" : "unmarked") +
+      '"><div>' +
+      (answered
+        ? "<b>Первый ответ зафиксирован</b> · " +
+          esc(responseDate(answered, d.timeZone || taskTimeZone)) +
+          " · через " +
+          esc(responseDuration((Date.parse(answered) - Date.parse(d.createdAt)) / 1000))
+        : "<b>Первый ответ не зафиксирован</b> · заявка создана в CRM " +
+          esc(responseDate(d.createdAt, d.timeZone || taskTimeZone))) +
+      "</div>" +
+      (canMark
+        ? '<button type="button" class="secondary" id="markFirstResponse" aria-expanded="false">Отметить первый ответ</button>'
+        : "") +
+      "</div>" +
+      (canMark
+        ? '<form id="firstResponseConfirm" class="response-confirm" hidden><div><h3>Вы уже ответили клиенту?</h3>' +
+          "<p>Отмечайте только после разговора или отправки содержательного сообщения. Сохранится время отметки, этап сделки и задачи не изменятся.</p>" +
+          '<p class="error" role="alert" hidden></p></div><div class="response-confirm-actions">' +
+          '<button type="button" class="quiet" id="cancelFirstResponse">Отмена</button><button type="submit" class="primary">Зафиксировать</button></div></form>'
+        : "") +
+      "</section>"
+    );
+  }
+  function bindDealResponse(d) {
+    const trigger = $("#markFirstResponse"),
+      form = $("#firstResponseConfirm");
+    if (!trigger || !form) return;
+    const toggle = (open) => {
+      form.hidden = !open;
+      trigger.setAttribute("aria-expanded", String(open));
+      if (open) $("#cancelFirstResponse")?.focus();
+      else trigger.focus();
+    };
+    trigger.onclick = () => toggle(form.hidden);
+    $("#cancelFirstResponse").onclick = () => toggle(false);
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const button = form.querySelector("button.primary"),
+        error = form.querySelector(".error");
+      if (button.disabled) return;
+      button.disabled = true;
+      error.hidden = true;
+      try {
+        await api("/api/crm/deals/" + encodeURIComponent(d.id) + "/first-response", {
+          method: "POST",
+          body: JSON.stringify({ confirmed: true })
+        });
+        if (currentDeal?.id === d.id && !$("#detailView").hidden) await refreshDeal();
+      } catch (e) {
+        if (form.isConnected) {
+          error.textContent = e.message;
+          error.hidden = false;
+          button.disabled = false;
+        }
+      }
+    };
+  }
   function dealHeadMarkup(d) {
     const cl = d.client || {};
     const phone = String(cl.phone || "").trim(),
@@ -2470,6 +2553,9 @@
                 "<small>" +
                 shortDate(t.completed_at) +
                 "</small>" +
+                (t.contact_outcome
+                  ? '<p class="task-result-text">' + esc(contactOutcomeLabel(t.contact_outcome)) + "</p>"
+                  : "") +
                 (t.result ? '<p class="task-result-text">Результат: ' + esc(t.result) + "</p>" : "") +
                 "</div>"
             )
@@ -2543,6 +2629,7 @@
       view("detail");
       $("#dealDetail").innerHTML =
         dealHeadMarkup(d) +
+        dealResponseMarkup(d) +
         dealStepsMarkup(d) +
         '<div class="deal-grid"><div class="deal-main"><div id="nowBox"></div>' +
         tourMarkup(d) +
@@ -2552,6 +2639,7 @@
         "</aside></div>";
       renderNow();
       renderManagerControl(d);
+      bindDealResponse(d);
       $$("#dealDetail [data-step]").forEach((b) => b.addEventListener("click", () => changeStage(b.dataset.step)));
       $("#editDeal").addEventListener("click", () => editDealForm(d));
       $("[data-copy-phone]")?.addEventListener("click", (e) => {
@@ -3973,7 +4061,191 @@
       } else panel.textContent = e.message;
     }
   }
+  let reportPeriod = { from: "", to: "" },
+    reportRequest = 0,
+    responseListRequest = 0;
+  let responseListState = null;
+  function responseMetricsMarkup(data) {
+    if (!data) return "";
+    const active = responseListState?.filter;
+    const count = (n) => Number(n || 0).toLocaleString("ru-RU");
+    const percent = data.percentage == null ? "—" : count(data.percentage) + "%";
+    return (
+      '<div class="response-metrics">' +
+      '<button type="button" class="response-metric recorded" data-response-filter="recorded" aria-pressed="' +
+      String(active === "recorded") +
+      '"' +
+      (!data.recorded ? " disabled" : "") +
+      "><small>Ответ зафиксирован</small><strong>" +
+      count(data.recorded) +
+      " из " +
+      count(data.total) +
+      "</strong><span>" +
+      percent +
+      " новых заявок" +
+      (data.recorded ? " · открыть →" : "") +
+      "</span></button>" +
+      '<button type="button" class="response-metric missing" data-response-filter="missing" aria-pressed="' +
+      String(active === "missing") +
+      '"' +
+      (!data.missing ? " disabled" : "") +
+      "><small>Ответ не зафиксирован</small><strong>" +
+      count(data.missing) +
+      "</strong><span>" +
+      count(data.missingActive) +
+      " активных · " +
+      count(data.missingClosed) +
+      " закрыты" +
+      (data.missing ? " · открыть →" : "") +
+      "</span></button>" +
+      '<div class="response-metric"><small>Медиана времени до отметки</small><strong>' +
+      esc(responseDuration(data.medianSeconds)) +
+      "</strong><span>По " +
+      count(data.recorded) +
+      " заявкам с отметкой</span></div></div>"
+    );
+  }
+  function responseSectionMarkup(data, timeZone) {
+    if (!data) return "";
+    return (
+      '<section class="report-section" id="responseReport"><div class="response-report-head"><div><h3>Скорость обработки заявок</h3>' +
+      '<p class="muted">От создания заявки в CRM до отметки первого ответа менеджером.</p></div><small class="muted" id="responseAsOf">' +
+      "На " +
+      esc(responseDate(data.asOf, timeZone)) +
+      " · " +
+      esc(timeZone) +
+      '</small></div><div id="responseMetrics">' +
+      responseMetricsMarkup(data) +
+      '</div><p class="muted response-report-note">Период — дата создания заявки. Недозвон и автоматические уведомления не считаются ответом. ' +
+      "Заявки до запуска учёта исключены. Отсутствие отметки не доказывает отсутствие ответа.</p>" +
+      (!data.total ? '<p class="empty">Нет новых заявок с учётом ответа за этот период.</p>' : "") +
+      '<div id="responseList" hidden></div></section>'
+    );
+  }
+  async function showResponseList(filter, activeOnly, timeZone, extend = false) {
+    const holder = $("#responseList");
+    if (!holder) return;
+    const request = ++responseListRequest,
+      report = reportRequest;
+    const cursor = extend ? responseListState?.next : null;
+    if (extend && !cursor) return;
+    if (!extend) responseListState = { filter, activeOnly, items: [], next: null };
+    const q = new URLSearchParams({ response: filter, responseActive: activeOnly ? "1" : "0" });
+    if (reportPeriod.from) q.set("from", reportPeriod.from);
+    if (reportPeriod.to) q.set("to", reportPeriod.to);
+    if (cursor) {
+      q.set("responseAfterAt", cursor.at);
+      q.set("responseAfterId", cursor.id);
+    }
+    holder.hidden = false;
+    holder.setAttribute("aria-busy", "true");
+    if (!extend) holder.innerHTML = '<p class="muted">Загружаем заявки…</p>';
+    else holder.querySelector("#responseMore")?.setAttribute("disabled", "");
+    try {
+      const result = await api("/api/crm/reports/summary?" + q);
+      if (request !== responseListRequest || report !== reportRequest || !holder.isConnected) return;
+      const data = result.responseTracking;
+      const items = [...responseListState.items];
+      const seen = new Set(items.map((x) => x.id));
+      for (const item of data.items)
+        if (!seen.has(item.id)) {
+          items.push(item);
+          seen.add(item.id);
+        }
+      responseListState = { filter, activeOnly, items, next: data.next };
+      $("#responseMetrics").innerHTML = responseMetricsMarkup(data);
+      $("#responseAsOf").textContent = "На " + responseDate(data.asOf, timeZone) + " · " + timeZone;
+      const stageLabels = Object.fromEntries(stages);
+      const rows = items
+        .map(
+          (x) =>
+            "<tr><td><b>" +
+            esc([x.client_name, x.destination].filter(Boolean).join(" · ") || "Заявка") +
+            "</b></td><td>" +
+            esc(responseDate(x.created_at, timeZone)) +
+            "</td><td>" +
+            esc(x.manager_name || "Не назначен") +
+            "</td><td>" +
+            esc(stageLabels[x.stage] || x.stage) +
+            "</td><td>" +
+            esc(responseDuration(x.elapsed_seconds)) +
+            '</td><td><button type="button" class="secondary" data-deal="' +
+            esc(x.id) +
+            '">Открыть →</button></td></tr>'
+        )
+        .join("");
+      holder.innerHTML =
+        '<div class="response-list-head"><h4>' +
+        (filter === "missing" ? "Ответ не зафиксирован" : "Ответ зафиксирован") +
+        '</h4><div class="response-list-actions">' +
+        (filter === "missing"
+          ? '<button type="button" class="secondary" data-response-active="' +
+            (activeOnly ? "0" : "1") +
+            '" aria-pressed="' +
+            String(activeOnly) +
+            '">' +
+            "Только активные · " +
+            data.missingActive +
+            "</button>"
+          : "") +
+        '<button type="button" class="quiet" id="responseClose">Свернуть</button></div></div>' +
+        (rows
+          ? '<div class="report-table-wrap"><table class="report-table response-list-table"><thead><tr><th>Клиент / направление</th><th>Создана</th><th>Менеджер</th><th>Этап</th><th>' +
+            (filter === "missing" ? "С момента создания" : "До отметки") +
+            "</th><th></th></tr></thead><tbody>" +
+            rows +
+            "</tbody></table></div>"
+          : '<p class="empty">Нет заявок по этому фильтру.</p>') +
+        '<div class="response-list-footer"><small class="muted">Показано ' +
+        items.length +
+        " · всего " +
+        data.filteredTotal +
+        "</small>" +
+        (data.next ? '<button class="secondary" type="button" id="responseMore">Показать ещё</button>' : "") +
+        "</div>";
+    } catch (err) {
+      if (request !== responseListRequest || report !== reportRequest || !holder.isConnected) return;
+      if (extend) {
+        holder.querySelector("#responseMore")?.removeAttribute("disabled");
+        notice(err.message);
+      } else holder.innerHTML = '<p class="error">' + esc(err.message) + "</p>";
+    } finally {
+      if (request === responseListRequest && holder.isConnected) holder.removeAttribute("aria-busy");
+    }
+  }
+  function bindResponseReport(timeZone) {
+    const section = $("#responseReport");
+    if (!section) return;
+    section.onclick = (e) => {
+      const metric = e.target.closest("[data-response-filter]");
+      if (metric && !metric.disabled) {
+        const filter = metric.dataset.responseFilter;
+        showResponseList(filter, false, timeZone);
+        return;
+      }
+      const active = e.target.closest("[data-response-active]");
+      if (active && responseListState) {
+        showResponseList(responseListState.filter, active.dataset.responseActive === "1", timeZone);
+        return;
+      }
+      if (e.target.closest("#responseMore") && responseListState) {
+        showResponseList(responseListState.filter, responseListState.activeOnly, timeZone, true);
+        return;
+      }
+      if (e.target.closest("#responseClose")) {
+        ++responseListRequest;
+        responseListState = null;
+        $("#responseList").hidden = true;
+        $$("[data-response-filter]").forEach((b) => b.setAttribute("aria-pressed", "false"));
+      }
+    };
+  }
   async function loadReports(from = "", to = "") {
+    const request = ++reportRequest;
+    ++responseListRequest;
+    responseListState = null;
+    reportPeriod = { from, to };
+    $("#reports").innerHTML = '<p class="muted" role="status">Загружаем отчёты…</p>';
     try {
       const q = new URLSearchParams();
       if (from) q.set("from", from);
@@ -3982,6 +4254,7 @@
         s = d.sales || {},
         f = d.finance || {},
         a = d.activity || {};
+      if (request !== reportRequest || $("#reportsView").hidden) return;
       const stageLabels = Object.fromEntries(stages),
         rows = d.stages || [],
         max = Math.max(1, ...rows.map((x) => Number(x.deals) || 0));
@@ -4123,6 +4396,7 @@
           .map(([k, v]) => '<div class="metric"><small>' + k + "</small><strong>" + esc(v) + "</strong></div>")
           .join("") +
         "</div>" +
+        responseSectionMarkup(d.responseTracking, d.period.timeZone || taskTimeZone) +
         historyHtml +
         '<section class="report-section"><h3>Воронка сделок</h3>' +
         (rows.some((r) => Number(r.deals) > 0)
@@ -4181,6 +4455,7 @@
         " — " +
         esc(d.period.to || "по настоящее время") +
         ". Остатки и просрочки отражают текущее состояние. Исторические снимки создаются один раз в сутки.</p>";
+      bindResponseReport(d.period.timeZone || taskTimeZone);
       $("#reportFilters").onsubmit = (e) => {
         e.preventDefault();
         const v = new FormData(e.currentTarget);
@@ -4208,7 +4483,7 @@
         }
       });
     } catch (e) {
-      $("#reports").textContent = e.message;
+      if (request === reportRequest && !$("#reportsView").hidden) $("#reports").textContent = e.message;
     }
   }
   function toggleNewClient() {
@@ -4379,6 +4654,36 @@
       ". Без времени — до конца дня.</small>"
     );
   }
+  function contactOutcomeLabel(outcome) {
+    return outcome === "answered"
+      ? "Ответил клиенту"
+      : outcome === "unreachable"
+        ? "Не удалось связаться"
+        : "Не отмечено";
+  }
+  function contactOutcomeFields(t) {
+    if (t.type !== "call") return "";
+    return (
+      '<fieldset class="contact-outcome"><legend>Итог контакта (необязательно)</legend><div class="contact-outcome-options">' +
+      [
+        ["answered", "Ответил клиенту"],
+        ["unreachable", "Не удалось связаться"],
+        ["", "Не отмечено"]
+      ]
+        .map(
+          ([value, label]) =>
+            '<label><input type="radio" name="contactOutcome" value="' +
+            value +
+            '"' +
+            (value === "" ? " checked" : "") +
+            "><span>" +
+            label +
+            "</span></label>"
+        )
+        .join("") +
+      '</div><p class="muted">Ответ — состоявшийся разговор или отправленное содержательное сообщение. Учитывается время отметки, только для новых заявок.</p></fieldset>'
+    );
+  }
   function openTaskEditor(row, action) {
     const t = visibleTask(row),
       detail = !!row?.closest("#dealDetail");
@@ -4406,7 +4711,8 @@
           "</p>" +
           '<div class="task-presets"><button type="button" class="secondary" data-task-days="0">Сегодня</button><button type="button" class="secondary" data-task-days="1">Завтра</button><button type="button" class="secondary" data-task-days="7">Через неделю</button></div>' +
           taskDateFields(currentDay, currentTime, true)
-        : '<label>Результат контакта (необязательно)<textarea name="result" maxlength="2000" rows="2" placeholder="Например, договорились о следующем звонке"></textarea></label>' +
+        : contactOutcomeFields(t) +
+          '<label>Результат контакта (необязательно)<textarea name="result" maxlength="2000" rows="2" placeholder="Например, договорились о следующем звонке"></textarea></label>' +
           '<label class="task-follow-up-label"><input type="checkbox" name="followUp">Запланировать следующий контакт</label><div class="task-follow-up" hidden>' +
           '<label>Текст следующей задачи<input name="nextText" maxlength="2000" value="Связаться с клиентом"></label>' +
           taskDateFields(shiftTaskDay(today, 1), "") +
@@ -4452,6 +4758,7 @@
       else {
         payload.completed = true;
         payload.result = form.elements.result.value;
+        if (form.elements.contactOutcome) payload.contactOutcome = form.elements.contactOutcome.value || null;
         if (toggle.checked)
           payload.followUp = {
             text: form.elements.nextText.value,
