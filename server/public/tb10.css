@@ -3372,3 +3372,103 @@ body.cabinet-expressive #messengerSettings[hidden] {
     flex: 1 1 auto;
   }
 }
+
+/* Shared notification dropdown: identical on the CRM and cabinet pages. */
+html body header.tb10-header .tb10-bell-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+html body header.tb10-header .tb10-bell-menu {
+  position: absolute;
+  top: 50px;
+  right: 0;
+  width: min(380px, 90vw);
+  max-height: min(420px, calc(100dvh - 84px));
+  overflow: auto;
+  z-index: 50;
+  box-sizing: border-box;
+  padding: 22px;
+  border: 1px solid var(--tb10-line);
+  border-radius: 20px;
+  background: #fff;
+  color: var(--tb10-ink);
+  box-shadow: 0 12px 30px #28243a22;
+  text-align: left;
+  white-space: normal;
+  font: 400 15px/1.45 var(--tb10-font);
+}
+html body header.tb10-header .tb10-bell-menu[hidden] {
+  display: none;
+}
+html body header.tb10-header .tb10-bell-head {
+  margin-bottom: 8px;
+}
+html body header.tb10-header .tb10-bell-head h2 {
+  margin: 0;
+  color: var(--tb10-ink);
+  font: 500 18px/1.45 var(--tb10-font);
+}
+html body header.tb10-header .tb10-bell-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-top: 1px solid var(--tb10-line);
+  overflow-wrap: anywhere;
+}
+html body header.tb10-header .tb10-bell-item small,
+html body header.tb10-header .tb10-bell-empty {
+  display: block;
+  color: var(--tb10-muted);
+  font: 400 13px/1.45 var(--tb10-font);
+}
+html body header.tb10-header .tb10-bell-empty {
+  margin: 5px 0 0;
+}
+html body header.tb10-header .tb10-bell-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+html body header.tb10-header .tb10-bell-actions button {
+  min-height: 0;
+  min-width: 0;
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  box-shadow: none;
+  cursor: pointer;
+  font: 400 15px/1.45 var(--tb10-font);
+}
+html body header.tb10-header .tb10-bell-actions .tb10-bell-open {
+  padding: 6px 12px;
+  background: var(--tb10-tonal);
+  color: var(--tb10-primary);
+  font-weight: 600;
+}
+html body header.tb10-header .tb10-bell-actions .tb10-bell-read {
+  padding: 10px 14px;
+  background: transparent;
+  color: var(--tb10-muted);
+}
+html body header.tb10-header .tb10-bell-actions button:hover {
+  background: var(--tb10-tonal);
+  color: var(--tb10-primary);
+}
+html body header.tb10-header .tb10-bell-actions button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+@media (max-width: 900px) {
+  html body header.tb10-header .tb10-bell-menu {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    top: 70px;
+    width: auto;
+  }
+}

@@ -228,72 +228,26 @@
       (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
     );
 
-  async function loadOrganizationNotifications() {
-    if (!["admin", "manager"].includes(currentUser.role)) return;
-    const panel = $("organizationNotificationsNotice");
-    if (!panel) return;
-    try {
-      const r = await fetch("/api/organization/notifications"),
-        items = await r.json();
-      if (!r.ok) throw Error(items.error || "Ошибка загрузки");
-      const unread = items.filter((item) => !item.read_at);
-      if (!unread.length) {
-        panel.hidden = true;
-        panel.replaceChildren();
-        return;
-      }
-      panel.hidden = false;
-      panel.innerHTML =
-        "<strong>Уведомления организации</strong>" +
-        unread
-          .map(
-            (item) =>
-              '<div class="organization-in-app-notification"><span>' +
-              esc(item.title) +
-              (item.body ? " · " + esc(item.body) : "") +
-              "</span>" +
-              (item.payload && /^\/crm#[a-z]+$/.test(item.payload.url || "")
-                ? '<a class="secondary" href="' + esc(item.payload.url) + '">Открыть в CRM</a>'
-                : "") +
-              '<button type="button" class="secondary" data-organization-notification-read="' +
-              esc(item.id) +
-              '">Отметить прочитанным</button></div>'
-          )
-          .join("");
-    } catch (error) {
-      panel.hidden = false;
-      panel.textContent = "Не удалось загрузить уведомления организации: " + error.message;
-    }
+  if (["admin", "manager"].includes(currentUser.role)) {
+    window.TBNotificationMenu.init({
+      bell: $("notificationsBell"),
+      badge: $("notificationsBellCount"),
+      menu: $("notificationsBellMenu"),
+      crmAccess: fetch("/api/crm/access")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((a) => !!a?.allowed)
+        .catch(() => false)
+    });
+  } else if (currentUser.role === "creator") {
+    refreshNotificationBell();
+    setInterval(() => {
+      if (!document.hidden) refreshNotificationBell();
+    }, 60000);
+    window.addEventListener("focus", refreshNotificationBell);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) refreshNotificationBell();
+    });
   }
-  $("organizationNotificationsNotice")?.addEventListener("click", async (event) => {
-    const button = event.target.closest("[data-organization-notification-read]");
-    if (!button) return;
-    button.disabled = true;
-    try {
-      const r = await fetch(
-          "/api/organization/notifications/" +
-            encodeURIComponent(button.dataset.organizationNotificationRead) +
-            "/read",
-          { method: "POST" }
-        ),
-        d = await r.json();
-      if (!r.ok) throw Error(d.error || "Не удалось отметить уведомление");
-      await loadOrganizationNotifications();
-      await refreshNotificationBell();
-    } catch (error) {
-      button.disabled = false;
-      button.textContent = "Ошибка: " + error.message;
-    }
-  });
-  if (["admin", "manager"].includes(currentUser.role)) loadOrganizationNotifications();
-  refreshNotificationBell();
-  setInterval(() => {
-    if (!document.hidden) refreshNotificationBell();
-  }, 60000);
-  window.addEventListener("focus", refreshNotificationBell);
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) refreshNotificationBell();
-  });
   function offerPriceLabel(o) {
     const raw = String(o?.price || "").trim(),
       code = String(o?.currency || "")
@@ -2984,19 +2938,12 @@
       bell.dataset.countError = "true";
     }
   }
-  $("notificationsBell")?.addEventListener("click", () => {
-    if (currentUser.role === "creator") {
+  if (currentUser.role === "creator") {
+    $("notificationsBell")?.addEventListener("click", () => {
       activateCabinetTab("notificationReviewPanel");
       loadNotificationReview();
-      return;
-    }
-    const notice = $("organizationNotificationsNotice");
-    if (notice && !notice.hidden) {
-      notice.scrollIntoView({ behavior: "smooth", block: "center" });
-      notice.classList.add("notification-focus");
-      setTimeout(() => notice.classList.remove("notification-focus"), 1200);
-    } else alert("Новых уведомлений нет.");
-  });
+    });
+  }
 
   const vpsMonitorHistory = { cpu: [], ram: [], disk: [] };
   let vpsMonitorTimer = null,
