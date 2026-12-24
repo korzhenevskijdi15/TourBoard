@@ -145,6 +145,68 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     };
   }
 
+  const taskGroupKeys = ["overdue", "today", "tomorrow", "later", "no_due"];
+
+  // One snapshot of the same visible, open tasks supplies both counts and rows.
+  // A date-only deadline is authoritative in the organization's calendar; an
+  // explicit timestamp overdue earlier today belongs to the overdue group.
+  async function groupedOpenTasks(authUser, { limit, offset = 0, group = "", dashboard = false }) {
+    const visibility = taskVisibilitySql(authUser);
+    const timeZone = organizationTimeZone(read, authUser.organizationId);
+    const params = [authUser.organizationId, ...visibility.params.slice(1)];
+    const tz = "$" + (params.length + 1);
+    params.push(timeZone, limit, offset, group);
+    const limitParam = "$" + (params.length - 2);
+    const offsetParam = "$" + (params.length - 1);
+    const groupParam = "$" + params.length;
+    const day = "(NOW() AT TIME ZONE " + tz + ")::date";
+    const dateOf = "COALESCE(t.due_on,(t.due_at AT TIME ZONE " + tz + ")::date)";
+    const order = "due_at NULLS LAST,created_at DESC,id";
+    const query = await pool.query(
+      `WITH visible AS MATERIALIZED (
+        SELECT t.id,t.deal_id,t.client_id,t.assignee_id,t.type,t.text,t.due_at,t.due_on::text AS due_on,
+          t.result,t.completed_at,t.source,t.dedupe_key,t.suppressed_at,t.version,t.created_at,t.updated_at,
+          d.manager_id AS deal_manager_id,d.destination,d.stage,d.adults,d.children,d.date_from,
+          c.payload->>'name' AS client_name,
+          CASE
+            WHEN t.due_on IS NULL AND t.due_at IS NULL THEN 'no_due'
+            WHEN CASE WHEN t.due_on IS NOT NULL THEN t.due_on < ${day} ELSE t.due_at < NOW() END THEN 'overdue'
+            WHEN ${dateOf} = ${day} THEN 'today'
+            WHEN ${dateOf} = ${day} + 1 THEN 'tomorrow'
+            ELSE 'later' END AS due_group
+        FROM crm_tasks t LEFT JOIN crm_deals d ON d.id=t.deal_id AND d.organization_id=t.organization_id
+        LEFT JOIN clients c ON c.id=COALESCE(t.client_id,d.client_id) AND c.organization_id=t.organization_id
+        WHERE t.organization_id=$1 AND ${visibility.sql}
+          AND t.completed_at IS NULL AND t.suppressed_at IS NULL
+      ), ranked AS (
+        SELECT visible.*,ROW_NUMBER() OVER (PARTITION BY due_group ORDER BY ${order}) AS group_rank
+        FROM visible WHERE (${groupParam}='' OR due_group=${groupParam})
+      ), selected AS (
+        ${
+          dashboard
+            ? `SELECT * FROM ranked WHERE due_group IN ('overdue','today','no_due') OR due_at < NOW()+INTERVAL '30 days'
+             ORDER BY CASE due_group WHEN 'overdue' THEN 0 WHEN 'today' THEN 1 WHEN 'no_due' THEN 2 ELSE 3 END,
+               ${order} LIMIT ${limitParam} OFFSET ${offsetParam}`
+            : `SELECT * FROM ranked WHERE group_rank > ${offsetParam}::int AND group_rank <= ${offsetParam}::int + ${limitParam}::int`
+        }
+      )
+      SELECT COALESCE((SELECT jsonb_agg(to_jsonb(selected)-'group_rank'
+        ORDER BY CASE due_group WHEN 'overdue' THEN 0 WHEN 'today' THEN 1 WHEN 'no_due' THEN 4 WHEN 'tomorrow' THEN 2 ELSE 3 END,
+        ${order}) FROM selected),'[]'::jsonb) AS items,
+        COALESCE((SELECT jsonb_object_agg(due_group,n) FROM
+          (SELECT due_group,COUNT(*)::int AS n FROM visible GROUP BY due_group) counts),'{}'::jsonb) AS counts`,
+      params
+    );
+    const row = query.rows[0];
+    const counts = Object.fromEntries(taskGroupKeys.map((key) => [key, Number(row.counts[key] || 0)]));
+    return {
+      items: row.items.map((task) => ({ ...task, unassignedDeal: !!task.deal_id && !task.deal_manager_id })),
+      counts,
+      total: Object.values(counts).reduce((sum, count) => sum + count, 0),
+      timeZone
+    };
+  }
+
   async function tasks(req, res, u, authUser) {
     if (req.method === "GET") {
       const page = Math.max(1, Number.parseInt(u.searchParams.get("page") || "1", 10) || 1);
@@ -152,6 +214,18 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       const offset = (page - 1) * limit;
       const status = u.searchParams.get("status") || "open";
       if (!["open", "completed", "all"].includes(status)) return send(res, 400, { error: "Неизвестный фильтр задач" });
+      const grouped = u.searchParams.get("grouped") === "1";
+      const group = u.searchParams.get("group") || "";
+      if (grouped || group) {
+        if (status !== "open" || (group && !taskGroupKeys.includes(group)))
+          return send(res, 400, { error: "Неизвестная группа открытых задач" });
+        const rawOffset = u.searchParams.get("offset");
+        const groupOffset = rawOffset == null ? offset : Number(rawOffset);
+        if (!Number.isSafeInteger(groupOffset) || groupOffset < 0 || groupOffset > 1000000)
+          return send(res, 400, { error: "Некорректная страница задач" });
+        const data = await groupedOpenTasks(authUser, { limit, offset: groupOffset, group });
+        return send(res, 200, { ...data, page, limit, offset: groupOffset, group: group || null });
+      }
       const visibility = taskVisibilitySql(authUser);
       const timeZone = organizationTimeZone(read, authUser.organizationId);
       const params = [authUser.organizationId, ...visibility.params.slice(1)];
@@ -449,19 +523,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
   }
 
   async function today(req, res, authUser) {
-    const visibility = taskVisibilitySql(authUser);
-    const params = [authUser.organizationId, ...visibility.params.slice(1)];
-    const tasksResult = await pool.query(
-      `SELECT t.id,t.deal_id,t.client_id,t.assignee_id,t.type,t.text,t.due_at,t.due_on::text AS due_on,t.result,t.completed_at,t.version,
-              d.manager_id AS deal_manager_id,d.destination,d.stage,d.adults,d.children,d.date_from,
-              c.payload->>'name' AS client_name
-       FROM crm_tasks t LEFT JOIN crm_deals d ON d.id=t.deal_id AND d.organization_id=t.organization_id
-       LEFT JOIN clients c ON c.id=COALESCE(t.client_id,d.client_id) AND c.organization_id=t.organization_id
-       WHERE t.organization_id=$1 AND ${visibility.sql} AND t.completed_at IS NULL AND t.suppressed_at IS NULL
-         AND (t.due_at IS NULL OR t.due_at < NOW() + INTERVAL '30 days')
-       ORDER BY t.due_at NULLS FIRST LIMIT 100`,
-      params
-    );
+    const taskData = await groupedOpenTasks(authUser, { limit: 100, dashboard: true });
     const managerFilter = authUser.user.role === "manager" ? "AND d.manager_id=$2" : "";
     const financeParams =
       authUser.user.role === "manager" ? [authUser.organizationId, authUser.user.id] : [authUser.organizationId];
@@ -538,8 +600,9 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       created_at: row.sent_at
     }));
     return send(res, 200, {
-      tasks: tasksResult.rows,
-      timeZone: organizationTimeZone(read, authUser.organizationId),
+      tasks: taskData.items,
+      taskCounts: taskData.counts,
+      timeZone: taskData.timeZone,
       upcomingPayments: payments.rows,
       upcomingDepartures: departures.rows,
       inboxCount: inbox.rows[0].count,

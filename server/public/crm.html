@@ -6,12 +6,12 @@
     <meta name="theme-color" content="#f5f3fa" />
     <title>CRM — TourBoard</title>
     <link rel="stylesheet" href="/crm.css?v=20" />
-    <link rel="stylesheet" href="/tb10.css?v=1.9.10" />
+    <link rel="stylesheet" href="/tb10.css?v=1.9.11" />
     <script defer src="/tb10-shell.js?v=1.3.2"></script>
     <script defer src="/notification-menu.js?v=1"></script>
     <script defer src="/client-transfer.js?v=2"></script>
     <script defer src="/crm-payment-preview.js?v=1"></script>
-    <script defer src="/crm.js?v=34"></script>
+    <script defer src="/crm.js?v=35"></script>
   </head>
   <body class="tb10-crm">
     <header class="tbh tb10-header">
@@ -263,8 +263,12 @@
             <h1>Задачи</h1>
             <p class="muted">Контроль следующих действий по клиентам и сделкам</p>
           </div>
+          <div id="taskGroupSummary" class="task-group-summary" aria-live="polite"></div>
         </div>
-        <div class="panel"><div id="tasksList" class="tasklist">Загружаем задачи…</div></div>
+        <div id="taskGroupFilters" class="task-group-filters deal-quick-filters" aria-label="Срок задач"></div>
+        <div id="tasksList" class="task-groups" aria-live="polite">
+          <div class="panel empty">Загружаем задачи…</div>
+        </div>
       </section>
       <section id="inboxView" class="view" hidden>
         <div class="pagehead">

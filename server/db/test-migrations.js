@@ -2259,6 +2259,101 @@ async function main() {
       assert.equal(finalTaskDeal.tasks.find((t) => t.id === timedTask.payload.id).result, "Клиент подтвердил дату");
       assert.equal(finalTaskDeal.tasks.find((t) => t.id === completedTask.payload.followUpId).due_on, "2031-02-03");
       assert.ok(finalTaskDeal.events.some((e) => e.payload?.result === "Клиент подтвердил дату"));
+      // Scope and grouping are tested against >100 tasks, date-only local days,
+      // timed overdue work, and an independently paged future group.
+      const taskGroupUrl = "/api/crm/tasks?status=open&grouped=1";
+      const beforeGroups = (await invokeCrm("GET", taskGroupUrl + "&limit=2")).payload;
+      activeCrmUser = { id: crmManagerId, role: "manager" };
+      const managerBeforeGroups = (await invokeCrm("GET", taskGroupUrl + "&limit=2")).payload;
+      activeCrmUser = { id: crmUser, role: "admin" };
+      const taskGroupPrefix = batchPrefix + "group-";
+      const groupDeal = batchPrefix + "1";
+      const foreignTaskClient = taskGroupPrefix + "foreign-client";
+      await bootstrap.query("INSERT INTO clients(id,organization_id,payload) VALUES($1,$2,'{}'::jsonb)", [
+        foreignTaskClient,
+        otherCrmOrg
+      ]);
+      await bootstrap.query(
+        "INSERT INTO crm_tasks(id,organization_id,client_id,type,text) VALUES($1,$2,$3,'call','Чужая организация')",
+        [taskGroupPrefix + "foreign-task", otherCrmOrg, foreignTaskClient]
+      );
+      await bootstrap.query(
+        `INSERT INTO crm_tasks(id,organization_id,deal_id,assignee_id,type,text,due_at)
+         SELECT $1||'none-'||g,$2,$3,$4,'call','Без срока',NULL
+         FROM generate_series(1,110) g`,
+        [taskGroupPrefix, crmOrg, groupDeal, crmManagerId]
+      );
+      await bootstrap.query(
+        `INSERT INTO crm_tasks(id,organization_id,deal_id,assignee_id,type,text,due_at)
+         SELECT $1||'later-'||g,$2,$3,$4,'call','Будущая задача',NOW()+INTERVAL '3 days'
+         FROM generate_series(1,105) g`,
+        [taskGroupPrefix, crmOrg, groupDeal, crmManagerId]
+      );
+      await bootstrap.query(
+        `INSERT INTO crm_tasks(id,organization_id,deal_id,assignee_id,type,text,due_at,due_on)
+         VALUES ($1||'overdue',$2,$3,$4,'call','Точный прошедший срок',NOW()-INTERVAL '5 minutes',NULL),
+           ($1||'today',$2,$3,$4,'call','Дата сегодня',
+             (((NOW() AT TIME ZONE 'Europe/Moscow')::date + 1)::timestamp AT TIME ZONE 'Europe/Moscow')-INTERVAL '1 millisecond',
+             (NOW() AT TIME ZONE 'Europe/Moscow')::date),
+           ($1||'tomorrow',$2,$3,$4,'call','Дата завтра',
+             (((NOW() AT TIME ZONE 'Europe/Moscow')::date + 2)::timestamp AT TIME ZONE 'Europe/Moscow')-INTERVAL '1 millisecond',
+             (NOW() AT TIME ZONE 'Europe/Moscow')::date+1),
+           ($1||'other',$2,$3,$5,'call','Задача другого менеджера',NULL,NULL)`,
+        [taskGroupPrefix, crmOrg, groupDeal, crmManagerId, otherManagerId]
+      );
+      await bootstrap.query(
+        `INSERT INTO crm_tasks(id,organization_id,deal_id,type,text,completed_at,suppressed_at)
+         VALUES ($1||'complete',$2,$3,'call','Закрыта',NOW(),NULL),
+         ($1||'suppressed',$2,$3,'call','Подавлена',NULL,NOW())`,
+        [taskGroupPrefix, crmOrg, groupDeal]
+      );
+      const grouped = (await invokeCrm("GET", taskGroupUrl + "&limit=2")).payload;
+      assert.equal(grouped.total, beforeGroups.total + 219);
+      for (const [key, count] of Object.entries({ overdue: 1, today: 1, tomorrow: 1, later: 105, no_due: 111 }))
+        assert.equal(grouped.counts[key], beforeGroups.counts[key] + count, key);
+      assert.ok(grouped.items.length <= 10);
+      for (const key of ["overdue", "today", "tomorrow", "later", "no_due"])
+        assert.ok(grouped.items.filter((t) => t.due_group === key).length <= 2);
+      const laterRows = [];
+      for (let offset = 0; offset < grouped.counts.later; offset += 20) {
+        const part = (await invokeCrm("GET", taskGroupUrl + "&group=later&limit=20&offset=" + offset)).payload;
+        assert.equal(part.counts.later, grouped.counts.later);
+        assert.ok(part.items.every((t) => t.due_group === "later"));
+        laterRows.push(...part.items);
+      }
+      assert.equal(new Set(laterRows.map((t) => t.id)).size, grouped.counts.later);
+      assert.equal(laterRows.filter((t) => t.id.startsWith(taskGroupPrefix + "later-")).length, 105);
+      const dueToday = (await invokeCrm("GET", taskGroupUrl + "&group=today&limit=100")).payload;
+      assert.ok(dueToday.items.some((t) => t.id === taskGroupPrefix + "today"));
+      const todayGrouped = (await invokeCrm("GET", "/api/crm/today")).payload;
+      assert.ok(
+        todayGrouped.tasks.some((t) => t.id === taskGroupPrefix + "overdue"),
+        "Undated tasks cannot crowd out urgent work"
+      );
+      assert.ok(todayGrouped.tasks.some((t) => t.id === taskGroupPrefix + "today"));
+      assert.deepEqual(todayGrouped.taskCounts, grouped.counts);
+      assert.equal((await invokeCrm("GET", taskGroupUrl + "&group=constructor")).statusCode, 400);
+      assert.equal((await invokeCrm("GET", taskGroupUrl + "&offset=-1")).statusCode, 400);
+      activeCrmUser = { id: crmManagerId, role: "manager" };
+      const managerGrouped = (await invokeCrm("GET", taskGroupUrl + "&limit=100")).payload;
+      assert.equal(managerGrouped.total, managerBeforeGroups.total + 218);
+      assert.ok(!managerGrouped.items.some((t) => t.id === taskGroupPrefix + "other"));
+      assert.equal(managerGrouped.counts.no_due, managerBeforeGroups.counts.no_due + 110);
+      const movedGroupTask = await invokeCrm("PATCH", "/api/crm/tasks/" + taskGroupPrefix + "overdue", {
+        version: 1,
+        dueOn: "2031-02-02"
+      });
+      assert.equal(movedGroupTask.statusCode, 200);
+      const afterMove = (await invokeCrm("GET", taskGroupUrl + "&limit=2")).payload;
+      assert.equal(afterMove.counts.overdue, managerGrouped.counts.overdue - 1);
+      assert.equal(afterMove.counts.later, managerGrouped.counts.later + 1);
+      assert.equal(afterMove.total, managerGrouped.total);
+      activeCrmUser = { id: crmUser, role: "admin" };
+      await bootstrap.query("DELETE FROM crm_tasks WHERE organization_id=$1 AND id LIKE $2", [
+        crmOrg,
+        taskGroupPrefix + "%"
+      ]);
+      await bootstrap.query("DELETE FROM clients WHERE id=$1 AND organization_id=$2", [foreignTaskClient, otherCrmOrg]);
       const { parseTaskDeadline } = require("../crm/task-deadline");
       assert.deepEqual(parseTaskDeadline({ dueOn: "2026-03-29" }, "Europe/Berlin"), {
         dueOn: "2026-03-29",
