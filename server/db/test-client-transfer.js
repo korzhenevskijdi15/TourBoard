@@ -82,6 +82,19 @@ async function main() {
     }
     const admin = await adminFor("one");
     const other = await adminFor("two");
+    await expectStatus(admin, "POST", "/api/managers", 201, {
+      username: "transfer-manager",
+      password: "transfer-password",
+      name: "Manager"
+    });
+    const manager = session(server.baseUrl);
+    await expectStatus(manager, "POST", "/api/auth/login", 200, {
+      username: "transfer-manager",
+      password: "transfer-password"
+    });
+    await expectStatus(manager, "GET", "/api/clients/export?format=csv", 403);
+    await expectStatus(manager, "POST", "/api/clients/import/preview", 403, csv);
+    await expectStatus(manager, "POST", "/api/clients/import", 403, csv);
     const preview = (await expectStatus(admin, "POST", "/api/clients/import/preview", 200, csv)).json;
     assert.equal(preview.added, 2);
     assert.equal((await expectStatus(admin, "GET", "/api/clients", 200)).json.length, 0);
