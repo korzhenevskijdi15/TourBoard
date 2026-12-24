@@ -3569,80 +3569,29 @@
     openClient(decodeURIComponent(m[1]));
     return true;
   }
+  function openDealFromHash() {
+    const m = location.hash.match(/^#deal\/(.+)$/);
+    if (!m) return false;
+    try {
+      openDeal(decodeURIComponent(m[1]));
+    } catch {
+      view("deals");
+    }
+    return true;
+  }
   window.addEventListener("hashchange", () => {
-    if (openClientFromHash()) return;
+    if (openDealFromHash() || openClientFromHash()) return;
     const v = (location.hash || "#today").slice(1);
     if (v === "clients" && $("#clientsView").classList.contains("client-open")) closeClientCard();
     view(v);
   });
-  // Notification bell: CRM signals (first open, contact click) and other organization notices.
-  async function loadBell() {
-    try {
-      const items = await api("/api/organization/notifications");
-      const unread = (Array.isArray(items) ? items : []).filter((x) => !x.read_at);
-      const c = $("#crmBellCount");
-      c.hidden = !unread.length;
-      c.textContent = unread.length > 9 ? "9+" : String(unread.length);
-      $("#crmBellMenu")._items = unread;
-      renderBell(unread);
-    } catch {}
-  }
-  function renderBell(items) {
-    $("#crmBellMenu").innerHTML =
-      '<div class="panelhead"><h2>Уведомления</h2></div>' +
-      (items.length
-        ? items
-            .map(
-              (x) =>
-                '<div class="bell-item"><div><b>' +
-                esc(x.title) +
-                "</b><small>" +
-                esc(x.body || "") +
-                " · " +
-                shortDate(x.created_at) +
-                " " +
-                new Date(x.created_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) +
-                '</small></div><div class="bell-actions">' +
-                (x.payload && x.payload.dealId
-                  ? '<button class="soft" data-bell-open="' + esc(x.id) + '">Открыть</button>'
-                  : "") +
-                '<button class="quiet" data-bell-read="' +
-                esc(x.id) +
-                '">Прочитано</button></div></div>'
-            )
-            .join("")
-        : '<p class="muted">Новых уведомлений нет</p>');
-  }
-  async function markBellRead(id) {
-    await api("/api/organization/notifications/" + encodeURIComponent(id) + "/read", { method: "POST" }).catch(
-      () => {}
-    );
-    await loadBell();
-  }
-  $("#crmBell").addEventListener("click", (e) => {
-    e.stopPropagation();
-    const m = $("#crmBellMenu");
-    m.hidden = !m.hidden;
-    if (!m.hidden) loadBell();
+  window.TBNotificationMenu.init({
+    bell: $("#crmBell"),
+    badge: $("#crmBellCount"),
+    menu: $("#crmBellMenu"),
+    crmAccess: Promise.resolve(true),
+    openDeal
   });
-  $("#crmBellMenu").addEventListener("click", async (e) => {
-    e.stopPropagation();
-    const b = e.target.closest("button");
-    if (!b) return;
-    const items = $("#crmBellMenu")._items || [];
-    if (b.dataset.bellOpen) {
-      const x = items.find((i) => i.id === b.dataset.bellOpen);
-      $("#crmBellMenu").hidden = true;
-      await markBellRead(x.id);
-      if (x?.payload?.dealId) openDeal(x.payload.dealId);
-    } else if (b.dataset.bellRead) markBellRead(b.dataset.bellRead);
-  });
-  document.addEventListener("click", () => {
-    const m = $("#crmBellMenu");
-    if (m) m.hidden = true;
-  });
-  loadBell();
-  setInterval(loadBell, 60000);
   initShell();
-  if (!openClientFromHash()) view((location.hash || "#today").slice(1));
+  if (!openDealFromHash() && !openClientFromHash()) view((location.hash || "#today").slice(1));
 })();
