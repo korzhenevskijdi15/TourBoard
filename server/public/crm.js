@@ -331,6 +331,7 @@
     return a > 10 && a < 20 ? many : b > 1 && b < 5 ? few : b === 1 ? one : many;
   }
   function shortDate(v) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(v || ""))) return String(v).slice(8, 10) + "." + String(v).slice(5, 7);
     return v ? new Date(v).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" }) : "";
   }
   function monthName(v) {
@@ -352,6 +353,55 @@
     x.setHours(0, 0, 0, 0);
     return x.getTime();
   }
+  let taskTimeZone = "Europe/Moscow";
+  function timeInOrg(value, timeZone = taskTimeZone) {
+    return new Date(value).toLocaleTimeString("ru-RU", { timeZone, hour: "2-digit", minute: "2-digit" });
+  }
+  function taskDay(value, timeZone = taskTimeZone) {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" })
+        .formatToParts(new Date(value))
+        .map((p) => [p.type, p.value])
+    );
+    return parts.year + "-" + parts.month + "-" + parts.day;
+  }
+  function shiftTaskDay(value, days) {
+    const d = new Date(value + "T00:00:00Z");
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  }
+  function taskDueLabel(dueAt, dueOn, now = Date.now()) {
+    if (!dueAt) return { tone: "muted", label: "Без срока", detail: "Без срока" };
+    const today = taskDay(now),
+      day = dueOn || taskDay(dueAt);
+    const dateLabel = day === today ? "Сегодня" : day === shiftTaskDay(today, 1) ? "Завтра" : shortDate(day);
+    const text = dateLabel + (dueOn ? "" : ", " + timeInOrg(dueAt));
+    return new Date(dueAt).getTime() < now
+      ? { tone: "red", label: "Просрочено", detail: "Просрочено · " + text.toLowerCase() }
+      : { tone: day === today ? "purple" : "muted", label: text, detail: text };
+  }
+  const taskClockIcon =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+  const taskNoneIcon =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>';
+  const taskCalendarIcon =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/></svg>';
+  function dealTaskStatus(d) {
+    const t = d.signals?.nextTask;
+    const state = t
+      ? taskDueLabel(t.dueAt, t.dueOn)
+      : { tone: ["completed", "refused"].includes(d.stage) ? "muted" : "amber", label: "Нет задач" };
+    return (
+      '<span class="deal-task-indicator task-tone-' +
+      state.tone +
+      '" title="' +
+      esc(t ? t.text + " · " + state.detail : state.label) +
+      '">' +
+      (t ? taskClockIcon : taskNoneIcon) +
+      esc(state.label) +
+      "</span>"
+    );
+  }
   function dealChip(d) {
     const s = d.signals || {},
       now = Date.now();
@@ -362,29 +412,20 @@
     )
       return ["amber", "Доплата до " + shortDate(s.nextCustomerPlanDueAt)];
     if (s.shareViews24h >= 3)
-      return ["green", "Открыл" + " " + s.shareViews24h + " " + plural(s.shareViews24h, "раз", "раза", "раз")];
+      return ["green", "Открыл " + s.shareViews24h + " " + plural(s.shareViews24h, "раз", "раза", "раз")];
     if (s.lastSentAt && !s.shareViews && now - new Date(s.lastSentAt).getTime() >= 48 * 3600e3) {
       const days = Math.floor((now - new Date(s.lastSentAt).getTime()) / 864e5);
       return ["amber", "Не открыта " + days + " " + plural(days, "день", "дня", "дней")];
-    }
-    if (s.nextTask) {
-      const due = s.nextTask.dueAt ? dayStart(s.nextTask.dueAt) : null,
-        today = dayStart(now);
-      const when =
-        due == null
-          ? ""
-          : due < today
-            ? " · просрочено"
-            : due === today
-              ? " · сегодня"
-              : " · " + shortDate(s.nextTask.dueAt);
-      const text = s.nextTask.text.length > 30 ? s.nextTask.text.slice(0, 29).trim() + "…" : s.nextTask.text;
-      return [due != null && due < today ? "red" : "purple", text + when];
     }
     if (d.stage === "new_lead" && !s.lastSentAt)
       return s.linkedCollections > 0 ? ["purple", "Отправить подборку"] : ["purple", "Нужна подборка"];
     if (s.shareViews > 0)
       return ["green", "Открыта " + s.shareViews + " " + plural(s.shareViews, "раз", "раза", "раз")];
+    if (d.stage === "booking") return ["purple", "Получить оплату"];
+    if (d.stage === "payment" && s.customerBalance > 0) return ["amber", "Ожидает оплаты"];
+    if (d.stage === "awaiting_departure" && s.customerBalance === 0) return ["green", "Оплачено"];
+    if (s.nextTask?.text)
+      return ["purple", s.nextTask.text.length > 30 ? s.nextTask.text.slice(0, 29).trim() + "…" : s.nextTask.text];
     return null;
   }
   function dealMeta(d) {
@@ -410,106 +451,338 @@
       money(d.saleAmount ?? d.budget) +
       "</div>" +
       (chip ? '<span class="chip chip-' + chip[0] + '">' + esc(chip[1]) + "</span>" : "") +
+      '<div class="deal-task-strip">' +
+      dealTaskStatus(d) +
+      "</div>" +
       "</article>"
     );
   }
   let dealMode = "kanban",
     dealFilterValues = {},
-    managerNames = {};
-  function dealQuery() {
-    const q = new URLSearchParams({ limit: "100" });
-    const f = dealFilterValues;
-    if (f.stage) q.set("stage", f.stage);
-    else q.set("scope", "active");
+    managerNames = {},
+    dealQuick = "active",
+    dealPage = 1,
+    dealPageSize = 10,
+    dealSort = "updated",
+    dealSortDirection = "desc",
+    dealRequest = 0,
+    dealSummary = null,
+    boardPages = {},
+    boardLoading = new Set();
+  const quickFilters = [
+    ["active", "Активные"],
+    ["no_tasks", "Без задач"],
+    ["overdue", "Просрочено"],
+    ["payment_due", "Ожидают доплаты"],
+    ["departure", "Скоро вылет"],
+    ["all", "Все, включая архив"]
+  ];
+  const dealColumns = [
+    ["client", "Клиент"],
+    ["stage", "Этап"],
+    ["destination", "Направление"],
+    ["departure", "Вылет"],
+    ["people", "Туристы"],
+    ["amount", "Сумма"],
+    ["source", "Источник"],
+    ["manager", "Ответственный"],
+    ["task", "Задача"],
+    ["signal", "Сигнал / шаг"],
+    ["hotel", "Отель"],
+    ["paid", "Оплачено туристом"],
+    ["balance", "Остаток туриста"],
+    ["plan", "Срок доплаты"]
+  ];
+  const defaultDealColumns = dealColumns.slice(0, 10).map(([key]) => key);
+  let selectedDealColumns = [...defaultDealColumns];
+  function dealColumnKey() {
+    return crmMe?.id ? "tb-crm-deal-columns-v1:" + crmMe.id : null;
+  }
+  function loadDealColumnPrefs() {
+    try {
+      const key = dealColumnKey(),
+        stored = key ? JSON.parse(localStorage.getItem(key) || "null") : null;
+      if (Array.isArray(stored))
+        selectedDealColumns = dealColumns.map(([k]) => k).filter((k) => k === "client" || stored.includes(k));
+    } catch {}
+  }
+  function dealQuery(options = {}) {
+    const q = new URLSearchParams({
+      mode: options.mode || dealMode,
+      page: String(options.page || dealPage),
+      limit: String((options.mode || dealMode) === "kanban" ? 20 : dealPageSize),
+      quick: dealQuick,
+      sort: dealSort,
+      direction: dealSortDirection
+    });
+    const f = dealFilterValues,
+      stage = options.stage || f.stage;
+    if (stage) q.set("stage", stage);
     for (const k of ["manager", "departureFrom", "departureTo", "destination", "source"]) if (f[k]) q.set(k, f[k]);
     return q.toString();
   }
-  async function reloadDeals() {
+  async function reloadDeals(reset = false) {
+    if (reset) dealPage = 1;
+    const request = ++dealRequest;
+    boardPages = {};
+    boardLoading = new Set();
+    $("#dealsView").setAttribute("aria-busy", "true");
     try {
-      const d = await api("/api/crm/deals?" + dealQuery());
+      let d = await api("/api/crm/deals?" + dealQuery());
+      if (request !== dealRequest) return;
+      if (dealMode === "table" && dealPage > Math.max(1, Math.ceil(d.total / dealPageSize))) {
+        dealPage = Math.max(1, Math.ceil(d.total / dealPageSize));
+        d = await api("/api/crm/deals?" + dealQuery());
+        if (request !== dealRequest) return;
+      }
       deals = d.items || [];
+      dealSummary = d;
+      taskTimeZone = d.timeZone || taskTimeZone;
+      populateDealFilters();
       renderDeals();
     } catch (e) {
-      notice(e.message);
+      if (request === dealRequest) notice(e.message);
+    } finally {
+      if (request === dealRequest) $("#dealsView").removeAttribute("aria-busy");
     }
   }
+  async function loadMoreBoard(stage) {
+    if (boardLoading.has(stage) || dealMode !== "kanban") return;
+    const request = dealRequest,
+      page = (boardPages[stage] || 1) + 1;
+    boardLoading.add(stage);
+    renderDeals();
+    try {
+      const d = await api("/api/crm/deals?" + dealQuery({ stage, page, mode: "kanban" }));
+      if (request !== dealRequest) return;
+      if (Number(d.total) !== Number(dealSummary?.stages?.[stage]?.count || 0)) {
+        await reloadDeals();
+        return;
+      }
+      boardPages[stage] = page;
+      deals = [...new Map([...deals, ...(d.items || [])].map((x) => [x.id, x])).values()];
+      if (dealSummary?.stages) dealSummary.stages[stage] = d.stages?.[stage] || { count: 0, amount: 0 };
+      // If the underlying stage shrank, reload rather than showing a stale count or a dead button.
+      if (
+        (d.items || []).length === 0 ||
+        deals.filter((x) => x.stage === stage).length < Math.min(page * 20, Number(d.total))
+      ) {
+        await reloadDeals();
+        return;
+      }
+    } catch (e) {
+      if (request === dealRequest) notice(e.message);
+    } finally {
+      if (request === dealRequest) {
+        boardLoading.delete(stage);
+        renderDeals();
+      }
+    }
+  }
+  function dealCell(d, key) {
+    const chip = dealChip(d),
+      sig = d.signals || {},
+      value = (v) => esc(v || "—");
+    switch (key) {
+      case "client":
+        return "<b>" + value(d.client?.name || "Клиент") + "</b>";
+      case "stage":
+        return value(stageName(d.stage));
+      case "destination":
+        return value(d.destination);
+      case "departure":
+        return d.dateFrom ? esc(shortDate(d.dateFrom) + (d.dateTo ? "–" + shortDate(d.dateTo) : "")) : "—";
+      case "people":
+        return value(travellers(d));
+      case "amount":
+        return money(d.saleAmount ?? d.budget);
+      case "source":
+        return value(sourceNames[d.source] || d.source);
+      case "manager":
+        return d.managerId
+          ? value(managerNames[d.managerId] || "Назначен")
+          : '<span class="chip chip-muted">Без ответственного</span>';
+      case "task":
+        return dealTaskStatus(d);
+      case "signal":
+        return chip ? '<span class="chip chip-' + chip[0] + '">' + esc(chip[1]) + "</span>" : "—";
+      case "hotel":
+        return value(d.hotel);
+      case "paid":
+        return money(d.customerPaid);
+      case "balance":
+        return money(sig.customerBalance);
+      case "plan":
+        return sig.nextCustomerPlanDueAt ? esc(shortDate(sig.nextCustomerPlanDueAt)) : "—";
+      default:
+        return "—";
+    }
+  }
+  function dealTableHead(key, label) {
+    if (!["departure", "amount"].includes(key)) return '<th data-deal-col="' + key + '">' + esc(label) + "</th>";
+    const active = dealSort === key;
+    return (
+      '<th data-deal-col="' +
+      key +
+      '" aria-sort="' +
+      (active ? (dealSortDirection === "asc" ? "ascending" : "descending") : "none") +
+      '"><button type="button" class="deal-sort" data-deal-sort="' +
+      key +
+      '">' +
+      esc(label) +
+      (active ? (dealSortDirection === "asc" ? " ↑" : " ↓") : " ↕") +
+      "</button></th>"
+    );
+  }
+  function paginationMarkup(total) {
+    const pages = Math.max(1, Math.ceil(total / dealPageSize)),
+      start = total ? (dealPage - 1) * dealPageSize + 1 : 0;
+    const keys = [
+      ...new Set([1, dealPage - 1, dealPage, dealPage + 1, pages].filter((x) => x >= 1 && x <= pages))
+    ].sort((a, b) => a - b);
+    const btn = (p, label, disabled = false) =>
+      '<button type="button" class="deal-page' +
+      (p === dealPage && label === String(p) ? " current" : "") +
+      '" data-deal-page="' +
+      p +
+      '"' +
+      (disabled ? " disabled" : "") +
+      (p === dealPage && label === String(p) ? ' aria-current="page"' : "") +
+      ">" +
+      label +
+      "</button>";
+    let numbers = "",
+      previous = 0;
+    for (const p of keys) {
+      if (previous && p - previous > 1) numbers += "<span>…</span>";
+      numbers += btn(p, String(p));
+      previous = p;
+    }
+    return (
+      '<div class="deal-pagination"><span>' +
+      start +
+      "–" +
+      Math.min(total, dealPage * dealPageSize) +
+      " из " +
+      total +
+      ' сделок</span><nav aria-label="Страницы сделок">' +
+      btn(dealPage - 1, "‹", dealPage <= 1) +
+      numbers +
+      btn(dealPage + 1, "›", dealPage >= pages) +
+      '</nav><label>На странице <select id="dealPageSize">' +
+      [10, 25, 50, 100]
+        .map((n) => '<option value="' + n + '"' + (n === dealPageSize ? " selected" : "") + ">" + n + "</option>")
+        .join("") +
+      "</select></label></div>"
+    );
+  }
   function renderDeals() {
-    const sum = (list) => list.reduce((s, d) => s + Number(d.saleAmount ?? d.budget ?? 0), 0);
-    const active = deals.filter((d) => !["completed", "refused"].includes(d.stage));
+    if (!dealSummary) return;
     const managerLabel =
       dealFilterValues.manager === "none"
         ? "без ответственного"
         : dealFilterValues.manager
-          ? "выбранный менеджер"
+          ? managerNames[dealFilterValues.manager] || "выбранный менеджер"
           : crmRole === "admin"
             ? "все менеджеры"
-            : "мои и неназначенные";
+            : "доступные сделки";
+    const total = Number(dealSummary.total || 0);
     $("#dealSummary").textContent =
-      (dealFilterValues.stage
-        ? deals.length + " " + plural(deals.length, "сделка", "сделки", "сделок")
-        : active.length + " " + plural(active.length, "активная", "активных", "активных")) +
+      total +
+      " " +
+      plural(total, "сделка", "сделки", "сделок") +
       " · " +
-      money(sum(dealFilterValues.stage ? deals : active)) +
+      money(dealSummary.amount) +
       " · " +
       managerLabel;
+    $("#dealQuickFilters").innerHTML =
+      '<span class="deal-quick-label">Быстрые отборы</span>' +
+      quickFilters
+        .map(
+          ([key, label]) =>
+            '<button type="button" class="deal-quick' +
+            (dealQuick === key ? " active" : "") +
+            '" data-deal-quick="' +
+            key +
+            '" aria-pressed="' +
+            (dealQuick === key) +
+            '">' +
+            esc(label) +
+            "<span>" +
+            Number(dealSummary.counts?.[key] || 0) +
+            "</span></button>"
+        )
+        .join("");
     const columns = dealFilterValues.stage
-      ? stages.filter((s) => s[0] === dealFilterValues.stage)
-      : stages.filter((s) => !["completed", "refused"].includes(s[0]));
-    $("#kanban").innerHTML = columns
-      .map(([key, label]) => {
-        const list = deals.filter((d) => d.stage === key);
-        return (
-          '<section class="kanban-col" data-stage="' +
-          key +
-          '"><div class="colhead"><strong>' +
-          label +
-          "</strong><small>" +
-          list.length +
-          " · " +
-          money(sum(list)) +
-          "</small></div>" +
-          (list.map(dealCard).join("") || '<div class="kanban-empty">Нет сделок</div>') +
-          "</section>"
-        );
-      })
-      .join("");
-    $("#dealTable").innerHTML = deals.length
-      ? '<table class="deal-table"><thead><tr><th>Клиент</th><th>Этап</th><th>Направление</th><th>Вылет</th><th>Туристы</th><th>Сумма</th><th>Источник</th><th>Ответственный</th><th>Следующий шаг</th></tr></thead><tbody>' +
-        deals
-          .map((d) => {
-            const chip = dealChip(d);
-            return (
-              '<tr data-deal="' +
-              esc(d.id) +
-              '"><td><b>' +
-              esc(d.client?.name || "Клиент") +
-              "</b></td><td>" +
-              esc(stageName(d.stage)) +
-              "</td><td>" +
-              esc(d.destination || "—") +
-              "</td><td>" +
-              (d.dateFrom ? shortDate(d.dateFrom) + (d.dateTo ? "–" + shortDate(d.dateTo) : "") : "—") +
-              "</td><td>" +
-              esc(travellers(d)) +
-              "</td><td>" +
-              money(d.saleAmount ?? d.budget) +
-              "</td><td>" +
-              esc(d.source || "—") +
-              "</td><td>" +
-              (d.managerId
-                ? esc(managerNames[d.managerId] || "Назначен")
-                : '<span class="chip chip-muted">Без ответственного</span>') +
-              "</td><td>" +
-              (chip ? '<span class="chip chip-' + chip[0] + '">' + esc(chip[1]) + "</span>" : "—") +
-              "</td></tr>"
-            );
-          })
-          .join("") +
-        "</tbody></table>"
-      : '<div class="empty">Сделок по выбранным фильтрам нет</div>';
+      ? stages.filter(([k]) => k === dealFilterValues.stage)
+      : dealQuick === "all"
+        ? stages
+        : stages.filter(([k]) => !["completed", "refused"].includes(k));
+    if (dealMode === "kanban") {
+      const scroll = $("#kanban").scrollLeft;
+      const columnScroll = Object.fromEntries(
+        $$("#kanban [data-stage]").map((col) => [
+          col.dataset.stage,
+          col.querySelector(".kanban-card-list")?.scrollTop || 0
+        ])
+      );
+      $("#kanban").innerHTML = columns
+        .map(([key, label]) => {
+          const list = deals.filter((d) => d.stage === key),
+            meta = dealSummary.stages?.[key] || { count: 0, amount: 0 };
+          return (
+            '<section class="kanban-col" data-stage="' +
+            key +
+            '"><div class="colhead"><strong>' +
+            label +
+            "</strong><small>" +
+            meta.count +
+            " · " +
+            money(meta.amount) +
+            '</small></div><div class="kanban-card-list">' +
+            (list.map(dealCard).join("") || '<div class="kanban-empty">Нет сделок</div>') +
+            "</div>" +
+            (list.length < meta.count
+              ? '<button type="button" class="quiet deal-board-more" data-board-more="' +
+                key +
+                '"' +
+                (boardLoading.has(key) ? " disabled" : "") +
+                ">" +
+                (boardLoading.has(key) ? "Загружаем…" : "Показать ещё (" + (meta.count - list.length) + ")") +
+                "</button>"
+              : "") +
+            "</section>"
+          );
+        })
+        .join("");
+      $("#kanban").scrollLeft = scroll;
+      $$("#kanban [data-stage]").forEach((col) => {
+        col.querySelector(".kanban-card-list").scrollTop = columnScroll[col.dataset.stage] || 0;
+      });
+    } else {
+      const visible = dealColumns.filter(([key]) => selectedDealColumns.includes(key));
+      $("#dealTable").innerHTML =
+        (deals.length
+          ? '<div class="deal-table-scroll"><table class="deal-table"><thead><tr>' +
+            visible.map(([key, label]) => dealTableHead(key, label)).join("") +
+            "</tr></thead><tbody>" +
+            deals
+              .map(
+                (d) =>
+                  '<tr data-deal="' +
+                  esc(d.id) +
+                  '" tabindex="0">' +
+                  visible.map(([key]) => '<td data-deal-col="' + key + '">' + dealCell(d, key) + "</td>").join("") +
+                  "</tr>"
+              )
+              .join("") +
+            "</tbody></table></div>"
+          : '<div class="empty">Сделок по выбранным фильтрам нет</div>') + paginationMarkup(total);
+    }
     $("#kanban").hidden = dealMode !== "kanban";
     $("#dealTable").hidden = dealMode !== "table";
-    $$("[data-deal-mode]").forEach((b) => b.classList.toggle("active", b.dataset.dealMode === dealMode));
+    $("#dealColumnsButton").hidden = dealMode !== "table";
+    $$("#dealsView [data-deal-mode]").forEach((b) => b.classList.toggle("active", b.dataset.dealMode === dealMode));
   }
   function populateDealFilters() {
     const f = $("#dealFilters");
@@ -520,27 +793,65 @@
         "beforeend",
         stages.map(([k, n]) => '<option value="' + k + '">' + n + "</option>").join("")
       );
-    const sources = [...new Set(deals.map((d) => d.source).filter(Boolean))].sort();
+    const sources = [...new Set([...(dealSummary?.sources || []), f.elements.source.value].filter(Boolean))].sort();
     const srcSel = f.elements.source,
       cur = srcSel.value;
     srcSel.innerHTML =
       '<option value="">Все источники</option>' +
-      sources.map((x) => '<option value="' + esc(x) + '">' + esc(x) + "</option>").join("");
+      sources.map((x) => '<option value="' + esc(x) + '">' + esc(sourceNames[x] || x) + "</option>").join("");
     srcSel.value = cur;
+  }
+  function closeDealColumns() {
+    $("#dealColumnsMenu").hidden = true;
+    $("#dealColumnsButton").setAttribute("aria-expanded", "false");
+  }
+  function showDealColumns() {
+    const menu = $("#dealColumnsMenu");
+    if (!menu.hidden) {
+      closeDealColumns();
+      return;
+    }
+    const field = ([key, label]) =>
+      '<label><input type="checkbox" name="column" value="' +
+      key +
+      '"' +
+      (selectedDealColumns.includes(key) ? " checked" : "") +
+      (key === "client" ? " disabled" : "") +
+      ">" +
+      esc(label) +
+      "</label>";
+    menu.innerHTML =
+      '<form id="dealColumnsForm"><div class="deal-columns-heading"><h3>Колонки таблицы</h3><button type="button" class="quiet" data-close-columns aria-label="Закрыть">×</button></div>' +
+      '<p class="muted">Настройка сохраняется для вас на этом устройстве.</p><div class="deal-columns-grid"><div><p>Основные поля</p>' +
+      dealColumns.slice(0, 10).map(field).join("") +
+      "</div><div><p>Дополнительные</p>" +
+      dealColumns.slice(10).map(field).join("") +
+      '</div></div><div class="deal-columns-actions"><button type="button" class="quiet" id="dealColumnsDefault">По умолчанию</button><button type="button" class="quiet" data-close-columns>Отмена</button><button class="primary">Сохранить</button></div></form>';
+    menu.hidden = false;
+    $("#dealColumnsButton").setAttribute("aria-expanded", "true");
+    $("#dealColumnsDefault").onclick = () =>
+      menu.querySelectorAll("input[name=column]").forEach((x) => (x.checked = defaultDealColumns.includes(x.value)));
+    $("#dealColumnsForm").onsubmit = (e) => {
+      e.preventDefault();
+      selectedDealColumns = ["client", ...new FormData(e.target).getAll("column").filter((k) => k !== "client")];
+      try {
+        const key = dealColumnKey();
+        if (key) localStorage.setItem(key, JSON.stringify(selectedDealColumns));
+      } catch {}
+      closeDealColumns();
+      renderDeals();
+    };
   }
   function taskRow(t) {
     return (
-      '<div class="task-row"><label><input type="checkbox" data-task="' +
-      esc(t.id) +
-      '" ' +
-      (t.completed_at ? "checked" : "") +
-      '><span><span class="task-title">' +
+      '<div class="task-row"><span><span class="task-title">' +
       esc(t.text) +
       '</span><br><span class="task-sub">' +
       esc(t.client_name || "") +
-      " " +
-      (t.due_at ? "· " + date(t.due_at) : "") +
-      "</span></span></label></div>"
+      " · " +
+      date(t.completed_at) +
+      (t.result ? "<br>" + esc(t.result) : "") +
+      "</span></span></div>"
     );
   }
   function renderTasks() {
@@ -597,35 +908,50 @@
       "</span></div>"
     );
   }
+  function taskCanWrite(t, detail = false) {
+    if (document.body.classList.contains("crm-readonly")) return false;
+    if (detail && crmRole === "manager" && crmMe?.id)
+      return (
+        t.assignee_id === crmMe.id ||
+        (!t.assignee_id && (!currentDeal?.managerId || currentDeal.managerId === crmMe.id))
+      );
+    return true;
+  }
+  function taskRescheduleButton(t, iconOnly = false) {
+    return (
+      '<button type="button" class="quiet task-reschedule" data-task-reschedule="' +
+      esc(t.id) +
+      '" title="Перенести задачу" aria-label="Перенести задачу">' +
+      taskCalendarIcon +
+      (iconOnly ? "" : "<span>Перенести</span>") +
+      "</button>"
+    );
+  }
   function todayTaskRow(t) {
-    const due = t.due_at ? new Date(t.due_at) : null,
-      today = dayStart(Date.now());
-    let when = "без срока";
-    if (due) {
-      const d = dayStart(due);
-      when =
-        d < today
-          ? "просрочено · " + shortDate(due)
-          : d === today
-            ? due.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
-            : shortDate(due) + ", " + due.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-    }
+    const due = taskDueLabel(t.due_at, t.due_on);
     const ctx = [t.client_name, t.destination].filter(Boolean).join(" · ");
-    const overdue = due && dayStart(due) < today;
+    const canWrite = taskCanWrite(t);
     return (
       '<div class="task-row' +
-      (overdue ? " overdue" : "") +
-      '"><label><input type="checkbox" data-task="' +
+      (due.tone === "red" ? " overdue" : "") +
+      '" data-task-row="' +
+      esc(t.id) +
+      '"><label>' +
+      '<input type="checkbox" data-task="' +
       esc(t.id) +
       '" data-task-version="' +
       esc(t.version) +
-      '"><span><span class="task-title">' +
+      '" aria-label="Завершить задачу"' +
+      (canWrite ? "" : " disabled") +
+      ">" +
+      '<span><span class="task-title">' +
       esc(t.text) +
       '</span><br><span class="task-sub">' +
-      esc(when) +
+      esc(due.detail) +
       (ctx ? " · " + esc(ctx) : "") +
       (t.deal_id && !t.deal_manager_id ? " · сделка без ответственного" : "") +
       "</span></span></label>" +
+      (canWrite ? taskRescheduleButton(t, true) : "") +
       (t.deal_id
         ? '<button type="button" class="quiet small" data-deal="' + esc(t.deal_id) + '">Сделка →</button>'
         : "") +
@@ -636,10 +962,17 @@
     const title = $("#todayTitle");
     if (!title) return;
     const now = new Date(),
-      hour = now.getHours(),
+      hour = Number(
+        new Intl.DateTimeFormat("en-US", { timeZone: taskTimeZone, hour: "2-digit", hourCycle: "h23" }).format(now)
+      ),
       firstName = ($("#userName")?.textContent || "").trim().split(/\s+/)[0];
     const greeting = hour < 5 ? "Доброй ночи" : hour < 12 ? "Доброе утро" : hour < 18 ? "Добрый день" : "Добрый вечер";
-    const dateLine = now.toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" });
+    const dateLine = now.toLocaleDateString("ru-RU", {
+      timeZone: taskTimeZone,
+      weekday: "long",
+      day: "numeric",
+      month: "long"
+    });
     const eyebrow = $("#todayDate");
     if (eyebrow) eyebrow.textContent = dateLine.charAt(0).toUpperCase() + dateLine.slice(1);
     title.textContent = firstName ? greeting + ", " + firstName : "Сегодня";
@@ -650,9 +983,13 @@
     try {
       todayData = await api("/api/crm/today");
       const d = todayData;
-      const endOfToday = new Date();
-      endOfToday.setHours(23, 59, 59, 999);
-      const list = (d.tasks || []).filter((t) => !t.due_at || new Date(t.due_at) <= endOfToday);
+      taskTimeZone = d.timeZone || taskTimeZone;
+      renderTodayHeading();
+      const now = Date.now(),
+        today = taskDay(now);
+      const list = (d.tasks || []).filter(
+        (t) => !t.due_at || (t.due_on || taskDay(t.due_at)) <= today || new Date(t.due_at).getTime() < now
+      );
       const later = (d.tasks || []).length - list.length;
       $("#todayTasks").innerHTML =
         (list.map(todayTaskRow).join("") || '<div class="empty">На сегодня задач нет</div>') +
@@ -788,15 +1125,15 @@
   }
   async function load() {
     try {
-      const [d, c, t] = await Promise.all([
-        api("/api/crm/deals?" + dealQuery()),
+      const [, c, t] = await Promise.all([
+        reloadDeals(),
         loadAllClients(),
         api("/api/crm/tasks?status=open&limit=100")
       ]);
-      deals = d.items || [];
       clients = c.items || [];
       crmRole = c.role || crmRole;
       tasks = t.items || [];
+      taskTimeZone = t.timeZone || taskTimeZone;
       populateDealFilters();
       renderDeals();
       renderClients();
@@ -976,15 +1313,9 @@
       y.getFullYear()
     );
   }
-  function dueText(v) {
+  function dueText(v, dueOn) {
     if (!v) return "без срока";
-    const d = new Date(v);
-    return (
-      shortDate(v) +
-      (d.getHours() || d.getMinutes()
-        ? ", " + d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
-        : "")
-    );
+    return shortDate(dueOn || taskDay(v)) + (dueOn ? "" : ", " + timeInOrg(v));
   }
   function eventText(e) {
     const p = e.payload || {},
@@ -1061,7 +1392,18 @@
       case "task_created":
         return "создана задача";
       case "task_updated":
-        return p.completed ? "задача выполнена" : "задача обновлена";
+        if (p.deadlineChanged)
+          return (
+            "перенесён срок задачи" +
+            (p.text ? " «" + p.text + "»" : "") +
+            ": " +
+            dueText(p.previousDueAt, p.previousDueOn) +
+            " → " +
+            dueText(p.dueAt, p.dueOn)
+          );
+        return p.completed
+          ? "задача выполнена" + (p.text ? " «" + p.text + "»" : "") + (p.result ? " · Результат: " + p.result : "")
+          : "задача обновлена";
       case "operator_settlement_closed":
         return "расчёт с оператором закрыт";
       case "operator_settlement_reopened":
@@ -1627,21 +1969,29 @@
     return (
       '<section class="panel deal-block"><h2>Задачи</h2>' +
       (open
-        .map(
-          (t) =>
-            '<label class="deal-task"><input type="checkbox" data-complete-task="' +
+        .map((t) => {
+          const due = taskDueLabel(t.due_at, t.due_on),
+            canWrite = taskCanWrite(t, true);
+          return (
+            '<div class="deal-task" data-task-row="' +
+            esc(t.id) +
+            '"><label class="deal-task-label"><input type="checkbox" data-task="' +
             esc(t.id) +
             '" data-task-version="' +
             esc(t.version) +
-            '"><span>' +
+            '" aria-label="Завершить задачу"' +
+            (canWrite ? "" : " disabled") +
+            "><span>" +
             esc(t.text) +
-            '<small class="' +
-            (t.due_at && new Date(t.due_at) < new Date() ? "red-text" : "muted") +
+            '<small class="task-tone-' +
+            due.tone +
             '">' +
-            (t.due_at && new Date(t.due_at) < new Date() ? "просрочено · " : "") +
-            dueText(t.due_at) +
-            "</small></span></label>"
-        )
+            esc(due.detail) +
+            "</small></span></label>" +
+            (canWrite ? taskRescheduleButton(t) : "") +
+            "</div>"
+          );
+        })
         .join("") || '<p class="muted">Открытых задач нет</p>') +
       '<button class="quiet" id="addDealTask">＋ Добавить задачу</button><div id="taskFormSlot"></div>' +
       (done.length
@@ -1649,7 +1999,16 @@
           done.length +
           ")</summary>" +
           done
-            .map((t) => '<div class="event">' + esc(t.text) + "<small>" + shortDate(t.completed_at) + "</small></div>")
+            .map(
+              (t) =>
+                '<div class="event">' +
+                esc(t.text) +
+                "<small>" +
+                shortDate(t.completed_at) +
+                "</small>" +
+                (t.result ? '<p class="task-result-text">Результат: ' + esc(t.result) + "</p>" : "") +
+                "</div>"
+            )
             .join("") +
           "</details>"
         : "") +
@@ -1672,7 +2031,9 @@
   }
   function historyMarkup(d) {
     const rows = [];
-    for (const e of (d.events || []).filter((e) => e.type !== "task_updated" || (e.payload || {}).completed)) {
+    for (const e of (d.events || []).filter(
+      (e) => e.type !== "task_updated" || (e.payload || {}).completed || (e.payload || {}).deadlineChanged
+    )) {
       const text = historyText(e),
         who = eventActor(e),
         day = shortDate(e.created_at);
@@ -1711,6 +2072,7 @@
         afterTourSave = null;
       }
       currentDeal = d;
+      taskTimeZone = d.timeZone || taskTimeZone;
       finance = null;
       view("detail");
       $("#dealDetail").innerHTML =
@@ -1737,23 +2099,6 @@
         $$("#dealDetail .hist-more").forEach((x) => (x.hidden = false));
         e.currentTarget.hidden = true;
       });
-      $$("#dealDetail [data-complete-task]").forEach((b) =>
-        b.addEventListener("change", async () => {
-          b.disabled = true;
-          try {
-            await api("/api/crm/tasks/" + encodeURIComponent(b.dataset.completeTask), {
-              method: "PATCH",
-              body: JSON.stringify({ completed: true, version: Number(b.dataset.taskVersion) })
-            });
-            await refreshDeal();
-            load();
-          } catch (err) {
-            b.disabled = false;
-            b.checked = false;
-            notice(err.message);
-          }
-        })
-      );
       await loadFinance(d.id);
     } catch (e) {
       notice(e.message);
@@ -2477,13 +2822,19 @@
   }
   function addTaskForm() {
     $("#taskFormSlot").innerHTML =
-      '<form id="dealTaskForm" class="inline-form"><label>Текст задачи<input name="text" required maxlength="2000" placeholder="Позвонить клиенту" data-pii-check></label><div class="formrow"><label>Срок<input name="dueAt" type="date"></label><label>Тип<select name="type"><option value="call">Звонок</option><option value="reminder">Напоминание</option><option value="payment">Оплата</option><option value="other">Другое</option></select></label></div><button class="secondary">Создать задачу</button></form>';
+      '<form id="dealTaskForm" class="inline-form"><label>Текст задачи<input name="text" required maxlength="2000" placeholder="Позвонить клиенту" data-pii-check></label><div class="formrow"><label>Срок<input name="dueDate" type="date"></label><label>Время (необязательно)<input name="dueTime" type="time"></label><label>Тип<select name="type"><option value="call">Звонок</option><option value="reminder">Напоминание</option><option value="payment">Оплата</option><option value="other">Другое</option></select></label></div><button class="secondary">Создать задачу</button></form>';
     $("#dealTaskForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const v = Object.fromEntries(new FormData(e.currentTarget));
       v.dealId = currentDeal.id;
       v.clientId = currentDeal.clientId;
-      v.dueAt = v.dueAt ? new Date(v.dueAt + "T12:00:00").toISOString() : null;
+      if (v.dueTime && !v.dueDate) {
+        notice("Укажите дату задачи");
+        return;
+      }
+      Object.assign(v, deadlineInput(v.dueDate, v.dueTime));
+      delete v.dueDate;
+      delete v.dueTime;
       try {
         await api("/api/crm/tasks", { method: "POST", body: JSON.stringify(v) });
         await refreshDeal();
@@ -3387,25 +3738,145 @@
     const inbox = e.target.closest("[data-inbox]");
     if (inbox) openInbox(inbox.dataset.inbox);
   });
-  document.addEventListener("change", async (e) => {
-    if (e.target.matches("[data-task]")) {
-      const task =
-        tasks.find((t) => t.id === e.target.dataset.task) ||
-        (e.target.dataset.taskVersion
-          ? { id: e.target.dataset.task, version: Number(e.target.dataset.taskVersion) }
-          : null);
-      if (!task) return;
+  function visibleTask(row) {
+    const id = row?.dataset.taskRow;
+    if (!id) return null;
+    if (row.closest("#dealDetail")) return (currentDeal?.tasks || []).find((t) => t.id === id);
+    if (row.closest("#todayTasks")) return (todayData?.tasks || []).find((t) => t.id === id);
+    return tasks.find((t) => t.id === id);
+  }
+  function deadlineInput(day, time) {
+    return time ? { dueLocal: day + "T" + time } : { dueOn: day || null };
+  }
+  function closeTaskEditor(editor, focus = false) {
+    const row = editor.previousElementSibling,
+      check = row?.querySelector("[data-task]");
+    if (check) {
+      check.checked = false;
+      check.removeAttribute("aria-expanded");
+    }
+    if (focus) (editor.dataset.editor === "schedule" ? row?.querySelector("[data-task-reschedule]") : check)?.focus();
+    editor.remove();
+  }
+  function taskDateFields(day, time, required = false) {
+    return (
+      '<div class="formrow task-date-fields"><label>Дата<input type="date" name="taskDate" value="' +
+      esc(day) +
+      '"' +
+      (required ? " required" : "") +
+      "></label>" +
+      '<label>Время (необязательно)<input type="time" name="taskTime" value="' +
+      esc(time || "") +
+      '"></label></div>' +
+      '<small class="muted">Часовой пояс организации: ' +
+      esc(taskTimeZone) +
+      ". Без времени — до конца дня.</small>"
+    );
+  }
+  function openTaskEditor(row, action) {
+    const t = visibleTask(row),
+      detail = !!row?.closest("#dealDetail");
+    if (!t || !taskCanWrite(t, detail)) return;
+    const existing = row.nextElementSibling;
+    if (existing?.classList.contains("task-editor") && existing.dataset.editor === action) {
+      closeTaskEditor(existing, true);
+      return;
+    }
+    $$(".task-editor").forEach((e) => closeTaskEditor(e));
+    const form = document.createElement("form");
+    form.className = "task-editor inline-form";
+    form.dataset.editor = action;
+    const today = taskDay(Date.now()),
+      currentDay = t.due_on || (t.due_at ? taskDay(t.due_at) : today);
+    const currentTime = t.due_at && !t.due_on ? timeInOrg(t.due_at) : "";
+    const title = action === "schedule" ? "Перенести задачу" : "Завершить задачу";
+    form.innerHTML =
+      '<div class="task-editor-heading"><h3>' +
+      title +
+      '</h3><button type="button" class="quiet" data-close-editor aria-label="Закрыть">×</button></div>' +
+      (action === "schedule"
+        ? '<p class="muted">Текущий срок: ' +
+          esc(dueText(t.due_at, t.due_on)) +
+          "</p>" +
+          '<div class="task-presets"><button type="button" class="secondary" data-task-days="0">Сегодня</button><button type="button" class="secondary" data-task-days="1">Завтра</button><button type="button" class="secondary" data-task-days="7">Через неделю</button></div>' +
+          taskDateFields(currentDay, currentTime, true)
+        : '<label>Результат контакта (необязательно)<textarea name="result" maxlength="2000" rows="2" placeholder="Например, договорились о следующем звонке"></textarea></label>' +
+          '<label class="task-follow-up-label"><input type="checkbox" name="followUp">Запланировать следующий контакт</label><div class="task-follow-up" hidden>' +
+          '<label>Текст следующей задачи<input name="nextText" maxlength="2000" value="Связаться с клиентом"></label>' +
+          taskDateFields(shiftTaskDay(today, 1), "") +
+          "</div>") +
+      '<p class="error task-editor-error" role="alert" hidden></p><div class="task-editor-actions"><button type="button" class="quiet" data-close-editor>Отмена</button>' +
+      '<button class="primary">' +
+      (action === "schedule" ? "Сохранить срок" : "Завершить задачу") +
+      "</button></div>";
+    row.after(form);
+    const check = row.querySelector("[data-task]");
+    if (action === "complete" && check) {
+      check.checked = true;
+      check.setAttribute("aria-expanded", "true");
+    }
+    form.querySelectorAll("[data-close-editor]").forEach((b) => (b.onclick = () => closeTaskEditor(form, true)));
+    form.querySelectorAll("[data-task-days]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          form.elements.taskDate.value = shiftTaskDay(today, Number(b.dataset.taskDays));
+          form.querySelectorAll("[data-task-days]").forEach((x) => x.classList.toggle("chosen", x === b));
+        })
+    );
+    const toggle = form.elements.followUp;
+    if (toggle)
+      toggle.onchange = () => {
+        form.querySelector(".task-follow-up").hidden = !toggle.checked;
+        form.elements.taskDate.required = toggle.checked;
+        form.elements.nextText.required = toggle.checked;
+      };
+    form.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeTaskEditor(form, true);
+      }
+    });
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const error = form.querySelector(".task-editor-error"),
+        submit = form.querySelector("button.primary");
+      const payload = { version: t.version };
+      if (action === "schedule")
+        Object.assign(payload, deadlineInput(form.elements.taskDate.value, form.elements.taskTime.value));
+      else {
+        payload.completed = true;
+        payload.result = form.elements.result.value;
+        if (toggle.checked)
+          payload.followUp = {
+            text: form.elements.nextText.value,
+            ...deadlineInput(form.elements.taskDate.value, form.elements.taskTime.value)
+          };
+      }
+      submit.disabled = true;
+      error.hidden = true;
       try {
-        await api("/api/crm/tasks/" + encodeURIComponent(task.id), {
-          method: "PATCH",
-          body: JSON.stringify({ completed: e.target.checked, version: task.version })
-        });
+        await api("/api/crm/tasks/" + encodeURIComponent(t.id), { method: "PATCH", body: JSON.stringify(payload) });
+        closeTaskEditor(form);
+        if (detail && currentDeal?.tasks?.some((x) => x.id === t.id) && !$("#detailView").hidden) await refreshDeal();
         await load();
       } catch (err) {
-        notice(err.message);
-        e.target.checked = !e.target.checked;
+        error.textContent = err.message;
+        error.hidden = false;
+        submit.disabled = false;
       }
-    }
+    };
+    (form.querySelector("textarea") || form.querySelector("input[type=date]"))?.focus();
+  }
+  document.addEventListener("click", (e) => {
+    const button = e.target.closest("[data-task-reschedule]");
+    if (button) openTaskEditor(button.closest("[data-task-row]"), "schedule");
+  });
+  document.addEventListener("change", (e) => {
+    if (!e.target.matches("[data-task]")) return;
+    const row = e.target.closest("[data-task-row]");
+    if (!row) return;
+    if (e.target.checked) openTaskEditor(row, "complete");
+    else if (row.nextElementSibling?.classList.contains("task-editor")) closeTaskEditor(row.nextElementSibling);
   });
   $("#clientSearch").addEventListener("input", () => {
     $("#clientDetailSlot").innerHTML = "";
@@ -3475,6 +3946,11 @@
     try {
       const a = await api("/api/crm/access");
       crmRole = a.role || crmRole;
+      try {
+        crmMe = (await api("/api/auth/me")).user || null;
+      } catch {}
+      loadDealColumnPrefs();
+      renderDeals();
       orgMessengers = a.messengers || {};
       $("#userRole").textContent = a.role === "admin" ? "Администратор" : "Менеджер";
       $("#userName").textContent = a.name || "";
@@ -3524,7 +4000,8 @@
     if (f) {
       const apply = () => {
         dealFilterValues = Object.fromEntries(new FormData(f));
-        reloadDeals();
+        if (["completed", "refused"].includes(dealFilterValues.stage)) dealQuick = "all";
+        reloadDeals(true);
       };
       f.addEventListener("change", apply);
       let timer;
@@ -3536,7 +4013,12 @@
         e.preventDefault();
         apply();
       });
-      f.addEventListener("reset", () => setTimeout(apply, 0));
+      f.addEventListener("reset", () => {
+        dealQuick = "active";
+        dealSort = "updated";
+        dealSortDirection = "desc";
+        setTimeout(apply, 0);
+      });
       const tg = $("#dealFiltersToggle");
       const label = () => {
         const n = Object.values(dealFilterValues).filter(Boolean).length;
@@ -3553,11 +4035,57 @@
     }
     $$("[data-deal-mode]").forEach((b) =>
       b.addEventListener("click", () => {
+        if (dealMode === b.dataset.dealMode) return;
         dealMode = b.dataset.dealMode;
-        renderDeals();
+        closeDealColumns();
+        reloadDeals(true);
       })
     );
   }
+  $("#dealQuickFilters").addEventListener("click", (e) => {
+    const button = e.target.closest("[data-deal-quick]");
+    if (!button) return;
+    dealQuick = button.dataset.dealQuick;
+    if (dealQuick !== "all" && ["completed", "refused"].includes(dealFilterValues.stage)) {
+      $("#dealFilters").elements.stage.value = "";
+      dealFilterValues.stage = "";
+    }
+    reloadDeals(true);
+  });
+  $("#dealTable").addEventListener("click", (e) => {
+    const page = e.target.closest("[data-deal-page]"),
+      sort = e.target.closest("[data-deal-sort]");
+    if (page && !page.disabled) {
+      dealPage = Number(page.dataset.dealPage);
+      reloadDeals();
+    }
+    if (sort) {
+      const key = sort.dataset.dealSort;
+      dealSortDirection = dealSort === key && dealSortDirection === "asc" ? "desc" : "asc";
+      dealSort = key;
+      reloadDeals(true);
+    }
+  });
+  $("#dealTable").addEventListener("change", (e) => {
+    if (e.target.id === "dealPageSize") {
+      dealPageSize = Number(e.target.value);
+      reloadDeals(true);
+    }
+  });
+  $("#kanban").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-board-more]");
+    if (b) loadMoreBoard(b.dataset.boardMore);
+  });
+  $("#dealColumnsButton").addEventListener("click", showDealColumns);
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("[data-close-columns]") || !e.target.closest(".deal-columns-wrap")) closeDealColumns();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("#dealColumnsMenu").hidden) {
+      closeDealColumns();
+      $("#dealColumnsButton").focus();
+    }
+  });
   document.addEventListener("click", (e) => {
     const v = e.target.closest("[data-view]");
     if (v && !v.closest("nav") && v.closest("#todayTasks")) view(v.dataset.view);

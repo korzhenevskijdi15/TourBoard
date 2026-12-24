@@ -3,6 +3,7 @@
 const crypto = require("crypto");
 const { createCrmExtendedHandler } = require("./extended-routes");
 const { offerPriceKopecks } = require("./worker");
+const { organizationTimeZone } = require("./task-deadline");
 
 // Fields of a collection variant that the deal card can copy into the tour.
 const OFFER_FIELDS = [
@@ -413,7 +414,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
     const present = await hasCrmData(preliminary.organizationId);
     const auth = requireCrmUser(req, res, { hasCrmData: present });
     if (!auth) return true;
-    const page = Math.max(1, Number.parseInt(u.searchParams.get("page") || "1", 10) || 1);
+    const page = Math.max(1, Math.min(100000, Number.parseInt(u.searchParams.get("page") || "1", 10) || 1));
     const limit = Math.max(1, Math.min(100, Number.parseInt(u.searchParams.get("limit") || "50", 10) || 50));
     const offset = (page - 1) * limit;
     const stage = String(u.searchParams.get("stage") || "");
@@ -434,9 +435,15 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       .slice(0, 120);
     const departureFrom = String(u.searchParams.get("departureFrom") || "").trim();
     const departureTo = String(u.searchParams.get("departureTo") || "").trim();
+    const validDeparture = (date) =>
+      !date ||
+      (/^\d{4}-\d{2}-\d{2}$/.test(date) &&
+        Number.isFinite(Date.parse(date + "T00:00:00Z")) &&
+        new Date(date + "T00:00:00Z").toISOString().slice(0, 10) === date);
     if (
-      (departureFrom && !/^\d{4}-\d{2}-\d{2}$/.test(departureFrom)) ||
-      (departureTo && !/^\d{4}-\d{2}-\d{2}$/.test(departureTo))
+      !validDeparture(departureFrom) ||
+      !validDeparture(departureTo) ||
+      (departureFrom && departureTo && departureFrom > departureTo)
     ) {
       return send(res, 400, { error: "Даты вылета должны быть в формате ГГГГ-ММ-ДД" });
     }
@@ -447,49 +454,91 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       .trim()
       .slice(0, 100);
     const scope = String(u.searchParams.get("scope") || "");
+    const quick = String(u.searchParams.get("quick") || "");
+    if (!["", "active", "no_tasks", "overdue", "payment_due", "departure", "all"].includes(quick))
+      return send(res, 400, { error: "Неизвестный быстрый фильтр" });
+    const sort = String(u.searchParams.get("sort") || "updated");
+    const sortColumn = { updated: "updated_at", departure: "date_from", amount: "COALESCE(sale_amount,budget)" }[sort];
+    const direction = String(u.searchParams.get("direction") || "desc");
+    if (!["updated", "departure", "amount"].includes(sort) || !["asc", "desc"].includes(direction))
+      return send(res, 400, { error: "Неизвестный порядок сортировки" });
+    const mode = String(u.searchParams.get("mode") || "table");
+    if (!["table", "kanban"].includes(mode)) return send(res, 400, { error: "Неизвестный вид сделок" });
+    const timeZone = organizationTimeZone(read, auth.organizationId);
+    const order = sortColumn + " " + direction.toUpperCase() + " NULLS LAST,id";
+    const pageSql =
+      mode === "kanban"
+        ? `SELECT * FROM (SELECT filtered.*, ROW_NUMBER() OVER (PARTITION BY stage ORDER BY ${order}) AS board_rank FROM filtered) ranked
+         WHERE board_rank > $5 AND board_rank <= $5 + $4`
+        : `SELECT * FROM filtered ORDER BY ${order} LIMIT $4 OFFSET $5`;
     const result = await pool.query(
-      `SELECT d.*, c.payload AS client_payload,
-         task.text AS next_task_text, task.due_at AS next_task_due_at,
-         share_stats.sent_at AS last_sent_at, COALESCE(share_stats.linked,0)::int AS linked_collections, COALESCE(share_stats.views,0)::int AS share_views,
-         COALESCE(share_stats.views_24h,0)::int AS share_views_24h,
-         plan.due_at AS next_customer_plan_due_at,
-         COALESCE(paid.net,0)::bigint AS customer_net_paid
-       FROM crm_deals d
-       JOIN clients c ON c.id=d.client_id AND c.organization_id=d.organization_id
-       LEFT JOIN LATERAL (
-         SELECT t.text,t.due_at FROM crm_tasks t
-         WHERE t.organization_id=d.organization_id AND t.deal_id=d.id AND t.completed_at IS NULL AND t.suppressed_at IS NULL
-         ORDER BY t.due_at NULLS LAST,t.created_at LIMIT 1
-       ) task ON TRUE
-       LEFT JOIN LATERAL (
-         SELECT MAX(dc.sent_at) AS sent_at, COUNT(dc.id) AS linked,
-           (SELECT COUNT(*) FROM analytics_events e WHERE e.organization_id=d.organization_id AND e.event_type='page_view'
-              AND e.share_id IN (SELECT share_id FROM crm_deal_collections x WHERE x.organization_id=d.organization_id AND x.deal_id=d.id)
-              AND COALESCE(e.payload->>'viewerUserId','')='') AS views,
-           (SELECT COUNT(*) FROM analytics_events e WHERE e.organization_id=d.organization_id AND e.event_type='page_view'
-              AND e.created_at>=NOW()-INTERVAL '24 hours'
-              AND e.share_id IN (SELECT share_id FROM crm_deal_collections x WHERE x.organization_id=d.organization_id AND x.deal_id=d.id)
-              AND COALESCE(e.payload->>'viewerUserId','')='') AS views_24h
-         FROM crm_deal_collections dc WHERE dc.organization_id=d.organization_id AND dc.deal_id=d.id
-       ) share_stats ON TRUE
-       LEFT JOIN LATERAL (
-         SELECT p.due_at FROM crm_payment_plans p
-         WHERE p.organization_id=d.organization_id AND p.deal_id=d.id AND p.direction='customer_to_agency' AND p.status IN ('expected','partial')
-         ORDER BY p.due_at LIMIT 1
-       ) plan ON TRUE
-       LEFT JOIN LATERAL (
-         SELECT COALESCE(SUM(CASE WHEN p.direction='customer_to_agency' THEN p.amount WHEN p.direction='agency_to_customer' THEN -p.amount ELSE 0 END),0) AS net
-         FROM crm_payments p WHERE p.organization_id=d.organization_id AND p.deal_id=d.id AND p.voided_at IS NULL
-       ) paid ON TRUE
-       WHERE d.organization_id=$1 AND ($2::text IS NULL OR d.manager_id=$2 OR d.manager_id IS NULL)
-         AND ($3='' OR d.stage=$3)
-         AND ($6='' OR ($6='none' AND d.manager_id IS NULL) OR d.manager_id=$6)
-         AND ($7='' OR d.date_from>=$7::date)
-         AND ($8='' OR d.date_from<=$8::date)
-         AND ($9='' OR d.destination ILIKE '%' || $9 || '%')
-         AND ($10='' OR d.source=$10)
-         AND ($11<>'active' OR d.stage NOT IN ('completed','refused'))
-       ORDER BY d.updated_at DESC,d.id LIMIT $4 OFFSET $5`,
+      `WITH candidates AS MATERIALIZED (
+         SELECT d.*, c.payload AS client_payload,
+           task.id AS next_task_id, task.text AS next_task_text, task.due_at AS next_task_due_at,
+           task.due_on::text AS next_task_due_on,
+           plan.due_at AS next_customer_plan_due_at,
+           COALESCE(paid.net,0)::bigint AS customer_net_paid
+         FROM crm_deals d
+         JOIN clients c ON c.id=d.client_id AND c.organization_id=d.organization_id
+         LEFT JOIN LATERAL (
+           SELECT t.id,t.text,t.due_at,t.due_on FROM crm_tasks t
+           WHERE t.organization_id=d.organization_id AND t.deal_id=d.id AND t.completed_at IS NULL AND t.suppressed_at IS NULL
+           ORDER BY t.due_at NULLS LAST,t.created_at,t.id LIMIT 1
+         ) task ON TRUE
+         LEFT JOIN LATERAL (
+           SELECT p.due_at FROM crm_payment_plans p
+           WHERE p.organization_id=d.organization_id AND p.deal_id=d.id AND p.direction='customer_to_agency' AND p.status IN ('expected','partial')
+           ORDER BY p.due_at LIMIT 1
+         ) plan ON TRUE
+         LEFT JOIN LATERAL (
+           SELECT COALESCE(SUM(CASE WHEN p.direction='customer_to_agency' THEN p.amount WHEN p.direction='agency_to_customer' THEN -p.amount ELSE 0 END),0) AS net
+           FROM crm_payments p WHERE p.organization_id=d.organization_id AND p.deal_id=d.id AND p.voided_at IS NULL
+         ) paid ON TRUE
+         WHERE d.organization_id=$1 AND ($2::text IS NULL OR d.manager_id=$2 OR d.manager_id IS NULL)
+           AND ($3='' OR d.stage=$3)
+           AND ($6='' OR ($6='none' AND d.manager_id IS NULL) OR d.manager_id=$6)
+           AND ($7='' OR d.date_from>=NULLIF($7,'')::date)
+           AND ($8='' OR d.date_from<=NULLIF($8,'')::date)
+           AND ($9='' OR d.destination ILIKE '%' || $9 || '%')
+       ), base AS MATERIALIZED (
+         SELECT *,stage NOT IN ('completed','refused') AS active,
+           next_task_id IS NULL AS no_tasks,
+           next_task_due_at < NOW() AS overdue,
+           stage IN ('booking','payment','awaiting_departure') AND sale_amount > customer_net_paid AS payment_due,
+           stage='awaiting_departure' AND date_from BETWEEN (NOW() AT TIME ZONE $13)::date AND (NOW() AT TIME ZONE $13)::date + 14 AS departure
+         FROM candidates WHERE ($10='' OR source=$10)
+       ), filtered AS MATERIALIZED (
+         SELECT * FROM base
+         WHERE ($11<>'active' OR active) AND CASE $12
+           WHEN 'active' THEN active WHEN 'no_tasks' THEN active AND no_tasks
+           WHEN 'overdue' THEN active AND overdue WHEN 'payment_due' THEN active AND payment_due
+           WHEN 'departure' THEN active AND departure ELSE TRUE END
+       ), paged AS (${pageSql}), row_data AS (
+         SELECT p.*, COALESCE(tour.snapshot->>'hotel',tour.snapshot->>'hotelName',tour.snapshot->>'name') AS hotel,
+           share_stats.sent_at AS last_sent_at, COALESCE(share_stats.linked,0)::int AS linked_collections,
+           COALESCE(share_stats.views,0)::int AS share_views, COALESCE(share_stats.views_24h,0)::int AS share_views_24h
+         FROM paged p LEFT JOIN crm_deal_tour tour ON tour.organization_id=p.organization_id AND tour.deal_id=p.id
+         LEFT JOIN LATERAL (
+           SELECT MAX(dc.sent_at) AS sent_at, COUNT(dc.id) AS linked,
+             (SELECT COUNT(*) FROM analytics_events e WHERE e.organization_id=p.organization_id AND e.event_type='page_view'
+                AND e.share_id IN (SELECT share_id FROM crm_deal_collections x WHERE x.organization_id=p.organization_id AND x.deal_id=p.id)
+                AND COALESCE(e.payload->>'viewerUserId','')='') AS views,
+             (SELECT COUNT(*) FROM analytics_events e WHERE e.organization_id=p.organization_id AND e.event_type='page_view'
+                AND e.created_at>=NOW()-INTERVAL '24 hours'
+                AND e.share_id IN (SELECT share_id FROM crm_deal_collections x WHERE x.organization_id=p.organization_id AND x.deal_id=p.id)
+                AND COALESCE(e.payload->>'viewerUserId','')='') AS views_24h
+           FROM crm_deal_collections dc WHERE dc.organization_id=p.organization_id AND dc.deal_id=p.id
+         ) share_stats ON TRUE
+       )
+       SELECT (SELECT COALESCE(jsonb_agg(to_jsonb(row_data) ORDER BY ${order}),'[]'::jsonb) FROM row_data) AS items,
+         (SELECT COUNT(*)::int FROM filtered) AS total,
+         (SELECT COALESCE(SUM(COALESCE(sale_amount,budget,0)),0)::bigint FROM filtered) AS amount,
+         (SELECT COALESCE(jsonb_object_agg(stage,jsonb_build_object('count',count,'amount',amount)),'{}'::jsonb)
+            FROM (SELECT stage,COUNT(*)::int AS count,COALESCE(SUM(COALESCE(sale_amount,budget,0)),0) AS amount FROM filtered GROUP BY stage) grouped) AS stages,
+         (SELECT jsonb_build_object('active',COUNT(*) FILTER (WHERE active),'all',COUNT(*),
+            'no_tasks',COUNT(*) FILTER (WHERE active AND no_tasks),'overdue',COUNT(*) FILTER (WHERE active AND overdue),
+            'payment_due',COUNT(*) FILTER (WHERE active AND payment_due),'departure',COUNT(*) FILTER (WHERE active AND departure)) FROM base) AS counts,
+         (SELECT COALESCE(jsonb_agg(DISTINCT source) FILTER (WHERE source IS NOT NULL AND source<>''),'[]'::jsonb) FROM candidates) AS sources`,
       [
         auth.organizationId,
         managerId,
@@ -501,11 +550,14 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
         departureTo,
         destinationFilter,
         sourceFilter,
-        scope
+        scope,
+        quick,
+        timeZone
       ]
     );
+    const summary = result.rows[0];
     return send(res, 200, {
-      items: result.rows.map((row) => ({
+      items: summary.items.map((row) => ({
         id: row.id,
         clientId: row.client_id,
         client: jsonObject(row.client_payload),
@@ -527,8 +579,12 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
         version: row.version,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
+        hotel: row.hotel || null,
+        customerPaid: row.sale_amount == null ? null : Number(row.customer_net_paid),
         signals: {
-          nextTask: row.next_task_text ? { text: row.next_task_text, dueAt: row.next_task_due_at } : null,
+          nextTask: row.next_task_id
+            ? { text: row.next_task_text, dueAt: row.next_task_due_at, dueOn: row.next_task_due_on }
+            : null,
           lastSentAt: row.last_sent_at || null,
           linkedCollections: Number(row.linked_collections || 0),
           shareViews: Number(row.share_views || 0),
@@ -538,7 +594,13 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
         }
       })),
       page,
-      limit
+      limit,
+      total: summary.total,
+      amount: Number(summary.amount),
+      stages: summary.stages,
+      counts: summary.counts,
+      sources: summary.sources,
+      timeZone
     });
   }
 
@@ -805,7 +867,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
             [dealId, auth.organizationId]
           ),
           dbClient.query(
-            "SELECT id,type,text,due_at,completed_at,assignee_id,source,dedupe_key,suppressed_at,version FROM crm_tasks WHERE deal_id=$1 AND organization_id=$2 ORDER BY due_at NULLS LAST",
+            "SELECT id,type,text,due_at,due_on::text AS due_on,result,completed_at,assignee_id,source,dedupe_key,suppressed_at,version FROM crm_tasks WHERE deal_id=$1 AND organization_id=$2 ORDER BY due_at NULLS LAST",
             [dealId, auth.organizationId]
           ),
           dbClient.query(
@@ -853,6 +915,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
             return collections.rows.map((c) => ({ ...c, offers: offersById.get(c.collection_id) || [] }));
           })(),
           tasks: tasks.rows,
+          timeZone: organizationTimeZone(read, auth.organizationId),
           events: events.rows,
           lossReasons: Array.isArray(crmSettingsRow.rows[0]?.loss_reasons) ? crmSettingsRow.rows[0].loss_reasons : []
         });

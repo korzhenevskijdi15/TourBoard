@@ -3588,3 +3588,454 @@ body.cabinet-expressive input[type="file"]:disabled::file-selector-button,
 body.tb10-crm input[type="file"]:disabled::file-selector-button {
   cursor: default;
 }
+
+/* CRM: быстрые сделки и задачи. Используем токены согласованного дизайн-кода. */
+body.tb10-crm main .deal-quickbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 18px;
+}
+body.tb10-crm main .deal-quick-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+body.tb10-crm main .deal-quick-label {
+  color: var(--tb10-muted);
+  font-size: 13px;
+  margin-right: 4px;
+}
+body.tb10-crm main .deal-quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  min-height: 0;
+  padding: 0 13px;
+  border: 1px solid var(--tb10-border);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--tb10-ink);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: none;
+}
+body.tb10-crm main .deal-quick span {
+  color: var(--tb10-muted);
+  font-size: 12px;
+}
+body.tb10-crm main .deal-quick.active {
+  border-color: transparent;
+  background: var(--tb10-tonal);
+  color: var(--tb10-primary);
+}
+body.tb10-crm main .deal-quick.active span {
+  color: inherit;
+}
+body.tb10-crm main .deal-task-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+body.tb10-crm main .deal-task-indicator svg,
+body.tb10-crm main .task-reschedule svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+body.tb10-crm main .task-tone-red {
+  color: var(--tb10-red);
+}
+body.tb10-crm main .task-tone-amber {
+  color: var(--tb10-amber);
+}
+body.tb10-crm main .task-tone-purple {
+  color: var(--tb10-primary);
+}
+body.tb10-crm main .task-tone-muted {
+  color: var(--tb10-muted);
+}
+body.tb10-crm main .deal-task-strip {
+  border-top: 1px solid var(--tb10-line);
+  margin-top: 12px;
+  padding-top: 10px;
+}
+body.tb10-crm main .deal-board-more {
+  display: block;
+  width: 100%;
+  color: var(--tb10-primary);
+  font-size: 13px;
+  margin: 8px 0 0;
+}
+body.tb10-crm main .deal-table-wrap {
+  border: 1px solid var(--tb10-line);
+  border-radius: 18px;
+  overflow: hidden;
+}
+body.tb10-crm main .deal-table-scroll {
+  overflow-x: auto;
+}
+body.tb10-crm main .deal-table th {
+  color: var(--tb10-muted);
+  background: var(--tb10-surface);
+  font-size: 12px;
+  font-weight: 500;
+  border-color: var(--tb10-line);
+}
+body.tb10-crm main .deal-table td {
+  border-color: var(--tb10-line);
+}
+body.tb10-crm main .deal-table td b {
+  font-weight: 500;
+}
+body.tb10-crm main .deal-table .chip,
+body.tb10-crm main .deal-table .deal-task-indicator {
+  white-space: nowrap;
+}
+body.tb10-crm main .deal-sort {
+  min-height: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  border: none;
+  background: none;
+  box-shadow: none;
+}
+body.tb10-crm main .deal-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 15px;
+  padding: 15px 16px;
+  color: var(--tb10-muted);
+  font-size: 13px;
+}
+body.tb10-crm main .deal-pagination nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+body.tb10-crm main .deal-pagination button.deal-page {
+  display: inline-grid;
+  place-items: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--tb10-border);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--tb10-muted);
+  font-size: 13px;
+  box-shadow: none;
+}
+body.tb10-crm main .deal-pagination button.deal-page.current {
+  border-color: transparent;
+  background: var(--tb10-tonal);
+  color: var(--tb10-primary);
+}
+body.tb10-crm main .deal-pagination label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+body.tb10-crm main .deal-pagination select {
+  display: inline-block;
+  width: auto;
+  margin: 0;
+  height: 34px;
+  min-height: 0;
+  padding: 0 12px;
+  border-radius: 999px;
+}
+body.tb10-crm main .deal-columns-wrap {
+  position: relative;
+  margin-left: auto;
+}
+body.tb10-crm main .deal-columns-wrap > button {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--tb10-border);
+  background: #fff;
+  color: var(--tb10-primary);
+}
+body.tb10-crm main .deal-columns-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 20;
+  width: min(440px, calc(100vw - 32px));
+  padding: 20px;
+  border: 1px solid var(--tb10-line);
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(32, 33, 36, 0.13);
+}
+body.tb10-crm main .deal-columns-heading,
+body.tb10-crm main .task-editor-heading,
+body.tb10-crm main .task-editor-actions,
+body.tb10-crm main .deal-columns-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+body.tb10-crm main .deal-columns-heading h3,
+body.tb10-crm main .task-editor-heading h3 {
+  margin: 0;
+  font-size: 16px;
+}
+body.tb10-crm main .deal-columns-heading button,
+body.tb10-crm main .task-editor-heading button {
+  padding: 2px 6px;
+  border: none;
+  background: transparent;
+  color: var(--tb10-muted);
+  font-size: 20px;
+  line-height: 1;
+}
+body.tb10-crm main .deal-columns-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 12px 0 16px;
+  border-top: 1px solid var(--tb10-line);
+  padding-top: 12px;
+}
+body.tb10-crm main .deal-columns-grid p {
+  margin: 0 0 8px;
+  color: var(--tb10-muted);
+  font-size: 13px;
+}
+body.tb10-crm main .deal-columns-grid label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--tb10-ink);
+  font-size: 13px;
+  margin: 0 0 7px;
+}
+body.tb10-crm main .deal-columns-grid input[type="checkbox"],
+body.tb10-crm main .task-follow-up-label input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--tb10-primary);
+}
+body.tb10-crm main .deal-columns-actions {
+  border-top: 1px solid var(--tb10-line);
+  padding-top: 12px;
+}
+body.tb10-crm main .deal-columns-actions button,
+body.tb10-crm main .task-editor-actions button {
+  font-size: 13px;
+  height: 36px;
+  padding: 0 12px;
+}
+body.tb10-crm main .deal-task-label {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  margin: 0;
+  align-items: center;
+  font-size: 14px;
+  color: var(--tb10-ink);
+}
+body.tb10-crm main .deal-task small.task-tone-red {
+  color: var(--tb10-red);
+}
+body.tb10-crm main .task-reschedule {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 5px;
+  height: 32px;
+  min-height: 0;
+  padding: 0 9px;
+  border: 1px solid var(--tb10-border);
+  border-radius: 999px;
+  color: var(--tb10-primary);
+  background: #fff;
+  font-size: 12px;
+  box-shadow: none;
+}
+body.tb10-crm main .task-reschedule:hover {
+  background: var(--tb10-tonal);
+}
+body.tb10-crm main .task-editor {
+  display: block;
+  padding: 14px;
+  margin: 8px 0 12px;
+  background: var(--tb10-surface);
+  border: 1px solid var(--tb10-line);
+  border-radius: 16px;
+}
+body.tb10-crm main .tasklist .task-editor {
+  margin-left: 35px;
+}
+body.tb10-crm main .task-editor p.muted {
+  margin: 8px 0 12px;
+  font-size: 12px;
+}
+body.tb10-crm main .task-editor label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tb10-muted);
+  margin: 8px 0;
+}
+body.tb10-crm main .task-editor textarea {
+  width: 100%;
+  min-height: 68px;
+  padding: 10px 12px;
+  font-size: 14px;
+  border: 1px solid var(--tb10-border);
+  border-radius: 14px;
+  background: #fff;
+}
+body.tb10-crm main .task-editor input[type="date"],
+body.tb10-crm main .task-editor input[type="time"] {
+  width: 100%;
+  min-width: 0;
+  height: 39px;
+  background: #fff;
+  font-size: 14px;
+}
+body.tb10-crm main .task-editor .task-date-fields {
+  margin: 4px 0 8px;
+  gap: 8px;
+}
+body.tb10-crm main .task-editor .task-date-fields label {
+  min-width: 0;
+}
+body.tb10-crm main .task-editor .task-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+body.tb10-crm main .task-editor .task-presets button {
+  height: 34px;
+  padding: 0 11px;
+  background: #fff;
+  border: 1px solid var(--tb10-border);
+  color: var(--tb10-ink);
+  font-size: 12px;
+}
+body.tb10-crm main .task-editor .task-presets button.chosen {
+  border-color: transparent;
+  background: var(--tb10-tonal);
+  color: var(--tb10-primary);
+}
+body.tb10-crm main .task-editor .task-follow-up-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--tb10-ink);
+}
+body.tb10-crm main .task-editor .task-editor-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+body.tb10-crm main .task-result-text {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+body.crm-readonly main [data-task-reschedule],
+body.crm-readonly main .task-editor,
+body.crm-readonly main #addDealTask {
+  display: none;
+}
+body.tb10-crm main .task-editor[hidden],
+body.tb10-crm main .deal-columns-menu[hidden],
+body.tb10-crm main .deal-columns-wrap > button[hidden] {
+  display: none;
+}
+@media (max-width: 760px) {
+  body.tb10-crm main .deal-quickbar {
+    display: block;
+  }
+  body.tb10-crm main .deal-quick-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 6px;
+  }
+  body.tb10-crm main .deal-quick-filters > * {
+    flex: none;
+    white-space: nowrap;
+  }
+  body.tb10-crm main .deal-columns-wrap {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 8px;
+  }
+  body.tb10-crm main .deal-pagination {
+    justify-content: center;
+    gap: 10px;
+  }
+  body.tb10-crm main .tasklist .task-editor {
+    margin-left: 0;
+  }
+  body.tb10-crm main .task-row > .task-reschedule {
+    margin-left: auto;
+  }
+  body.tb10-crm main .task-row > .task-reschedule + button {
+    margin-left: 0;
+  }
+}
+
+body.tb10-crm main .kanban-col {
+  display: flex;
+  flex-direction: column;
+  max-height: max(420px, calc(100dvh - 335px));
+}
+body.tb10-crm main .kanban-col .colhead,
+body.tb10-crm main .deal-board-more {
+  flex: none;
+}
+body.tb10-crm main .kanban-card-list {
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+  scrollbar-width: thin;
+}
+body.tb10-crm main .deal-table [data-deal-col="amount"],
+body.tb10-crm main .deal-table [data-deal-col="departure"],
+body.tb10-crm main .deal-table [data-deal-col="people"],
+body.tb10-crm main .deal-table [data-deal-col="paid"],
+body.tb10-crm main .deal-table [data-deal-col="balance"],
+body.tb10-crm main .deal-table [data-deal-col="plan"] {
+  white-space: nowrap;
+}
+body.tb10-crm main .deal-table [data-deal-col="client"],
+body.tb10-crm main .deal-table [data-deal-col="stage"],
+body.tb10-crm main .deal-table [data-deal-col="destination"] {
+  min-width: 115px;
+}
+body.tb10-crm main .deal-table [data-deal-col="hotel"] {
+  min-width: 160px;
+}
+body.tb10-crm main .task-row input[data-task][aria-expanded="true"]:checked,
+body.tb10-crm main .deal-task input[data-task][aria-expanded="true"]:checked {
+  border-color: var(--tb10-primary);
+  background: radial-gradient(circle, var(--tb10-primary) 0 32%, #fff 34%);
+}
