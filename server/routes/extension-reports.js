@@ -1,5 +1,7 @@
 "use strict";
 
+const { organizationIdForMember } = require("../services/organization-membership");
+
 // Сбои парсеров расширения Chrome: приём отчётов от расширения и раздел
 // «Сбои расширения» в кабинете Создателя (см. ../extension-reports.js).
 
@@ -34,7 +36,7 @@ function createExtensionReportsRoutes(context) {
       try {
         const input = await body(req),
           user = currentUser(req);
-        const organizationId = user?.role === "manager" ? user.adminId : user?.role === "admin" ? user.id : null;
+        const organizationId = organizationIdForMember(user);
         const saved = await recordParserReport(pgStore.pool, input, organizationId);
         return send(res, saved ? 201 : 400, saved ? { ok: true } : { error: "Некорректный отчёт" });
       } catch (error) {

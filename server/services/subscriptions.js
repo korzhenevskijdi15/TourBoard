@@ -1,5 +1,7 @@
 "use strict";
 
+const { isPrimaryAdmin } = require("./organization-membership");
+
 // Жизненный цикл подписок: окончание доступа, уведомления, автопродление.
 // Перенесено из server.js без изменений логики.
 
@@ -22,7 +24,7 @@ async function runSubscriptionLifecycle() {
   }
   const currentDb = read(),
     now = Date.now();
-  for (const admin of Object.values(currentDb.users || {}).filter((item) => item.role === "admin")) {
+  for (const admin of Object.values(currentDb.users || {}).filter(isPrimaryAdmin)) {
     const org = currentDb.organizations?.[admin.id];
     if (!org?.accessExpiresAt) continue;
     const expiry = new Date(org.accessExpiresAt).getTime();

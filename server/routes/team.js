@@ -4,6 +4,12 @@
 // Маршруты перенесены из server.js без изменений; зависимости приходят из контекста сервера.
 
 const crypto = require("crypto");
+const {
+  organizationIdForMember,
+  isPrimaryAdmin,
+  isOrganizationEmployee
+} = require("../services/organization-membership");
+const { changeOrganizationRole } = require("../services/data-store");
 const { subtractCalendarMonths } = require("../tariff-change");
 const { DEFAULT_TIME_ZONE, localDateEndToISOString, normalizeTimeZone } = require("../time-zone");
 
@@ -17,6 +23,8 @@ function createTeamRoutes(context) {
       orgIdFor,
       organizationUserCount,
       organizationUserLimit,
+      passwordResetCodes,
+      passwordResetTokens,
       passwordHash,
       passwordValid,
       personalKeys,
@@ -40,7 +48,9 @@ function createTeamRoutes(context) {
         .filter((x) => x.role === "admin" || x.role === "manager")
         .map((x) => ({
           ...safeUser(x),
-          adminName: x.role === "manager" ? db.users?.[x.adminId]?.name || db.users?.[x.adminId]?.username || "" : ""
+          adminName: isOrganizationEmployee(x)
+            ? db.users?.[x.adminId]?.name || db.users?.[x.adminId]?.username || ""
+            : ""
         }));
       return send(res, 200, users);
     }
@@ -133,7 +143,7 @@ function createTeamRoutes(context) {
         }
         const adminId = String(input.adminId || "").trim(),
           admin = db.users?.[adminId];
-        if (!admin || admin.role !== "admin") return send(res, 400, { error: "Укажите действующий ID администратора" });
+        if (!isPrimaryAdmin(admin)) return send(res, 400, { error: "Укажите действующий ID администратора" });
         let managerId = "M-" + crypto.randomBytes(4).toString("hex").toUpperCase();
         while (Object.values(db.users || {}).some((x) => x.managerId === managerId))
           managerId = "M-" + crypto.randomBytes(4).toString("hex").toUpperCase();
@@ -144,6 +154,7 @@ function createTeamRoutes(context) {
           role: "manager",
           managerId,
           adminId: admin.id,
+          organizationId: admin.id,
           name,
           settings: { ...Object.fromEntries(personalKeys.map((k) => [k, ""])), name },
           createdAt
@@ -166,13 +177,52 @@ function createTeamRoutes(context) {
     if (req.method === "GET" && u.pathname === "/api/managers") {
       const user = requireAdmin(req, res);
       if (!user) return;
-      return send(
-        res,
-        200,
-        Object.values(db.users || {})
-          .filter((x) => x.role === "manager" && x.adminId === user.id && !x.disabled)
-          .map(safeUser)
+      const organizationId = organizationIdForMember(user);
+      const employees = Object.values(db.users || {}).filter(
+        (x) => isOrganizationEmployee(x) && organizationIdForMember(x) === organizationId && !x.disabled
       );
+      // The CRM's assignment selectors continue to receive employees only.
+      const owner = db.users?.[organizationId];
+      const list =
+        u.searchParams.get("includeOwner") === "1" && isPrimaryAdmin(owner) ? [owner, ...employees] : employees;
+      return send(res, 200, list.map(safeUser));
+    }
+    const roleMatch = u.pathname.match(/^\/api\/managers\/([^/]+)\/role$/);
+    if (req.method === "PATCH" && roleMatch) {
+      let actor = requireAdmin(req, res);
+      if (!actor) return;
+      try {
+        const input = await body(req);
+        if (!["admin", "manager"].includes(input.role) || !["admin", "manager"].includes(input.expectedRole))
+          return send(res, 400, { error: "Выберите допустимую роль" });
+        if (input.confirmed !== true) return send(res, 400, { error: "Подтвердите изменение роли" });
+        actor = requireAdmin(req, res);
+        if (!actor) return;
+        const organizationId = organizationIdForMember(actor);
+        const targetId = decodeURIComponent(roleMatch[1]);
+        if (targetId === organizationId)
+          return send(res, 403, { error: "Роль основного администратора изменить нельзя" });
+        const target = db.users?.[targetId];
+        if (!isOrganizationEmployee(target) || organizationIdForMember(target) !== organizationId || target.disabled)
+          return send(res, 404, { error: "Сотрудник не найден" });
+        const result = await changeOrganizationRole({
+          organizationId,
+          actorId: actor.id,
+          targetId,
+          role: input.role,
+          expectedRole: input.expectedRole
+        });
+        if (result.status !== 200) return send(res, result.status, { error: result.error });
+        if (result.changed) {
+          passwordResetCodes.delete(targetId);
+          for (const [token, grant] of passwordResetTokens)
+            if (grant.userId === targetId) passwordResetTokens.delete(token);
+        }
+        return send(res, 200, { ok: true, user: safeUser(result.user), changed: result.changed });
+      } catch (error) {
+        console.error("Organization role change:", error.message);
+        return send(res, 503, { error: "Не удалось изменить роль сотрудника" });
+      }
     }
     const managerDeleteMatch = u.pathname.match(/^\/api\/managers\/([^/]+)$/);
     if (req.method === "DELETE" && managerDeleteMatch) {
@@ -180,7 +230,10 @@ function createTeamRoutes(context) {
       if (!admin) return;
       const managerId = decodeURIComponent(managerDeleteMatch[1]),
         manager = db.users?.[managerId];
-      if (!manager || manager.role !== "manager" || manager.adminId !== admin.id || manager.disabled)
+      const organizationId = orgIdFor(admin);
+      if (managerId === organizationId || managerId === admin.id)
+        return send(res, 403, { error: "Нельзя удалить основной аккаунт или собственную учётную запись" });
+      if (!isOrganizationEmployee(manager) || organizationIdForMember(manager) !== organizationId || manager.disabled)
         return send(res, 404, { error: "Менеджер не найден" });
       const input = await body(req),
         replacementManagerId = input.replacementManagerId ? String(input.replacementManagerId) : null;
@@ -188,8 +241,8 @@ function createTeamRoutes(context) {
         const replacement = db.users?.[replacementManagerId];
         if (
           !replacement ||
-          replacement.role !== "manager" ||
-          replacement.adminId !== admin.id ||
+          !isOrganizationEmployee(replacement) ||
+          organizationIdForMember(replacement) !== organizationId ||
           replacement.disabled ||
           replacement.id === manager.id
         )
@@ -197,7 +250,6 @@ function createTeamRoutes(context) {
             error: "Выберите действующего менеджера этой организации для передачи сделок и задач"
           });
       }
-      const organizationId = orgIdFor(admin);
       const activeWork = await pgStore.pool.query(
         "SELECT (SELECT COUNT(*)::int FROM crm_deals WHERE organization_id=$1 AND manager_id=$2 AND stage NOT IN ('completed','refused')) AS deals,(SELECT COUNT(*)::int FROM crm_tasks WHERE organization_id=$1 AND assignee_id=$2 AND completed_at IS NULL) AS tasks",
         [organizationId, manager.id]
@@ -238,9 +290,9 @@ function createTeamRoutes(context) {
         if (item.ownerId === manager.id) {
           item.ownerId = admin.id;
           item.createdBy = admin.id;
-          item.adminId = admin.id;
+          item.adminId = organizationId;
           item.organizationId = item.organizationId || organizationId;
-          item.managerId = null;
+          item.managerId = admin.managerId || null;
         }
       }
       for (const share of Object.values(db.analyticsShares || {})) {
@@ -265,6 +317,7 @@ function createTeamRoutes(context) {
     if (req.method === "POST" && u.pathname === "/api/managers") {
       const admin = requireAdmin(req, res);
       if (!admin) return;
+      const organizationId = orgIdFor(admin);
       try {
         const input = await body(req),
           username = String(input.username || "")
@@ -288,14 +341,15 @@ function createTeamRoutes(context) {
           passwordHash: await passwordHash(input.password),
           role: "manager",
           managerId,
-          adminId: admin.id,
+          adminId: organizationId,
+          organizationId,
           name,
           settings: { ...Object.fromEntries(personalKeys.map((k) => [k, ""])), name },
           createdAt: new Date().toISOString()
         };
         if (
-          organizationUserLimit(db, admin.id) !== null &&
-          organizationUserCount(db, admin.id) >= organizationUserLimit(db, admin.id)
+          organizationUserLimit(db, organizationId) !== null &&
+          organizationUserCount(db, organizationId) >= organizationUserLimit(db, organizationId)
         )
           return send(res, 409, {
             error: "Достигнут лимит пользователей организации. Обратитесь к Создателю для увеличения лимита."

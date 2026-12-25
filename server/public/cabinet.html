@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>TourBoard — кабинет</title>
     <link rel="stylesheet" href="/style.css?v=0.14.3" />
-    <link rel="stylesheet" href="/expressive-cabinet.css?v=1.0.6" />
+    <link rel="stylesheet" href="/expressive-cabinet.css?v=1.0.8" />
     <link rel="stylesheet" href="/vps-monitor.css?v=1.0.1" />
     <link rel="stylesheet" href="/tb10.css?v=1.9.10" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
@@ -684,6 +684,9 @@
                   ><input id="emailCollectionBcc" type="checkbox" />Отправлять скрытые копии подборок на указанную
                   почту</label
                 >
+                <p class="org-email-note" id="orgEmailOwnerHint" hidden>
+                  Изменить Email организации может только основной администратор.
+                </p>
                 <p class="org-email-note">
                   Письма отправляются от имени TourBoard. Если клиент ответит на письмо, его ответ будет направлен на
                   Email организации, указанный выше.
@@ -804,9 +807,7 @@
         <div class="toolbar">
           <div>
             <h3>Менеджеры</h3>
-            <p class="settings-hint">
-              Создавайте учётные записи менеджеров, привязанных к вашему аккаунту администратора.
-            </p>
+            <p class="settings-hint">Управляйте учётными записями и ролями сотрудников организации.</p>
           </div>
           <button type="button" class="secondary" id="refreshManagers">Обновить</button>
         </div>
@@ -819,9 +820,13 @@
               >Пароль<input name="password" type="password" required minlength="10" placeholder="Не менее 10 символов"
             /></label>
           </div>
-          <div class="actions"><button type="submit">Создать менеджера</button></div>
+          <div class="actions">
+            <button type="submit">Создать менеджера</button
+            ><span class="settings-hint">Новые сотрудники получают роль «Менеджер».</span>
+          </div>
           <div id="managerCreateResult" class="result" aria-live="polite"></div>
         </form>
+        <div id="managerRoleResult" class="result" aria-live="polite"></div>
         <div id="managerList" class="collection-list"></div>
       </section>
       <section class="panel" id="organizationsPanel" hidden>
@@ -1429,7 +1434,7 @@
     <script src="/notification-menu.js?v=1"></script>
     <script src="/client-transfer.js?v=2"></script>
     <script src="/first-run-onboarding.js?v=1"></script>
-    <script src="/cabinet.js?v=0.19.12"></script>
+    <script src="/cabinet.js?v=0.19.13"></script>
     <script src="/tb10-shell.js?v=1.3.2"></script>
   </body>
 </html>

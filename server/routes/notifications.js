@@ -1,5 +1,7 @@
 "use strict";
 
+const { organizationIdForMember } = require("../services/organization-membership");
+
 // Уведомления: счётчик колокольчика, уведомления организации, журнал доставки писем и настройки уведомлений Создателя.
 // Маршруты перенесены из server.js без изменений; зависимости приходят из контекста сервера.
 
@@ -19,7 +21,7 @@ function createNotificationsRoutes(context) {
           );
           count = Number(result.rows[0]?.count || 0);
         } else if (["admin", "manager"].includes(user.role)) {
-          const organizationId = user.role === "admin" ? user.id : user.adminId;
+          const organizationId = organizationIdForMember(user);
           const result = await pgStore.pool.query(
             "SELECT COUNT(*)::int AS count FROM organization_notifications WHERE organization_id=$1 AND read_at IS NULL AND ($2::text IS NULL OR notification_type NOT LIKE 'crm\\_%' OR COALESCE(payload->>'managerId','')='' OR payload->>'managerId'=$2)",
             [organizationId, user.role === "manager" ? user.id : null]
@@ -37,7 +39,7 @@ function createNotificationsRoutes(context) {
       if (!user) return;
       if (!["admin", "manager"].includes(user.role))
         return send(res, 403, { error: "Раздел доступен Администратору и Менеджеру" });
-      const orgId = user.role === "admin" ? user.id : user.adminId;
+      const orgId = organizationIdForMember(user);
       // A manager sees CRM notifications of their own and unassigned deals only.
       try {
         const result = await pgStore.pool.query(
@@ -56,7 +58,7 @@ function createNotificationsRoutes(context) {
       if (!user) return;
       if (!["admin", "manager"].includes(user.role))
         return send(res, 403, { error: "Раздел доступен Администратору и Менеджеру" });
-      const orgId = user.role === "admin" ? user.id : user.adminId,
+      const orgId = organizationIdForMember(user),
         id = decodeURIComponent(orgNotificationReadMatch[1]);
       try {
         const result = await pgStore.pool.query(

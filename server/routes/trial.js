@@ -1,5 +1,7 @@
 "use strict";
 
+const { isPrimaryAdmin } = require("../services/organization-membership");
+
 // Публичная регистрация пробного периода.
 // Маршруты перенесены из server.js без изменений; зависимости приходят из контекста сервера.
 
@@ -248,7 +250,7 @@ function createTrialRoutes(context) {
           return send(res, 429, { error: "Повторно отправить ссылку можно не чаще одного раза в 2 минуты." });
         const admin = Object.values(db.users || {}).find(
           (item) =>
-            item.role === "admin" &&
+            isPrimaryAdmin(item) &&
             String(item.username || "")
               .trim()
               .toLowerCase() === email

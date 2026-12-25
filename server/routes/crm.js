@@ -1,5 +1,7 @@
 "use strict";
 
+const { organizationIdForMember } = require("../services/organization-membership");
+
 // CRM: проверка доступа и передача запросов /api/crm/* обработчику из server/crm/routes.js.
 // Маршруты перенесены из server.js без изменений; зависимости приходят из контекста сервера.
 
@@ -23,7 +25,7 @@ function createCrmRoutes(context) {
           reason: "role_not_allowed"
         });
       let present = false;
-      const orgId = user.role === "admin" ? user.id : user.adminId;
+      const orgId = organizationIdForMember(user);
       try {
         const r = await pgStore.pool.query(
           "SELECT EXISTS(SELECT 1 FROM crm_deals WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_client_profiles WHERE organization_id=$1 UNION ALL SELECT 1 FROM crm_tasks WHERE organization_id=$1) AS present",

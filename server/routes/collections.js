@@ -1,5 +1,11 @@
 "use strict";
 
+const {
+  organizationIdForMember,
+  isOrganizationEmployee,
+  isPrimaryAdmin
+} = require("../services/organization-membership");
+
 // Подборки: список, создание, редактирование, архив, ссылки, отправка по Email, заявка на бронирование.
 // Маршруты перенесены из server.js без изменений; зависимости приходят из контекста сервера.
 
@@ -89,7 +95,7 @@ function createCollectionsRoutes(context) {
       const user = requireUser(req, res);
       if (!user) return;
       if (!["admin", "manager"].includes(user.role)) return send(res, 403, { error: "Нет доступа" });
-      const adminId = user.role === "admin" ? user.id : user.adminId,
+      const adminId = organizationIdForMember(user),
         admin = db.users?.[adminId],
         organization = admin ? orgSettingsFor(db, admin) : {},
         pick = (source, keys) => Object.fromEntries(keys.map((k) => [k, source?.[k] ?? ""]));
@@ -138,7 +144,7 @@ function createCollectionsRoutes(context) {
           tokenHash: analyticsTokenHash(token),
           collectionId,
           clientId: item.clientId,
-          managerId: owner?.role === "manager" ? owner.id : item.managerId || null,
+          managerId: isOrganizationEmployee(owner) ? owner.id : item.managerId || null,
           ownerId: item.ownerId,
           actorUserId: user.id,
           adminId: item.adminId,
@@ -154,7 +160,7 @@ function createCollectionsRoutes(context) {
           try {
             await context.pendingDbWrite;
             const shareAdmin = Object.values(db.users || {}).find(
-              (x) => x.role === "admin" && orgIdFor(x) === share.organizationId
+              (x) => isPrimaryAdmin(x) && orgIdFor(x) === share.organizationId
             );
             const crmAccess = shareAdmin ? crmAccessState(read(), shareAdmin, { hasCrmData: true }) : null;
             if (crmAccess?.allowed && crmAccess.canWrite) {
@@ -166,7 +172,7 @@ function createCollectionsRoutes(context) {
                 title: item.title,
                 actorId: user.id,
                 channel: source,
-                managerId: owner?.role === "manager" ? owner.id : null
+                managerId: isOrganizationEmployee(owner) ? owner.id : null
               });
             }
           } catch (crmError) {
@@ -203,7 +209,7 @@ function createCollectionsRoutes(context) {
         if (!subject) return send(res, 400, { error: "Укажите тему письма" });
         if (!html || html.length > 8000000)
           return send(res, 400, { error: "Письмо пустое или слишком большое (максимум 8 МБ)" });
-        const quotaOrganizationId = user.role === "admin" ? user.id : user.adminId || user.id,
+        const quotaOrganizationId = organizationIdForMember(user) || user.id,
           quotaKind = db.organizations?.[quotaOrganizationId]?.accessType === "trial" ? "trial" : "default",
           emailQuota = collectionEmailsByOrganization[quotaKind],
           quotaWait = emailQuota.retryAfter(quotaOrganizationId);
@@ -256,7 +262,7 @@ function createCollectionsRoutes(context) {
           .replace(/(href|src)\s*=\s*(["'])\s*(javascript:|vbscript:)[\s\S]*?\2/gi, '$1="#"');
         const client = db.clients?.[item.clientId];
         if (!client) return send(res, 400, { error: "У подборки должен быть привязанный клиент" });
-        const adminId = user.role === "admin" ? user.id : user.adminId,
+        const adminId = organizationIdForMember(user),
           admin = db.users?.[adminId],
           settings = admin ? orgSettingsFor(db, admin) : { ...defaultOrganization, ...(db.organization || {}) };
         const { from, replyTo } = collectionMailHeaders(settings, mailFrom("offers"));
@@ -281,7 +287,7 @@ function createCollectionsRoutes(context) {
               tokenHash: analyticsTokenHash(token),
               collectionId: id,
               clientId: item.clientId,
-              managerId: owner?.role === "manager" ? owner.id : item.managerId || null,
+              managerId: isOrganizationEmployee(owner) ? owner.id : item.managerId || null,
               ownerId: item.ownerId,
               actorUserId: user.id,
               adminId: item.adminId,
@@ -353,7 +359,7 @@ function createCollectionsRoutes(context) {
                   actorId: user.id,
                   recipient: to,
                   channel: "email",
-                  managerId: db.users?.[item.ownerId]?.role === "manager" ? item.ownerId : null
+                  managerId: isOrganizationEmployee(db.users?.[item.ownerId]) ? item.ownerId : null
                 });
               }
             } catch (crmError) {
@@ -453,14 +459,18 @@ function createCollectionsRoutes(context) {
           return send(res, 400, { error: "У организации не указан корректный Email. Обратитесь к менеджеру" });
         const client = db.clients?.[item.clientId] || {},
           owner = db.users?.[item.ownerId];
-        const manager =
-          owner?.role === "manager"
+        const manager = isOrganizationEmployee(owner)
+          ? owner
+          : owner?.role === "admin"
             ? owner
-            : owner?.role === "admin"
-              ? owner
-              : item.managerId
-                ? Object.values(db.users || {}).find((x) => x.managerId === item.managerId && x.role === "manager")
-                : admin;
+            : item.managerId
+              ? Object.values(db.users || {}).find(
+                  (x) =>
+                    x.managerId === item.managerId &&
+                    isOrganizationEmployee(x) &&
+                    organizationIdForMember(x) === adminId
+                )
+              : admin;
         const managerName = manager ? manager.name || manager.username || "Администратор" : "Администратор";
         const val = (v) => String(v ?? "").trim() || "Не указано";
         const guestParts = [];
@@ -577,7 +587,7 @@ function createCollectionsRoutes(context) {
           offerIndex,
           client: { name, phone, email },
           existingClientId: item.clientId || null,
-          managerId: manager?.role === "manager" ? manager.id : null,
+          managerId: isOrganizationEmployee(manager) ? manager.id : null,
           offer: { ...offer, selectedOfferIndex: offerIndex, copiedAt: consentedAt },
           consent: { id: consentId, consentedAt, policyVersion: "2.0", policyUrl: "https://tourboard.online/privacy" },
           collectionTitle: item.title || ""
@@ -745,7 +755,7 @@ function createCollectionsRoutes(context) {
         if (["admin", "manager"].includes(user.role) && !input.clientId)
           return send(res, 400, { error: "Выберите клиента для подборки" });
         const clientId = validateCollectionClient(db, user, input.clientId),
-          organizationAdminId = user.role === "admin" ? user.id : user.adminId,
+          organizationAdminId = organizationIdForMember(user),
           allowedByTariff = organizationTemplates(db, organizationAdminId),
           requestedTemplate = String(input.template || "modern");
         if (allowedByTariff && !allowedByTariff.has(requestedTemplate))
@@ -757,7 +767,7 @@ function createCollectionsRoutes(context) {
           template: allowedTemplates.includes(requestedTemplate) ? requestedTemplate : "modern",
           offers: Array.isArray(input.offers) ? input.offers : [],
           ownerId: user.id,
-          adminId: user.role === "admin" ? user.id : user.adminId,
+          adminId: organizationIdForMember(user),
           organizationId: orgIdFor(user.role === "admin" ? user : db.users?.[user.adminId] || user),
           managerId: user.managerId || null,
           createdBy: user.id,
@@ -804,7 +814,7 @@ function createCollectionsRoutes(context) {
         const input = await body(req),
           allowedTemplates = ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium"];
         if (!allowedTemplates.includes(input.template)) return send(res, 400, { error: "Неизвестный шаблон" });
-        const organizationAdminId = user.role === "admin" ? user.id : user.adminId,
+        const organizationAdminId = organizationIdForMember(user),
           allowedByTariff = organizationTemplates(db, organizationAdminId);
         if (allowedByTariff && !allowedByTariff.has(input.template) && input.template !== item.template)
           return send(res, 403, { error: "Этот шаблон недоступен по тарифу организации" });
@@ -834,7 +844,7 @@ function createCollectionsRoutes(context) {
         }
         const allowedTemplates = ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium"];
         if (allowedTemplates.includes(input.template)) {
-          const organizationAdminId = user.role === "admin" ? user.id : user.adminId,
+          const organizationAdminId = organizationIdForMember(user),
             allowedByTariff = organizationTemplates(db, organizationAdminId);
           if (allowedByTariff && !allowedByTariff.has(input.template) && input.template !== item.template)
             return send(res, 403, { error: "Этот шаблон недоступен по тарифу организации" });

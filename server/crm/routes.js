@@ -888,7 +888,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
     const managerId = auth.user.role === "manager" ? auth.user.id : input.managerId ? String(input.managerId) : null;
     if (managerId) {
       const manager = await pool.query(
-        "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
+        "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role IN ('manager','admin') AND id<>organization_id AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
         [managerId, auth.organizationId]
       );
       if (!manager.rowCount) return send(res, 400, { error: "Ответственный менеджер не найден в организации" });
@@ -1146,7 +1146,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
           }
           if (targetManagerId) {
             const manager = await dbClient.query(
-              "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
+              "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role IN ('manager','admin') AND id<>organization_id AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
               [targetManagerId, auth.organizationId]
             );
             if (!manager.rowCount) {

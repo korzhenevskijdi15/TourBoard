@@ -294,7 +294,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       }
       if (assigneeId) {
         const ucheck = await db.query(
-          "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
+          "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role IN ('manager','admin') AND id<>organization_id AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
           [assigneeId, authUser.organizationId]
         );
         if (!ucheck.rowCount) throw err(400, "Ответственный не найден в организации");
@@ -379,7 +379,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
         : task.assignee_id;
       if (nextAssignee) {
         const ucheck = await db.query(
-          "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
+          "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role IN ('manager','admin') AND id<>organization_id AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
           [nextAssignee, authUser.organizationId]
         );
         if (!ucheck.rowCount) throw err(400, "Ответственный не найден");
@@ -1421,7 +1421,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
           authUser.user.role === "manager" ? authUser.user.id : input.managerId ? String(input.managerId) : null;
         if (managerId) {
           const manager = await db.query(
-            "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
+            "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role IN ('manager','admin') AND id<>organization_id AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
             [managerId, authUser.organizationId]
           );
           if (!manager.rowCount) throw err(400, "Ответственный менеджер не найден");
@@ -1454,7 +1454,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
           authUser.user.role === "manager" ? authUser.user.id : input.managerId ? String(input.managerId) : null;
         if (managerId) {
           const manager = await db.query(
-            "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
+            "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role IN ('manager','admin') AND id<>organization_id AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
             [managerId, authUser.organizationId]
           );
           if (!manager.rowCount) throw err(400, "Ответственный менеджер не найден");
@@ -1647,7 +1647,7 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
             authUser.user.role === "manager" ? authUser.user.id : input.managerId ? String(input.managerId) : null;
           if (managerId) {
             const manager = await db.query(
-              "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
+              "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role IN ('manager','admin') AND id<>organization_id AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
               [managerId, authUser.organizationId]
             );
             if (!manager.rowCount) throw err(400, "Ответственный менеджер не найден");

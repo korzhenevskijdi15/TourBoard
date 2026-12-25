@@ -1,5 +1,7 @@
 "use strict";
 
+const { isPrimaryAdmin, organizationIdForMember } = require("../services/organization-membership");
+
 // Заказы и оплата: заказы для Создателя (подтверждение, возврат), публичный заказ тарифа, оплата Т-Банк.
 // Маршруты перенесены из server.js без изменений; зависимости приходят из контекста сервера.
 
@@ -288,7 +290,7 @@ function createOrdersRoutes(context) {
             ? db.users?.[order.organization_id || snapshot.organizationId]
             : Object.values(db.users).find((item) => String(item.username || "").toLowerCase() === buyerEmail);
         let isNewAccount = false;
-        if (admin && admin.role !== "admin") {
+        if (admin && !isPrimaryAdmin(admin)) {
           await client.query("ROLLBACK");
           transactionOpen = false;
           return send(res, 409, {
@@ -415,7 +417,7 @@ function createOrdersRoutes(context) {
         }
         admin.organizationId = orgId;
         admin.adminId = null;
-        admin.username = buyerEmail;
+        if (isNewAccount) admin.username = buyerEmail;
         if (!admin.passwordHash) setupEmail = buyerEmail;
         write(db);
         await context.pendingDbWrite;
@@ -712,7 +714,7 @@ function createOrdersRoutes(context) {
         const order = await pgStore.pool.query("SELECT id,organization_id,snapshot FROM orders WHERE id=$1", [orderId]);
         if (
           !order.rowCount ||
-          order.rows[0].organization_id !== user.id ||
+          order.rows[0].organization_id !== organizationIdForMember(user) ||
           !["tariff_upgrade", "tariff_downgrade"].includes(String(order.rows[0].snapshot?.orderPurpose || ""))
         )
           return send(res, 404, { error: "Заказ на смену тарифа не найден" });

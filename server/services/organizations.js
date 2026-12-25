@@ -1,5 +1,7 @@
 "use strict";
 
+const { organizationIdForMember, isPrimaryAdmin } = require("./organization-membership");
+
 // Организации и их настройки: значения по умолчанию, тариф, лимиты, шаблоны, публичные настройки подборки.
 // Перенесено из server.js без изменений логики.
 
@@ -36,7 +38,7 @@ const organizationKeys = [
 ];
 const organizationBoolKeys = ["allowManagerSocials", "emailCollectionBcc", "allowManagerWelcomeText"];
 function orgIdFor(user) {
-  return user.organizationId || user.id;
+  return organizationIdForMember(user) || user.organizationId || user.id;
 }
 function orgSettingsFor(db, user) {
   const orgId = orgIdFor(user);
@@ -57,9 +59,7 @@ function ensureOrganization(db, adminId, settings) {
   return db.organizations[adminId];
 }
 function organizationUserCount(db, adminId) {
-  return Object.values(db.users || {}).filter(
-    (item) => (item.role === "admin" && item.id === adminId) || (item.role === "manager" && item.adminId === adminId)
-  ).length;
+  return Object.values(db.users || {}).filter((item) => organizationIdForMember(item) === adminId).length;
 }
 function organizationTariff(db, adminId) {
   const id = db.organizations?.[adminId]?.tariffId;
@@ -123,16 +123,12 @@ function migrateLegacy(db, adminId) {
 }
 function managerSettingsFor(db, item) {
   const owner =
-    db.users?.[item.ownerId] ||
-    db.users?.[item.adminId] ||
-    Object.values(db.users || {}).find((u) => u.role === "admin");
+    db.users?.[item.ownerId] || db.users?.[item.adminId] || Object.values(db.users || {}).find(isPrimaryAdmin);
   return { ...Object.fromEntries(personalKeys.map((k) => [k, ""])), ...(owner?.settings || {}) };
 }
 function publicSettings(db, item) {
   const admin =
-    db.users?.[item.adminId] ||
-    db.users?.[item.ownerId] ||
-    Object.values(db.users || {}).find((u) => u.role === "admin");
+    db.users?.[item.adminId] || db.users?.[item.ownerId] || Object.values(db.users || {}).find(isPrimaryAdmin);
   const organization = admin ? orgSettingsFor(db, admin) : { ...defaultOrganization, ...(db.organization || {}) };
   const personal = managerSettingsFor(db, item);
   if (!organization.allowManagerSocials && db.users?.[item.ownerId]?.role === "manager")

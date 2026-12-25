@@ -1,5 +1,7 @@
 "use strict";
 
+const { organizationIdForMember, isOrganizationEmployee, isPrimaryAdmin } = require("./organization-membership");
+
 // Подборки и их аналитика: права доступа, связь с CRM, архивирование и удаление старых подборок.
 // Перенесено из server.js без изменений логики.
 
@@ -42,7 +44,7 @@ async function linkSavedCollectionToCrm(user, item, options = {}) {
       collectionId: item.id,
       title: item.title,
       actorId: user.id,
-      managerId: owner?.role === "manager" ? owner.id : null
+      managerId: isOrganizationEmployee(owner) ? owner.id : null
     });
     return { dealId: result.dealId, dealCreated: result.created };
   } catch (error) {
@@ -77,13 +79,13 @@ function recordAnalyticsEvent(db, share, type, details = {}) {
 }
 function collectionOrganizationId(db, item) {
   const owner = db.users?.[item.ownerId];
-  const adminId = item.adminId || (owner?.role === "admin" ? owner.id : owner?.adminId) || null;
+  const adminId = item.adminId || organizationIdForMember(owner) || null;
   const admin = adminId ? db.users?.[adminId] : null;
   if (admin?.role === "admin") return orgIdFor(admin);
   if (item.organizationId && db.organizations?.[item.organizationId]) return item.organizationId;
   if (item.organizationId) {
     const organizationAdmin = Object.values(db.users || {}).find(
-      (user) => user.role === "admin" && orgIdFor(user) === item.organizationId
+      (user) => isPrimaryAdmin(user) && orgIdFor(user) === item.organizationId
     );
     if (organizationAdmin) return orgIdFor(organizationAdmin);
   }
@@ -95,7 +97,7 @@ function collectionOrganizationId(db, item) {
 }
 function collectionOwnerAllowed(user, item, db) {
   if (user.role === "creator") return true;
-  const organizationId = orgIdFor(user.role === "admin" ? user : db.users?.[user.adminId] || user);
+  const organizationId = organizationIdForMember(user);
   if (collectionOrganizationId(db, item) !== organizationId) return false;
   if (user.role === "admin") return true;
   return user.role === "manager" && (item.ownerId === user.id || (!item.ownerId && item.adminId === user.adminId));
@@ -183,7 +185,7 @@ function safeCollectionList(item, db, options = {}) {
     archivedAt: item.archivedAt || null,
     sent: Object.values(db.analyticsShares || {}).some((x) => x.collectionId === item.id),
     managerId: item.managerId || null,
-    managerName: owner?.role === "manager" ? owner.name || owner.username : "Администратор",
+    managerName: isOrganizationEmployee(owner) ? owner.name || owner.username : "Администратор",
     clientId: item.clientId || null,
     client: client
       ? { id: client.id, name: client.name || "", phone: client.phone || "", email: client.email || "" }
@@ -196,7 +198,7 @@ function safeCollectionList(item, db, options = {}) {
 }
 function validateCollectionClient(db, user, clientId) {
   if (!clientId) return null;
-  const adminId = user.role === "admin" ? user.id : user.adminId,
+  const adminId = organizationIdForMember(user),
     client = db.clients?.[clientId];
   if (!client || client.adminId !== adminId) throw Error("Выберите клиента из списка вашей организации");
   return clientId;

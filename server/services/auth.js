@@ -1,5 +1,7 @@
 "use strict";
 
+const { organizationIdForMember, isPrimaryAdmin, isOrganizationEmployee } = require("./organization-membership");
+
 // Сессии, пароли, проверка прав, восстановление пароля и ссылки для создания пароля.
 // Перенесено из server.js без изменений логики.
 
@@ -66,6 +68,12 @@ async function issueAccountSetupToken(client, orderId, userId) {
 }
 function resetEmailFor(db, user) {
   const personal = String(user.settings?.email || "").trim();
+  // A promoted employee must not inherit password recovery through a shared
+  // organization mailbox. Personal email (or an email login) remains usable.
+  if (user.role === "admin" && isOrganizationEmployee(user)) {
+    const username = String(user.username || "").trim();
+    return String(personal || (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(username) ? username : "")).toLowerCase();
+  }
   const organizationUser = user.role === "manager" ? db.users?.[user.adminId] || user : user;
   const organizationEmail =
     organizationUser.role === "creator" ? db.organization?.email : orgSettingsFor(db, organizationUser).email;
@@ -163,6 +171,8 @@ function safeUser(user) {
     id: user.id,
     username: user.username,
     role: user.role,
+    organizationId: organizationIdForMember(user),
+    primaryAdmin: isPrimaryAdmin(user),
     managerId: user.managerId || null,
     adminId: user.adminId || null,
     name: user.name || "",

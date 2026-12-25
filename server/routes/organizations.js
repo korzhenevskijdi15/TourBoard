@@ -1,5 +1,7 @@
 "use strict";
 
+const { isPrimaryAdmin, organizationIdForMember } = require("../services/organization-membership");
+
 // Организации глазами Создателя: список, создание, архив, удаление, доступ, тарифы, пилот CRM.
 // Маршруты перенесены из server.js без изменений; зависимости приходят из контекста сервера.
 
@@ -50,7 +52,7 @@ function createOrganizationsRoutes(context) {
       const orgId = decodeURIComponent(crmPilotMatch[1]),
         admin = db.users?.[orgId],
         organization = db.organizations?.[orgId];
-      if (!admin || admin.role !== "admin" || !organization) return send(res, 404, { error: "Организация не найдена" });
+      if (!isPrimaryAdmin(admin) || !organization) return send(res, 404, { error: "Организация не найдена" });
       return send(res, 200, { organizationId: orgId, crmPilotAccess: organization.crmPilotAccess || null });
     }
     if ((req.method === "POST" || req.method === "DELETE") && crmPilotMatch) {
@@ -61,8 +63,7 @@ function createOrganizationsRoutes(context) {
         const orgId = decodeURIComponent(crmPilotMatch[1]),
           admin = db.users?.[orgId],
           organization = db.organizations?.[orgId];
-        if (!admin || admin.role !== "admin" || !organization)
-          return send(res, 404, { error: "Организация не найдена" });
+        if (!isPrimaryAdmin(admin) || !organization) return send(res, 404, { error: "Организация не найдена" });
         const now = new Date().toISOString();
         if (req.method === "POST") {
           const input = await body(req),
@@ -121,7 +122,7 @@ function createOrganizationsRoutes(context) {
       const user = requireUser(req, res);
       if (!user) return;
       if (user.role !== "creator") return send(res, 403, { error: "Доступно только Создателю" });
-      const admins = Object.values(db.users || {}).filter((x) => x.role === "admin");
+      const admins = Object.values(db.users || {}).filter(isPrimaryAdmin);
       const pendingChanges = await pgStore.pool.query(
         "SELECT organization_id,new_tariff_id,effective_at FROM organization_tariff_changes"
       );
@@ -190,11 +191,11 @@ function createOrganizationsRoutes(context) {
         await context.pendingDbWrite;
         const orgId = decodeURIComponent(orgArchiveMatch[1]),
           admin = db.users?.[orgId];
-        if (!admin || admin.role !== "admin") return send(res, 404, { error: "Организация не найдена" });
+        if (!isPrimaryAdmin(admin)) return send(res, 404, { error: "Организация не найдена" });
         const org = db.organizations?.[orgId] || {},
           settings = orgSettingsFor(db, admin);
         const userEntries = Object.entries(db.users || {}).filter(
-          ([id, item]) => id === orgId || (item.role === "manager" && item.adminId === orgId)
+          ([id, item]) => organizationIdForMember(item) === orgId
         );
         const userIds = new Set(userEntries.map(([id]) => id));
         const clientEntries = Object.entries(db.clients || {}).filter(
@@ -288,14 +289,14 @@ function createOrganizationsRoutes(context) {
         await context.pendingDbWrite;
         const orgId = decodeURIComponent(orgDeleteMatch[1]),
           admin = db.users?.[orgId];
-        if (!admin || admin.role !== "admin") return send(res, 404, { error: "Организация не найдена" });
+        if (!isPrimaryAdmin(admin)) return send(res, 404, { error: "Организация не найдена" });
         const input = await body(req),
           organizationName = orgSettingsFor(db, admin).companyName || "Организация без названия";
         if (input.confirmed !== true) return send(res, 400, { error: "Подтвердите необратимое удаление организации" });
         if (String(input.organizationName || "").trim() !== organizationName)
           return send(res, 400, { error: "Название организации введено неверно" });
         const userIds = Object.entries(db.users || {})
-          .filter(([id, item]) => id === orgId || (item.role === "manager" && item.adminId === orgId))
+          .filter(([id, item]) => organizationIdForMember(item) === orgId)
           .map(([id]) => id);
         const userIdSet = new Set(userIds);
         const clientIds = Object.entries(db.clients || {})
@@ -368,7 +369,7 @@ function createOrganizationsRoutes(context) {
       if (user.role !== "creator") return send(res, 403, { error: "Доступно только Создателю" });
       const orgId = decodeURIComponent(orgTrialExtendMatch[1]),
         admin = db.users?.[orgId];
-      if (!admin || admin.role !== "admin") return send(res, 404, { error: "Организация не найдена" });
+      if (!isPrimaryAdmin(admin)) return send(res, 404, { error: "Организация не найдена" });
       const org = ensureOrganization(db, admin.id, orgSettingsFor(db, admin)),
         previousExpiry = org.accessExpiresAt,
         previousExtendedDays = Number(org.trialExtendedDays) || 0;
@@ -451,7 +452,7 @@ function createOrganizationsRoutes(context) {
       try {
         const orgId = decodeURIComponent(orgTariffChangeMatch[1]),
           admin = db.users?.[orgId];
-        if (!admin || admin.role !== "admin") return send(res, 404, { error: "Организация не найдена" });
+        if (!isPrimaryAdmin(admin)) return send(res, 404, { error: "Организация не найдена" });
         const input = await body(req),
           targetId = String(input.tariffId || ""),
           target = db.tariffs?.[targetId],
@@ -634,7 +635,7 @@ function createOrganizationsRoutes(context) {
       try {
         const orgId = decodeURIComponent(orgTariffChangeCancelMatch[1]),
           admin = db.users?.[orgId];
-        if (!admin || admin.role !== "admin") return send(res, 404, { error: "Организация не найдена" });
+        if (!isPrimaryAdmin(admin)) return send(res, 404, { error: "Организация не найдена" });
         const result = await pgStore.pool.query(
           "DELETE FROM organization_tariff_changes WHERE organization_id=$1 RETURNING previous_tariff_id,new_tariff_id,effective_at",
           [orgId]
@@ -678,7 +679,7 @@ function createOrganizationsRoutes(context) {
       try {
         const orgId = decodeURIComponent(orgTariffHistoryMatch[1]),
           admin = db.users?.[orgId];
-        if (!admin || admin.role !== "admin") return send(res, 404, { error: "Организация не найдена" });
+        if (!isPrimaryAdmin(admin)) return send(res, 404, { error: "Организация не найдена" });
         const result = await pgStore.pool.query(
           "SELECT id,previous_tariff_id,new_tariff_id,action,reason,actor_user_id,effective_at,payload FROM organization_tariff_history WHERE organization_id=$1 ORDER BY effective_at DESC,id DESC",
           [orgId]
@@ -714,7 +715,7 @@ function createOrganizationsRoutes(context) {
       try {
         const orgId = decodeURIComponent(orgAccessHistoryMatch[1]),
           admin = db.users?.[orgId];
-        if (!admin || admin.role !== "admin") return send(res, 404, { error: "Организация не найдена" });
+        if (!isPrimaryAdmin(admin)) return send(res, 404, { error: "Организация не найдена" });
         const result = await pgStore.pool.query(
           "SELECT id,event_type,access_type,reason,actor_user_id,occurred_at,payload FROM organization_access_history WHERE organization_id=$1 ORDER BY occurred_at DESC,id DESC LIMIT 100",
           [orgId]
@@ -747,7 +748,7 @@ function createOrganizationsRoutes(context) {
       try {
         const orgId = decodeURIComponent(orgFreeAccessMatch[1]),
           admin = db.users?.[orgId];
-        if (!admin || admin.role !== "admin") return send(res, 404, { error: "Организация не найдена" });
+        if (!isPrimaryAdmin(admin)) return send(res, 404, { error: "Организация не найдена" });
         const input = await body(req),
           tariffId = String(input.tariffId || ""),
           tariff = db.tariffs?.[tariffId],
@@ -807,7 +808,7 @@ function createOrganizationsRoutes(context) {
       try {
         const orgId = decodeURIComponent(orgFreeTerminationMatch[1]),
           admin = db.users?.[orgId];
-        if (!admin || admin.role !== "admin") return send(res, 404, { error: "Организация не найдена" });
+        if (!isPrimaryAdmin(admin)) return send(res, 404, { error: "Организация не найдена" });
         const org = ensureOrganization(db, admin.id, orgSettingsFor(db, admin)),
           input = await body(req),
           reason = String(input.reason || "")
@@ -881,7 +882,7 @@ function createOrganizationsRoutes(context) {
       try {
         const orgId = decodeURIComponent(paidTerminationRoute[1]),
           admin = db.users?.[orgId];
-        if (!admin || admin.role !== "admin") return send(res, 404, { error: "Организация не найдена" });
+        if (!isPrimaryAdmin(admin)) return send(res, 404, { error: "Организация не найдена" });
         const org = ensureOrganization(db, admin.id, orgSettingsFor(db, admin)),
           input = await body(req),
           reason = String(input.reason || "")
@@ -976,7 +977,7 @@ function createOrganizationsRoutes(context) {
       try {
         const orgId = decodeURIComponent(paidRestoreRoute[1]),
           admin = db.users?.[orgId];
-        if (!admin || admin.role !== "admin") return send(res, 404, { error: "Организация не найдена" });
+        if (!isPrimaryAdmin(admin)) return send(res, 404, { error: "Организация не найдена" });
         const org = ensureOrganization(db, admin.id, orgSettingsFor(db, admin)),
           input = await body(req),
           reason = String(input.reason || "")
@@ -1061,7 +1062,7 @@ function createOrganizationsRoutes(context) {
       try {
         const orgId = decodeURIComponent(orgTariffMatch[1]),
           admin = db.users?.[orgId];
-        if (!admin || admin.role !== "admin") return send(res, 404, { error: "Организация не найдена" });
+        if (!isPrimaryAdmin(admin)) return send(res, 404, { error: "Организация не найдена" });
         const input = await body(req),
           tariffId = String(input.tariffId || ""),
           tariff = db.tariffs?.[tariffId];
@@ -1112,7 +1113,7 @@ function createOrganizationsRoutes(context) {
       try {
         const organizationId = decodeURIComponent(organizationLimitMatch[1]),
           admin = db.users?.[organizationId];
-        if (!admin || admin.role !== "admin") return send(res, 404, { error: "Организация не найдена" });
+        if (!isPrimaryAdmin(admin)) return send(res, 404, { error: "Организация не найдена" });
         const input = await body(req),
           unlimited = input.unlimited === true,
           raw = input.userLimit;
