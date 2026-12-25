@@ -1,5 +1,7 @@
 "use strict";
 
+const { isPrimaryAdmin } = require("./organization-membership");
+
 // Оплата и возвраты через Т-Банк: создание платежа, подтверждение заказа, возврат, уведомления банка.
 // Перенесено из server.js без изменений логики.
 
@@ -129,7 +131,7 @@ async function applyConfirmedTbankOrder(client, order) {
       ? state.users?.[order.organization_id || snapshot.organizationId]
       : Object.values(state.users).find((item) => String(item.username || "").toLowerCase() === buyerEmail);
   let isNewAccount = false;
-  if (admin && admin.role !== "admin") throw new Error("Email заказа используется другой учётной записью");
+  if (admin && !isPrimaryAdmin(admin)) throw new Error("Email заказа используется другой учётной записью");
   if (!admin) {
     if (purpose === "auto_renewal" || purpose === "tariff_upgrade" || purpose === "tariff_downgrade")
       throw new Error("Организация для заказа не найдена");
@@ -230,7 +232,7 @@ async function applyConfirmedTbankOrder(client, order) {
   }
   admin.organizationId = orgId;
   admin.adminId = null;
-  admin.username = buyerEmail;
+  if (isNewAccount) admin.username = buyerEmail;
   if (!admin.passwordHash) setupEmail = buyerEmail;
   write(state);
   await runtime.pendingDbWrite;

@@ -1,5 +1,7 @@
 "use strict";
 
+const { isPrimaryAdmin } = require("./services/organization-membership");
+
 const crypto = require("node:crypto");
 const { DEFAULT_TIME_ZONE, normalizeTimeZone, localDateTimeToISOString } = require("./time-zone");
 const { PUBLIC_URL } = require("./services/config");
@@ -208,7 +210,7 @@ function createSubscriptionNotificationService({
   }
 
   async function cancelStale(db = read()) {
-    for (const admin of Object.values(db.users || {}).filter((user) => user.role === "admin")) {
+    for (const admin of Object.values(db.users || {}).filter(isPrimaryAdmin)) {
       const org = db.organizations?.[admin.id];
       const expiresAt = org?.accessExpiresAt ? new Date(org.accessExpiresAt) : null;
       const expiryKey = expiresAt && !Number.isNaN(expiresAt.getTime()) ? expiresAt.toISOString() : null;
@@ -401,7 +403,7 @@ function createSubscriptionNotificationService({
   } = {}) {
     const currentTime = now();
     await cancelStale(db);
-    for (const admin of Object.values(db.users || {}).filter((user) => user.role === "admin")) {
+    for (const admin of Object.values(db.users || {}).filter(isPrimaryAdmin)) {
       const org = db.organizations?.[admin.id];
       if (!org?.tariffId || !org.accessExpiresAt) continue;
       const expiry = new Date(org.accessExpiresAt).getTime();

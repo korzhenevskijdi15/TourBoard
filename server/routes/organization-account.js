@@ -4,6 +4,7 @@
 // Маршруты перенесены из server.js без изменений; зависимости приходят из контекста сервера.
 
 const crypto = require("crypto");
+const { isPrimaryAdmin } = require("../services/organization-membership");
 const { normalizeRenewalPeriod, renewalPrice } = require("../auto-renewal");
 const { addCalendarMonths } = require("../order-provisioning");
 const { isValidEmail, subtractCalendarMonths } = require("../tariff-change");
@@ -37,7 +38,7 @@ function createOrganizationAccountRoutes(context) {
       const user = currentUser(req);
       if (!user)
         return send(res, 200, { authenticated: false, companyName: "TourBoard", logo: "/logo/tourboard-logo.png" });
-      const organizationOwner = user.role === "manager" ? db.users?.[user.adminId] || user : user;
+      const organizationOwner = db.users?.[orgIdFor(user)] || user;
       const organization = orgSettingsFor(db, organizationOwner);
       return send(res, 200, {
         authenticated: true,
@@ -84,10 +85,10 @@ function createOrganizationAccountRoutes(context) {
       try {
         const result = await pgStore.pool.query(
           "SELECT ar.enabled,ar.period_months,ar.next_charge_at,ar.status,ar.last_price,ar.consented_at,t.name AS tariff_name,t.period_prices FROM organization_auto_renewals ar LEFT JOIN tariffs t ON t.id=ar.tariff_id WHERE ar.organization_id=$1",
-          [user.id]
+          [orgIdFor(user)]
         );
         const row = result.rows[0],
-          org = db.organizations?.[user.id],
+          org = db.organizations?.[orgIdFor(user)],
           tariff = db.tariffs?.[org?.tariffId],
           period = Number(u.searchParams.get("periodMonths") || row?.period_months || 1),
           prices = row?.period_prices || tariff?.periodPrices || {},
@@ -116,11 +117,11 @@ function createOrganizationAccountRoutes(context) {
         if (!enabled) {
           const pending = await pgStore.pool.query(
             "SELECT pending_order_id FROM organization_auto_renewals WHERE organization_id=$1",
-            [user.id]
+            [orgIdFor(user)]
           );
           await pgStore.pool.query(
             "UPDATE organization_auto_renewals SET enabled=FALSE,status='disabled',next_charge_at=NULL,pending_order_id=NULL,updated_at=NOW() WHERE organization_id=$1",
-            [user.id]
+            [orgIdFor(user)]
           );
           if (pending.rows[0]?.pending_order_id)
             await pgStore.pool.query(
@@ -133,7 +134,7 @@ function createOrganizationAccountRoutes(context) {
             message: "Автопродление отключено. Текущий оплаченный период сохраняется."
           });
         }
-        const org = db.organizations?.[user.id],
+        const org = db.organizations?.[orgIdFor(user)],
           tariff = db.tariffs?.[org?.tariffId];
         if (
           !org ||
@@ -150,14 +151,14 @@ function createOrganizationAccountRoutes(context) {
           consentedAt = new Date().toISOString();
         await pgStore.pool.query(
           "INSERT INTO organization_auto_renewals(organization_id,tariff_id,period_months,enabled,status,next_charge_at,last_price,consented_at,consented_by,pending_order_id,updated_at) VALUES($1,$2,$3,TRUE,'active',$4,$5,$6,$7,NULL,NOW()) ON CONFLICT(organization_id) DO UPDATE SET tariff_id=EXCLUDED.tariff_id,period_months=EXCLUDED.period_months,enabled=TRUE,status='active',next_charge_at=EXCLUDED.next_charge_at,last_price=EXCLUDED.last_price,consented_at=EXCLUDED.consented_at,consented_by=EXCLUDED.consented_by,pending_order_id=NULL,updated_at=NOW()",
-          [user.id, org.tariffId, periodMonths, org.accessExpiresAt, price, consentedAt, user.id]
+          [orgIdFor(user), org.tariffId, periodMonths, org.accessExpiresAt, price, consentedAt, user.id]
         );
         await recordSystemEvent(
-          user.id,
+          orgIdFor(user),
           "auto_renew_enabled",
           "Администратор организации включил автопродление",
           { tariffId: org.tariffId, periodMonths, amount: price, nextChargeAt: org.accessExpiresAt },
-          "auto-renew-enabled:" + user.id + ":" + consentedAt,
+          "auto-renew-enabled:" + orgIdFor(user) + ":" + consentedAt,
           user.id
         );
         return send(res, 200, {
@@ -177,7 +178,7 @@ function createOrganizationAccountRoutes(context) {
       const user = requireAdmin(req, res);
       if (!user) return;
       try {
-        const org = ensureOrganization(db, user.id, orgSettingsFor(db, user)),
+        const org = ensureOrganization(db, orgIdFor(user), orgSettingsFor(db, user)),
           current = db.tariffs?.[org.tariffId] || null;
         const tariffsResult = await pgStore.pool.query(
           "SELECT id,name,period_prices,user_limit,available_templates,analytics_level,crm_enabled,status FROM tariffs WHERE status='active' AND publish_on_site=TRUE ORDER BY name"
@@ -194,15 +195,15 @@ function createOrganizationAccountRoutes(context) {
         }));
         const pendingResult = await pgStore.pool.query(
           "SELECT id,tariff_id,period_months,amount,status,snapshot,created_at FROM orders WHERE organization_id=$1 AND status='pending' AND snapshot->>'orderPurpose' IN ('tariff_upgrade','tariff_downgrade') ORDER BY created_at DESC LIMIT 1",
-          [user.id]
+          [orgIdFor(user)]
         );
         const scheduledResult = await pgStore.pool.query(
           "SELECT new_tariff_id,effective_at FROM organization_tariff_changes WHERE organization_id=$1",
-          [user.id]
+          [orgIdFor(user)]
         );
         const paidResult = await pgStore.pool.query(
           "SELECT period_months FROM orders WHERE organization_id=$1 AND status='paid' AND access_starts_at IS NOT NULL AND access_expires_at IS NOT NULL ORDER BY paid_at DESC LIMIT 1",
-          [user.id]
+          [orgIdFor(user)]
         );
         const period = Number(paidResult.rows[0]?.period_months || org.paidPeriodMonths || 1);
         const pending = pendingResult.rows[0] || null;
@@ -246,8 +247,8 @@ function createOrganizationAccountRoutes(context) {
       if (!user) return;
       try {
         const input = await body(req),
-          orgId = user.id,
-          admin = user,
+          orgId = orgIdFor(user),
+          admin = db.users[orgId],
           org = ensureOrganization(db, orgId, orgSettingsFor(db, admin)),
           targetId = String(input.tariffId || ""),
           target = db.tariffs?.[targetId],
@@ -490,11 +491,15 @@ function createOrganizationAccountRoutes(context) {
       if (!user) return;
       try {
         const input = await body(req);
-        const settings = validSettings(input, organizationKeys, orgSettingsFor(db, user));
+        const previousSettings = orgSettingsFor(db, user);
+        const settings = validSettings(input, organizationKeys, previousSettings);
+        // The organization email can be the primary account's recovery address.
+        if (!isPrimaryAdmin(user) && settings.email !== String(previousSettings.email || "").trim())
+          return send(res, 403, { error: "Email организации может изменить только основной администратор" });
         organizationBoolKeys.forEach((k) => (settings[k] = !!input[k]));
-        const org = ensureOrganization(db, user.id, settings);
+        const org = ensureOrganization(db, orgIdFor(user), settings);
         org.settings = settings;
-        db.organization = settings;
+        if (isPrimaryAdmin(user)) db.organization = settings;
         write(db);
         return send(res, 200, { ok: true, settings });
       } catch (e) {

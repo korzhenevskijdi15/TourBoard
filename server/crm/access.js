@@ -1,10 +1,12 @@
 "use strict";
 
+const { organizationIdForMember } = require("../services/organization-membership");
+
 const { organizationAccessState } = require("../subscription-access");
 
 function organizationIdForCrm(user) {
   if (!user || user.role === "creator") return null;
-  return user.role === "admin" ? user.id : user.role === "manager" ? user.adminId : null;
+  return organizationIdForMember(user);
 }
 
 function hasCrmTariff(tariff) {

@@ -117,7 +117,9 @@ class PostgresStore {
             id: row.id,
             role: row.role || row.payload?.role || null,
             organizationId: row.organization_id || row.payload?.organizationId || null,
-            ...(row.role === "manager" && !row.payload?.adminId ? { adminId: row.organization_id } : {})
+            ...(["manager", "admin"].includes(row.role) && row.id !== row.organization_id && !row.payload?.adminId
+              ? { adminId: row.organization_id }
+              : {})
           }
         ])
       );
@@ -272,8 +274,14 @@ class PostgresStore {
         `
         INSERT INTO users(id,organization_id,role,payload)
         SELECT id,organization_id,role,payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,organization_id text,role text,payload jsonb)
-        ON CONFLICT(id) DO UPDATE SET organization_id=EXCLUDED.organization_id,role=EXCLUDED.role,payload=EXCLUDED.payload
-        WHERE (users.organization_id,users.role,users.payload) IS DISTINCT FROM (EXCLUDED.organization_id,EXCLUDED.role,EXCLUDED.payload)
+        ON CONFLICT(id) DO UPDATE SET organization_id=EXCLUDED.organization_id,
+          role=COALESCE(users.role,EXCLUDED.role),
+          payload=CASE WHEN users.role IS NULL THEN EXCLUDED.payload
+            ELSE jsonb_set(EXCLUDED.payload,'{role}',to_jsonb(users.role)) END
+        WHERE (users.organization_id,users.role,users.payload) IS DISTINCT FROM
+          (EXCLUDED.organization_id,COALESCE(users.role,EXCLUDED.role),
+            CASE WHEN users.role IS NULL THEN EXCLUDED.payload
+              ELSE jsonb_set(EXCLUDED.payload,'{role}',to_jsonb(users.role)) END)
       `,
         [JSON.stringify(userRows)]
       );
@@ -378,6 +386,57 @@ class PostgresStore {
         [JSON.stringify(state)]
       );
       await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+  // The role is authoritative in users.role, not in an older queued app-state snapshot.
+  // Change the indexed role, JSON payload and journal event in the same transaction.
+  async changeOrganizationRole({ organizationId, actorId, targetId, role, expectedRole }) {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const result = await client.query(
+        `SELECT id,role,payload,organization_id FROM users
+         WHERE organization_id=$1 AND id=ANY($2::text[]) ORDER BY id FOR UPDATE`,
+        [organizationId, [actorId, targetId]]
+      );
+      const actor = result.rows.find((row) => row.id === actorId);
+      const target = result.rows.find((row) => row.id === targetId);
+      let outcome;
+      if (!actor || actor.role !== "admin" || actor.payload?.disabled)
+        outcome = { status: 403, error: "Доступно только администратору" };
+      else if (targetId === organizationId)
+        outcome = { status: 403, error: "Роль основного администратора изменить нельзя" };
+      else if (!target || !["manager", "admin"].includes(target.role) || target.payload?.disabled)
+        outcome = { status: 404, error: "Сотрудник не найден" };
+      else if (target.role !== expectedRole)
+        outcome = { status: 409, error: "Роль уже изменена. Обновите список сотрудников." };
+      else if (target.role === role) outcome = { status: 200, changed: false };
+      else {
+        const time = new Date().toISOString();
+        await client.query(
+          "UPDATE users SET role=$1,payload=jsonb_set(payload,'{role}',to_jsonb($1::text)) WHERE id=$2 AND organization_id=$3 AND id<>organization_id",
+          [role, targetId, organizationId]
+        );
+        await client.query(
+          "INSERT INTO system_events(id,organization_id,event_type,description,actor_user_id,payload,event_key) VALUES($1,$2,'organization_user_role_changed',$3,$4,$5::jsonb,$6)",
+          [
+            crypto.randomBytes(12).toString("hex"),
+            organizationId,
+            "Изменена роль сотрудника организации",
+            actorId,
+            JSON.stringify({ targetUserId: targetId, previousRole: target.role, newRole: role, changedAt: time }),
+            "organization-user-role:" + crypto.randomUUID()
+          ]
+        );
+        outcome = { status: 200, changed: true };
+      }
+      await client.query("COMMIT");
+      return outcome;
     } catch (error) {
       await client.query("ROLLBACK").catch(() => {});
       throw error;

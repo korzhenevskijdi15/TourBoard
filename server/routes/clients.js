@@ -1,5 +1,7 @@
 "use strict";
 
+const { organizationIdForMember } = require("../services/organization-membership");
+
 // Клиенты организации: список, создание, изменение, удаление.
 // Маршруты перенесены из server.js без изменений; зависимости приходят из контекста сервера.
 
@@ -28,7 +30,7 @@ function createClientsRoutes(context) {
       if (!["csv", "xlsx"].includes(format)) return send(res, 400, { error: "Выберите CSV или XLSX" });
       const template = u.searchParams.get("template") === "1";
       await context.pendingDbWrite;
-      const rows = template ? [] : await organizationClients(pgStore.pool, user.id);
+      const rows = template ? [] : await organizationClients(pgStore.pool, organizationIdForMember(user));
       const clients = rows
         .filter((row) => !row.archived_at && !row.payload?.archivedAt && !row.payload?.mergedInto)
         .map((row) => ({ ...row.payload, birthday: row.birthday }));
@@ -59,7 +61,7 @@ function createClientsRoutes(context) {
       }
       await context.pendingDbWrite;
       if (u.pathname.endsWith("/preview")) {
-        const existing = await organizationClients(pgStore.pool, user.id);
+        const existing = await organizationClients(pgStore.pool, organizationIdForMember(user));
         return send(
           res,
           200,
@@ -76,8 +78,10 @@ function createClientsRoutes(context) {
       let result, created;
       try {
         await tx.query("BEGIN");
-        await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", ["crm-client-create:" + user.id]);
-        const existing = await organizationClients(tx, user.id);
+        await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+          "crm-client-create:" + organizationIdForMember(user)
+        ]);
+        const existing = await organizationClients(tx, organizationIdForMember(user));
         result = classifyClients(
           rows,
           existing.map((row) => row.payload)
@@ -85,8 +89,8 @@ function createClientsRoutes(context) {
         const createdAt = new Date().toISOString();
         created = result.add.map((row) => ({
           id: "client_" + crypto.randomBytes(12).toString("hex"),
-          adminId: user.id,
-          organizationId: user.id,
+          adminId: organizationIdForMember(user),
+          organizationId: organizationIdForMember(user),
           name: row.name,
           phone: row.phone,
           email: row.email,
@@ -97,7 +101,7 @@ function createClientsRoutes(context) {
           await tx.query(
             `INSERT INTO clients(id,organization_id,payload)
              SELECT value->>'id',$1,value FROM jsonb_array_elements($2::jsonb) AS value`,
-            [user.id, JSON.stringify(created)]
+            [organizationIdForMember(user), JSON.stringify(created)]
           );
           const profiles = result.add.flatMap((row, index) =>
             row.birthday
@@ -115,7 +119,7 @@ function createClientsRoutes(context) {
               `INSERT INTO crm_client_profiles(id,organization_id,client_id,birthday,preferences,tags,companions,version,created_at,updated_at)
                SELECT id,$1,client_id,birthday,'{}'::jsonb,'[]'::jsonb,'[]'::jsonb,1,NOW(),NOW()
                FROM jsonb_to_recordset($2::jsonb) AS p(id text,client_id text,birthday date)`,
-              [user.id, JSON.stringify(profiles)]
+              [organizationIdForMember(user), JSON.stringify(profiles)]
             );
         }
         await tx.query("COMMIT");
@@ -139,7 +143,7 @@ function createClientsRoutes(context) {
       if (!user) return;
       if (!["admin", "manager"].includes(user.role))
         return send(res, 403, { error: "Раздел доступен Менеджеру и Администратору" });
-      const adminId = user.role === "admin" ? user.id : user.adminId;
+      const adminId = organizationIdForMember(user);
       const clients = Object.values(db.clients || {})
         .filter((x) => x.adminId === adminId)
         .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
@@ -169,7 +173,7 @@ function createClientsRoutes(context) {
           return send(res, 400, { error: "Заполните хотя бы одно поле: имя, телефон или Email" });
         if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
           return send(res, 400, { error: "Проверьте Email клиента" });
-        const adminId = user.role === "admin" ? user.id : user.adminId;
+        const adminId = organizationIdForMember(user);
         if (!adminId || !db.users?.[adminId] || db.users[adminId].role !== "admin")
           return send(res, 400, { error: "Не удалось определить организацию клиента" });
         db.clients = db.clients || {};
@@ -190,7 +194,7 @@ function createClientsRoutes(context) {
       const clientId = decodeURIComponent(u.pathname.split("/").pop()),
         client = db.clients?.[clientId];
       if (!client) return send(res, 404, { error: "Клиент не найден" });
-      const adminId = user.role === "admin" ? user.id : user.adminId;
+      const adminId = organizationIdForMember(user);
       if (client.adminId !== adminId) return send(res, 403, { error: "Нет доступа к этому клиенту" });
       try {
         const input = await body(req);
@@ -243,7 +247,7 @@ function createClientsRoutes(context) {
       const clientId = decodeURIComponent(u.pathname.split("/").pop()),
         client = db.clients?.[clientId];
       if (!client) return send(res, 404, { error: "Клиент не найден" });
-      const adminId = user.role === "admin" ? user.id : user.adminId;
+      const adminId = organizationIdForMember(user);
       if (client.adminId !== adminId) return send(res, 403, { error: "Нет доступа к этому клиенту" });
       const history = await pgStore.pool.query(
         `SELECT EXISTS(

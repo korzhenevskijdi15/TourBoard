@@ -1,5 +1,7 @@
 "use strict";
 
+const { organizationIdForMember } = require("./services/organization-membership");
+
 const GRACE_PERIOD_MS = 3 * 24 * 60 * 60 * 1000;
 const { DEFAULT_TIME_ZONE, normalizeTimeZone } = require("./time-zone");
 
@@ -15,7 +17,7 @@ function organizationAccessState(db, user, now = Date.now()) {
       organizationId: null,
       timeZone: DEFAULT_TIME_ZONE
     };
-  const adminId = user.role === "admin" ? user.id : user.adminId;
+  const adminId = organizationIdForMember(user);
   const organization = db.organizations?.[adminId];
   const expiresAt = organization?.accessExpiresAt || null;
   const accessType =

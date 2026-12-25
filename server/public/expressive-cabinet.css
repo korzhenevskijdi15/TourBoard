@@ -667,6 +667,52 @@
   color: var(--tb-muted);
   font-size: 12px;
 }
+.cabinet-expressive .manager-account-actions .manager-role-field {
+  display: grid;
+  gap: 5px;
+  min-width: 190px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--tb-muted);
+}
+.cabinet-expressive .manager-account-actions .manager-role-select,
+.cabinet-expressive .manager-account-actions .manager-delete-button {
+  box-sizing: border-box;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+}
+.cabinet-expressive .manager-account-actions .manager-role-select {
+  width: 100%;
+  padding: 0 14px;
+}
+.cabinet-expressive .manager-account-actions .manager-delete-button {
+  padding: 0 18px;
+}
+.cabinet-expressive .manager-account-actions .meta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.cabinet-expressive .manager-role-select:disabled {
+  background: #f8f9fa;
+  color: var(--tb-muted);
+  opacity: 1;
+}
+.cabinet-expressive .manager-account-row > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cabinet-expressive .manager-account-actions {
+  flex-shrink: 0;
+  align-items: flex-end;
+}
+@media (max-width: 760px) {
+  .cabinet-expressive .manager-account-actions .manager-role-field {
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+}
 .cabinet-expressive .manager-delete-button {
   border-color: #f1cece !important;
   background: var(--tb-danger-bg) !important;

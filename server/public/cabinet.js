@@ -7,6 +7,13 @@
   const authData = await authResponse.json(),
     currentUser = authData.user,
     subscriptionAccess = authData.access || null;
+  document.addEventListener("visibilitychange", async () => {
+    if (document.hidden) return;
+    try {
+      const response = await fetch("/api/auth/me", { cache: "no-store" });
+      if (response.ok && (await response.json()).user.role !== currentUser.role) location.reload();
+    } catch {}
+  });
   const $ = (id) => document.getElementById(id);
   if (currentUser.role === "admin" && subscriptionAccess?.organizationId) {
     const info = $("organizationSubscriptionInfo");
@@ -1671,6 +1678,11 @@
         s = await r.json();
       if (!r.ok) throw Error(s.error);
       orgKeys.forEach((k) => ($(orgIds[k]).value = s[k] || ""));
+      if (!currentUser.primaryAdmin) {
+        $("orgEmail").readOnly = true;
+        $("orgEmail").title = "Email организации может изменить только основной администратор.";
+        $("orgEmailOwnerHint").hidden = false;
+      }
       $("allowManagerSocials").checked = !!s.allowManagerSocials;
       $("emailCollectionBcc").checked = !!s.emailCollectionBcc;
       $("allowManagerWelcomeText").checked = !!s.allowManagerWelcomeText;
@@ -2145,23 +2157,72 @@
     const box = $("managerList");
     box.textContent = "Загружаем список…";
     try {
-      const r = await fetch("/api/managers"),
+      const r = await fetch("/api/managers?includeOwner=1"),
         list = await r.json();
       if (!r.ok) throw Error(list.error || "Ошибка загрузки");
       if (!list.length) {
-        box.innerHTML = '<div class="empty">Менеджеры ещё не созданы.</div>';
+        box.innerHTML = '<div class="empty">Сотрудники ещё не созданы.</div>';
         return;
       }
+      const readonly = subscriptionAccess?.restricted;
       box.innerHTML = list
-        .map(
-          (m) =>
-            `<div class="manager-account-row"><div><strong>${esc(m.name || m.username)}</strong><small>Логин: ${esc(m.username)} · ID менеджера: ${esc(m.managerId)} · ID пользователя: ${esc(m.id)}</small><small>Создан: ${new Date(m.createdAt).toLocaleString("ru-RU")}</small></div><div class="manager-account-actions"><span class="meta">Привязан к администратору</span><button type="button" class="secondary manager-delete-button" data-manager-id="${esc(m.id)}" data-manager-name="${esc(m.name || m.username)}">Удалить</button></div></div>`
-        )
+        .map((m) => {
+          const protectedOwner = m.primaryAdmin;
+          const own = m.id === currentUser.id;
+          return `<div class="manager-account-row"><div><strong>${esc(m.name || m.username)}${own ? " (вы)" : ""}</strong>
+          <small>Логин: ${esc(m.username)}${m.managerId ? " · ID менеджера: " + esc(m.managerId) : ""} · ID пользователя: ${esc(m.id)}</small>
+          <small>${protectedOwner ? "Основной администратор организации" : "Создан: " + esc(new Date(m.createdAt).toLocaleString("ru-RU"))}</small></div>
+          <div class="manager-account-actions"><label class="manager-role-field">Роль
+          <select class="manager-role-select" aria-label="Роль сотрудника ${esc(m.name || m.username)}" data-manager-id="${esc(m.id)}" data-manager-name="${esc(m.name || m.username)}" data-role="${esc(m.role)}" ${protectedOwner || readonly ? "disabled" : ""}>
+            <option value="manager" ${m.role === "manager" ? "selected" : ""}>Менеджер</option>
+            <option value="admin" ${m.role === "admin" ? "selected" : ""}>Администратор</option>
+          </select></label>
+          ${protectedOwner ? '<span class="meta">Не изменяется</span>' : own ? '<span class="meta">Ваш аккаунт</span>' : `<button type="button" class="secondary manager-delete-button" data-manager-id="${esc(m.id)}" data-manager-name="${esc(m.name || m.username)}" ${readonly ? "disabled" : ""}>Удалить</button>`}</div></div>`;
+        })
         .join("");
     } catch (e) {
       box.textContent = "Не удалось загрузить менеджеров: " + e.message;
     }
   }
+  $("managerList").addEventListener("change", async (e) => {
+    const select = e.target.closest(".manager-role-select");
+    if (!select || select.disabled) return;
+    const previousRole = select.dataset.role,
+      role = select.value;
+    if (role === previousRole) return;
+    const label = role === "admin" ? "Администратор" : "Менеджер";
+    const own = select.dataset.managerId === currentUser.id;
+    const details =
+      role === "admin"
+        ? "Сотруднику станут доступны настройки организации, сделки и финансовые данные."
+        : "Административные права сотрудника будут отозваны. Его данные сохранятся.";
+    if (!confirm(`Изменить роль «${select.dataset.managerName}» на «${label}»?\n\n${details}`)) {
+      select.value = previousRole;
+      return;
+    }
+    select.disabled = true;
+    const result = $("managerRoleResult");
+    result.textContent = "Сохраняем роль…";
+    try {
+      const r = await fetch("/api/managers/" + encodeURIComponent(select.dataset.managerId) + "/role", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role, expectedRole: previousRole, confirmed: true })
+      });
+      const d = await r.json();
+      if (!r.ok) throw Error(d.error || "Не удалось изменить роль");
+      result.textContent = "Роль сотрудника изменена.";
+      if (own) {
+        location.hash = "managerSettings";
+        location.reload();
+        return;
+      }
+      await loadManagers();
+    } catch (err) {
+      result.textContent = "Ошибка: " + err.message;
+      await loadManagers();
+    }
+  });
   $("managerList").addEventListener("click", async (e) => {
     const button = e.target.closest(".manager-delete-button");
     if (!button) return;
@@ -2228,7 +2289,7 @@
     box.innerHTML = userDirectory
       .map(
         (u) =>
-          `<div class="manager-account-row"><div><strong>${esc(u.name || u.username)} · ${u.role === "admin" ? "Администратор" : "Менеджер"}</strong><small>Логин: ${esc(u.username)} · ID пользователя: ${esc(u.id)}</small>${u.role === "manager" ? `<small>ID менеджера: ${esc(u.managerId || "")} · Администратор: ${esc(u.adminName || u.adminId)} (${esc(u.adminId)})</small>` : `<small>ID администратора: ${esc(u.id)}</small>`}</div></div>`
+          `<div class="manager-account-row"><div><strong>${esc(u.name || u.username)} · ${u.role === "admin" ? "Администратор" : "Менеджер"}</strong><small>Логин: ${esc(u.username)} · ID пользователя: ${esc(u.id)}</small>${!u.primaryAdmin ? `<small>ID менеджера: ${esc(u.managerId || "")} · Администратор: ${esc(u.adminName || u.adminId)} (${esc(u.adminId)})</small>` : `<small>ID администратора: ${esc(u.id)}</small>`}</div></div>`
       )
       .join("");
   }
@@ -2240,7 +2301,7 @@
         d = await r.json();
       if (!r.ok) throw Error(d.error || "Ошибка загрузки");
       userDirectory = d;
-      const admins = d.filter((u) => u.role === "admin");
+      const admins = d.filter((u) => u.primaryAdmin);
       $("newUserAdminId").innerHTML =
         '<option value="">Выберите администратора…</option>' +
         admins.map((a) => `<option value="${esc(a.id)}">${esc(a.name || a.username)} — ${esc(a.id)}</option>`).join("");
@@ -2361,6 +2422,7 @@
     const labels = {
       organization_created: "Создание организации",
       organization_deleted: "Удаление организации",
+      organization_user_role_changed: "Изменение роли сотрудника",
       organization_tariff_assigned: "Назначение тарифа",
       tariff_created: "Создание тарифа",
       tariff_updated: "Изменение условий тарифа",

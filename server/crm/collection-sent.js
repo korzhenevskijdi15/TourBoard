@@ -36,7 +36,7 @@ async function recordCollectionSent(
       let responsible = managerId ? String(managerId) : null;
       if (responsible) {
         const manager = await db.query(
-          "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
+          "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role IN ('manager','admin') AND id<>organization_id AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
           [responsible, organizationId]
         );
         if (!manager.rowCount) responsible = null;
@@ -164,7 +164,7 @@ async function recordCollectionSaved(pool, { organizationId, clientId, collectio
       let responsible = managerId ? String(managerId) : null;
       if (responsible) {
         const manager = await db.query(
-          "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role='manager' AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
+          "SELECT id FROM users WHERE id=$1 AND organization_id=$2 AND role IN ('manager','admin') AND id<>organization_id AND COALESCE((payload->>'disabled')::boolean,FALSE)=FALSE",
           [responsible, organizationId]
         );
         if (!manager.rowCount) responsible = null;
