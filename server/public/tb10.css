@@ -2762,6 +2762,18 @@ body.cabinet-expressive
   font-weight: 500;
   cursor: pointer;
 }
+/* An expanded organization section stays on the same white surface as the row. */
+body.cabinet-expressive main .organization-row .organization-details[open] > summary {
+  background: transparent;
+  border-bottom: 0;
+  border-radius: 0;
+  font-weight: 600;
+}
+body.cabinet-expressive main .organization-row .organization-details > summary:focus-visible {
+  outline: 2px solid var(--tb10-primary);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
 body.cabinet-expressive main .organization-danger-details > summary {
   color: var(--tb10-red);
 }
@@ -2772,6 +2784,31 @@ body.cabinet-expressive main .organization-user-count {
   color: var(--tb10-primary);
   font-size: 13px;
   font-weight: 500;
+}
+
+body.cabinet-expressive main .organization-user-count.is-over-limit {
+  background: var(--tb10-red-bg);
+  color: var(--tb10-red);
+}
+body.cabinet-expressive main .organization-delete-tools .organization-archive-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  box-sizing: border-box;
+  max-width: 100%;
+  font-family: var(--tb10-font);
+  font-weight: 500;
+  text-decoration: none;
+  text-align: center;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  box-shadow: none;
+}
+body.cabinet-expressive main .organization-delete-tools .organization-archive-button:focus-visible {
+  outline: 2px solid var(--tb10-primary);
+  outline-offset: 2px;
 }
 
 /* ---------- Планшет: шапка без подписей у колокольчика, компактнее ---------- */
