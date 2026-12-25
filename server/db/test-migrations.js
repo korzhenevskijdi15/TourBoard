@@ -58,7 +58,8 @@ async function main() {
       "032_messenger_preferences.sql",
       "033_messenger_access.sql",
       "034_crm_task_deadline_and_result.sql",
-      "035_crm_first_response.sql"
+      "035_crm_first_response.sql",
+      "036_first_run_onboarding.sql"
     ],
     "The expected ordered subscription migrations must be present"
   );

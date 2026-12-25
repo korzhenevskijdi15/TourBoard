@@ -3255,6 +3255,8 @@ else
       updateHeaderContacts();
       initCollectionControls(collection);
       render(collection);
+      if (managerMode && !trackingToken && !auth?.access?.restricted && window.parent === window)
+        window.TBFirstRun?.init("collection", collection.id);
       // Считаем только отрисованную, видимую клиентскую страницу, а не предпросмотр.
       const recordView = () => {
         if (document.visibilityState !== "visible") return;

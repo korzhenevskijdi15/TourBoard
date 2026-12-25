@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TourBoard (новый дизайн)",
-  "version": "0.21.3",
+  "version": "0.21.4",
   "description": "Собирайте туристические предложения и создавайте клиентские подборки в TourBoard.",
   "permissions": [
     "storage"
@@ -45,7 +45,8 @@
       ],
       "js": [
         "shared.js",
-        "content-tourvisor.js"
+        "content-tourvisor.js",
+        "onboarding-tourvisor.js"
       ],
       "css": [
         "content.css"
@@ -137,6 +138,16 @@
       ],
       "css": [
         "content.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://tourboard.online/cabinet*",
+        "https://tourboard.online/edit*"
+      ],
+      "js": [
+        "onboarding-bridge.js"
       ],
       "run_at": "document_idle"
     }

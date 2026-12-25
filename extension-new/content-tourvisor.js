@@ -324,6 +324,7 @@
         if (!offer.price) throw new Error("Не удалось определить цену выбранного предложения.");
         await TourBoard.saveOffer(offer, { parser: "tourvisor" });
         TourBoard.done(btn);
+        void window.TourBoardFirstRun?.added();
       } catch (error) {
         TourBoard.failed(btn, error, "tourvisor");
       }

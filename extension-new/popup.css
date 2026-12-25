@@ -726,3 +726,54 @@ footer {
   flex: none;
   width: 100%;
 }
+
+.tb-popup-guide {
+  position: relative;
+  border: 2px solid #4b2fb5;
+  background: #fff;
+  border-radius: 14px;
+  padding: 12px;
+  margin: 0 0 12px;
+  color: #1f1f1f;
+  font:
+    13px/1.4 Arial,
+    sans-serif;
+}
+.tb-popup-guide::after {
+  content: "";
+  position: absolute;
+  right: 28%;
+  bottom: -7px;
+  background: white;
+  border-right: 2px solid #4b2fb5;
+  border-bottom: 2px solid #4b2fb5;
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+}
+.tb-popup-guide > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  gap: 8px;
+}
+.tb-popup-guide strong {
+  font-size: 11px;
+  color: #4b2fb5;
+}
+.tb-popup-guide button {
+  border: 0;
+  background: transparent;
+  color: #5f6368;
+  font-size: 12px;
+  padding: 4px;
+  cursor: pointer;
+}
+.tb-popup-guide b {
+  font-size: 15px;
+}
+.tb-popup-guide p {
+  margin: 5px 0;
+  color: #5f6368;
+}

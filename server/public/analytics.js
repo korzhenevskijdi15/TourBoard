@@ -112,6 +112,7 @@ async function loadAnalytics() {
       : empty("Событий пока нет. После открытия подборки здесь появится динамика.");
     $("analyticsStatus").hidden = true;
     $("analyticsContent").hidden = false;
+    void window.TBFirstRun?.analyticsLoaded(collectionId);
   } catch (error) {
     $("analyticsStatus").className = "analytics-status error";
     $("analyticsStatus").textContent = error.message || "Ошибка загрузки";

@@ -259,20 +259,23 @@ async function runCase(browser, c) {
     console.error("Нет подходящих случаев");
     process.exit(1);
   }
-  // Каждый content-скрипт из manifest.json должен быть покрыт хотя бы одним случаем.
+  // Каждый парсер из manifest.json должен быть покрыт случаем. Мост обучения проверяет run-onboarding.js.
+  const parserEntries = manifest.content_scripts.filter(
+    (cs) => !(cs.js.length === 1 && cs.js[0] === "onboarding-bridge.js")
+  );
   let failed = 0,
     uncovered = 0;
   if (!filters.length) {
     const covered = new Set(cases.flatMap((c) => contentScriptsFor(c.url).js));
     const sitesOf = (cs) => cs.matches.map((m) => m.replace(/^https?:\/\/(?:www\.)?|\/\*$/g, ""));
-    for (const cs of manifest.content_scripts)
+    for (const cs of parserEntries)
       for (const file of cs.js)
         if (!covered.has(file)) {
           uncovered++;
           console.log(`✗ ${file}: нет ни одного теста (сайты: ${[...new Set(sitesOf(cs))].join(", ")})`);
         }
     const hosts = new Set(cases.map((c) => new URL(c.url).hostname.replace(/^www\./, "")));
-    for (const cs of manifest.content_scripts)
+    for (const cs of parserEntries)
       for (const site of new Set(sitesOf(cs)))
         if (!hosts.has(site)) {
           uncovered++;
