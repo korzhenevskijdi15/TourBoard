@@ -951,6 +951,7 @@
       $("save").hidden = false;
       setResult("Сохранено. Клиентская ссылка:", link);
       loadList();
+      window.TBFirstRun?.refresh();
     } catch (e) {
       setResult("Не удалось сохранить: " + e.message);
     }
@@ -4432,4 +4433,6 @@
       if (tab && !tab.hidden && tab.style.display !== "none") tab.click();
     }
   }
+  if (["admin", "manager"].includes(currentUser.role) && !subscriptionAccess?.restricted)
+    window.TBFirstRun?.init("cabinet");
 })();

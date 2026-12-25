@@ -33,7 +33,8 @@ const COLLECTIONS = [
 ];
 
 // Подмена chrome.* и fetch внутри страницы popup.
-function stubs({ offers, collections }) {
+function stubs({ offers, collections, guide = false }) {
+  let guideActive = guide;
   const store = { offers, collectionTitle: "Моя подборка", serverCollectionId: null };
   window.__store = store;
   window.__tabs = [];
@@ -52,7 +53,13 @@ function stubs({ offers, collections }) {
       onChanged: { addListener() {} }
     },
     tabs: { create: async (tab) => window.__tabs.push(tab) },
-    runtime: { getURL: (x) => x, sendMessage: async () => {} }
+    runtime: {
+      getURL: (x) => x,
+      sendMessage: async (message) => {
+        if (message?.type === "tourboard:first-run-skip") guideActive = false;
+        if (message?.type?.startsWith("tourboard:first-run-")) return { ready: guideActive, added: guideActive };
+      }
+    }
   };
   const reply = (data, status = 200) => new Response(JSON.stringify(data), { status });
   window.fetch = async (url, options = {}) => {
@@ -108,11 +115,11 @@ const OFFERS = [
   { hotel: "Delphin", price: "199 000", currency: "RUB", fingerprint: "fp-3" }
 ];
 
-async function openPopup(browser) {
+async function openPopup(browser, guide = false) {
   const page = await browser.newPage({ viewport: { width: 720, height: 492 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.addInitScript(stubs, { offers: OFFERS, collections: COLLECTIONS });
+  await page.addInitScript(stubs, { offers: OFFERS, collections: COLLECTIONS, guide });
   await page.goto(POPUP);
   await page.waitForSelector(".offer");
   return { page, errors };
@@ -256,6 +263,20 @@ async function createClient(browser) {
   await page.close();
 }
 
+async function onboardingPopup(browser) {
+  const ordinary = await openPopup(browser);
+  assert.equal(await ordinary.page.locator(".tb-popup-guide").count(), 0);
+  await ordinary.page.close();
+  const { page, errors } = await openPopup(browser, true);
+  await page.waitForSelector(".tb-popup-guide");
+  assert.match(await page.textContent(".tb-popup-guide"), /Сохраните подборку/);
+  await page.locator(".tb-popup-guide button").click();
+  await page.waitForSelector(".tb-popup-guide", { state: "detached" });
+  await page.click("#save");
+  await page.waitForSelector("#clientModal:not([hidden])");
+  assert.deepEqual(errors, []);
+  await page.close();
+}
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;
@@ -264,7 +285,8 @@ async function createClient(browser) {
     ["новый popup: раскрытая карточка", editCard],
     ["новый popup: сохранение для клиента через поиск", saveForClient],
     ["новый popup: добавить в существующую через поиск", addToExisting],
-    ["новый popup: новый клиент из строки поиска", createClient]
+    ["новый popup: новый клиент из строки поиска", createClient],
+    ["новый popup: однократное обучение и пропуск", onboardingPopup]
   ]) {
     try {
       await run(browser);

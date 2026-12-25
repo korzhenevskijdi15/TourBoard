@@ -6,6 +6,7 @@
 const crypto = require("crypto");
 const { hashAccountSetupToken } = require("../order-provisioning");
 const { organizationAccessState } = require("../subscription-access");
+const { onboardingRoute } = require("../services/first-run-onboarding");
 
 const { NOT_HANDLED } = require("./not-handled");
 const { clientIp, createRateLimiter } = require("../services/rate-limit");
@@ -77,6 +78,8 @@ function createAuthRoutes(context) {
       validateUsername,
       write
     } = context;
+    if (u.pathname === "/api/auth/onboarding" && ["GET", "POST"].includes(req.method))
+      return onboardingRoute(req, res, db, context);
     if (req.method === "GET" && u.pathname === "/api/auth/status")
       return send(res, 200, {
         setupRequired:
