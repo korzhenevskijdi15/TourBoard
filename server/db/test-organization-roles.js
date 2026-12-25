@@ -236,12 +236,119 @@ async function run(s) {
   }
 }
 
+// The tariff counts active accounts, including the owner and delegated admins, not historical
+// employees. Deleting an employee disables the account rather than removing its audit records.
+async function testActiveUserUsage(s) {
+  const creator = await login(s, await s.creatorLogin(), s.creatorPassword);
+  const tariff = (
+    await expectStatus(creator, "POST", "/api/tariffs", [200, 201], {
+      name: "Проверка лимита сотрудников",
+      userLimit: 5,
+      analyticsLevel: "basic",
+      periodPrices: { 1: 1000, 3: 3000, 6: 6000, 12: 12000 },
+      availableTemplates: ["modern"],
+      crmEnabled: true
+    })
+  ).json;
+  await expectStatus(creator, "POST", "/api/organizations", [200, 201], {
+    companyName: "Агентство проверки лимита",
+    username: "usage-owner",
+    password: PASS,
+    adminName: "Основной администратор",
+    email: "usage-owner@example.com",
+    tariffId: (tariff.tariff || tariff).id,
+    trialPeriod: false,
+    periodMonths: 1
+  });
+  const owner = await login(s, "usage-owner");
+  const orgId = (await expectStatus(owner, "GET", "/api/auth/me", 200)).json.user.id;
+  const create = (key, expected = 201, byCreator = false) =>
+    expectStatus(byCreator ? creator : owner, "POST", byCreator ? "/api/users" : "/api/managers", expected, {
+      username: "usage-" + key,
+      name: "Сотрудник " + key,
+      password: PASS,
+      ...(byCreator ? { adminId: orgId, role: "manager" } : {})
+    });
+  const usage = async (count, expectedLimit = 5) => {
+    const current = (await expectStatus(owner, "GET", "/api/organization", 200)).json.userUsage;
+    assert.deepEqual(
+      current,
+      {
+        userCount: count,
+        userLimit: expectedLimit,
+        unlimited: false,
+        remaining: Math.max(0, expectedLimit - count),
+        overLimit: count > expectedLimit
+      },
+      "My tariff must count only active members and free places"
+    );
+    const organizations = (await expectStatus(creator, "GET", "/api/organizations", 200)).json;
+    const record = organizations.find((org) => org.id === orgId);
+    assert.ok(record);
+    assert.equal(record.userCount, count, "Creator organization count must match My tariff");
+    assert.equal(record.userLimit, expectedLimit);
+    assert.equal(record.overLimit, count > expectedLimit);
+    const members = (await expectStatus(owner, "GET", "/api/managers?includeOwner=1", 200)).json;
+    assert.equal(members.length, count, "usage must match the active employee list (including owner)");
+    assert.equal(members[0].id, orgId, "owner occupies one place");
+    return members;
+  };
+  await usage(1);
+  const ids = [];
+  for (let i = 1; i <= 4; i++) ids.push((await create("staff-" + i)).json.user.id);
+  await usage(5);
+  await create("blocked-manager", 409);
+  await create("blocked-creator", 409, true);
+  // A promoted employee is still in the same organization and must occupy one place.
+  await expectStatus(owner, "PATCH", "/api/managers/" + ids[0] + "/role", 200, {
+    role: "admin",
+    expectedRole: "manager",
+    confirmed: true
+  });
+  await expectStatus(owner, "PATCH", "/api/managers/" + ids[1] + "/role", 200, {
+    role: "admin",
+    expectedRole: "manager",
+    confirmed: true
+  });
+  await usage(5);
+  const delegated = await login(s, "usage-staff-1");
+  for (const id of ids.slice(1)) await expectStatus(owner, "DELETE", "/api/managers/" + id, 200);
+  const active = await usage(2);
+  assert.deepEqual(new Set(active.map((member) => member.id)), new Set([orgId, ids[0]]));
+  assert.equal((await expectStatus(delegated, "GET", "/api/organization", 200)).json.userUsage.userCount, 2);
+  const db = new Client({ connectionString: s.dbUrl });
+  await db.connect();
+  try {
+    const records = (await db.query("SELECT id,role,payload FROM users WHERE organization_id=$1", [orgId])).rows;
+    assert.equal(records.length, 5, "old users remain in the database for history");
+    for (const id of ids.slice(1)) {
+      const row = records.find((item) => item.id === id);
+      assert.equal(row.payload.disabled, true);
+    }
+    assert.equal(records.find((item) => item.id === ids[1]).role, "admin", "disabled admins are excluded too");
+  } finally {
+    await db.end();
+  }
+  // Existing sessions and disabled logins must not be reactivated when a new slot becomes free.
+  const guest = session(s.baseUrl);
+  await expectStatus(guest, "POST", "/api/auth/login", 401, { username: "usage-staff-2", password: PASS });
+  await create("replacement-1");
+  await usage(3);
+  await create("replacement-2", 201, true);
+  await usage(4);
+  await create("replacement-3");
+  await usage(5);
+  await create("blocked-again-manager", 409);
+  await create("blocked-again-creator", 409, true);
+}
+
 (async () => {
   const s = await startTestServer({ name: "organization_roles" });
   try {
     await run(s);
+    await testActiveUserUsage(s);
     console.log(
-      "Organization roles: promotion, delegation, demotion, owner protection, isolation, tariff and records OK"
+      "Organization roles: promotion, delegation, demotion, owner protection, isolation, active users, tariff limits and records OK"
     );
   } catch (error) {
     console.error(s.output.join(""));
