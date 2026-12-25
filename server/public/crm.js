@@ -304,7 +304,10 @@
     n.scrollIntoView({ block: "nearest" });
   }
   function view(name) {
-    if (name !== "detail") dealOpenRequest++;
+    if (name !== "detail") {
+      dealOpenRequest++;
+      $("#dealHistoryDialog")?.close();
+    }
     if (name === "settings") {
       location.href = "/cabinet#settingsPanel";
       return;
@@ -2579,39 +2582,288 @@
       return "клиент нажал «Забронировать»" + (p.offer ? ": " + p.offer : "");
     return eventText(e);
   }
+  const historyTabs = [
+    ["all", "Все"],
+    ["tasks", "Задачи и контакты"],
+    ["collections", "Подборки"],
+    ["payments", "Оплаты"],
+    ["changes", "Изменения"],
+    ["documents", "Документы"]
+  ];
+  function historyValue(value, format, timeZone) {
+    if (value == null || value === "") return "—";
+    if (format === "amount") {
+      const n = Number(value);
+      return Number.isSafeInteger(n) && n >= 0 ? money(n) : "—";
+    }
+    if (format === "date") {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return shortDate(value);
+      if (!Number.isFinite(Date.parse(value))) return "—";
+      return shortDate(taskDay(value, timeZone)) + ", " + timeInOrg(value, timeZone);
+    }
+    return String(value);
+  }
+  function historyItemTitle(e, timeZone) {
+    let title = e.title || "Событие";
+    if (e.type === "payment_recorded" || e.type === "collection_offers_added") {
+      const field = (e.details || []).find((x) => x.label === (e.type === "payment_recorded" ? "Сумма" : "Добавлено"));
+      if (field) title += " " + historyValue(field.value, field.format, timeZone);
+    }
+    return title;
+  }
   function historyMarkup(d) {
-    const rows = [];
-    for (const e of (d.events || []).filter(
-      (e) => e.type !== "task_updated" || (e.payload || {}).completed || (e.payload || {}).deadlineChanged
-    )) {
-      const text = historyText(e),
-        who = eventActor(e),
-        day = shortDate(e.created_at);
-      const last = rows[rows.length - 1];
+    const history = d.history,
+      timeZone = d.timeZone || taskTimeZone,
+      rows = [];
+    // Legacy event data remains available to the existing «Сейчас» workflow.
+    // The new history uses only the server's business-facing projection.
+    const recent = history
+      ? history.items
+      : (d.events || [])
+          .filter((e) => e.type !== "task_updated" || e.payload?.completed || e.payload?.deadlineChanged)
+          .slice(0, 8)
+          .map((e) => ({
+            title: historyText(e),
+            actor: eventActor(e),
+            created_at: e.created_at,
+            type: e.type
+          }));
+    for (const e of recent || []) {
+      const text = historyItemTitle(e, timeZone),
+        who = e.actor || "",
+        day = shortDate(taskDay(e.created_at, timeZone)),
+        last = rows.at(-1);
       if (last && last.text === text && last.who === who && last.day === day) last.count++;
       else rows.push({ text, who, day, at: e.created_at, count: 1 });
     }
-    const line = (r, i) =>
-      '<div class="hist' +
-      (i >= 8 ? " hist-more" : "") +
-      '"' +
-      (i >= 8 ? " hidden" : "") +
-      "><span>" +
-      (r.who ? "<b>" + esc(r.who) + ":</b> " : "") +
-      esc(r.text.charAt(0).toUpperCase() + r.text.slice(1)) +
-      (r.count > 1 ? " ×" + r.count : "") +
-      '</span><small class="muted">' +
-      r.day +
-      ", " +
-      new Date(r.at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) +
-      "</small></div>";
+    const total = history?.total ?? recent.length;
     return (
-      '<section class="panel deal-block"><h2>История</h2><div class="history">' +
-      (rows.map(line).join("") || '<p class="muted">Событий пока нет</p>') +
+      '<section class="panel deal-block deal-history-preview"><div class="history-preview-head"><h2>История' +
+      (history ? '<span class="history-preview-count">' + esc(total) + "</span>" : "") +
+      "</h2>" +
+      (total ? '<button type="button" class="secondary" id="historyMore">Вся история →</button>' : "") +
       "</div>" +
-      (rows.length > 8 ? '<button class="quiet" id="historyMore">Показать всё (' + rows.length + ") →</button>" : "") +
-      "</section>"
+      (total ? '<small class="muted">Последние события</small>' : "") +
+      '<div class="history">' +
+      (rows
+        .map(
+          (r) =>
+            '<div class="hist"><span>' +
+            (r.who ? "<b>" + esc(r.who) + ":</b> " : "") +
+            esc(r.text.charAt(0).toUpperCase() + r.text.slice(1)) +
+            (r.count > 1 ? " ×" + r.count : "") +
+            '</span><small class="muted">' +
+            esc(r.day + ", " + timeInOrg(r.at, timeZone)) +
+            "</small></div>"
+        )
+        .join("") || '<p class="muted">Событий пока нет</p>') +
+      "</div></section>"
     );
+  }
+  function historyDetailValue(field, timeZone) {
+    if (Object.hasOwn(field, "before") || Object.hasOwn(field, "after"))
+      return (
+        historyValue(field.before, field.format, timeZone) + " → " + historyValue(field.after, field.format, timeZone)
+      );
+    return historyValue(field.value, field.format, timeZone);
+  }
+  function historyDateHeading(at, timeZone) {
+    return new Date(at).toLocaleDateString("ru-RU", { timeZone, day: "numeric", month: "long", year: "numeric" });
+  }
+  function renderHistoryRows(container, items, timeZone, q) {
+    const open = new Set(
+      [...container.querySelectorAll("details[open]")].map(
+        (x) => x.closest("[data-history-event]")?.dataset.historyEvent
+      )
+    );
+    let lastDay = "";
+    const normalized = (s) =>
+      String(s || "")
+        .toLocaleLowerCase("ru-RU")
+        .replace(/ё/g, "е");
+    container.innerHTML =
+      items
+        .map((e) => {
+          const day = taskDay(e.created_at, timeZone),
+            heading =
+              day !== lastDay
+                ? '<h3 class="history-day">' + esc(historyDateHeading(e.created_at, timeZone)) + "</h3>"
+                : "";
+          lastDay = day;
+          const fields = (e.details || []).map((field) => ({
+            label: field.label,
+            value: historyDetailValue(field, timeZone)
+          }));
+          const matched = !!q && fields.some((f) => normalized(f.label + " " + f.value).includes(normalized(q)));
+          return (
+            heading +
+            '<article class="history-event" data-history-event="' +
+            esc(e.id) +
+            '"><time>' +
+            esc(timeInOrg(e.created_at, timeZone)) +
+            '</time><div class="history-event-main"><div class="history-event-heading"><b>' +
+            esc(historyItemTitle(e, timeZone)) +
+            '</b><span class="history-category">' +
+            esc(Object.fromEntries(historyTabs)[e.category] || "Изменения") +
+            '</span></div><small class="history-actor">' +
+            esc(e.actor || "Система") +
+            "</small>" +
+            (fields.length
+              ? "<details" +
+                (open.has(e.id) || matched ? " open" : "") +
+                '><summary><span class="history-detail-show">Показать детали ↓</span><span class="history-detail-hide">Показать меньше ↑</span></summary><dl>' +
+                fields.map((f) => "<div><dt>" + esc(f.label) + "</dt><dd>" + esc(f.value) + "</dd></div>").join("") +
+                "</dl></details>"
+              : "") +
+            "</div></article>"
+          );
+        })
+        .join("") || '<p class="history-empty">Нет событий по выбранным условиям.</p>';
+  }
+  function openDealHistory(d) {
+    if ($("#dealHistoryDialog")?.open) return;
+    const trigger = $("#historyMore"),
+      dialog = document.createElement("dialog");
+    dialog.id = "dealHistoryDialog";
+    dialog.setAttribute("aria-labelledby", "dealHistoryTitle");
+    dialog.innerHTML =
+      '<div class="history-dialog-frame"><header class="history-dialog-header"><div><h2 id="dealHistoryTitle">История сделки</h2><p>' +
+      esc([d.client?.name, d.destination].filter(Boolean).join(" · ") || "Сделка") +
+      '</p></div><button type="button" class="history-close" aria-label="Закрыть историю">×</button></header>' +
+      '<div class="history-toolbar"><label class="history-search"><span aria-hidden="true">⌕</span><input type="search" maxlength="200" placeholder="Поиск по истории" aria-label="Поиск по истории"><button type="button" class="history-clear" aria-label="Очистить поиск" hidden>×</button></label>' +
+      '<div class="history-tabs" role="group" aria-label="Фильтры истории">' +
+      historyTabs
+        .map(
+          ([key, label]) =>
+            '<button type="button" data-history-filter="' +
+            key +
+            '" aria-pressed="' +
+            (key === "all") +
+            '"><span>' +
+            label +
+            "</span><small></small></button>"
+        )
+        .join("") +
+      '</div><div class="history-list-head"><b class="history-match-count" aria-live="polite"></b><small class="history-zone"></small></div></div>' +
+      '<div class="history-dialog-scroll"><div class="history-results" aria-live="polite"></div><div class="history-list-footer"><small class="history-loaded"></small><button type="button" class="history-more" hidden>Показать ещё</button></div></div>' +
+      '<footer class="history-dialog-footer"><small>Детали доступны только для сохранённых событий и в рамках ваших прав.</small><button type="button" class="history-done">Закрыть</button></footer></div>';
+    document.body.append(dialog);
+    let category = "all",
+      q = "",
+      seq = 0,
+      timer = null,
+      next = null,
+      items = [],
+      timeZone = d.timeZone || taskTimeZone,
+      busy = false;
+    const input = dialog.querySelector("input"),
+      clear = dialog.querySelector(".history-clear"),
+      results = dialog.querySelector(".history-results"),
+      more = dialog.querySelector(".history-more"),
+      count = dialog.querySelector(".history-match-count"),
+      loaded = dialog.querySelector(".history-loaded"),
+      scroll = dialog.querySelector(".history-dialog-scroll");
+    const setTabs = (data) => {
+      dialog.querySelectorAll("[data-history-filter]").forEach((b) => {
+        const key = b.dataset.historyFilter;
+        b.setAttribute("aria-pressed", String(key === category));
+        if (data) b.querySelector("small").textContent = String(key === "all" ? data.total : data.counts?.[key] || 0);
+      });
+    };
+    setTabs(d.history);
+    const valid = () => dialog.open && dialog.isConnected && currentDeal?.id === d.id && !$("#detailView").hidden;
+    async function fetchHistory(append = false) {
+      if (!valid() || (append && (!next || busy))) return;
+      const request = ++seq,
+        cursor = append ? next : null;
+      const params = new URLSearchParams({ category, q });
+      if (cursor) {
+        params.set("afterAt", cursor.at);
+        params.set("afterId", cursor.id);
+      }
+      busy = true;
+      more.disabled = true;
+      more.hidden = !append;
+      if (!append) {
+        items = [];
+        next = null;
+        results.innerHTML = '<p class="history-empty" role="status">Загружаем историю…</p>';
+        loaded.textContent = "";
+        count.textContent = "";
+        scroll.scrollTop = 0;
+      }
+      try {
+        const data = await api("/api/crm/deals/" + encodeURIComponent(d.id) + "/history?" + params);
+        if (request !== seq || !valid()) return;
+        timeZone = data.timeZone || timeZone;
+        const seen = new Set(items.map((x) => x.id));
+        for (const e of data.items || [])
+          if (!seen.has(e.id)) {
+            items.push(e);
+            seen.add(e.id);
+          }
+        next = data.next || null;
+        setTabs(data);
+        const categoryTotal = category === "all" ? data.total : data.counts?.[category] || 0;
+        count.textContent = q
+          ? "Найдено " + data.filteredTotal + " из " + categoryTotal + " событий"
+          : data.filteredTotal + " событий";
+        dialog.querySelector(".history-zone").textContent = "Новые сначала · " + timeZone;
+        renderHistoryRows(results, items, timeZone, q);
+        loaded.textContent = items.length + " из " + data.filteredTotal + " событий";
+        more.hidden = !next;
+        more.disabled = false;
+      } catch (e) {
+        if (request !== seq || !valid()) return;
+        if (!append) results.innerHTML = '<p class="error" role="alert">' + esc(e.message) + "</p>";
+        else {
+          more.hidden = false;
+          more.disabled = false;
+          loaded.textContent = e.message;
+        }
+      } finally {
+        if (request === seq) busy = false;
+      }
+    }
+    function selectSearch() {
+      q = input.value.trim();
+      clear.hidden = !input.value;
+      clearTimeout(timer);
+      ++seq;
+      busy = false;
+      next = null;
+      items = [];
+      more.hidden = true;
+      results.innerHTML = '<p class="history-empty" role="status">Поиск…</p>';
+      loaded.textContent = "";
+      count.textContent = "";
+      timer = setTimeout(() => fetchHistory(), 260);
+    }
+    input.addEventListener("input", selectSearch);
+    clear.onclick = () => {
+      input.value = "";
+      input.focus();
+      selectSearch();
+    };
+    dialog.querySelector(".history-tabs").onclick = (e) => {
+      const b = e.target.closest("[data-history-filter]");
+      if (!b || b.dataset.historyFilter === category) return;
+      category = b.dataset.historyFilter;
+      setTabs();
+      clearTimeout(timer);
+      fetchHistory();
+    };
+    more.onclick = () => fetchHistory(true);
+    dialog.querySelector(".history-close").onclick = () => dialog.close();
+    dialog.querySelector(".history-done").onclick = () => dialog.close();
+    dialog.addEventListener("close", () => {
+      clearTimeout(timer);
+      ++seq;
+      dialog.remove();
+      if (trigger?.isConnected) trigger.focus();
+    });
+    dialog.showModal();
+    fetchHistory();
   }
   async function openDeal(id, initialAction = null) {
     const request = ++dealOpenRequest;
@@ -2619,6 +2871,7 @@
       const d = await api("/api/crm/deals/" + encodeURIComponent(id));
       if (request !== dealOpenRequest) return;
       if (!currentDeal || currentDeal.id !== d.id) {
+        $("#dealHistoryDialog")?.close();
         planDetailsOpen = false;
         financeExpanded = false;
         afterTourSave = null;
@@ -2649,10 +2902,7 @@
       $("#editTourSnapshot").addEventListener("click", () => editTourSnapshot(d));
       $("#addDealTask").addEventListener("click", addTaskForm);
       $("#openDealClient")?.addEventListener("click", () => openClient(d.clientId));
-      $("#historyMore")?.addEventListener("click", (e) => {
-        $$("#dealDetail .hist-more").forEach((x) => (x.hidden = false));
-        e.currentTarget.hidden = true;
-      });
+      $("#historyMore")?.addEventListener("click", () => openDealHistory(d));
       // Task actions do not depend on access to the finance section.
       if (initialAction === "tasks" || initialAction === "task-add") jumpToDealTasks(d, initialAction);
       const loaded = await loadFinance(d.id, request);

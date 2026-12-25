@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const { createCrmExtendedHandler } = require("./extended-routes");
 const { offerPriceKopecks } = require("./worker");
 const { organizationTimeZone } = require("./task-deadline");
+const { dealHistory, historyFilters } = require("./deal-history");
 
 // Fields of a collection variant that the deal card can copy into the tour.
 const OFFER_FIELDS = [
@@ -934,6 +935,24 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
     }
   }
 
+  async function getDealHistory(req, res, u, dealId) {
+    const preliminary = requireCrmUser(req, res, { hasCrmData: true });
+    if (!preliminary) return true;
+    const present = await hasCrmData(preliminary.organizationId);
+    const auth = requireCrmUser(req, res, { hasCrmData: present });
+    if (!auth) return true;
+    const filters = historyFilters(u.searchParams);
+    if (!filters) return send(res, 400, { error: "Проверьте фильтр истории" });
+    const history = await dealHistory(pool, {
+      organizationId: auth.organizationId,
+      dealId,
+      managerId: auth.user.role === "manager" ? auth.user.id : null,
+      ...filters
+    });
+    if (!history) return send(res, 404, { error: "Сделка не найдена" });
+    return send(res, 200, { ...history, timeZone: organizationTimeZone(read, auth.organizationId) });
+  }
+
   async function dealById(req, res, dealId, method) {
     const preliminary = requireCrmUser(req, res, { hasCrmData: true });
     if (!preliminary) return true;
@@ -962,7 +981,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
         return send(res, 404, { error: "Сделка не найдена" });
       }
       if (method === "GET") {
-        const [tour, collections, tasks, events, crmSettingsRow, firstResponse] = await Promise.all([
+        const [tour, collections, tasks, events, crmSettingsRow, firstResponse, history] = await Promise.all([
           dbClient.query("SELECT snapshot,copied_at FROM crm_deal_tour WHERE deal_id=$1 AND organization_id=$2", [
             dealId,
             auth.organizationId
@@ -983,7 +1002,13 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
           dbClient.query(
             "SELECT created_at FROM crm_events WHERE deal_id=$1 AND organization_id=$2 AND type='first_response_recorded'",
             [dealId, auth.organizationId]
-          )
+          ),
+          dealHistory(dbClient, {
+            organizationId: auth.organizationId,
+            dealId,
+            managerId: auth.user.role === "manager" ? auth.user.id : null,
+            limit: 8
+          })
         ]);
         await dbClient.query("COMMIT");
         return send(res, 200, {
@@ -1028,6 +1053,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
           tasks: tasks.rows,
           timeZone: organizationTimeZone(read, auth.organizationId),
           events: events.rows,
+          history,
           lossReasons: Array.isArray(crmSettingsRow.rows[0]?.loss_reasons) ? crmSettingsRow.rows[0].loss_reasons : []
         });
       }
@@ -2344,6 +2370,9 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
           ? await closeOperatorSettlement(req, res, id)
           : await reopenOperatorSettlementRoute(req, res, id);
       }
+      const historyMatch = u.pathname.match(/^\/api\/crm\/deals\/([^/]+)\/history$/);
+      if (historyMatch && req.method === "GET")
+        return await getDealHistory(req, res, u, decodeURIComponent(historyMatch[1]));
       const financeMatch = u.pathname.match(/^\/api\/crm\/deals\/([^/]+)\/finance$/);
       if (req.method === "GET" && financeMatch) return await getFinance(req, res, decodeURIComponent(financeMatch[1]));
       const plansMatch = u.pathname.match(/^\/api\/crm\/deals\/([^/]+)\/payment-plans$/);
