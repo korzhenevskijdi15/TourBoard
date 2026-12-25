@@ -4777,3 +4777,353 @@ body.tb10-crm main .response-list-footer {
     gap: 2px;
   }
 }
+
+/* Full deal history: compact summary in the existing card, a focused dialog. */
+body.tb10-crm main .history-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+body.tb10-crm main .history-preview-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+body.tb10-crm main .history-preview-count {
+  border-radius: 999px;
+  background: var(--tb10-surface);
+  color: var(--tb10-muted);
+  font-size: 12px;
+  font-weight: 400;
+  padding: 5px 10px;
+}
+body.tb10-crm main .history-preview-head button {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+body.tb10-crm #dealHistoryDialog {
+  width: min(1080px, calc(100vw - 40px));
+  max-width: none;
+  max-height: calc(100dvh - 40px);
+  border: 0;
+  padding: 0;
+  border-radius: 24px;
+  color: var(--tb10-ink);
+  background: #fff;
+  overflow: hidden;
+}
+body.tb10-crm #dealHistoryDialog::backdrop {
+  background: rgba(33, 27, 49, 0.38);
+}
+#dealHistoryDialog .history-dialog-frame {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 40px);
+  min-height: min(480px, calc(100dvh - 40px));
+}
+#dealHistoryDialog .history-dialog-header,
+#dealHistoryDialog .history-list-head,
+#dealHistoryDialog .history-list-footer,
+#dealHistoryDialog .history-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#dealHistoryDialog .history-dialog-header {
+  padding: 24px 28px 14px;
+  align-items: flex-start;
+}
+#dealHistoryDialog .history-dialog-header h2 {
+  font-size: 25px;
+  margin: 0 0 5px;
+  font-weight: 650;
+}
+#dealHistoryDialog .history-dialog-header p {
+  margin: 0;
+  color: var(--tb10-muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#dealHistoryDialog button {
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  border: 1px solid var(--tb10-border);
+  color: var(--tb10-primary);
+  background: #fff;
+  border-radius: 999px;
+  padding: 9px 16px;
+  min-height: 34px;
+}
+#dealHistoryDialog button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+#dealHistoryDialog .history-close,
+#dealHistoryDialog .history-clear {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  font-size: 22px;
+  border: 0;
+  background: var(--tb10-tonal);
+  line-height: 1;
+}
+#dealHistoryDialog .history-clear {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  background: transparent;
+  color: var(--tb10-muted);
+}
+#dealHistoryDialog [hidden] {
+  display: none !important;
+}
+#dealHistoryDialog .history-toolbar {
+  padding: 0 28px;
+}
+#dealHistoryDialog .history-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--tb10-border);
+  border-radius: 999px;
+  padding: 0 8px 0 15px;
+  height: 44px;
+  margin: 0 0 12px;
+  color: var(--tb10-muted);
+}
+#dealHistoryDialog .history-search > span {
+  font-size: 24px;
+}
+#dealHistoryDialog .history-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  margin: 0;
+  padding: 9px 0;
+  font-size: 14px;
+  box-shadow: none;
+}
+#dealHistoryDialog .history-search input:focus {
+  outline: none;
+}
+#dealHistoryDialog .history-search input::-webkit-search-cancel-button {
+  display: none;
+}
+#dealHistoryDialog .history-search:focus-within {
+  outline: 2px solid var(--tb10-primary);
+  outline-offset: 1px;
+}
+#dealHistoryDialog .history-tabs {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 2px 2px 8px;
+}
+#dealHistoryDialog .history-tabs button {
+  flex: none;
+  white-space: nowrap;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--tb10-ink);
+  padding: 7px 12px;
+}
+#dealHistoryDialog .history-tabs button small {
+  color: var(--tb10-muted);
+  font-size: 12px;
+}
+#dealHistoryDialog .history-tabs button[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--tb10-tonal);
+  color: var(--tb10-primary);
+}
+#dealHistoryDialog .history-list-head {
+  font-size: 13px;
+  padding: 12px 0 14px;
+  border-bottom: 1px solid var(--tb10-line);
+}
+#dealHistoryDialog .history-list-head small,
+#dealHistoryDialog .history-loaded,
+#dealHistoryDialog .history-dialog-footer small {
+  color: var(--tb10-muted);
+  font-size: 12px;
+}
+#dealHistoryDialog .history-dialog-scroll {
+  padding: 0 28px;
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  overscroll-behavior: contain;
+}
+#dealHistoryDialog .history-day {
+  font-size: 13px;
+  color: var(--tb10-muted);
+  font-weight: 550;
+  margin: 16px 0 5px;
+}
+#dealHistoryDialog .history-event {
+  display: grid;
+  grid-template-columns: 65px minmax(0, 1fr);
+  gap: 12px;
+  border-bottom: 1px solid var(--tb10-line);
+  padding: 13px 0;
+  align-items: start;
+}
+#dealHistoryDialog .history-event time {
+  color: var(--tb10-muted);
+  font-size: 12px;
+  padding-left: 22px;
+  position: relative;
+}
+#dealHistoryDialog .history-event time::before {
+  content: "";
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tb10-primary);
+  position: absolute;
+  left: 4px;
+  top: 4px;
+}
+#dealHistoryDialog .history-event-heading {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+#dealHistoryDialog .history-event-heading b {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+#dealHistoryDialog .history-category {
+  flex: none;
+  font-size: 12px;
+  color: var(--tb10-primary);
+  background: var(--tb10-tonal);
+  border-radius: 999px;
+  padding: 4px 9px;
+}
+#dealHistoryDialog .history-actor {
+  display: block;
+  margin-top: 3px;
+  color: var(--tb10-muted);
+  font-size: 12px;
+}
+#dealHistoryDialog .history-event details {
+  margin-top: 8px;
+}
+#dealHistoryDialog .history-event summary {
+  cursor: pointer;
+  list-style: none;
+  color: var(--tb10-primary);
+  font-size: 13px;
+}
+#dealHistoryDialog .history-event summary::-webkit-details-marker {
+  display: none;
+}
+#dealHistoryDialog .history-detail-hide,
+#dealHistoryDialog details[open] .history-detail-show {
+  display: none;
+}
+#dealHistoryDialog details[open] .history-detail-hide {
+  display: inline;
+}
+#dealHistoryDialog .history-event dl {
+  margin: 10px 0 0;
+  padding: 14px 16px;
+  background: var(--tb10-surface);
+  border-radius: 14px;
+  display: grid;
+  gap: 12px;
+}
+#dealHistoryDialog .history-event dt {
+  color: var(--tb10-muted);
+  font-size: 12px;
+  margin: 0 0 4px;
+}
+#dealHistoryDialog .history-event dd {
+  margin: 0;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#dealHistoryDialog .history-empty {
+  padding: 18px 0;
+  color: var(--tb10-muted);
+  font-size: 14px;
+}
+#dealHistoryDialog .history-list-footer {
+  padding: 14px 0;
+}
+#dealHistoryDialog .history-dialog-footer {
+  border-top: 1px solid var(--tb10-line);
+  padding: 12px 28px;
+}
+@media (max-width: 760px) {
+  body.tb10-crm #dealHistoryDialog {
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+  }
+  #dealHistoryDialog .history-dialog-frame {
+    max-height: 100dvh;
+    height: 100dvh;
+  }
+  #dealHistoryDialog .history-dialog-header {
+    padding: 20px 16px 12px;
+  }
+  #dealHistoryDialog .history-dialog-header h2 {
+    font-size: 22px;
+  }
+  #dealHistoryDialog .history-toolbar,
+  #dealHistoryDialog .history-dialog-scroll {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  #dealHistoryDialog .history-list-head {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  #dealHistoryDialog .history-event {
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 7px;
+  }
+  #dealHistoryDialog .history-event time {
+    padding-left: 12px;
+    font-size: 11px;
+  }
+  #dealHistoryDialog .history-event time::before {
+    left: 0;
+    width: 6px;
+    height: 6px;
+  }
+  #dealHistoryDialog .history-event-heading {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  #dealHistoryDialog .history-category {
+    font-size: 11px;
+  }
+  #dealHistoryDialog .history-dialog-footer {
+    padding: 10px 16px max(10px, env(safe-area-inset-bottom));
+  }
+  #dealHistoryDialog .history-dialog-footer small {
+    font-size: 11px;
+  }
+}
