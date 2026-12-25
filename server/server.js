@@ -108,6 +108,10 @@ const { runCrmWorker } = require("./crm/worker");
 
 const { createSubscriptionNotificationService } = require("./subscription-notifications");
 const { createCreatorNotificationService } = require("./creator-notifications");
+const {
+  createTrialActivationService,
+  INTERVAL_MS: TRIAL_ACTIVATION_INTERVAL_MS
+} = require("./services/trial-activation");
 
 const { applyDueTariffChanges } = require("./tariff-change");
 
@@ -190,6 +194,9 @@ const routeContext = {
   },
   suspendOrganizationAfterTbankRefund,
   tbankConfig,
+  get trialActivation() {
+    return runtime.trialActivation;
+  },
   trialSetupResendRequests,
   validSettings,
   validateCollectionClient,
@@ -350,6 +357,14 @@ async function start() {
     mailFrom,
     recordSystemEvent
   });
+  runtime.trialActivation = createTrialActivationService({
+    pool: runtime.pgStore.pool,
+    read,
+    issueAccountSetupToken,
+    resetMailTransport,
+    mailFrom,
+    recordSystemEvent
+  });
   fs.writeFileSync(DATA, JSON.stringify(runtime.dbCache, null, 2), "utf8");
   await provisionCreator();
   runCollectionRetention();
@@ -394,6 +409,25 @@ async function start() {
     setInterval(processMessengers, 15000).unref();
     void processMessengers();
   }
+  let activationRunning = false;
+  const processTrialActivation = async () => {
+    if (activationRunning) return;
+    activationRunning = true;
+    try {
+      await runtime.pendingDbWrite;
+      await runtime.trialActivation.deliverPending();
+    } catch (error) {
+      console.error("Trial activation worker failed:", error.code || error.name);
+    } finally {
+      activationRunning = false;
+    }
+  };
+  const activationInterval =
+    process.env.NODE_ENV === "test" && Number(process.env.TRIAL_ACTIVATION_TEST_INTERVAL_MS) > 0
+      ? Math.max(100, Number(process.env.TRIAL_ACTIVATION_TEST_INTERVAL_MS))
+      : TRIAL_ACTIVATION_INTERVAL_MS;
+  setInterval(processTrialActivation, activationInterval).unref();
+  void processTrialActivation();
   app.listen(PORT, HOST, () => console.log(`TourBoard server: http://${HOST}:${PORT} (PostgreSQL)`));
 }
 start().catch((e) => {

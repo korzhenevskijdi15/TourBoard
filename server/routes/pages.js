@@ -65,6 +65,8 @@ function createPagesRoutes(context) {
       return sendPage(res, "site.html", u.pathname);
     if (req.method === "GET" && u.pathname === "/tariff-request") return sendPage(res, "tariff-request.html");
     if (req.method === "GET" && u.pathname === "/trial-request") return sendPage(res, "trial-request.html");
+    if (req.method === "GET" && u.pathname === "/trial-reminders/stop")
+      return sendPage(res, "trial-reminders-stop.html");
     if (req.method === "GET" && u.pathname === "/payment-result") return sendPage(res, "payment-result.html");
     if (req.method === "GET" && u.pathname === "/login") return sendPage(res, "login.html");
     if (req.method === "GET" && u.pathname === "/password-recovery") return sendPage(res, "password-recovery.html");

@@ -30,9 +30,23 @@ function createTrialRoutes(context) {
       send,
       sendAccountSetupEmail,
       subscriptionNotifications,
+      trialActivation,
       trialSetupResendRequests,
       write
     } = context;
+    if (req.method === "POST" && u.pathname === "/api/public/trial-reminders/stop") {
+      try {
+        const input = await body(req);
+        if (!(await trialActivation.cancelPendingForOptOut(input.token)))
+          return send(res, 400, {
+            error: "Ссылка недействительна. Если нужна помощь, напишите нам на info@tourboard.online."
+          });
+        return send(res, 200, { ok: true, message: "Напоминания о начале работы отключены." });
+      } catch (error) {
+        console.error("Trial reminder opt-out failed:", error.code || error.name);
+        return send(res, 503, { error: "Не удалось отключить напоминания. Попробуйте позже." });
+      }
+    }
     if (req.method === "POST" && u.pathname === "/api/public/trial") {
       let client = null;
       try {
@@ -169,6 +183,12 @@ function createTrialRoutes(context) {
           write(db);
           await context.pendingDbWrite;
           try {
+            await trialActivation?.enroll(id, email);
+          } catch (error) {
+            // Keep trial registration usable if the optional reminders are unavailable.
+            console.error("Trial activation enrollment failed:", error.code || error.name);
+          }
+          try {
             await creatorNotifications?.enqueue("new_organization", {
               organizationId: id,
               organizationName: settings.companyName,
@@ -199,6 +219,11 @@ function createTrialRoutes(context) {
               message:
                 "Тестовый период создан, но письмо пока не удалось отправить. Нажмите «Отправить ссылку повторно»."
             });
+          }
+          try {
+            await trialActivation?.accessSent(id, email);
+          } catch (error) {
+            console.error("Trial activation scheduling failed:", error.code || error.name);
           }
           if (subscriptionNotifications) {
             try {
@@ -270,6 +295,11 @@ function createTrialRoutes(context) {
         await client.query("COMMIT");
         try {
           await sendAccountSetupEmail(email, token);
+          try {
+            await trialActivation?.accessSent(admin.id, email);
+          } catch (error) {
+            console.error("Trial activation scheduling after resend failed:", error.code || error.name);
+          }
           return send(res, 200, {
             ok: true,
             emailSent: true,

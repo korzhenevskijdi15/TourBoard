@@ -57,8 +57,10 @@ async function sendAccountSetupEmail(email, token) {
       "\nСсылка действует 24 часа и используется один раз."
   });
 }
-async function issueAccountSetupToken(client, orderId, userId) {
-  await client.query("UPDATE account_setup_tokens SET used_at=NOW() WHERE user_id=$1 AND used_at IS NULL", [userId]);
+async function issueAccountSetupToken(client, orderId, userId, { preserveExisting = false } = {}) {
+  await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", ["account-setup:" + userId]);
+  if (!preserveExisting)
+    await client.query("UPDATE account_setup_tokens SET used_at=NOW() WHERE user_id=$1 AND used_at IS NULL", [userId]);
   const setup = createAccountSetupToken();
   await client.query(
     "INSERT INTO account_setup_tokens(id,order_id,user_id,token_hash,expires_at) VALUES($1,$2,$3,$4,$5)",

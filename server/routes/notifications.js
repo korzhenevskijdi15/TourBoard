@@ -154,7 +154,7 @@ function createNotificationsRoutes(context) {
         }
         if (input.action === "retry") {
           const result = await pgStore.pool.query(
-            "UPDATE notification_deliveries SET status='pending',last_error='Повтор подтверждён Создателем вручную; возможна повторная доставка',updated_at=NOW() WHERE id=$1 AND status='unknown' RETURNING id,organization_id,notification_type,recipient",
+            "UPDATE notification_deliveries SET status='pending',last_error='Повтор подтверждён Создателем вручную; возможна повторная доставка',updated_at=NOW() WHERE id=$1 AND status='unknown' AND notification_type NOT IN ('trial_activation_no_login','trial_activation_no_collection') RETURNING id,organization_id,notification_type,recipient",
             [id]
           );
           if (!result.rowCount) return send(res, 409, { error: "Уведомление уже обработано или не найдено" });

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Напоминания о начале работы — TourBoard</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/auth-pages.css" />
+    <link rel="stylesheet" href="/expressive-system.css?v=1.0.0" />
+    <link rel="stylesheet" href="/tb10-pages.css?v=1.1.0" />
+    <style>
+      .auth-wrap {
+        max-width: 460px;
+        margin: 8vh auto;
+        padding: 0 18px;
+      }
+      .auth-brand img {
+        display: block;
+        width: 120px;
+        height: auto;
+        margin-bottom: 16px;
+      }
+      .auth-status {
+        margin-top: 16px;
+      }
+    </style>
+  </head>
+  <body class="system-page tb10-auth">
+    <main class="auth-wrap">
+      <div class="auth-brand"><img src="/logo/tourboard-logo.png" alt="TourBoard" /></div>
+      <section class="auth-card">
+        <h1>Отключить напоминания?</h1>
+        <p>
+          Мы больше не будем присылать подсказки после регистрации. Важные уведомления о вашем доступе продолжат
+          приходить.
+        </p>
+        <button id="stopReminders" type="button">Отключить напоминания</button>
+        <p id="status" role="status" aria-live="polite" class="auth-status"></p>
+      </section>
+    </main>
+    <script src="/trial-reminders-stop.js"></script>
+  </body>
+</html>

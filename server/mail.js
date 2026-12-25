@@ -92,4 +92,4 @@ function createMailTransportFactory({ env = process.env, loadNodemailer = () => 
   return { getTransport, getFrom, getConfig };
 }
 
-module.exports = { channelConfig, createMailTransportFactory, collectionMailHeaders };
+module.exports = { channelConfig, createMailTransportFactory, collectionMailbox, collectionMailHeaders };
