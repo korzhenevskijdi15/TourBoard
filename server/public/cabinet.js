@@ -2423,6 +2423,7 @@
       organization_created: "Создание организации",
       organization_deleted: "Удаление организации",
       organization_user_role_changed: "Изменение роли сотрудника",
+      trial_activation_email_sent: "Напоминание после регистрации",
       organization_tariff_assigned: "Назначение тарифа",
       tariff_created: "Создание тарифа",
       tariff_updated: "Изменение условий тарифа",
@@ -3212,6 +3213,8 @@
         return;
       }
       const labels = {
+        "trial_activation_no_login": "Пробный доступ · первый вход",
+        "trial_activation_no_collection": "Пробный доступ · первая подборка",
         "subscription_7": "За 7 дней",
         "subscription_3": "За 3 дня",
         "subscription_1": "За 1 день",
@@ -3243,16 +3246,23 @@
           const label =
               labels[item.notification_type] || item.payload?.subject || item.notification_type || "Уведомление",
             status = item.status || "unknown",
-            date = item.sent_at || item.updated_at || item.scheduled_for,
+            date =
+              status === "pending" && String(item.notification_type).startsWith("trial_activation_")
+                ? item.scheduled_for
+                : item.sent_at || item.updated_at || item.scheduled_for,
             when = date ? new Date(date).toLocaleString("ru-RU") : "—",
             subject = item.payload?.subject || "",
             actions =
               status === "unknown"
                 ? '<div class="actions"><button type="button" class="secondary" data-notification-action="confirm_sent" data-notification-id="' +
                   esc(item.id) +
-                  '">Подтвердить отправку</button><button type="button" data-notification-action="retry" data-notification-id="' +
-                  esc(item.id) +
-                  '">Повторить отправку</button></div>'
+                  '">Подтвердить отправку</button>' +
+                  (String(item.notification_type).startsWith("trial_activation_")
+                    ? ""
+                    : '<button type="button" data-notification-action="retry" data-notification-id="' +
+                      esc(item.id) +
+                      '">Повторить отправку</button>') +
+                  "</div>"
                 : "",
             error = item.last_error ? '<div class="meta">Подробности: ' + esc(item.last_error) + "</div>" : "";
           return (

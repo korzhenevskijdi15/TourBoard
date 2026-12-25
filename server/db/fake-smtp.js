@@ -13,6 +13,7 @@ function decodeQuotedPrintable(text) {
 
 function startFakeSmtp() {
   const messages = [];
+  const rejectRecipients = new Set();
   const server = net.createServer((socket) => {
     let buffer = "",
       inData = false,
@@ -45,8 +46,12 @@ function startFakeSmtp() {
           envelope.from = (line.match(/<([^>]*)>/) || [])[1] || "";
           reply("250 OK");
         } else if (command === "RCPT") {
-          envelope.to.push((line.match(/<([^>]*)>/) || [])[1] || "");
-          reply("250 OK");
+          const address = (line.match(/<([^>]*)>/) || [])[1] || "";
+          if (rejectRecipients.has(address)) reply("550 Recipient rejected for test");
+          else {
+            envelope.to.push(address);
+            reply("250 OK");
+          }
         } else if (command === "DATA") {
           inData = true;
           reply("354 End data with <CR><LF>.<CR><LF>");
@@ -64,6 +69,7 @@ function startFakeSmtp() {
       resolve({
         port: server.address().port,
         messages,
+        rejectRecipients,
         // Environment for server.js: both mail channels go to this server without TLS.
         env() {
           const port = String(server.address().port);

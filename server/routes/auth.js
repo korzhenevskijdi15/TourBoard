@@ -274,10 +274,20 @@ function createAuthRoutes(context) {
         client = await pgStore.pool.connect();
         await client.query("BEGIN");
         transactionOpen = true;
-        const found = await client.query(
-          "SELECT id,user_id,expires_at FROM account_setup_tokens WHERE token_hash=$1 AND used_at IS NULL AND expires_at>NOW() FOR UPDATE",
+        const candidate = await client.query(
+          "SELECT user_id FROM account_setup_tokens WHERE token_hash=$1 AND used_at IS NULL AND expires_at>NOW()",
           [tokenHash]
         );
+        if (candidate.rowCount)
+          await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+            "account-setup:" + candidate.rows[0].user_id
+          ]);
+        const found = candidate.rowCount
+          ? await client.query(
+              "SELECT id,user_id,expires_at FROM account_setup_tokens WHERE token_hash=$1 AND used_at IS NULL AND expires_at>NOW() FOR UPDATE",
+              [tokenHash]
+            )
+          : candidate;
         if (!found.rowCount) {
           await client.query("ROLLBACK");
           transactionOpen = false;
@@ -400,6 +410,7 @@ function createAuthRoutes(context) {
             email: to.replace(/^(.).*(@.*)$/, "$1***$2")
           });
         }
+        await context.trialActivation?.markLogin(user);
         setSession(res, user);
         return send(res, 200, { user: safeUser(user) });
       } catch (e) {
@@ -434,6 +445,7 @@ function createAuthRoutes(context) {
         const user = read().users?.[record.userId];
         if (!user || user.disabled)
           return send(res, 400, { error: "Учётная запись недоступна", code: "LOGIN_CODE_EXPIRED" });
+        await context.trialActivation?.markLogin(user);
         setSession(res, user);
         return send(res, 200, { user: safeUser(user) });
       } catch (e) {

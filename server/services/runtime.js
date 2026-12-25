@@ -8,7 +8,8 @@ const runtime = {
   pendingDbWrite: Promise.resolve(),
   crmHandler: null,
   subscriptionNotifications: null,
-  creatorNotifications: null
+  creatorNotifications: null,
+  trialActivation: null
 };
 
 module.exports = { runtime };
