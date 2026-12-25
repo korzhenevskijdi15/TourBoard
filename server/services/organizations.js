@@ -59,7 +59,10 @@ function ensureOrganization(db, adminId, settings) {
   return db.organizations[adminId];
 }
 function organizationUserCount(db, adminId) {
-  return Object.values(db.users || {}).filter((item) => organizationIdForMember(item) === adminId).length;
+  // Deleted employees remain disabled in storage so CRM history is preserved, but no
+  // longer occupy a tariff slot. The primary admin and active delegated admins do.
+  return Object.values(db.users || {}).filter((item) => !item?.disabled && organizationIdForMember(item) === adminId)
+    .length;
 }
 function organizationTariff(db, adminId) {
   const id = db.organizations?.[adminId]?.tariffId;
