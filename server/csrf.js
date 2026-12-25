@@ -4,6 +4,10 @@
 // пользователя. Дополнительные ID (например, распакованной сборки для разработки) — через
 // TOURBOARD_EXTENSION_IDS в .env, через запятую.
 const STORE_EXTENSION_ID = "pnhhakielfikginbamegicaednabcbmi";
+// Одноразовый допуск распакованной сборки для проверки обучения.
+// После 27.12.2026 12:10 МСК он автоматически перестаёт действовать.
+const TEMPORARY_TEST_EXTENSION_ID = "gaejegcfjkaegmfhfdmnnboaoiebidfg";
+const TEMPORARY_TEST_EXTENSION_UNTIL = Date.parse("2026-12-27T09:10:00Z");
 
 function extensionIds(options = {}) {
   if (Array.isArray(options.extensionIds)) return options.extensionIds;
@@ -11,7 +15,8 @@ function extensionIds(options = {}) {
     .split(",")
     .map((id) => id.trim())
     .filter((id) => /^[a-p]{32}$/.test(id));
-  return [STORE_EXTENSION_ID, ...extra];
+  const now = Number.isFinite(options.now) ? options.now : Date.now();
+  return [STORE_EXTENSION_ID, ...extra, ...(now < TEMPORARY_TEST_EXTENSION_UNTIL ? [TEMPORARY_TEST_EXTENSION_ID] : [])];
 }
 
 function allowedOrigin(origin, options = {}) {

@@ -21,6 +21,21 @@ assert.equal(
   "extra extension IDs can be allowed"
 );
 assert.equal(allowedOrigin("chrome-extension://abcdefghijklmnopabcdefghijklmnox", options), false);
+const testOrigin = "chrome-extension://gaejegcfjkaegmfhfdmnnboaoiebidfg";
+const until = Date.parse("2026-12-27T09:10:00Z");
+assert.equal(allowedOrigin(testOrigin, { ...options, now: until - 1 }), true);
+assert.equal(validateRequestOrigin({ headers: { origin: testOrigin } }, { ...options, now: until - 1 }).allowed, true);
+assert.equal(allowedOrigin(testOrigin, { ...options, now: until }), false);
+assert.equal(allowedOrigin(testOrigin, { ...options, now: until + 1 }), false);
+assert.equal(
+  allowedOrigin("chrome-extension://pnhhakielfikginbamegicaednabcbmi", { ...options, now: until + 1 }),
+  true
+);
+assert.equal(
+  allowedOrigin("chrome-extension://gaejegcfjkaegmfhfdmnnboaoiebidfa", { ...options, now: until - 1 }),
+  false
+);
+assert.equal(allowedOrigin(testOrigin + ".attacker.example", { ...options, now: until - 1 }), false);
 assert.equal(allowedOrigin("http://localhost:8787", options), true);
 assert.equal(allowedOrigin("http://localhost:8787", { ...options, allowLocalhost: false }), false);
 assert.equal(allowedOrigin("https://attacker.example", options), false);
