@@ -110,3 +110,5 @@ assert.equal(factory.getFrom("info"), "TourBoard <info@example.test>");
 assert.equal(factory.getFrom("offers"), "TourBoard <offers@example.test>");
 
 console.log("Mail channel tests passed");
+
+require("./test-collection-email-layout");

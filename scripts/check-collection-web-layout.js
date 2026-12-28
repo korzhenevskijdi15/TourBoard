@@ -1,0 +1,283 @@
+"use strict";
+
+// Optional browser regression test (same Playwright setup as screenshots.js):
+// npm install --no-save playwright && npx playwright install chromium
+// node scripts/check-collection-web-layout.js
+// PLAYWRIGHT_CHROMIUM_PATH and SCREENSHOT_DIR are optional.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+let chromium;
+try {
+  ({ chromium } = require("playwright"));
+} catch {
+  throw Error("Playwright is required. Run npm install --no-save playwright && npx playwright install chromium");
+}
+const publicDir = path.resolve(__dirname, "../server/public");
+const origin = "http://127.0.0.1:9876";
+const templates = ["detailed", "simple"];
+const mimeTypes = {
+  ".html": "text/html",
+  ".css": "text/css",
+  ".js": "application/javascript",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".ico": "image/x-icon",
+  ".webp": "image/webp"
+};
+const photo =
+  "data:image/svg+xml;base64," +
+  Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="650"><rect width="1000" height="650" fill="#cfe5ea"/><path d="M0 400L250 190L400 340L620 150L1000 420V650H0Z" fill="#577c88"/><rect y="480" width="1000" height="170" fill="#8bc3c6"/><circle cx="850" cy="110" r="52" fill="#ffe1a0"/></svg>'
+  ).toString("base64");
+const description = "Уютный отель с зелёной территорией, бассейном и пляжем. В номере кондиционер и балкон. ".repeat(6);
+const baseOffer = {
+  hotel: "Отель «Лазурный берег» 4*",
+  location: "Турция, Анталья, 200 м до пляжа",
+  date: "02.06.2027",
+  nights: "7",
+  adults: "2",
+  children: 1,
+  childAges: ["5 лет"],
+  meal: "Завтрак + Обед + Ужин",
+  room: "Двухместный стандартный номер с балконом",
+  departureCity: "Москва",
+  flightIncluded: "yes",
+  tariff: "Раннее бронирование",
+  description,
+  comment: "Удобный вариант для семьи с ребёнком.",
+  cancellation: "Бесплатная отмена до указанной даты.",
+  price: "129 709",
+  currency: "RUB",
+  discountPercent: 10,
+  image: photo
+};
+function fixture(template, stress) {
+  const settings = {
+    name: "Анна Петрова",
+    phone: "+7 (900) 000-00-00",
+    email: stress ? `${"verylongmail".repeat(4)}@example.invalid` : "booking@example.invalid",
+    telegram: "https://t.me/example_audit",
+    whatsapp: "https://wa.me/79000000000",
+    max: "https://max.ru/example-audit",
+    vk: "https://vk.com/example_audit",
+    logo: photo,
+    companyName: "Тестовое агентство",
+    address: "г. Москва, Тестовая улица, 100",
+    website: "https://example.invalid",
+    managerPhoto: stress ? "" : photo,
+    welcomeText: "Подберу подходящий отдых и отвечу на ваши вопросы."
+  };
+  const longOffer = {
+    ...baseOffer,
+    hotel: "GrandResortInternational" + "QualityPremiumDeluxe".repeat(5),
+    location: "Местоположение " + "СевероЗападный".repeat(6),
+    room: "FamilyDeluxe" + "PremiumResidence".repeat(6),
+    description: "Описание " + "X".repeat(120)
+  };
+  const collection = {
+    id: "local-fixture",
+    title: stress ? "Семейная подборка " + "Международный".repeat(8) : "Отдых на море, июнь 2027",
+    template,
+    availableTemplates: templates,
+    offers: [
+      stress ? longOffer : baseOffer,
+      { ...baseOffer, hotel: "Отель с недоступной фотографией", image: origin + "/missing-fixture.jpg" },
+      { hotel: "Апартаменты без фотографии", image: "", price: "99 999", currency: "RUB" }
+    ]
+  };
+  return { collection, settings };
+}
+
+async function setupRoute(page, collection, settings) {
+  await page.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    // Never connect to the live service, send email, record analytics or book.
+    if (url.origin !== origin) return route.abort();
+    let pathname = url.pathname;
+    if (pathname.startsWith("/api/collections/")) return route.fulfill({ json: collection });
+    if (pathname === "/api/public/settings" || pathname === "/api/preview/settings")
+      return route.fulfill({ json: settings });
+    if (pathname === "/api/auth/me") return route.fulfill({ status: 401, json: {} });
+    if (pathname.startsWith("/api/")) return route.fulfill({ json: {} });
+    if (pathname === "/editor-fixture") {
+      const payload = JSON.stringify({ type: "tb-preview", collection, settings }).replaceAll("<", "\\u003c");
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{display:block;width:100%;height:100vh;border:0}</style><script>window.addEventListener("message",function(e){if(e.origin===location.origin&&e.data.type==="tb-preview-ready")e.source.postMessage(${payload},location.origin)});</script><iframe src="/c/local-fixture?preview=1"></iframe>`
+      });
+    }
+    if (pathname.startsWith("/c/")) pathname = "/client.html";
+    const file = path.resolve(publicDir, "." + pathname);
+    if (!file.startsWith(publicDir + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile())
+      return route.fulfill({ status: 404, body: "" });
+    return route.fulfill({
+      body: fs.readFileSync(file),
+      contentType: mimeTypes[path.extname(file)] || "application/octet-stream"
+    });
+  });
+}
+async function inspect(surface, template, width, stress) {
+  await surface.waitForSelector("body.client-template-" + template);
+  await surface.evaluate(() => document.fonts.ready);
+  // Scroll to trigger lazy image loading; wait for its fallback to appear.
+  const second = surface.locator("#app article").nth(1);
+  await second.scrollIntoViewIfNeeded();
+  await surface.waitForSelector(
+    template === "detailed"
+      ? ".universal-image-cell.image-error .universal-image-placeholder"
+      : ".strict-photo.image-error .client-photo-fallback",
+    { state: "visible" }
+  );
+  const metrics = await surface.evaluate(
+    ({ template, width }) => {
+      const bounds = (el) => el.getBoundingClientRect();
+      const avatar = document.querySelector("#app .manager-photo-avatar");
+      const avatarImg = avatar?.querySelector("img");
+      const social = [...document.querySelectorAll("#app .client-manager-buttons a")];
+      const visible = (el) => !!el && !!el.getClientRects().length && bounds(el).width > 0 && bounds(el).height > 0;
+      const boxes = social.map((el) => {
+        const label = el.querySelector("span");
+        return {
+          top: Math.round(bounds(el).top),
+          width: bounds(label).width,
+          height: bounds(label).height,
+          lineHeight: parseFloat(getComputedStyle(label).lineHeight),
+          nowrap: getComputedStyle(label).whiteSpace,
+          overflowing: el.scrollWidth > el.clientWidth + 2
+        };
+      });
+      const main = document.querySelector("#app");
+      const overflow = [
+        ...main.querySelectorAll(
+          "h1, h2, .client-location, .universal-details td, .strict-details td, .client-manager-copy, .universal-price, .client-price"
+        )
+      ]
+        .filter((el) => visible(el) && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 3)
+        .map((el) => el.className || el.tagName);
+      const articles = [...main.querySelectorAll("article")];
+      const placeholderSelector = template === "detailed" ? ".universal-image-placeholder" : ".client-photo-fallback";
+      const photos = articles.map((el) => {
+        const placeholder = el.querySelector(placeholderSelector);
+        const img = el.querySelector("img");
+        return { placeholder: visible(placeholder), image: visible(img), naturalWidth: img?.naturalWidth || 0 };
+      });
+      return {
+        viewport: document.documentElement.clientWidth,
+        docWidth: document.documentElement.scrollWidth,
+        overflow,
+        avatar:
+          avatar && visible(avatar)
+            ? {
+                w: bounds(avatar).width,
+                h: bounds(avatar).height,
+                wImg: bounds(avatarImg).width,
+                hImg: bounds(avatarImg).height,
+                fit: getComputedStyle(avatarImg).objectFit
+              }
+            : null,
+        boxes,
+        photos,
+        cta: [...main.querySelectorAll("article .client-cta")].map((el) => ({
+          text: el.textContent.trim(),
+          url: el.href
+        })),
+        width
+      };
+    },
+    { template, width }
+  );
+  const test = [template, width, stress ? "long" : "normal"].join("/");
+  assert.ok(metrics.docWidth <= metrics.viewport + 1, `${test}: document overflow ${metrics.docWidth}`);
+  assert.deepEqual(metrics.overflow, [], `${test}: content overflow`);
+  if (template === "detailed" && !stress) {
+    assert.ok(metrics.avatar, `${test}: missing manager avatar`);
+    assert.ok(
+      metrics.avatar.w <= 52 && metrics.avatar.h <= 52 && metrics.avatar.wImg <= 52 && metrics.avatar.hImg <= 52,
+      `${test}: unbounded avatar`
+    );
+    assert.equal(metrics.avatar.fit, "cover");
+  } else assert.equal(metrics.avatar, null, `${test}: unexpected avatar`);
+  assert.equal(metrics.boxes.length, 4);
+  if (template === "simple" && width <= 620) {
+    assert.equal(new Set(metrics.boxes.map((b) => b.top)).size, 2, `${test}: socials must use two rows`);
+    assert.ok(
+      metrics.boxes.every((b) => b.nowrap === "nowrap" && !b.overflowing && b.height <= b.lineHeight + 1),
+      `${test}: broken social label`
+    );
+  }
+  assert.equal(metrics.photos.length, 3);
+  assert.equal(metrics.photos[0].placeholder, false);
+  assert.ok(metrics.photos[0].image && metrics.photos[0].naturalWidth > 0);
+  assert.ok(metrics.photos[1].placeholder && !metrics.photos[1].image, `${test}: broken photo fallback`);
+  assert.ok(metrics.photos[2].placeholder && !metrics.photos[2].image, `${test}: missing photo fallback`);
+  assert.equal(metrics.cta.length, 3);
+  metrics.cta.forEach(({ text, url }, index) => {
+    assert.equal(text, "Забронировать", `${test}: booking label`);
+    const u = new URL(url);
+    assert.equal(u.pathname, "/booking");
+    assert.equal(u.searchParams.get("collectionId"), "local-fixture");
+    assert.equal(u.searchParams.get("offerIndex"), String(index));
+  });
+  return metrics;
+}
+async function main() {
+  const browser = await chromium.launch({
+    ...(process.env.PLAYWRIGHT_CHROMIUM_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH } : {}),
+    headless: true,
+    args: ["--no-sandbox", "--disable-dev-shm-usage"]
+  });
+  let checks = 0;
+  try {
+    for (const template of templates) {
+      for (const width of [320, 390, 768, 1440]) {
+        for (const stress of [false, true]) {
+          const { collection, settings } = fixture(template, stress);
+          const context = await browser.newContext({ viewport: { width, height: 1000 } });
+          try {
+            const page = await context.newPage();
+            const errors = [];
+            page.on("pageerror", (e) => errors.push(e.message));
+            await setupRoute(page, collection, settings);
+            await page.goto(origin + "/c/local-fixture");
+            await inspect(page, template, width, stress);
+            assert.deepEqual(errors, []);
+            if (process.env.SCREENSHOT_DIR && !stress && (width === 390 || width === 1440)) {
+              await page.evaluate(() => window.scrollTo(0, 0));
+              await page.screenshot({ path: path.join(process.env.SCREENSHOT_DIR, `${template}-${width}.png`) });
+            }
+            checks++;
+          } finally {
+            await context.close();
+          }
+        }
+      }
+      // Exercise the existing mobile editor iframe protocol, not a second renderer.
+      const { collection, settings } = fixture(template, false);
+      const context = await browser.newContext({ viewport: { width: 390, height: 1000 } });
+      try {
+        const page = await context.newPage();
+        const errors = [];
+        page.on("pageerror", (e) => errors.push(e.message));
+        await setupRoute(page, collection, settings);
+        await page.goto(origin + "/editor-fixture");
+        const frame = page.frames().find((f) => f.url().includes("preview=1"));
+        assert.ok(frame);
+        await inspect(frame, template, 390, false);
+        assert.deepEqual(errors, []);
+        checks++;
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+  console.log(`Collection web layout: ${checks} cases passed`);
+}
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
