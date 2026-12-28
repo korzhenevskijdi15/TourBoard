@@ -76,7 +76,7 @@ function fixture(template, offers, badFirstPhoto = false) {
   const helpers =
     source.slice(0, source.indexOf("let managerSettings")) +
     between("function primaryContact()", "function socialIcon(") +
-    between("function bookingInquiryUrl(", "function modernEmailBodyHtml(") +
+    between("function bookingInquiryUrl(", "function journalEmailBodyHtml(") +
     between("const collectionTableEmailStyle =", "function defaultEmailBodyHtml()") +
     between("function defaultEmailBodyHtml()", '  const shell = document.querySelector(".client-shell");') +
     "\n}";
@@ -134,7 +134,84 @@ assert.ok(!fixture("simple", [base]).includes(inlinePortrait));
 settings.managerPhoto = "data:image/svg+xml;base64,PHN2Zz4=";
 assert.ok(!fixture("detailed", [base]).includes(settings.managerPhoto));
 settings.managerPhoto = previousManagerPhoto;
-// Shared compaction must not change the five existing template formats.
+// Modern and Sea Breeze retain their original content/palettes, with a
+// dedicated responsive style, simple discount markup and explicit fallbacks.
+for (const template of ["modern", "travel"]) {
+  const sample = wrap(
+    fixture(
+      template,
+      [
+        { ...base },
+        { ...base, image: "" },
+        { ...base, hotel: "НеразрывноеНазвание".repeat(5), location: "ОченьДлинныйАдрес".repeat(4) }
+      ],
+      true
+    )
+  );
+  assert.match(sample, /class="tb-email-outer tb-modern-email"/);
+  assert.match(sample, /<style\b[^>]*>.*@media.*tb-modern-header-cell/);
+  assert.equal((sample.match(/Фотография объекта недоступна/g) || []).length, 2);
+  assert.equal((sample.match(/>Забронировать<\/a>/g) || []).length, 3);
+  assert.match(sample, /10[\s\u00a0]246[\s\u00a0]913/);
+  assert.match(sample, /−17%/);
+  assert.match(sample, /<wbr>/);
+  assert.match(sample, /&lt;script&gt;/);
+  assert.doesNotMatch(sample, /<script\b|\bonerror\s*=|↗|display:inline-flex|data-full=/i);
+  assert.match(sample, template === "travel" ? /background:#c45b27/ : /background:#1769b2/);
+  assert.match(sample, template === "travel" ? /background:#0b4f5c/ : /background:#173d65/);
+  if (template === "travel") assert.doesNotMatch(sample, /Предложения для вас/);
+  else assert.match(sample, /Предложения для вас/);
+  for (let i = 0; i < 3; i++) assert.match(sample, new RegExp("collectionId=demo&amp;offerIndex=" + i));
+  assert.match(wrap(fixture(template, [])), /В подборке пока нет предложений/);
+  assert.equal((wrap(fixture(template, [base])).match(/>Забронировать<\/a>/g) || []).length, 1);
+  const ten = wrap(
+    fixture(
+      template,
+      Array.from({ length: 10 }, () => ({ ...base }))
+    )
+  );
+  assert.ok(Buffer.byteLength(ten, "utf8") < 100 * 1024, `${template} size: ${Buffer.byteLength(ten, "utf8")}`);
+  assert.equal((ten.match(/>Забронировать<\/a>/g) || []).length, 10);
+  // A real, validated manager portrait is hosted by the existing send route.
+  const prior = settings.managerPhoto;
+  settings.managerPhoto = inlinePortrait;
+  assert.ok(fixture(template, [base]).includes('src="' + inlinePortrait + '"'));
+  settings.managerPhoto = "data:image/svg+xml;base64,PHN2Zz4=";
+  assert.ok(!fixture(template, [base]).includes(settings.managerPhoto));
+  settings.managerPhoto = prior;
+}
+// Modern / Sea Breeze manager contact buttons are grouped in fixed two-column
+// presentation rows, with an empty half-row for an odd number of links.
+const socialKeys = ["telegram", "whatsapp", "max", "vk"];
+const originalSocials = Object.fromEntries(socialKeys.map((key) => [key, settings[key]]));
+for (const template of ["modern", "travel"]) {
+  for (const active of [[], ["vk"], ["telegram", "max"], ["telegram", "max", "vk"], socialKeys]) {
+    for (const key of socialKeys) settings[key] = active.includes(key) ? originalSocials[key] : "";
+    const html = wrap(fixture(template, [base]));
+    const grid = html.match(/<table class="tb-modern-manager-socials"[^>]*>([\s\S]*?)<\/table>/);
+    if (!active.length) {
+      assert.equal(grid, null);
+      continue;
+    }
+    assert.ok(grid, template);
+    const rows = [...grid[1].matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((match) => match[1]);
+    assert.equal(rows.length, Math.ceil(active.length / 2));
+    for (const [index, row] of rows.entries()) {
+      assert.equal((row.match(/<td width="50%"/g) || []).length, 2);
+      assert.equal((row.match(/<a href=/g) || []).length, Math.min(2, active.length - index * 2));
+      // Explicit nonbreaking spaces survive compaction and email clients that
+      // ignore margins on images; keep the icon and label visually separated.
+      assert.equal((row.match(/<img[^>]*>&nbsp;&nbsp;/g) || []).length, Math.min(2, active.length - index * 2));
+    }
+    const links = [...grid[1].matchAll(/<a href="([^"]+)"/g)].map((match) => match[1]);
+    assert.deepEqual(
+      links,
+      active.map((key) => originalSocials[key])
+    );
+  }
+}
+Object.assign(settings, originalSocials);
+// Shared compaction must not change the remaining existing template formats.
 const old =
   '<table style="height:auto;object-fit:cover;word-break:break-word;overflow-wrap:anywhere;width:100%;display:flex;gap:7px"></table>';
 assert.equal(compactEmailHtmlStyles(old), '<table style="overflow-wrap:anywhere;width:100%;display:flex"></table>');
@@ -143,4 +220,24 @@ assert.equal(
   compactEmailHtmlStyles(dedicated),
   '<table class="tb-table-email" style="height:auto;object-fit:cover;word-break:break-word;overflow-wrap:anywhere;width:100%;display:flex"></table>'
 );
-console.log("Universal and Strict collection email layout tests passed");
+const modern = old.replace("<table ", '<table class="tb-email-outer tb-modern-email" ');
+assert.equal(
+  compactEmailHtmlStyles(modern),
+  '<table class="tb-email-outer tb-modern-email" style="height:auto;object-fit:cover;word-break:break-word;overflow-wrap:anywhere;width:100%;display:flex"></table>'
+);
+// The actual delivery route must remove known generated styles and WBR tags
+// from the text/plain alternative, while preserving old template behaviour.
+const route = fs.readFileSync(path.join(__dirname, "../routes/collections.js"), "utf8");
+const plain = vm.runInNewContext(
+  route.slice(route.indexOf("const plainFromHtml ="), route.indexOf("const text = plainFromHtml(html)")) +
+    "plainFromHtml"
+);
+assert.equal(
+  plain('<style>@media { .x{} }</style><table class="tb-modern-email"><tr><td>Название<wbr>Отеля</td></tr></table>'),
+  "НазваниеОтеля"
+);
+assert.equal(
+  plain("<style>@media legacy</style><table><tr><td>Название<wbr>Отеля</td></tr></table>"),
+  "@media legacy Название Отеля"
+);
+console.log("Universal, Strict, Modern and Sea Breeze collection email layout tests passed");
