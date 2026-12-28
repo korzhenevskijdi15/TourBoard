@@ -5,6 +5,8 @@
 // The server rewrites these tags in the page source, so the test guards that rewrite.
 
 const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const path = require("node:path");
 const { startTestServer, session, expectStatus } = require("./server-harness");
 
 const PAGES = [
@@ -79,8 +81,57 @@ async function main() {
     }
     const examples = (await expectStatus(guest, "GET", "/examples", 200)).text;
     const exampleLinks = [...examples.matchAll(/<a class="ex-open"([^>]*)>([^<]*)<\/a>/g)];
-    assert.equal(exampleLinks.length, 6, "All six example links remain available");
-    assert.equal(new Set(exampleLinks.map((m) => attribute(m[1], "href"))).size, 6, "Examples have distinct links");
+    const expectedIds = [
+      "4646d7b8bbc3",
+      "51d789376e90",
+      "b70a69e4a919",
+      "763df570292d",
+      "e1ae83d8d28a",
+      "82da065b25dc",
+      "e1e0605ad52a",
+      "0bafc5ef18c2"
+    ];
+    assert.deepEqual(
+      exampleLinks.map((m) => attribute(m[1], "href")),
+      expectedIds.map((id) => "https://tourboard.online/c/" + id),
+      "All eight distinct examples link to the intended collections in order"
+    );
+    assert.match(examples, /8 примеров · 8 шаблонов/);
+    const cards = [...examples.matchAll(/<article class="ex-card">([\s\S]*?)<\/article>/g)];
+    assert.equal(cards.length, 8);
+    for (const [index, title, region, template, image] of [
+      [
+        6,
+        "Зимовка под солнцем Вьетнама",
+        "Вьетнам",
+        "Маршрут",
+        "/images/examples-podbor/vietnam/palmy-phu-quoc-resort-spa.webp"
+      ],
+      [
+        7,
+        "Отдых на Средиземном море",
+        "Средиземноморье",
+        "Атлас",
+        "/images/examples-podbor/mediterranean/4r-salou-park-resort.webp"
+      ]
+    ]) {
+      const card = cards[index][1];
+      assert.ok(card.includes("<h2>" + title + "</h2>"));
+      assert.ok(card.includes("<span>" + region + "</span><span>Шаблон «" + template + "»</span>"));
+      assert.equal(attribute(card.match(/<img[^>]*>/)[0], "src"), image, "Use first offer photo");
+      assert.ok(card.includes('href="https://tourboard.online/c/' + expectedIds[index] + '"'));
+      const response = await fetch(server.baseUrl + image);
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("content-type"), /^image\/webp/);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      // The supplied asset URLs use .webp, but existing uploads can contain JPEG bytes.
+      // Compare against the actual first-offer asset rather than requiring transcoding.
+      assert.deepEqual(bytes, readFileSync(path.join(__dirname, "../public", image)));
+      assert.ok(
+        bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) ||
+          (bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP")
+      );
+    }
     for (const [, attrs, label] of exampleLinks) {
       assert.equal(label, "Открыть подборку");
       assert.match(attribute(attrs, "href"), /^https:\/\/tourboard\.online\/c\/[a-f0-9]+$/);
