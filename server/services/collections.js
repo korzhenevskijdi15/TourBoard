@@ -98,7 +98,7 @@ function collectionOrganizationId(db, item) {
 function collectionOwnerAllowed(user, item, db) {
   if (user.role === "creator") return true;
   const organizationId = organizationIdForMember(user);
-  if (collectionOrganizationId(db, item) !== organizationId) return false;
+  if (!organizationId || collectionOrganizationId(db, item) !== organizationId) return false;
   if (user.role === "admin") return true;
   return user.role === "manager" && (item.ownerId === user.id || (!item.ownerId && item.adminId === user.adminId));
 }

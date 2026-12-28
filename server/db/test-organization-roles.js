@@ -95,6 +95,66 @@ async function run(s) {
   const ownCollection = await collection(m.request, ownClient, "Подборка 1");
   const colleagueCollection = await collection(colleague.request, secondClient, "Подборка 2");
   const foreignCollection = await collection(b.request, foreignClient, "Чужая подборка");
+  // Public client links work for everyone, but only a user authorized to edit
+  // that specific collection gets the management toolbar.
+  const guest = session(s.baseUrl);
+  const permissions = async (request, id, allowed) => {
+    const response = await expectStatus(request, "GET", "/api/collections/" + id, 200);
+    assert.equal(response.json.canManageCollection, allowed);
+    assert.equal(response.json.id, id);
+    assert.equal(response.json.offers.length, 1);
+    await expectStatus(request, "GET", "/c/" + id, 200);
+  };
+  await permissions(guest, ownCollection, false);
+  await permissions(creator, ownCollection, false);
+  await permissions(a.request, ownCollection, true);
+  await permissions(m.request, ownCollection, true);
+  await permissions(m.request, colleagueCollection, false);
+  await permissions(b.request, ownCollection, false);
+  await permissions(foreign.request, ownCollection, false);
+  await permissions(a.request, foreignCollection, false);
+  await permissions(b.request, foreignCollection, true);
+  const loggedOut = await login(s, "roles-one");
+  await permissions(loggedOut, ownCollection, true);
+  await expectStatus(loggedOut, "POST", "/api/auth/logout", 200);
+  await permissions(loggedOut, ownCollection, false);
+  const publicResponse = await fetch(s.baseUrl + "/api/collections/" + ownCollection);
+  assert.match(publicResponse.headers.get("cache-control"), /no-store/);
+
+  for (const [request, status] of [
+    [guest, 401],
+    [b.request, 403],
+    [foreign.request, 403],
+    [colleague.request, 403]
+  ]) {
+    const collectionPath = "/api/collections/" + ownCollection;
+    // Attempts through API or manually entered routes are blocked independently
+    // of the visibility of the client-side controls. No SMTP delivery is attempted.
+    await expectStatus(request, "PATCH", collectionPath, status, { template: "modern" });
+    await expectStatus(request, "POST", collectionPath, status, { title: "Not authorized" });
+    await expectStatus(request, "POST", collectionPath + "/shares", status, { source: "telegram" });
+    await expectStatus(request, "POST", collectionPath + "/email", status, {});
+    if (status === 403) {
+      await expectStatus(request, "GET", "/edit/" + ownCollection, 403);
+      await expectStatus(request, "GET", "/social-templates?collectionId=" + ownCollection + "&network=telegram", 403);
+    }
+  }
+  await expectStatus(m.request, "GET", "/edit/" + ownCollection, 200);
+  await expectStatus(m.request, "GET", "/social-templates?collectionId=" + ownCollection + "&network=telegram", 200);
+  await expectStatus(m.request, "PATCH", "/api/collections/" + ownCollection, 200, { template: "modern" });
+  await expectStatus(m.request, "PATCH", "/api/clients/" + ownClient, 200, {
+    email: "client-first@example.com",
+    collectionId: ownCollection
+  });
+  await expectStatus(b.request, "PATCH", "/api/clients/" + ownClient, 403, {
+    email: "forbidden@example.com",
+    collectionId: ownCollection
+  });
+  await expectStatus(colleague.request, "PATCH", "/api/clients/" + ownClient, 403, {
+    email: "forbidden@example.com",
+    collectionId: ownCollection
+  });
+  assert.equal((await expectStatus(guest, "GET", "/api/collections/" + ownCollection, 200)).json.title, "Подборка 1");
   const ownDeal = await deal(m.request, ownClient, m.id);
   const secondDeal = await deal(colleague.request, secondClient, colleague.id);
   const foreignDeal = await deal(b.request, foreignClient, foreign.id);
@@ -117,6 +177,9 @@ async function run(s) {
   assert.equal(promoted.organizationId, a.id);
   assert.equal(promoted.primaryAdmin, false);
   assert.equal((await me(m.request)).user.role, "admin", "existing session has new role");
+  await permissions(m.request, ownCollection, true);
+  await permissions(m.request, colleagueCollection, true);
+  await permissions(m.request, foreignCollection, false);
   assert.equal((await me(m.request)).access.organizationId, a.id);
   assert.equal((await expectStatus(m.request, "GET", "/api/crm/access", 200)).json.allowed, true);
   assert.equal(
@@ -178,6 +241,9 @@ async function run(s) {
   await setRole(a.request, m.id, "manager", "manager", 409);
   await setRole(colleague.request, m.id, "manager", "admin");
   assert.equal((await me(m.request)).user.role, "manager");
+  await permissions(m.request, ownCollection, true);
+  await permissions(m.request, colleagueCollection, false);
+  await permissions(m.request, foreignCollection, false);
   await expectStatus(m.request, "GET", "/api/managers", 403);
   await expectStatus(m.request, "GET", "/api/organization", 403);
   await expectStatus(m.request, "GET", "/api/clients/export?format=csv", 403);

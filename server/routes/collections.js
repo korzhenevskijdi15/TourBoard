@@ -71,6 +71,7 @@ function createCollectionsRoutes(context) {
       collectionOrganizationId,
       collectionOwnerAllowed,
       compactEmailHtmlStyles,
+      currentUser,
       defaultOrganization,
       findAnalyticsShare,
       linkSavedCollectionToCrm,
@@ -798,8 +799,14 @@ function createCollectionsRoutes(context) {
         item.template = "cards-scroll";
         write(db);
       }
+      // Public links stay readable for everyone. Only the server can decide
+      // whether this session has the same collection permissions as write routes.
+      const viewer = currentUser(req);
+      const canManageCollection =
+        !!viewer && ["admin", "manager"].includes(viewer.role) && collectionOwnerAllowed(viewer, item, db);
       return send(res, 200, {
         ...item,
+        canManageCollection,
         availableTemplates: allowedTemplates ? [...allowedTemplates] : null,
         organizationLogo: String(organization?.logo || "").trim() || "/logo/tourboard-logo.png"
       });

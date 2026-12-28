@@ -38,6 +38,12 @@ function createPagesRoutes(context) {
     ) {
       const hasAdmin = Object.values(db.users || {}).some((x) => x.role === "admin"),
         user = currentUser(req);
+      const editRoute = u.pathname.match(/^\/edit\/([^/]+)\/?$/);
+      if (user && editRoute) {
+        const item = db.collections?.[decodeURIComponent(editRoute[1])];
+        if (!item) return send(res, 404, { error: "Подборка не найдена" });
+        if (!collectionOwnerAllowed(user, item, db)) return send(res, 403, { error: "Нет прав на эту подборку" });
+      }
       return sendPage(res, user ? "cabinet.html" : hasAdmin ? "login.html" : "setup.html");
     }
     if (req.method === "GET" && u.pathname === "/") {
@@ -89,7 +95,17 @@ function createPagesRoutes(context) {
       return sendPage(res, "analytics.html");
     }
     if (req.method === "GET" && u.pathname === "/booking") return sendPage(res, "booking.html");
-    if (req.method === "GET" && u.pathname === "/social-templates") return sendPage(res, "social-templates.html");
+    if (req.method === "GET" && u.pathname === "/social-templates") {
+      const collectionId = u.searchParams.get("collectionId");
+      if (collectionId) {
+        const user = currentUser(req);
+        if (!user) return sendPage(res, "login.html");
+        const item = db.collections?.[collectionId];
+        if (!item) return send(res, 404, { error: "Подборка не найдена" });
+        if (!collectionOwnerAllowed(user, item, db)) return send(res, 403, { error: "Нет прав на эту подборку" });
+      }
+      return sendPage(res, "social-templates.html");
+    }
     if (req.method === "GET" && u.pathname.startsWith("/c/")) return sendPage(res, "client.html");
     return NOT_HANDLED;
   };
