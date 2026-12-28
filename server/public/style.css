@@ -10532,7 +10532,7 @@ body.client-template-route #app .route-description {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-body.client-template-route #app :is(.route-detail-link, .client-description-toggle) {
+body.client-template-route #app .client-description-toggle {
   display: inline-block;
   padding: 0;
   margin: 13px 0 0;
