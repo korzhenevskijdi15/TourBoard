@@ -433,6 +433,25 @@ assert.match(routeSample, /background:#e9b33e/);
 assert.match(routeSample, /15\.07\.2027/);
 assert.match(routeSample, /29\.07\.2027/);
 assert.match(routeSample, /Подробнее об отеле/);
+const routeDateTable = routeSample.match(/<table class="tb-route-dates"[^>]*>[\s\S]*?<\/table>/)[0];
+assert.match(routeDateTable, /background:#fff;border:1px solid #e5dbc9/);
+assert.match(routeDateTable, /class="tb-route-date" width="36%" align="left" valign="middle"/);
+assert.match(routeDateTable, /class="tb-route-date-duration" width="28%" align="center" valign="middle"/);
+assert.match(
+  routeDateTable,
+  /class="tb-route-duration-badge" style="display:inline-block;background:#f4ce79;border-radius:3px[^"]*">14 ночей<\/span>/
+);
+assert.match(routeDateTable, /class="tb-route-date" width="36%" align="right" valign="middle"/);
+assert.doesNotMatch(routeDateTable, /Продолжительность/);
+const nightsOnly = wrap(fixture("route", [{ ...base, date: "", nights: "8" }]));
+assert.match(nightsOnly, /class="tb-route-date-duration" width="100%" align="center"/);
+assert.match(nightsOnly, />8 ночей<\/span>/);
+assert.doesNotMatch(nightsOnly, /Продолжительность/);
+const periodOnly = wrap(fixture("route", [{ ...base, date: "май 2027", nights: "" }]));
+assert.match(periodOnly, /class="tb-route-date" width="100%" align="left"/);
+assert.doesNotMatch(periodOnly, /class="tb-route-date-duration"/);
+assert.doesNotMatch(wrap(fixture("route", [{ ...base, date: "", nights: "" }])), /class="tb-route-dates"/);
+
 assert.match(routeSample, /word-wrap:break-word/);
 assert.match(routeSample, /height:auto/);
 assert.doesNotMatch(routeSample, /Паспорт поездки|↗|<a[^>]*>Предложение<\/a>/);

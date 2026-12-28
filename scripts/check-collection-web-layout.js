@@ -442,6 +442,13 @@ async function inspect(surface, template, width, stress) {
     assert.equal(await surface.locator("#app .route-ticket-head h2").count(), 3);
     assert.deepEqual(await surface.locator("#app .route-number").allTextContents(), ["01", "02", "03"]);
     assert.equal(await surface.locator("#app .route-ticket-body h2").count(), 0);
+    assert.equal(await surface.locator("#app .route-detail-link").count(), 0);
+    assert.ok(!(await surface.locator("#app").textContent()).includes("Подробнее об отеле"));
+    assert.equal(
+      await surface.locator("#app .route-hotel h2 a").first().getAttribute("href"),
+      await surface.locator("#app .route-photo .client-photo-link").first().getAttribute("href")
+    );
+
     assert.match(await surface.locator("#app .route-dates").first().textContent(), /09\.06\.2027/);
     assert.ok(!(await surface.locator("#app").textContent()).includes("Паспорт поездки"));
     assert.ok(!(await surface.locator("#app").textContent()).includes("↗"));
