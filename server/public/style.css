@@ -9552,12 +9552,12 @@ body.client-template-cards-scroll > .client-shell > .client-header .client-brand
 body.client-template-cards-scroll > .client-shell > .client-header .client-brand img {
   flex: 0 1 auto;
   width: auto;
-  max-width: min(120px, 42%);
+  max-width: 100%;
   max-height: 55px;
   object-fit: contain;
 }
-body.client-template-cards-scroll > .client-shell > .client-header .client-brand:not(:has(.atlas-brand-name)) img {
-  max-width: 100%;
+body.client-template-cards-scroll > .client-shell > .client-header .client-brand img[hidden] {
+  display: none !important;
 }
 body.client-template-cards-scroll > .client-shell > .client-header .atlas-brand-name {
   font-size: 24px;
@@ -9565,6 +9565,7 @@ body.client-template-cards-scroll > .client-shell > .client-header .atlas-brand-
   letter-spacing: -0.5px;
   min-width: 0;
   overflow-wrap: anywhere;
+  word-break: normal;
 }
 body.client-template-cards-scroll > .client-shell > .client-header .client-header-contacts {
   min-width: 0;
@@ -9692,7 +9693,7 @@ body.client-template-cards-scroll #app .atlas-manager {
   border-radius: 13px;
   box-shadow: none;
 }
-body.client-template-cards-scroll #app .atlas-manager :is(.manager-photo-avatar, .atlas-initials) {
+body.client-template-cards-scroll #app .atlas-manager .manager-photo-avatar {
   display: grid;
   place-items: center;
   flex: 0 0 52px;
@@ -9889,7 +9890,7 @@ body.client-template-cards-scroll #app .atlas-description .atlas-description-tex
   max-width: 100%;
   white-space: pre-wrap;
 }
-body.client-template-cards-scroll #app .atlas-description :is(.client-description-toggle, .atlas-detail-link) {
+body.client-template-cards-scroll #app .atlas-description .client-description-toggle {
   color: #62637b;
   font:
     700 13px/1.4 Arial,
@@ -9903,7 +9904,7 @@ body.client-template-cards-scroll #app .atlas-description :is(.client-descriptio
   box-shadow: none;
   text-align: left;
 }
-body.client-template-cards-scroll #app .atlas-description :is(.client-description-toggle, .atlas-detail-link):hover {
+body.client-template-cards-scroll #app .atlas-description .client-description-toggle:hover {
   text-decoration: underline;
 }
 body.client-template-cards-scroll #app .atlas-facts {
@@ -10083,7 +10084,7 @@ body.client-template-cards-scroll > .client-shell > .client-footer a {
     gap: 9px;
     padding: 13px;
   }
-  body.client-template-cards-scroll #app .atlas-manager :is(.manager-photo-avatar, .atlas-initials) {
+  body.client-template-cards-scroll #app .atlas-manager .manager-photo-avatar {
     flex-basis: 44px !important;
     width: 44px !important;
     height: 44px !important;

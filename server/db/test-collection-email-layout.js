@@ -47,13 +47,14 @@ const base = {
   currency: "RUB",
   discountPercent: 17
 };
-function fixture(template, offers, badFirstPhoto = false) {
+function fixture(template, offers, badFirstPhoto = false, badManagerPhoto = false) {
   const collection = { id: "demo", title: "Семейный отдых", template, offers };
   const dom = {
     getElementById(id) {
       return id === "clientOrgLogo" ? { src: "https://example.test/logo.png", complete: true, naturalWidth: 140 } : {};
     },
-    querySelector() {
+    querySelector(selector) {
+      if (selector === ".atlas-manager" && badManagerPhoto) return { dataset: { managerPhotoError: "1" } };
       return { complete: true, naturalWidth: 52 };
     },
     querySelectorAll() {
@@ -300,6 +301,21 @@ const atlas = wrap(
   fixture("cards-scroll", [base, { ...base, image: "" }, { ...base, hotel: "НеразрывноеНазвание".repeat(5) }], true)
 );
 assert.match(atlas, /class="tb-atlas-email"/);
+// Photo always occupies its own block above the full-width description;
+// the single-column structure also works with no media query support.
+const atlasPhoto = wrap(fixture("cards-scroll", [base]));
+assert.match(
+  atlasPhoto,
+  /<div class="tb-atlas-photo"><a href="[^"]+"><img[^>]*width="100%"[^>]*height:auto[^>]*><\/a><\/div><div class="tb-atlas-description"[^>]*><div class="tb-atlas-hotel"/
+);
+assert.match(atlasPhoto, /<a href="https:\/\/example\.test\/hotel"[^>]*>Подробнее об отеле<\/a>/);
+assert.doesNotMatch(atlasPhoto, /width="46%"|width="54%"/);
+// A missing Atlas organization logo must not copy the shared web fallback.
+assert.match(atlasPhoto, /Агентство Север/);
+assert.doesNotMatch(atlasPhoto, /alt="Логотип организации"/);
+settings.logo = "https://example.test/organization-logo.png";
+assert.match(wrap(fixture("cards-scroll", [base])), /src="https:\/\/example\.test\/organization-logo.png"/);
+delete settings.logo;
 assert.match(atlas, /background:#edebf1/);
 assert.match(atlas, /background:#62647d/);
 assert.equal((atlas.match(/Фотография объекта недоступна/g) || []).length, 2);
@@ -332,6 +348,8 @@ assert.ok(Buffer.byteLength(tenAtlas, "utf8") < 100 * 1024, Buffer.byteLength(te
 assert.equal((tenAtlas.match(/>Забронировать<\/a>/g) || []).length, 10);
 settings.managerPhoto = inlinePortrait;
 assert.ok(fixture("cards-scroll", [base]).includes('src="' + inlinePortrait + '"'));
+settings.managerPhoto = "https://example.test/unavailable-portrait.png";
+assert.doesNotMatch(fixture("cards-scroll", [base], false, true), /alt="Фото менеджера"/);
 settings.managerPhoto = "data:image/svg+xml;base64,PHN2Zz4=";
 assert.ok(!fixture("cards-scroll", [base]).includes(settings.managerPhoto));
 settings.managerPhoto = previousManagerPhoto;

@@ -154,6 +154,20 @@ function managerContactLinks() {
   return links.join("");
 }
 
+function updateSharedHeaderLogo(logo) {
+  logo.onload = null;
+  logo.onerror = () => {
+    if (logo.dataset.fallback !== "1") {
+      logo.dataset.fallback = "1";
+      logo.src = "/logo/tourboard-logo.png";
+      logo.alt = "TourBoard";
+    } else logo.hidden = true;
+  };
+  logo.dataset.fallback = "";
+  logo.src = managerSettings.logo || "/logo/tourboard-logo.png";
+  logo.alt = managerSettings.logo ? managerSettings.companyName || "Логотип организации" : "TourBoard";
+  logo.hidden = false;
+}
 function updateHeaderContacts() {
   const area = document.querySelector(".client-header-contacts");
   if (!area) return;
@@ -161,22 +175,6 @@ function updateHeaderContacts() {
     email = managerSettings.email || "";
   const phoneHref = phone.replace(/[^+\d]/g, "");
   area.innerHTML = `${phone ? `<a class="client-phone" href="tel:${esc(phoneHref)}">${esc(phone)}</a>` : ""}${email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : ""}`;
-  const logo = document.getElementById("clientOrgLogo");
-  if (logo) {
-    logo.onerror = () => {
-      if (logo.dataset.fallback !== "1") {
-        logo.dataset.fallback = "1";
-        logo.src = "/logo/tourboard-logo.png";
-        logo.alt = "TourBoard";
-      } else logo.hidden = true;
-    };
-    logo.dataset.fallback = "";
-    logo.src = managerSettings.logo || "/logo/tourboard-logo.png";
-    logo.alt = managerSettings.logo ? managerSettings.companyName || "Логотип организации" : "TourBoard";
-    logo.hidden = false;
-    const brand = logo.closest("a");
-    if (brand) brand.href = managerSettings.website || "https://tourboard.online/";
-  }
   const name = document.getElementById("clientOrgName");
   if (name) name.textContent = managerSettings.companyName || "";
   const address = document.getElementById("clientOrgAddress");
@@ -609,7 +607,6 @@ function atlasOffer(o, i) {
      <h2><a class="client-object-link" href="${href}" target="_blank" rel="noopener noreferrer">${esc(hotel)}</a></h2>
      ${o.location ? `<p class="atlas-location">${atlasIcon("location")}<span>${esc(o.location)}</span></p>` : ""}
      ${description ? `<p class="client-description atlas-description-text" data-full="${esc(description)}">${esc(excerpt)}</p>${description !== excerpt ? '<button type="button" class="client-description-toggle" aria-expanded="false">Подробнее</button>' : ""}` : ""}
-     <a class="atlas-detail-link" href="${href}" target="_blank" rel="noopener noreferrer">Подробнее об отеле</a>
     </div>
    </div>
    ${info ? `<div class="atlas-facts">${info}</div>` : ""}
@@ -620,21 +617,21 @@ function atlasOffer(o, i) {
 function atlasCollectionHtml(collection, offers) {
   const first = offers[0] || {};
   const name = value(managerSettings.name);
-  const initials = name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => Array.from(part)[0] || "")
-    .join("")
-    .toUpperCase();
   const common = (key) => offers.length && first[key] && offers.every((o) => value(o[key]) === value(first[key]));
   const guests = atlasGuests(first);
   const commonGuests = guests && offers.every((o) => atlasGuests(o) === guests);
+  const meta = [
+    common("date") ? `<span>${atlasIcon("calendar")}${esc(first.date)}</span>` : "",
+    commonGuests ? `<span>${atlasIcon("guests")}${esc(guests)}</span>` : ""
+  ]
+    .filter(Boolean)
+    .join("");
   return `<section class="atlas-hero">
-   <div class="atlas-kicker">Персональная подборка отдыха</div><h1>${esc(value(collection.title, "Подбор отдыха"))}</h1>
-   <div class="atlas-hero-meta">${common("date") ? `<span>${atlasIcon("calendar")}${esc(first.date)}</span>` : ""}${commonGuests ? `<span>${atlasIcon("guests")}${esc(guests)}</span>` : ""}<span>${atlasCount(offers.length)}</span></div>
+   <div class="atlas-kicker">Персональная подборка</div><h1>${esc(value(collection.title, "Подбор отдыха"))}</h1>
+   ${meta ? `<div class="atlas-hero-meta">${meta}</div>` : ""}
   </section>
   <section class="client-manager-intro atlas-manager">
-   ${managerSettings.managerPhoto ? `<div class="client-manager-avatar manager-photo-avatar"><img src="${esc(managerSettings.managerPhoto)}" alt="Фото менеджера" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="atlas-initials" hidden>${esc(initials)}</span></div>` : initials ? `<div class="atlas-initials">${esc(initials)}</div>` : ""}
+   ${value(managerSettings.managerPhoto) ? `<div class="client-manager-avatar manager-photo-avatar"><img src="${esc(value(managerSettings.managerPhoto))}" alt="Фото менеджера" onerror="this.closest('.atlas-manager').dataset.managerPhotoError='1';this.closest('.manager-photo-avatar').remove()"></div>` : ""}
    <div class="client-manager-copy"><div class="atlas-manager-label">Ваш менеджер</div><strong>${esc(name || "Ваш менеджер")}</strong><p>${esc(value(managerSettings.welcomeText) || "Помогу выбрать подходящий вариант и отвечу на вопросы. Если предложенные варианты не подошли, подберу другие.")}</p></div>
    <div class="client-manager-buttons">${managerContactLinks()}</div>
   </section>
@@ -642,14 +639,37 @@ function atlasCollectionHtml(collection, offers) {
   <section class="atlas-offers">${offers.length ? offers.map(atlasOffer).join("") : '<div class="client-empty">В подборке пока нет предложений.</div>'}</section>
   <section class="atlas-last-cta"><h2>Не нашли подходящий вариант?</h2><p>Напишите менеджеру — подберём отдых под ваши пожелания.</p><a href="${esc(atlasContact())}" target="_blank" rel="noopener noreferrer">Связаться с менеджером</a></section>`;
 }
+function atlasCustomLogo(raw) {
+  const logo = value(raw);
+  if (!logo) return "";
+  try {
+    const url = new URL(logo, location.origin);
+    if (
+      url.pathname === "/logo/tourboard-logo.png" &&
+      (url.origin === location.origin || ["tourboard.online", "www.tourboard.online"].includes(url.hostname))
+    )
+      return "";
+    return /^(https?:)$/.test(url.protocol) || /^data:image\//i.test(logo) ? logo : "";
+  } catch {
+    return "";
+  }
+}
 function updateAtlasHeader(active) {
   const brand = document.querySelector(".client-header .client-brand");
   if (!brand) return;
-  if (!active && !brand.dataset.atlasHeader) return;
+  const wasAtlas = brand.dataset.atlasHeader === "1";
+  // A fresh image node makes pending load/error events from previous templates
+  // harmless, including a settings preview that switches before a logo loads.
+  const previous = document.getElementById("clientOrgLogo");
+  let logo = previous;
+  if (previous && (active || wasAtlas)) {
+    logo = document.createElement("img");
+    logo.id = previous.id;
+    previous.replaceWith(logo);
+  }
   brand.querySelector(".atlas-brand-name")?.remove();
   if (active) brand.dataset.atlasHeader = "1";
   else delete brand.dataset.atlasHeader;
-  // Restore the shared settings URL when switching to another template.
   brand.href = active
     ? atlasHttpUrl(managerSettings.website) || "https://tourboard.online/"
     : managerSettings.website || "https://tourboard.online/";
@@ -659,11 +679,38 @@ function updateAtlasHeader(active) {
     website.href = url || "#";
     website.hidden = !url;
   }
-  if (!active || !managerSettings.companyName || managerSettings.logo) return;
-  const name = document.createElement("strong");
-  name.className = "atlas-brand-name";
-  name.textContent = managerSettings.companyName;
-  brand.append(name);
+  if (!logo) return;
+  if (!active) {
+    updateSharedHeaderLogo(logo);
+    return;
+  }
+  const companyName = value(managerSettings.companyName);
+  const showName = () => {
+    logo.hidden = true;
+    if (!companyName || brand.querySelector(".atlas-brand-name")) return;
+    const name = document.createElement("strong");
+    name.className = "atlas-brand-name";
+    name.textContent = companyName;
+    brand.append(name);
+  };
+  const src = atlasCustomLogo(managerSettings.logo);
+  if (!src) {
+    showName();
+    return;
+  }
+  // Display the actual image only after successful decoding; do not use
+  // TourBoard's logo when an organization's image is absent or unavailable.
+  logo.hidden = true;
+  logo.alt = companyName || "Логотип организации";
+  logo.onload = () => {
+    if (!logo.isConnected) return;
+    brand.querySelector(".atlas-brand-name")?.remove();
+    logo.hidden = false;
+  };
+  logo.onerror = () => {
+    if (logo.isConnected) showName();
+  };
+  logo.src = src;
 }
 let currentCollection = null,
   currentTemplate = "modern",
@@ -2151,12 +2198,14 @@ function atlasEmailBodyHtml(collection) {
   const company = value(settings.companyName, "Туристическая компания");
   const manager = value(settings.name, "Ваш менеджер");
   const logoNode = document.getElementById("clientOrgLogo");
-  const logo = collectionTableEmailImage(settings.logo || logoNode?.src, logoNode);
-  const avatar = collectionTableEmailImage(
-    settings.managerPhoto,
-    document.querySelector(".client-manager-avatar img"),
-    true
-  );
+  // Atlas has no default service logo: use the organization name instead.
+  const logo = logoNode?.hidden ? "" : collectionTableEmailImage(settings.logo, logoNode);
+  // The web renderer removes a failed avatar; preserve that error state for
+  // the mail generator so an unavailable external portrait is not re-added.
+  const avatar =
+    document.querySelector(".atlas-manager")?.dataset?.managerPhotoError === "1"
+      ? ""
+      : collectionTableEmailImage(settings.managerPhoto, document.querySelector(".client-manager-avatar img"), true);
   const phone = value(settings.phone),
     mail = value(settings.email),
     address = value(settings.address),
@@ -2231,7 +2280,7 @@ function atlasEmailBodyHtml(collection) {
       const photo = image
         ? `<a href="${objectUrl}"><img src="${image}" width="100%" alt="Фото объекта" style="display:block;width:100%;max-width:100%;height:auto;border:0;border-radius:8px"></a>`
         : `<div style="padding:18px 8px;background:#ebeaf0;color:${muted};text-align:center;font:12px/1.4 Arial,sans-serif">Фотография объекта недоступна</div>`;
-      return `<tr><td style="padding:0 0 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;background:#fff;border:1px solid ${border};border-radius:12px"><tr><td class="tb-atlas-pad" style="padding:16px"><div style="font:700 11px/1.4 Arial,sans-serif;color:${muted};margin:0 0 10px">ВАРИАНТ ${String(i + 1).padStart(2, "0")}</div><table ${fixed}><tr><td class="tb-atlas-stack" width="46%" valign="top" style="width:46%">${photo}</td><td class="tb-atlas-stack" width="54%" valign="top" style="width:54%;background:#f6f5f8"><div style="padding:12px"><div class="tb-atlas-hotel" style="font:700 22px/1.25 Arial,sans-serif"><a href="${objectUrl}" style="color:${ink};text-decoration:none">${txt(hotel)}</a></div>${o.location ? `<div style="margin:6px 0 0;font:12px/1.5 Arial,sans-serif;color:${muted}">${txt(o.location)}</div>` : ""}${excerpt ? `<div style="margin:10px 0 0;font:13px/1.55 Arial,sans-serif;color:#555766">${txt(excerpt)}</div>` : ""}<div style="margin:10px 0 0;font:700 12px/1.4 Arial,sans-serif"><a href="${objectUrl}" style="color:${accent};text-decoration:underline">Подробнее об отеле</a></div></div></td></tr></table>${facts ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="tb-atlas-facts" style="width:100%;table-layout:fixed;border-collapse:collapse;font:12px/1.4 Arial,sans-serif;color:${muted}">${facts}</table>` : ""}${o.comment ? `<div style="margin:10px 0 0;padding:10px;background:#f3f2f6;border:1px solid #e4e3e9;border-radius:6px;color:#535569;font:13px/1.5 Arial,sans-serif"><strong>Информация от менеджера</strong><br>${txt(o.comment)}</div>` : ""}${o.cancellation ? `<div style="margin:10px 0 0;padding:10px;background:#f8f8fa;border-radius:6px;color:#535569;font:13px/1.5 Arial,sans-serif"><strong>Условия</strong><br>${txt(o.cancellation)}</div>` : ""}<div style="margin:14px 0 0;border-top:1px solid #e4e3e9;padding:12px 0 0"><table ${fixed}><tr><td class="tb-atlas-stack tb-atlas-price" width="56%" valign="middle" style="width:56%"><div style="font:12px/1.4 Arial,sans-serif;color:${muted}">Стоимость всего предложения</div>${modernCollectionEmailPrice(o, "#38394c")}</td><td class="tb-atlas-stack tb-atlas-cta" width="44%" valign="middle" style="width:44%"><a href="${emailSafeHref(bookingInquiryUrl(i))}" style="display:block;background:${accent};border-radius:8px;padding:12px 6px;text-align:center;text-decoration:none;color:#fff;font:700 14px/1.4 Arial,sans-serif">Забронировать</a></td></tr></table></div></td></tr></table></td></tr>`;
+      return `<tr><td style="padding:0 0 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;background:#fff;border:1px solid ${border};border-radius:12px"><tr><td class="tb-atlas-pad" style="padding:16px"><div style="font:700 11px/1.4 Arial,sans-serif;color:${muted};margin:0 0 10px">ВАРИАНТ ${String(i + 1).padStart(2, "0")}</div><div class="tb-atlas-photo">${photo}</div><div class="tb-atlas-description" style="background:#f6f5f8;padding:12px"><div class="tb-atlas-hotel" style="font:700 22px/1.25 Arial,sans-serif"><a href="${objectUrl}" style="color:${ink};text-decoration:none">${txt(hotel)}</a></div>${o.location ? `<div style="margin:6px 0 0;font:12px/1.5 Arial,sans-serif;color:${muted}">${txt(o.location)}</div>` : ""}${excerpt ? `<div style="margin:10px 0 0;font:13px/1.55 Arial,sans-serif;color:#555766">${txt(excerpt)}</div>` : ""}<div style="margin:10px 0 0;font:700 12px/1.4 Arial,sans-serif"><a href="${objectUrl}" style="color:${accent};text-decoration:underline">Подробнее об отеле</a></div></div>${facts ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="tb-atlas-facts" style="width:100%;table-layout:fixed;border-collapse:collapse;font:12px/1.4 Arial,sans-serif;color:${muted}">${facts}</table>` : ""}${o.comment ? `<div style="margin:10px 0 0;padding:10px;background:#f3f2f6;border:1px solid #e4e3e9;border-radius:6px;color:#535569;font:13px/1.5 Arial,sans-serif"><strong>Информация от менеджера</strong><br>${txt(o.comment)}</div>` : ""}${o.cancellation ? `<div style="margin:10px 0 0;padding:10px;background:#f8f8fa;border-radius:6px;color:#535569;font:13px/1.5 Arial,sans-serif"><strong>Условия</strong><br>${txt(o.cancellation)}</div>` : ""}<div style="margin:14px 0 0;border-top:1px solid #e4e3e9;padding:12px 0 0"><table ${fixed}><tr><td class="tb-atlas-stack tb-atlas-price" width="56%" valign="middle" style="width:56%"><div style="font:12px/1.4 Arial,sans-serif;color:${muted}">Стоимость всего предложения</div>${modernCollectionEmailPrice(o, "#38394c")}</td><td class="tb-atlas-stack tb-atlas-cta" width="44%" valign="middle" style="width:44%"><a href="${emailSafeHref(bookingInquiryUrl(i))}" style="display:block;background:${accent};border-radius:8px;padding:12px 6px;text-align:center;text-decoration:none;color:#fff;font:700 14px/1.4 Arial,sans-serif">Забронировать</a></td></tr></table></div></td></tr></table></td></tr>`;
     })
     .join("");
   return `${atlasCollectionEmailStyle}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" align="center" class="tb-atlas-email" style="width:100%;max-width:620px;margin:0 auto;table-layout:fixed;border-collapse:collapse;background:${surface};font-family:Arial,sans-serif;color:${ink};${wrap}"><tr><td class="tb-atlas-pad" style="padding:18px"><table ${fixed}><tr><td class="tb-atlas-stack tb-atlas-head" width="44%" valign="middle" style="width:44%">${logo ? `<img src="${logo}" width="130" alt="Логотип организации" style="display:block;width:130px;max-width:100%;height:auto;border:0">` : `<strong style="color:#3f4054;font:700 18px/1.3 Arial,sans-serif">${txt(company)}</strong>`}</td><td class="tb-atlas-stack tb-atlas-head" width="56%" valign="middle" align="right" style="width:56%;font:13px/1.6 Arial,sans-serif">${contacts}</td></tr></table></td></tr><tr><td class="tb-atlas-pad" style="padding:0 16px 14px"><div style="background:#edebf1;border:1px solid #e1dfe8;border-radius:12px;padding:20px 16px"><div style="font:700 11px/1.4 Arial,sans-serif;color:${muted}">ПЕРСОНАЛЬНАЯ ПОДБОРКА ОТДЫХА</div><div class="tb-atlas-title" style="margin:8px 0 0;font:700 32px/1.2 Arial,sans-serif;color:#35354a">${txt(value(collection.title, "Подборка отдыха"))}</div><div class="tb-atlas-meta" style="margin:10px 0 0;font:13px/1.5 Arial,sans-serif;color:#636579">${meta ? meta + " · " : ""}Вариантов: ${offers.length}</div></div></td></tr><tr><td class="tb-atlas-pad" style="padding:0 16px 14px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;background:#fff;border:1px solid #e0e0e5;border-radius:10px"><tr><td style="padding:14px"><table ${fixed}><tr>${avatar ? `<td width="56" valign="top"><img src="${avatar}" width="48" height="48" alt="Фото менеджера" style="display:block;width:48px;height:48px;border-radius:50%;object-fit:cover;border:0"></td>` : ""}<td valign="top"><div style="font:700 10px/1.4 Arial,sans-serif;color:${muted}">ВАШ МЕНЕДЖЕР</div><div style="margin:4px 0;font:700 16px/1.4 Arial,sans-serif">${txt(manager)}</div><div style="font:13px/1.5 Arial,sans-serif;color:#535667">${txt(welcome)}</div></td></tr></table>${socialRows ? `<table ${fixed} class="tb-atlas-socials">${socialRows}</table>` : ""}</td></tr></table></td></tr><tr><td class="tb-atlas-pad" style="padding:8px 16px 0"><div style="font:700 17px/1.4 Arial,sans-serif;margin:0 0 10px">Предложения для вас</div><table ${fixed}>${offerRows || '<tr><td style="padding:20px;font:14px/1.5 Arial,sans-serif">В подборке пока нет предложений.</td></tr>'}</table></td></tr><tr><td class="tb-atlas-pad" style="padding:12px 16px;text-align:center;font:13px/1.5 Arial,sans-serif"><strong>Не нашли подходящий вариант?</strong><div style="margin:8px 0 12px">Напишите менеджеру — подберём отдых под ваши пожелания.</div><a href="${emailSafeHref(primaryContact())}" style="display:inline-block;background:${accent};border-radius:8px;padding:12px 16px;color:#fff;text-decoration:none;font:700 13px/1.4 Arial,sans-serif">Связаться с менеджером</a></td></tr><tr><td class="tb-atlas-pad" style="padding:18px;text-align:center;color:#777986;font:12px/1.6 Arial,sans-serif"><strong>${txt(company)}</strong>${address ? "<br>" + txt(address) : ""}${website ? `<br><a href="${emailSafeHref(website)}" style="color:${accent};text-decoration:none">${txt(website.replace(/^https?:\/\//i, ""))}</a>` : ""}</td></tr></table>`;

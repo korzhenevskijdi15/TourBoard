@@ -159,6 +159,53 @@ async function setupRoute(page, collection, settings, auth = null) {
     });
   });
 }
+async function inspectAtlasBrand(surface, settings, hasLogo, hasPhoto) {
+  const logo = surface.locator("#clientOrgLogo");
+  const name = surface.locator(".client-header .atlas-brand-name");
+  if (hasLogo) {
+    await logo.waitFor({ state: "visible" });
+    assert.ok(await logo.evaluate((img) => img.naturalWidth > 0));
+    assert.equal(await name.count(), 0);
+    assert.equal(await logo.getAttribute("src"), settings.logo.trim());
+  } else {
+    await name.waitFor({ state: "visible" });
+    assert.equal(await name.textContent(), settings.companyName.trim());
+    assert.equal(await name.evaluate((el) => getComputedStyle(el).wordBreak), "normal");
+    assert.ok(await name.evaluate((el) => el.scrollWidth <= el.clientWidth + 2));
+    assert.equal(await logo.isVisible(), false);
+    assert.ok(!((await logo.getAttribute("src")) || "").includes("/logo/tourboard-logo.png"));
+  }
+  const photoBox = surface.locator("#app .atlas-manager .manager-photo-avatar");
+  if (hasPhoto) {
+    await photoBox.locator("img").waitFor({ state: "visible" });
+    assert.ok(await photoBox.locator("img").evaluate((img) => img.naturalWidth > 0));
+  } else {
+    await photoBox.waitFor({ state: "detached" });
+    assert.equal(await surface.locator("#app .atlas-initials").count(), 0);
+  }
+  const manager = surface.locator("#app .atlas-manager");
+  assert.ok(await manager.locator(".client-manager-copy > strong").isVisible());
+  assert.equal(await manager.locator(".client-manager-buttons a").count(), 4);
+  const position = await manager.evaluate((el) => {
+    const copy = el.querySelector(".client-manager-copy").getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    const left = getComputedStyle(el).paddingLeft;
+    return {
+      copyLeft: copy.left,
+      boxLeft: box.left,
+      padding: parseFloat(left),
+      width: el.clientWidth,
+      scroll: el.scrollWidth
+    };
+  });
+  assert.ok(position.scroll <= position.width + 2);
+  if (!hasPhoto)
+    assert.ok(Math.abs(position.copyLeft - position.boxLeft - position.padding) <= 2, "No reserved avatar space");
+  assert.equal(await surface.locator("#app .atlas-kicker").textContent(), "Персональная подборка");
+  assert.equal(await surface.locator("#app .atlas-detail-link").count(), 0);
+  assert.ok(!(await surface.locator("#app .atlas-hero").textContent()).match(/\d+ вариант/));
+  assert.match(await surface.locator("#app .atlas-section-bar span").textContent(), /\d+ вариант/);
+}
 async function inspect(surface, template, width, stress) {
   await surface.waitForSelector("body.client-template-" + template);
   await surface.evaluate(() => document.fonts.ready);
@@ -373,7 +420,13 @@ async function inspect(surface, template, width, stress) {
       );
     }
     assert.ok(!(await surface.locator("#app").textContent()).includes("↗"));
-    assert.equal(await surface.locator(".client-header .atlas-brand-name").count(), stress ? 1 : 0);
+    const { settings } = fixture(template, stress);
+    await inspectAtlasBrand(surface, settings, !stress, !stress);
+    const firstOffer = surface.locator("#app article").nth(0);
+    assert.equal(
+      await firstOffer.locator("h2 a").getAttribute("href"),
+      await firstOffer.locator(".client-photo-link").getAttribute("href")
+    );
   }
   if (template === "travel") {
     const expectedRadius = width <= 640 ? "12px" : "16px";
@@ -562,6 +615,87 @@ async function main() {
               1
             );
           } else assert.equal(await page.locator("#app .client-empty").count(), 1);
+          checks++;
+        } finally {
+          await page.close();
+        }
+      }
+    }
+    // Actual public page + editor iframe protocol: organization logo/manager
+    // avatar presence, broken assets, whitespace/default logo, template changes.
+    for (const width of [320, 390, 1440]) {
+      for (const [label, customLogo, managerPhoto, hasLogo, hasPhoto] of [
+        ["custom", photo, photo, true, true],
+        ["none", "", "", false, false],
+        ["whitespace", "   ", "   ", false, false],
+        ["default-relative", "/logo/tourboard-logo.png", "", false, false],
+        ["default-absolute", "https://tourboard.online/logo/tourboard-logo.png?v=1", "", false, false],
+        ["broken", origin + "/missing-logo.png", origin + "/missing-avatar.jpg", false, false]
+      ]) {
+        const { collection, settings } = fixture("cards-scroll", false);
+        collection.offers = [{ ...baseOffer, descriptionLink: "https://example.invalid/hotel" }];
+        collection.canManageCollection = true;
+        settings.logo = customLogo;
+        settings.managerPhoto = managerPhoto;
+        const page = await browser.newPage({ viewport: { width, height: 1000 } });
+        try {
+          await setupRoute(page, collection, settings, { user: { role: "admin" }, access: { restricted: true } });
+          await page.goto(origin + "/c/local-fixture");
+          await page.waitForSelector("#app .atlas-hero");
+          await inspectAtlasBrand(page, settings, hasLogo, hasPhoto);
+          const heroMeta = await page.locator("#app .atlas-hero-meta").textContent();
+          assert.ok(heroMeta.includes(baseOffer.date));
+          assert.ok(heroMeta.includes("2 взрослых"));
+          await page.locator("#chooseCollectionTemplate").click();
+          await page.locator('#collectionTemplateMenu [data-template="modern"]').click();
+          await page.waitForSelector("body.client-template-modern");
+          await page.locator("#clientOrgLogo").waitFor({ state: "visible" });
+          if (["none", "whitespace", "broken"].includes(label)) {
+            await page.locator('#clientOrgLogo[src="/logo/tourboard-logo.png"]').waitFor({ state: "visible" });
+          }
+          assert.equal(await page.locator(".atlas-brand-name").count(), 0);
+          await page.locator("#chooseCollectionTemplate").click();
+          await page.locator('#collectionTemplateMenu [data-template="cards-scroll"]').click();
+          await page.waitForSelector("#app .atlas-hero");
+          await inspectAtlasBrand(page, settings, hasLogo, hasPhoto);
+          if (process.env.SCREENSHOT_DIR && width !== 320 && ["custom", "none"].includes(label)) {
+            await page.goto(origin + "/c/local-fixture");
+            await page.waitForSelector("#app .atlas-hero");
+            await inspectAtlasBrand(page, settings, hasLogo, hasPhoto);
+            await page.screenshot({ path: path.join(process.env.SCREENSHOT_DIR, `atlas-${width}-${label}.png`) });
+          }
+          // Check the editor's iframe message pathway, including unsaved blank
+          // and broken settings replacing the previous API values.
+          await page.goto(origin + "/editor-fixture");
+          const frame = page.frames().find((f) => f.url().includes("preview=1"));
+          assert.ok(frame);
+          await frame.waitForSelector("#app .atlas-hero");
+          await inspectAtlasBrand(frame, settings, hasLogo, hasPhoto);
+          assert.equal(await frame.locator("#collectionControlBar").isVisible(), false);
+          await page.evaluate(
+            ({ collection, settings, origin }) => {
+              document
+                .querySelector("iframe")
+                .contentWindow.postMessage(
+                  { type: "tb-preview", collection: { ...collection, template: "modern" }, settings },
+                  origin
+                );
+            },
+            { collection, settings, origin }
+          );
+          await frame.waitForSelector("body.client-template-modern");
+          await frame.locator("#clientOrgLogo").waitFor({ state: "visible" });
+          const replacement = { ...settings, logo: hasLogo ? "" : photo, managerPhoto: hasPhoto ? "" : photo };
+          await page.evaluate(
+            ({ collection, settings, origin }) => {
+              document
+                .querySelector("iframe")
+                .contentWindow.postMessage({ type: "tb-preview", collection, settings }, origin);
+            },
+            { collection, settings: replacement, origin }
+          );
+          await frame.waitForSelector("#app .atlas-hero");
+          await inspectAtlasBrand(frame, replacement, !hasLogo, !hasPhoto);
           checks++;
         } finally {
           await page.close();
