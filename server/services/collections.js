@@ -11,6 +11,7 @@ const { recordCollectionSaved, recordCollectionOffersAdded } = require("../crm/c
 const { runtime } = require("./runtime");
 const { read, write } = require("./data-store");
 const { orgIdFor } = require("./organizations");
+const { userDisplayName } = require("./user-display-name");
 
 // A saved collection with a client starts (or joins) the client's deal in the CRM, when the tariff includes CRM.
 // options.offersAdded — сколько туров дописано в подборку (запрос «добавить туры»):
@@ -172,7 +173,7 @@ function collectionCoverImage(offers) {
   return null;
 }
 function safeCollectionList(item, db, options = {}) {
-  const owner = db.users?.[item.ownerId],
+  const owner = db.users?.[item.ownerId || item.adminId],
     client = db.clients?.[item.clientId],
     stats = options.stats?.get(item.id),
     hideBookingClicks = typeof options.hideBookingClicks === "function" && options.hideBookingClicks(item);
@@ -185,7 +186,10 @@ function safeCollectionList(item, db, options = {}) {
     archivedAt: item.archivedAt || null,
     sent: Object.values(db.analyticsShares || {}).some((x) => x.collectionId === item.id),
     managerId: item.managerId || null,
-    managerName: isOrganizationEmployee(owner) ? owner.name || owner.username : "Администратор",
+    managerName:
+      organizationIdForMember(owner) && collectionOrganizationId(db, item) === organizationIdForMember(owner)
+        ? userDisplayName(owner) || owner.username || "Администратор"
+        : "Администратор",
     clientId: item.clientId || null,
     client: client
       ? { id: client.id, name: client.name || "", phone: client.phone || "", email: client.email || "" }

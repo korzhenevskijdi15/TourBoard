@@ -210,6 +210,50 @@ async function run(s) {
   assert.ok(!collections.some((c) => c.id === foreignCollection));
   const createdDuringAdmin = await collection(m.request, secondClient, "Подборка администратора");
   const assignedDuringAdmin = await deal(a.request, secondClient, m.id);
+  // Names in the cabinet come from each administrator's personal profile,
+  // including records created before the profile was edited.
+  const ownerClient = await makeClient(a.request, "client-owner");
+  const ownerCollection = await collection(a.request, ownerClient, "Подборка владельца");
+  const ownerDeal = await deal(a.request, ownerClient, null);
+  const delegatedDeal = await deal(m.request, ownClient, m.id);
+  const rename = async (request, name) => {
+    const saved = (await expectStatus(request, "POST", "/api/settings", 200, { name })).json;
+    assert.equal(saved.settings.name, name.trim());
+    assert.equal((await me(request)).user.name, saved.user.name);
+    const access = (await expectStatus(request, "GET", "/api/crm/access", 200)).json;
+    assert.equal(access.name, saved.user.name);
+    assert.equal(access.role, "admin");
+    return saved.user.name;
+  };
+  assert.equal(await rename(a.request, "   "), "Администратор one", "empty personal name falls back to account name");
+  assert.equal(await rename(a.request, "  Елена Орлова  "), "Елена Орлова");
+  assert.equal(await rename(m.request, "Павел Соколов"), "Павел Соколов");
+  const names = new Map(
+    (await expectStatus(m.request, "GET", "/api/collections", 200)).json.map((c) => [c.id, c.managerName])
+  );
+  assert.equal(names.get(ownerCollection), "Елена Орлова");
+  assert.equal(names.get(ownCollection), "Павел Соколов");
+  assert.equal(names.get(createdDuringAdmin), "Павел Соколов");
+  assert.equal(names.get(colleagueCollection), "Сотрудник second");
+  assert.ok(!names.has(foreignCollection));
+  const historyName = async (request, id, name) => {
+    const path = "/api/crm/deals/" + id;
+    const detail = (await expectStatus(request, "GET", path, 200)).json;
+    assert.ok(
+      detail.history.items.some((e) => e.actor === name),
+      "recent history must use the actual actor"
+    );
+    const full = (await expectStatus(request, "GET", path + "/history?q=" + encodeURIComponent(name), 200)).json;
+    assert.ok(full.items.length > 0);
+    assert.ok(full.items.every((e) => e.actor === name));
+  };
+  await historyName(m.request, ownerDeal, "Елена Орлова");
+  await historyName(a.request, delegatedDeal, "Павел Соколов");
+  await historyName(m.request, assignedDuringAdmin, "Елена Орлова");
+  await expectStatus(b.request, "GET", "/api/crm/deals/" + ownerDeal + "/history", 404);
+  assert.equal((await me(b.request)).user.name, "Администратор two");
+  assert.equal((await me(colleague.request)).user.name, "Сотрудник second");
+
   const task = (
     await expectStatus(a.request, "POST", "/api/crm/tasks", 201, {
       dealId: assignedDuringAdmin,

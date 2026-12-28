@@ -7,6 +7,7 @@ const { organizationIdForMember } = require("../services/organization-membership
 
 const { crmAccessState } = require("../crm/access");
 const { orgSettingsFor } = require("../services/organizations");
+const { userDisplayName } = require("../services/user-display-name");
 
 const { NOT_HANDLED } = require("./not-handled");
 
@@ -49,7 +50,7 @@ function createCrmRoutes(context) {
         canWrite: access.canWrite,
         reason: access.reason,
         role: user.role,
-        name: user.name || "",
+        name: userDisplayName(user),
         userId: user.id,
         messengers
       });

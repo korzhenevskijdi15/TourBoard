@@ -1,5 +1,7 @@
 "use strict";
 
+const { userDisplayNameSql } = require("../services/user-display-name");
+
 // Deal history is a business-facing projection, not a browser-accessible
 // audit-log dump. The same allowlist drives rendering, search and counts.
 const CATEGORIES = {
@@ -291,13 +293,13 @@ async function dealHistory(
           SELECT 1 FROM crm_settings s WHERE s.organization_id=d.organization_id AND s.managers_can_view_all_deals))
     ), source AS (
       SELECT e.id,e.type,e.created_at,e.created_at::text AS cursor_at,e.payload,a.can_read_finance,
-        CASE WHEN e.actor_id IS NOT NULL THEN COALESCE(NULLIF(u.payload->>'name',''),NULLIF(u.payload->>'username',''),'Пользователь')
+        CASE WHEN e.actor_id IS NOT NULL THEN COALESCE(${userDisplayNameSql("u")},'Пользователь')
              WHEN e.type IN ('share_first_opened','contact_clicked','request_received','request_repeated') THEN 'Клиент'
              ELSE 'Система' END AS actor,
         CASE WHEN e.payload ? 'previousManagerId' AND e.payload->>'previousManagerId' IS NULL THEN 'Не назначен'
-          ELSE COALESCE(NULLIF(previous_user.payload->>'name',''),NULLIF(previous_user.payload->>'username','')) END AS previous_manager_name,
+          ELSE ${userDisplayNameSql("previous_user")} END AS previous_manager_name,
         CASE WHEN e.payload ? 'newManagerId' AND e.payload->>'newManagerId' IS NULL THEN 'Не назначен'
-          ELSE COALESCE(NULLIF(next_user.payload->>'name',''),NULLIF(next_user.payload->>'username','')) END AS new_manager_name
+          ELSE ${userDisplayNameSql("next_user")} END AS new_manager_name
       FROM accessible a JOIN crm_events e ON e.deal_id=a.id AND e.organization_id=$1
       LEFT JOIN users u ON u.id=e.actor_id AND u.organization_id=$1
       LEFT JOIN users previous_user ON e.type='deal_manager_changed' AND previous_user.id=e.payload->>'previousManagerId' AND previous_user.organization_id=$1
