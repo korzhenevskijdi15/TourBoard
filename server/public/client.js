@@ -382,6 +382,7 @@ function universalOffer(o, i) {
   const termsHtml = cancellation
     ? '<section class="universal-terms"><strong>Условия:</strong> ' + esc(cancellation) + "</section>"
     : "";
+  const photoPlaceholder = '<div class="universal-image-placeholder">Фотография объекта не добавлена</div>';
   const photoHtml = image
     ? '<a class="universal-image-link" href="' +
       esc(objectDescriptionUrl(o)) +
@@ -391,8 +392,9 @@ function universalOffer(o, i) {
       esc(hotel) +
       '" loading="' +
       (i > 0 ? "lazy" : "eager") +
-      '" onerror="this.style.display=\'none\'"></a>'
-    : '<div class="universal-image-placeholder">Фотография объекта не добавлена</div>';
+      "\" onerror=\"this.closest('.universal-image-cell').classList.add('image-error')\"></a>" +
+      photoPlaceholder
+    : photoPlaceholder;
   return (
     '<article class="client-offer universal-offer"><div class="universal-offer-inner">' +
     '<header class="universal-offer-heading"><h2>' +
@@ -470,7 +472,7 @@ function strictOffer(o, i) {
         '" loading="' +
         (i > 0 ? "lazy" : "eager") +
         "\" onerror=\"this.closest('.client-photo-wrap').classList.add('image-error');this.style.display='none'\"></a><div class=\"client-photo-fallback\">Фото отеля</div></div>"
-      : "") +
+      : '<div class="client-photo-wrap strict-photo no-photo"><div class="client-photo-fallback">Фото отеля</div></div>') +
     '<div class="client-offer-body strict-offer-body"><div class="strict-offer-number">Вариант ' +
     (i + 1) +
     '</div><div class="client-offer-title-row"><h2>' +
@@ -1315,182 +1317,507 @@ function recolorPremiumMarkup(markup) {
     (color) => colors[color.toLowerCase()] || color
   );
 }
-function detailedEmailBodyHtml() {
-  const app = document.getElementById("app"),
-    abs = (u) => {
-      if (u == null || String(u).trim() === "") return "";
-      try {
-        const x = new URL(String(u), location.href);
-        return /^https?:$/.test(x.protocol) ? x.href : "";
-      } catch {
-        return "";
-      }
-    },
-    textOf = (e) => String(e?.dataset?.full || e?.textContent || "").trim();
-  const logo = abs(document.getElementById("clientOrgLogo")?.src),
-    mail = document.querySelector(".client-header-contacts a[href^='mailto:']")?.getAttribute("href") || "";
-  const title = textOf(app.querySelector(".client-hero h1")) || value(currentCollection?.title, "Подборка отдыха"),
-    manager = app.querySelector(".client-manager-intro");
-  const mName = textOf(manager?.querySelector(".client-manager-copy>strong")) || "Ваш менеджер",
-    welcome = textOf(manager?.querySelector(".client-manager-copy>p")),
-    avatar = abs(managerSettings?.managerPhoto);
-  const socials = [...(manager?.querySelectorAll(".client-manager-buttons a") || [])]
-    .map((a) => ({
-      href: abs(a.href),
-      label: textOf(a.querySelector("span")) || textOf(a),
-      icon: abs(a.querySelector("img")?.src)
-    }))
-    .filter((x) => x.href);
+/*
+ * Dedicated email markup for Universal and Strict. It must not depend on the
+ * sender's viewport, live page styles or script-driven card/price layouts.
+ * Fixed-layout presentation tables + inline wrapping form the fallback when
+ * a mail client ignores the (optional) mobile stylesheet.
+ */
+const collectionTableEmailStyle =
+  '<style type="text/css">@media only screen and (max-width:480px){.tb-table-email .tb-email-outer-pad{padding:0!important}.tb-table-email .tb-email-pad{padding:16px 12px!important}.tb-table-email .tb-email-heading{font-size:24px!important}.tb-table-email .tb-email-header-cell{display:block!important;width:100%!important;text-align:left!important;padding:5px 0!important}.tb-table-email .tb-email-header-cell img{margin:0!important}.tb-table-email .tb-email-header-cell a{text-align:left!important}.tb-table-email .tb-email-hotel{font-size:21px!important}.tb-table-email .tb-email-price{font-size:23px!important}}</style>';
+function collectionTableEmailText(raw) {
+  // Break exceptionally long words without changing their text or link target.
+  // WBR is a fallback for clients with limited support for overflow-wrap.
+  return String(raw ?? "")
+    .split(/(\s+)/u)
+    .map((part) => {
+      const chars = Array.from(part);
+      if (/\s/u.test(part)) return esc(part).replace(/\r\n?|\n/g, "<br>");
+      if (chars.length <= 20) return esc(part);
+      const pieces = [];
+      for (let i = 0; i < chars.length; i += 12) pieces.push(esc(chars.slice(i, i + 12).join("")));
+      return pieces.join("<wbr>");
+    })
+    .join("");
+}
+function collectionTableEmailImage(raw, previewImg, allowManagerPhoto = false) {
+  // If the actual offer preview has already failed to load, omit its broken
+  // image from the email. Recipients with images disabled still receive ALT.
+  if (previewImg && previewImg.complete && !previewImg.naturalWidth) return "";
+  const src = String(raw || "").trim();
+  // Settings store the manager's portrait as a validated data URL. The send
+  // endpoint already hosts supported inline images, keeping delivered MIME small.
+  if (allowManagerPhoto && src.length <= 700000 && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(src))
+    return esc(src);
+  return emailImageUrl(src);
+}
+function collectionTableEmailPrice(o, strict, ink) {
+  const discount = discountPercent(o);
+  const original = formatOfferPrice({ ...o, discountPercent: 0 });
+  const price = formatOfferPrice(o);
+  const discounted = discount > 0 && original !== price;
+  return (
+    (discounted
+      ? '<div style="font:14px/1.5 Arial,sans-serif;color:#85818c"><s>' +
+        collectionTableEmailText(original) +
+        '</s> <span style="font-weight:700;color:#b3261e">−' +
+        esc(discount) +
+        "%</span></div>"
+      : "") +
+    '<div class="tb-email-price" style="font:' +
+    (strict ? 26 : 30) +
+    "px/1.25 Georgia,serif;color:" +
+    (discounted ? "#b3261e" : ink) +
+    ';overflow-wrap:anywhere;word-break:break-word">' +
+    collectionTableEmailText(price) +
+    "</div>"
+  );
+}
+function collectionTableEmailBodyHtml(collection, strict = false) {
+  const offers = Array.isArray(collection.offers) ? collection.offers : [],
+    settings = managerSettings || {},
+    ink = strict ? "#14243d" : "#14243b",
+    muted = strict ? "#666d78" : "#68788c",
+    border = strict ? "#d9dce1" : "#e3e8ef",
+    accent = strict ? "#14243d" : "#315b83";
+  const table = ' role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"';
+  const fixed = "width:100%;table-layout:fixed;border-collapse:collapse";
+  const wrap = "overflow-wrap:anywhere;word-wrap:break-word;word-break:break-word";
+  const txt = collectionTableEmailText;
+  const title = value(collection.title, "Подборка отдыха"),
+    company = value(settings.companyName, "Туристическая компания"),
+    manager = value(settings.name, "Ваш менеджер"),
+    phone = value(settings.phone),
+    mail = value(settings.email),
+    website = value(settings.website),
+    address = value(settings.address),
+    welcome =
+      value(settings.welcomeText) ||
+      "Помогу выбрать подходящий вариант и отвечу на вопросы. Если предложенные варианты не подошли, подберу другие.";
+  const logoNode = document.getElementById("clientOrgLogo");
+  const logo = collectionTableEmailImage(settings.logo || logoNode?.src, logoNode);
+  const avatar = collectionTableEmailImage(
+    settings.managerPhoto,
+    document.querySelector(".client-manager-avatar img"),
+    true
+  );
+  const headContacts =
+    (phone
+      ? '<div style="font:14px/1.5 Arial,sans-serif"><a href="' +
+        emailSafeHref("tel:" + phone.replace(/[^+\d]/g, "")) +
+        '" style="color:' +
+        ink +
+        ";text-decoration:none;" +
+        wrap +
+        '">' +
+        txt(phone) +
+        "</a></div>"
+      : "") +
+    (mail
+      ? '<div style="font:12px/1.5 Arial,sans-serif"><a href="' +
+        emailSafeHref("mailto:" + mail) +
+        '" style="color:' +
+        accent +
+        ";text-decoration:none;" +
+        wrap +
+        '">' +
+        txt(mail) +
+        "</a></div>"
+      : "");
+  const socials = [
+    ["telegram", "Telegram"],
+    ["whatsapp", "WhatsApp"],
+    ["max", "MAX"],
+    ["vk", "ВКонтакте"]
+  ].filter(([key]) => /^https?:\/\//i.test(String(settings[key] || "").trim()));
   const socialTable = socials.length
-    ? '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin-top:12px"><tr>' +
+    ? "<table" +
+      table +
+      ' style="' +
+      fixed +
+      ';margin:10px 0 0">' +
       socials
-        .map(
-          (s) =>
-            '<td style="padding:0 7px 0 0"><a href="' +
-            esc(s.href) +
-            '" style="display:inline-block;padding:7px 10px;background:#eef2f7;border:1px solid #e2eaf2;border-radius:18px;color:#315b83;text-decoration:none;font:700 12px/1.2 Arial,sans-serif;white-space:nowrap">' +
-            (s.icon
-              ? '<img src="' +
-                esc(s.icon) +
-                '" width="18" height="18" alt="" style="display:inline-block;width:18px;height:18px;vertical-align:middle;border:0;margin-right:5px">'
-              : "") +
-            esc(s.label) +
-            "</a></td>"
-        )
+        .reduce((rows, [key, label], index) => {
+          const icon = emailImageUrl(new URL("/icons/" + key + ".png", location.origin).href);
+          if (index % 2 === 0) rows.push("<tr>");
+          rows.push(
+            '<td width="50%" valign="top" style="width:50%;padding:4px 2px;font:700 12px/1.4 Arial,sans-serif;' +
+              wrap +
+              '">' +
+              '<a href="' +
+              emailSafeHref(settings[key]) +
+              '" style="display:block;padding:7px 4px;color:' +
+              accent +
+              ";text-decoration:none;text-align:center;" +
+              wrap +
+              (strict ? ";background:#f3f4f6" : ";background:#eef2f7;border:1px solid #e2eaf2;border-radius:18px") +
+              '">' +
+              (icon
+                ? '<img src="' +
+                  icon +
+                  '" width="16" height="16" alt="" style="display:inline-block;width:16px;height:16px;vertical-align:middle;border:0;margin:0 4px 0 0">'
+                : "") +
+              esc(label) +
+              "</a></td>"
+          );
+          if (index % 2 === 1) rows.push("</tr>");
+          else if (index === socials.length - 1) rows.push("<td></td></tr>");
+          return rows;
+        }, [])
         .join("") +
-      "</tr></table>"
+      "</table>"
     : "";
-  const managerBlock = manager
-    ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:0 0 22px"><tr><td style="padding:16px;background:#f5f7fa;border:1px solid #e3e8ef;border-radius:10px">' +
-      (avatar
-        ? '<img src="' +
-          esc(avatar) +
-          '" width="52" height="52" alt="" style="display:block;width:52px;height:52px;border-radius:50%;border:0;margin:0 0 10px">'
-        : "") +
-      '<div style="font:700 18px/1.35 Arial,sans-serif;color:#263b59;margin:0 0 6px">' +
-      esc(mName) +
-      "</div>" +
-      (welcome ? '<div style="font:14px/1.55 Arial,sans-serif;color:#68788c">' + esc(welcome) + "</div>" : "") +
-      socialTable +
-      "</td></tr></table>"
-    : "";
-  const cards = [...app.querySelectorAll(".universal-offer")]
-    .map((card) => {
-      const head = card.querySelector(".universal-offer-heading"),
-        hotel = textOf(head?.querySelector("h2")) || "Вариант размещения",
-        address = textOf(head?.querySelector(".client-location"));
-      const img = card.querySelector(".universal-image-link img"),
-        src = abs(img?.getAttribute("src") || img?.getAttribute("data-src")),
-        photoLink = abs(card.querySelector(".universal-image-link")?.href) || src;
-      const rows = [...card.querySelectorAll(".universal-details tr")]
-        .map((tr) => {
-          const td = tr.querySelectorAll("td");
-          if (td.length < 2) return "";
-          const a = textOf(td[0]),
-            b = textOf(td[1]);
-          return a && b
-            ? '<tr><td width="42%" valign="top" style="width:42%;padding:9px 8px 9px 0;border-bottom:1px solid #e3e8ef;color:#68788c;font:700 12px/1.4 Arial,sans-serif">' +
-                esc(a) +
-                '</td><td width="58%" align="right" valign="top" style="width:58%;padding:9px 0;border-bottom:1px solid #e3e8ef;color:#263b59;font:13px/1.45 Arial,sans-serif;text-align:right;overflow-wrap:anywhere;word-break:break-word">' +
-                esc(b) +
-                "</td></tr>"
-            : "";
-        })
+  const managerBlock =
+    "<table" +
+    table +
+    ' style="' +
+    fixed +
+    ';margin:0 0 20px"><tr><td class="tb-email-pad" style="padding:16px;background:' +
+    (strict ? "#f3f4f6;border-top:2px solid " + ink : "#f5f7fa;border:1px solid " + border + ";border-radius:10px") +
+    ";" +
+    wrap +
+    '">' +
+    (!strict && avatar
+      ? '<img src="' +
+        avatar +
+        '" width="52" height="52" alt="Фото менеджера" style="display:block;width:52px;height:52px;max-width:100%;object-fit:cover;border:0;border-radius:50%;margin:0 0 9px">'
+      : "") +
+    '<div style="font:' +
+    (strict ? "19px/1.4 Georgia,serif" : "700 18px/1.35 Arial,sans-serif") +
+    ";color:" +
+    ink +
+    ";" +
+    wrap +
+    '">' +
+    txt(manager) +
+    '</div><div style="margin:8px 0 0;font:14px/1.55 Arial,sans-serif;color:' +
+    (strict ? "#333" : muted) +
+    ";" +
+    wrap +
+    '">' +
+    txt(welcome) +
+    "</div>" +
+    socialTable +
+    "</td></tr></table>";
+  const cards = offers
+    .map((o, i) => {
+      const hotel = value(o.hotel, "Вариант размещения"),
+        locationText = value(o.location),
+        description = value(o.description),
+        comment = value(o.comment),
+        terms = value(o.cancellation),
+        guestText = [o.adults ? o.adults + " взрослых" : "", childrenLabel(o)].filter(Boolean).join(" + "),
+        flight =
+          o.flightIncluded === "yes"
+            ? strict
+              ? "С перелётом"
+              : "Включён"
+            : o.flightIncluded === "no"
+              ? strict
+                ? "Без перелёта"
+                : "Не включён"
+              : "";
+      const fields = strict
+        ? [
+            ["Номер", o.room],
+            ["Питание", o.meal],
+            ["Тариф", o.tariff],
+            ["Начало тура", o.date],
+            ["Ночей", o.nights],
+            ["Туристы", guestText],
+            ["Город вылета", o.departureCity],
+            ["Перелёт", flight]
+          ]
+        : [
+            ["Дата начала тура", o.date],
+            ["Количество ночей", o.nights],
+            ["Туристы", guestText],
+            ["Номер", o.room],
+            ["Питание", o.meal],
+            ["Город вылета", o.departureCity],
+            ["Перелёт", flight],
+            ["Тариф", o.tariff]
+          ];
+      const details = fields
+        .filter(([, val]) => value(val))
+        .map(
+          ([label, val]) =>
+            '<tr><td width="38%" valign="top" style="width:38%;padding:7px 6px 7px 0;border-bottom:1px solid ' +
+            border +
+            ";font:12px/1.4 Arial,sans-serif;color:" +
+            muted +
+            ";" +
+            wrap +
+            '">' +
+            txt(label) +
+            '</td><td valign="top" style="padding:7px 0;border-bottom:1px solid ' +
+            border +
+            ";font:" +
+            (strict ? "700 " : "") +
+            "13px/1.45 Arial,sans-serif;color:#263b59;" +
+            wrap +
+            '">' +
+            txt(value(val)) +
+            "</td></tr>"
+        )
         .join("");
-      const fullDesc = textOf(card.querySelector(".universal-description")),
-        descChars = Array.from(fullDesc),
-        desc = descChars.length > 360 ? descChars.slice(0, 359).join("").trimEnd() + "…" : fullDesc,
-        comment = textOf(card.querySelector(".universal-comment>div:not(.universal-section-label)")),
-        terms = textOf(card.querySelector(".universal-terms")),
-        priceHtml =
-          card.querySelector(".universal-price")?.innerHTML || esc(textOf(card.querySelector(".universal-price"))),
-        cta = abs(card.querySelector(".universal-cta")?.href) || abs(primaryContact());
-      return (
-        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:separate;border-spacing:0;margin:0 0 20px;background:#fff;border:1px solid #e1e6ec;border-radius:10px"><tr><td style="padding:18px 16px"><div style="font:26px/1.25 Georgia,serif;color:#14243b;margin:0 0 6px">' +
-        esc(hotel) +
-        "</div>" +
-        (address
-          ? '<div style="font:13px/1.5 Arial,sans-serif;color:#68788c;margin:0 0 16px">' + esc(address) + "</div>"
-          : '<div style="height:10px;font-size:10px;line-height:10px">&nbsp;</div>') +
-        (src
-          ? '<a href="' +
-            esc(photoLink) +
-            '" style="display:block;width:100%;margin:0 0 14px"><img src="' +
-            esc(src) +
-            '" width="600" alt="' +
-            esc(hotel) +
-            '" style="display:block;width:100%;max-width:600px;height:auto;border:0;border-radius:7px"></a>'
+      const previewCard = document.querySelectorAll(strict ? ".strict-offer" : ".universal-offer")[i];
+      const previewImg = previewCard?.querySelector(strict ? ".strict-photo img" : ".universal-image-link img");
+      const src = collectionTableEmailImage(o.customImage || o.image || o.sourceImage, previewImg);
+      const objectUrl = emailSafeHref(objectDescriptionUrl(o));
+      const photo = src
+        ? '<a href="' +
+          objectUrl +
+          '" style="display:block;margin:0 0 12px;text-decoration:none"><img src="' +
+          src +
+          '" width="100%" alt="Фото объекта" style="display:block;width:100%;max-width:100%;height:auto;border:0;' +
+          (strict ? "" : "border-radius:7px") +
+          '"></a>'
+        : '<div style="margin:0 0 12px;padding:13px;background:#f3f4f6;font:12px/1.5 Arial,sans-serif;color:' +
+          muted +
+          ';text-align:center">Фотография объекта недоступна</div>';
+      const heading =
+        (strict
+          ? '<div style="margin:0 0 5px;color:' +
+            muted +
+            ';font:12px/1.5 Arial,sans-serif">Вариант ' +
+            (i + 1) +
+            "</div>"
           : "") +
-        (rows
-          ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;border-collapse:collapse;margin:0 0 16px">' +
-            rows +
-            "</table>"
-          : "") +
-        (desc
-          ? '<div style="margin:0 0 16px"><div style="font:700 11px/1.4 Arial,sans-serif;letter-spacing:.08em;color:#68788c;margin:0 0 8px">ОБ ОБЪЕКТЕ</div><div style="font:14px/1.65 Arial,sans-serif;color:#536477">' +
-            esc(desc) +
-            "</div></div>"
-          : "") +
+        '<div class="tb-email-hotel" style="font:' +
+        (strict ? "21" : "26") +
+        "px/1.3 Georgia,serif;color:" +
+        ink +
+        ";margin:0 0 6px;" +
+        wrap +
+        '"><a href="' +
+        objectUrl +
+        '" style="color:' +
+        ink +
+        ";text-decoration:none;" +
+        wrap +
+        '">' +
+        txt(hotel) +
+        "</a></div>" +
+        (locationText
+          ? '<div style="font:13px/1.5 Arial,sans-serif;color:' +
+            muted +
+            ";margin:0 0 12px;" +
+            wrap +
+            '">' +
+            txt(locationText) +
+            "</div>"
+          : "");
+      const chars = Array.from(description);
+      const excerpt = chars.length > 360 ? chars.slice(0, 359).join("").trimEnd() + "…" : description;
+      const desc = excerpt
+        ? '<div style="margin:0 0 14px;font:14px/1.55 Arial,sans-serif;color:' +
+          (strict ? "#333" : "#536477") +
+          ";" +
+          wrap +
+          '">' +
+          (!strict
+            ? '<div style="font:700 11px/1.4 Arial,sans-serif;color:' + muted + ';margin:0 0 7px">ОБ ОБЪЕКТЕ</div>'
+            : "") +
+          txt(excerpt) +
+          "</div>"
+        : "";
+      const notes =
         (comment
-          ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 16px"><tr><td style="padding:12px 13px;background:#f5f7fa;border-left:3px solid #315b83;font:13px/1.6 Arial,sans-serif;color:#536477"><div style="font:700 11px/1.4 Arial,sans-serif;color:#315b83;margin:0 0 7px">КОММЕНТАРИЙ МЕНЕДЖЕРА</div>' +
-            esc(comment) +
-            "</td></tr></table>"
+          ? '<div style="margin:0 0 12px;padding:10px;background:#f5f7fa;font:13px/1.55 Arial,sans-serif;color:#536477;' +
+            wrap +
+            '"><strong style="color:' +
+            accent +
+            '">Комментарий менеджера:</strong> ' +
+            txt(comment) +
+            "</div>"
           : "") +
         (terms
-          ? '<div style="font:13px/1.55 Arial,sans-serif;color:#68788c;margin:0 0 14px">' + esc(terms) + "</div>"
+          ? '<div style="margin:0 0 12px;font:13px/1.55 Arial,sans-serif;color:' +
+            muted +
+            ";" +
+            wrap +
+            '"><strong>Условия:</strong> ' +
+            txt(terms) +
+            "</div>"
+          : "");
+      const detailsTable = details
+        ? "<table" + table + ' style="' + fixed + ';margin:0 0 14px">' + details + "</table>"
+        : "";
+      const caption = strict ? (o.nights ? "за " + value(o.nights) + " ночей" : "") : "Стоимость всего предложения";
+      const price =
+        "<table" +
+        table +
+        ' style="' +
+        fixed +
+        ";border-top:1px solid " +
+        border +
+        '"><tr><td style="padding:12px 0 10px;' +
+        wrap +
+        '">' +
+        collectionTableEmailPrice(o, strict, ink) +
+        (caption
+          ? '<div style="font:12px/1.4 Arial,sans-serif;color:' +
+            muted +
+            ";margin:4px 0 0;" +
+            wrap +
+            '">' +
+            txt(caption) +
+            "</div>"
           : "") +
-        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border-top:1px solid #dce2e9"><tr><td style="padding:14px 0 12px"><div style="font:30px/1.2 Georgia,serif;color:#14243b">' +
-        priceHtml +
-        '</div><div style="font:12px/1.4 Arial,sans-serif;color:#68788c;margin-top:4px">Стоимость всего предложения</div></td></tr>' +
-        (cta
-          ? '<tr><td><a href="' +
-            esc(cta) +
-            '" style="display:block;padding:13px 16px;background:#14243b;border-radius:6px;color:#fff;text-decoration:none;text-align:center;font:700 13px/1.3 Arial,sans-serif">Забронировать</a></td></tr>'
-          : "") +
-        "</table></td></tr></table>"
+        '</td></tr><tr><td align="center" bgcolor="' +
+        ink +
+        '" style="background:' +
+        ink +
+        (strict ? "" : ";border-radius:6px") +
+        '"><a href="' +
+        emailSafeHref(bookingInquiryUrl(i)) +
+        '" style="display:block;padding:13px 10px;color:#fff;text-decoration:none;text-align:center;font:700 13px/1.4 Arial,sans-serif;' +
+        wrap +
+        '">Забронировать</a></td></tr></table>';
+      return (
+        "<table" +
+        table +
+        ' style="' +
+        fixed +
+        ";margin:0 0 18px;background:#fff;" +
+        (strict ? "border-top:1px solid " + border : "border:1px solid #e1e6ec;border-radius:10px") +
+        '"><tr><td class="tb-email-pad" style="padding:16px;' +
+        wrap +
+        '">' +
+        (strict ? photo + heading + desc + notes + detailsTable : heading + photo + detailsTable + desc + notes) +
+        price +
+        "</td></tr></table>"
       );
     })
     .join("");
-  const org = textOf(document.getElementById("clientOrgName")),
-    address = textOf(document.getElementById("clientOrgAddress")),
-    site = document.getElementById("clientOrgWebsite"),
-    siteUrl = abs(site?.href);
+  const first = offers[0] || {};
+  const rawDate = value(first.date);
+  const arrival = rawDate
+    ? rawDate
+        .split(/\s+(?:по|–|—|-)\s+/i)[0]
+        .replace(/^с\s*/i, "")
+        .trim()
+    : "";
+  const meta = strict
+    ? [arrival ? "🗓️ Заезд: " + arrival : "", first.nights ? "🌙 " + first.nights + " ночей" : ""]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
   const footer =
-    org || address || siteUrl
-      ? '<tr><td align="center" style="padding:18px 12px;border-top:1px solid #e3e8ef;font:12px/1.6 Arial,sans-serif;color:#8190a0">' +
-        (org ? "<b>" + esc(org) + "</b><br>" : "") +
-        (address ? esc(address) + "<br>" : "") +
-        (siteUrl
-          ? '<a href="' + esc(siteUrl) + '" style="color:#315b83">' + esc(site.textContent.trim()) + "</a>"
-          : "") +
-        "</td></tr>"
+    '<tr><td class="tb-email-pad" align="center" style="padding:18px 12px;border-top:1px solid ' +
+    border +
+    ";font:12px/1.6 Arial,sans-serif;color:" +
+    muted +
+    ";" +
+    wrap +
+    '">' +
+    (company ? '<strong style="color:' + ink + '">' + txt(company) + "</strong>" : "") +
+    (address ? "<br>" + txt(address) : "") +
+    (strict && socials.length ? socialTable : "") +
+    (website
+      ? '<br><a href="' +
+        emailSafeHref(website) +
+        '" style="color:' +
+        accent +
+        ";" +
+        wrap +
+        '">' +
+        txt(website.replace(/^https?:\/\//i, "")) +
+        "</a>"
+      : "") +
+    "</td></tr>";
+  const last =
+    strict && primaryContact() !== "#"
+      ? '<div style="margin:20px 0;font:14px/1.5 Arial,sans-serif;text-align:center;' +
+        wrap +
+        '"><strong>Не нашли подходящий вариант?</strong><br>Напишите менеджеру — подберём отдых под ваши пожелания.<br><a href="' +
+        emailSafeHref(primaryContact()) +
+        '" style="color:' +
+        accent +
+        ';font-weight:700">Связаться с менеджером</a></div>'
       : "";
   return (
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0;padding:0;border-collapse:collapse;background:#f3f5f8"><tr><td align="center" style="padding:0 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:680px;margin:0 auto;border-collapse:collapse;background:#fff;font-family:Arial,sans-serif;color:#263b59"><tr><td style="height:5px;background:#14243b;font-size:0;line-height:5px">&nbsp;</td></tr><tr><td style="padding:18px;background:#fff"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
+    collectionTableEmailStyle +
+    "<table" +
+    table +
+    ' class="tb-table-email" style="' +
+    fixed +
+    ";background:" +
+    (strict ? "#e9eaed" : "#f3f5f8") +
+    ';color:#263b59"><tr><td align="center" class="tb-email-outer-pad" style="padding:0 8px"><table' +
+    table +
+    ' style="' +
+    fixed +
+    ";max-width:" +
+    (strict ? 600 : 680) +
+    'px;margin:0 auto;background:#fff"><tr><td class="tb-email-pad" style="border-top:4px solid ' +
+    ink +
+    ";" +
+    (strict ? "border-bottom:1px solid " + border + ";" : "") +
+    'padding:18px"><table' +
+    table +
+    ' style="' +
+    fixed +
+    '"><tr><td class="tb-email-header-cell" width="42%" valign="middle" style="width:42%;padding:0 8px 0 0;' +
+    wrap +
+    '">' +
     (logo
-      ? '<td valign="middle"><img src="' +
-        esc(logo) +
-        '" width="170" alt="Логотип" style="display:block;width:170px;max-width:100%;height:auto;border:0"></td>'
-      : "<td></td>") +
-    (mail
-      ? '<td align="right" valign="middle" style="font:12px/1.4 Arial,sans-serif;color:#315b83;overflow-wrap:anywhere"><a href="' +
-        esc(mail) +
-        '" style="color:#315b83;text-decoration:none">' +
-        esc(mail.replace(/^mailto:/i, "")) +
-        "</a></td>"
-      : "") +
-    '</tr></table></td></tr><tr><td style="padding:22px 18px 26px"><div style="font:32px/1.2 Georgia,serif;color:#14243b;text-align:center;margin:0 0 22px;overflow-wrap:anywhere">' +
-    esc(title) +
+      ? '<img src="' +
+        logo +
+        '" width="' +
+        (strict ? 140 : 160) +
+        '" alt="Логотип организации"' +
+        ' style="display:block;width:' +
+        (strict ? 140 : 160) +
+        'px;max-width:100%;height:auto;border:0">'
+      : '<strong style="font:700 15px/1.4 Arial,sans-serif;color:' +
+        ink +
+        ";" +
+        wrap +
+        '">' +
+        txt(company) +
+        "</strong>") +
+    '</td><td class="tb-email-header-cell" align="right" width="58%" valign="middle" style="width:58%;' +
+    wrap +
+    '">' +
+    headContacts +
+    "</td></tr></table></td></tr>" +
+    '<tr><td class="tb-email-pad" style="padding:22px 18px 0;text-align:' +
+    (strict ? "left" : "center") +
+    ";" +
+    wrap +
+    '"><div class="tb-email-heading" style="font:' +
+    (strict ? "28" : "32") +
+    "px/1.25 Georgia,serif;color:" +
+    ink +
+    ";margin:0 0 12px;" +
+    wrap +
+    '">' +
+    txt(title) +
     "</div>" +
+    (meta
+      ? '<div style="margin:0 0 12px;font:14px/1.5 Arial,sans-serif;color:' +
+        muted +
+        ";" +
+        wrap +
+        '">' +
+        txt(meta) +
+        "</div>"
+      : "") +
+    '</td></tr><tr><td class="tb-email-pad" style="padding:0 18px 18px">' +
     managerBlock +
-    '<div style="height:2px;line-height:2px;font-size:2px">&nbsp;</div>' +
-    (cards || '<div style="font:14px/1.5 Arial,sans-serif;color:#68788c">В подборке пока нет предложений.</div>') +
+    (cards ||
+      '<div style="font:14px/1.5 Arial,sans-serif;color:' + muted + '">В подборке пока нет предложений.</div>') +
+    last +
+    "</td></tr>" +
     footer +
-    "</td></tr></table></td></tr></table>"
+    "</table></td></tr></table>"
   );
 }
 function defaultEmailBodyHtml() {
-  if (currentTemplate === "detailed" && currentCollection) return detailedEmailBodyHtml();
+  if (currentCollection && (currentTemplate === "detailed" || currentTemplate === "simple"))
+    return collectionTableEmailBodyHtml(currentCollection, currentTemplate === "simple");
   if (currentTemplate === "journal" && currentCollection) return journalEmailBodyHtml(currentCollection);
   if (currentTemplate === "premium" && currentCollection) return premiumEmailBodyHtml(currentCollection);
   if (currentTemplate === "modern" && currentCollection) return modernEmailBodyHtml(currentCollection);
@@ -2522,6 +2849,15 @@ function sanitizeEmailHtml(html) {
         el.removeAttribute(attr.name);
     });
   });
+  if (
+    (currentTemplate === "simple" || currentTemplate === "detailed") &&
+    doc.body.querySelector("table.tb-table-email")
+  ) {
+    // DOMParser moves initial style tags into HEAD. Preserve the known scoped
+    // responsive stylesheet, not arbitrary CSS supplied in edited source.
+    doc.querySelectorAll("style").forEach((el) => el.remove());
+    return collectionTableEmailStyle + doc.body.innerHTML;
+  }
   return doc.body.innerHTML;
 }
 function normalizeStrictEmailForMobile(html) {
@@ -2925,7 +3261,11 @@ function initEmailPreview() {
         const saved = await saveCollectionClientEmail(false);
         if (!saved) throw Error("Не удалось сохранить Email клиента.");
       }
-      if (currentTemplate === "simple") html = normalizeStrictEmailForMobile(html);
+      if (currentTemplate === "simple" || currentTemplate === "detailed") {
+        const parsed = new DOMParser().parseFromString(html, "text/html");
+        if (parsed.body.querySelector("table.tb-table-email")) html = sanitizeEmailHtml(html);
+        else if (currentTemplate === "simple") html = normalizeStrictEmailForMobile(html);
+      }
       const response = await fetch("/api/collections/" + encodeURIComponent(id) + "/email", {
           method: "POST",
           headers: { "Content-Type": "application/json" },

@@ -39,8 +39,13 @@ const emailStyleProperties = new Set([
   "white-space",
   "overflow-wrap"
 ]);
+const collectionTableStyleProperties = new Set(["height", "word-break", "word-wrap", "box-sizing", "object-fit"]);
 function compactEmailHtmlStyles(html) {
-  return String(html).replace(/\sstyle\s*=\s*(["'])[\s\S]*?\1/gi, (match, quote) => {
+  const source = String(html);
+  // Only the dedicated Universal/Strict renderers need these extra properties.
+  // Other templates retain the previously deployed style compaction.
+  const tableEmail = /\bclass\s*=\s*["'][^"']*\btb-table-email\b[^"']*["']/i.test(source);
+  return source.replace(/\sstyle\s*=\s*(["'])[\s\S]*?\1/gi, (match, quote) => {
     const raw = match.slice(match.indexOf(quote) + 1, -1),
       kept = [];
     for (const declaration of raw.split(";")) {
@@ -48,7 +53,12 @@ function compactEmailHtmlStyles(html) {
       if (colon < 1) continue;
       const name = declaration.slice(0, colon).trim().toLowerCase(),
         value = declaration.slice(colon + 1).trim();
-      if (!emailStyleProperties.has(name) || !value || /expression\s*\(|javascript\s*:/i.test(value)) continue;
+      if (
+        (!emailStyleProperties.has(name) && !(tableEmail && collectionTableStyleProperties.has(name))) ||
+        !value ||
+        /expression\s*\(|javascript\s*:/i.test(value)
+      )
+        continue;
       kept.push(name + ":" + value);
     }
     return kept.length ? " style=" + quote + kept.join(";") + quote : "";

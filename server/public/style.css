@@ -9286,3 +9286,113 @@ body.social-template-page {
     min-width: 160px;
   }
 }
+
+/* Universal / Strict client-page stability. Keep these rules scoped to the real
+   collection (including its iframe preview), not copied email markup. */
+body.client-template-detailed #app .client-manager-avatar.manager-photo-avatar {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  flex: 0 0 52px;
+  align-self: flex-start;
+  overflow: hidden;
+}
+body.client-template-detailed #app .client-manager-avatar.manager-photo-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+body.client-template-detailed #app .universal-offer-heading,
+body.client-template-detailed #app .universal-offer-heading h2,
+body.client-template-detailed #app .universal-offer-heading h2 a,
+body.client-template-detailed #app .universal-offer-heading .client-location,
+body.client-template-detailed #app .client-hero h1,
+body.client-template-detailed #app .client-manager-copy,
+body.client-template-detailed #app .universal-params-cell,
+body.client-template-detailed #app .universal-price,
+body.client-template-simple #app .client-manager-copy,
+body.client-template-simple #app .strict-details td,
+body.client-template-simple #app .strict-price-panel .client-price,
+body.client-template-simple #app .client-hero-meta,
+body:is(.client-template-detailed, .client-template-simple) > .client-shell > .client-header .client-header-contacts,
+body:is(.client-template-detailed, .client-template-simple) > .client-shell > .client-header .client-header-contacts a,
+body:is(.client-template-detailed, .client-template-simple) > .client-shell > .client-footer {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+body.client-template-detailed #app .universal-offer-heading .client-location {
+  white-space: normal;
+}
+body.client-template-detailed #app .universal-image-cell {
+  height: 180px;
+}
+body.client-template-detailed #app .universal-image-link + .universal-image-placeholder {
+  display: none;
+}
+body.client-template-detailed #app .universal-image-cell.image-error .universal-image-link {
+  display: none;
+}
+body.client-template-detailed #app .universal-image-cell.image-error .universal-image-placeholder {
+  display: flex;
+}
+body.client-template-simple #app .strict-photo.image-error .client-photo-link {
+  display: none;
+}
+body.client-template-simple #app .strict-photo:is(.image-error, .no-photo) .client-photo-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: clamp(120px, 30vw, 220px);
+  background: #e9eaed;
+  color: #66758a;
+  font:
+    13px/1.5 Arial,
+    Helvetica,
+    sans-serif;
+  text-align: center;
+}
+@media (max-width: 900px) {
+  body.client-template-detailed #app .universal-image-cell {
+    height: auto;
+  }
+  body.client-template-detailed #app .universal-image-placeholder {
+    position: static;
+    min-height: 180px;
+  }
+}
+@media (max-width: 640px) {
+  body.client-template-detailed #app .client-manager-avatar.manager-photo-avatar {
+    margin-bottom: 12px;
+  }
+}
+@media (max-width: 620px) {
+  body.client-template-simple #app .client-manager-buttons {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, max-content));
+    justify-content: start;
+    overflow: visible;
+    gap: 8px;
+  }
+  body.client-template-simple #app .client-manager-buttons a {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+  body.client-template-simple #app .client-manager-buttons a + a::before {
+    content: none;
+  }
+  body.client-template-simple #app .client-manager-buttons a span {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+  body.client-template-simple #app .strict-details td,
+  body.client-template-detailed #app .universal-details td {
+    overflow-wrap: anywhere;
+  }
+}
