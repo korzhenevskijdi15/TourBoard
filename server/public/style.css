@@ -9448,3 +9448,76 @@ body.client-template-travel #app .travel-description-toggle:hover {
     min-height: 0;
   }
 }
+
+/* Sea Breeze: the generic hero has a desktop width of 100% + 44px.
+   Its right edge was clipped by the narrower client-main.
+   Constrain the real page/preview hero to the available content width. */
+body.client-template-travel #app > .client-hero {
+  width: 100%;
+  margin-inline: 0;
+  box-sizing: border-box;
+  border-radius: 16px;
+  overflow: hidden;
+}
+@media (max-width: 640px) {
+  body.client-template-travel #app > .client-hero {
+    border-radius: 12px;
+  }
+}
+
+/* Journal / Premium: retain the editorial layouts and palette. Allow long
+   customer data to wrap in each column and show a readable photo placeholder
+   instead of a broken image, on the real collection page and live preview. */
+body:is(.client-template-journal, .client-template-premium)
+  #app
+  :is(
+    .journal-page,
+    .premium-page,
+    .journal-brand,
+    .premium-brand,
+    .journal-contacts,
+    .premium-contacts,
+    .journal-contacts a,
+    .premium-contacts a,
+    .journal-hero h1,
+    .premium-hero h1,
+    .journal-trip-meta span,
+    .premium-trip-meta span,
+    .journal-manager > div,
+    .premium-manager > div,
+    .journal-offer-content,
+    .premium-offer-content,
+    .journal-location,
+    .premium-location,
+    .journal-detail strong,
+    .premium-detail strong,
+    .journal-price-row > div,
+    .premium-price-row > div,
+    .journal-price,
+    .premium-price
+  ),
+body:is(.client-template-journal, .client-template-premium) > .client-shell > .client-footer {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+body.client-template-journal #app .journal-manager > img {
+  flex: none;
+}
+body.client-template-journal #app .journal-photo-error-placeholder,
+body.client-template-premium #app .premium-photo-error-placeholder {
+  display: none;
+}
+body.client-template-journal #app .journal-photo-link.image-error .journal-photo,
+body.client-template-premium #app .premium-photo-link.image-error .premium-photo {
+  display: none;
+}
+body.client-template-journal #app .journal-photo-link.image-error .journal-photo-error-placeholder,
+body.client-template-premium #app .premium-photo-link.image-error .premium-photo-error-placeholder {
+  display: block;
+}
+body.client-template-premium #app .premium-photo-link.image-error {
+  padding: 0;
+  border: 0;
+}

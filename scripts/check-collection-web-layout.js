@@ -15,8 +15,11 @@ try {
 }
 const publicDir = path.resolve(__dirname, "../server/public");
 const origin = "http://127.0.0.1:9876";
-const templates = ["detailed", "simple", "modern", "travel"];
+const templates = ["detailed", "simple", "modern", "travel", "journal", "premium"];
 const modernTravel = (template) => template === "modern" || template === "travel";
+const editorial = (template) => template === "journal" || template === "premium";
+const checkExpandable = (template) => modernTravel(template) || editorial(template);
+const priceSelector = (template) => (editorial(template) ? `.${template}-price` : ".client-price");
 const mimeTypes = {
   ".html": "text/html",
   ".css": "text/css",
@@ -85,18 +88,38 @@ function fixture(template, stress) {
     longOffer.hotel = "SeasideHotel" + "InternationalFamilyDeluxe".repeat(4);
     longOffer.description = "Описание " + "X".repeat(420);
   }
+  if (editorial(template)) {
+    settings.name = stress ? "Александра " + "МеждународныйКонсультант".repeat(4) : "Елена Смирнова";
+    settings.companyName = stress ? "ТуристическоеАгентство".repeat(7) : "Учебное туристическое агентство";
+    settings.logo = stress ? "" : photo;
+    settings.welcomeText = stress
+      ? "Помогу выбрать отель. " + "Достопримечательности".repeat(10)
+      : "Помогу выбрать подходящий отдых.";
+    settings.address = stress ? "Адрес " + "ОченьДлинноеНазвание".repeat(6) : settings.address;
+    settings.website = stress ? "https://example.invalid/" + "longpage".repeat(18) : settings.website;
+    longOffer.hotel = "Resort" + "InternationalFamilyDeluxe".repeat(7);
+    longOffer.description = "Описание " + "X".repeat(349) + "🚀" + "Y".repeat(62);
+    longOffer.comment = "Комментарий " + "СемейныйОтдых".repeat(10);
+    longOffer.cancellation = "Условия " + "ПравилаБронирования".repeat(10);
+  }
   const collection = {
     id: "local-fixture",
     title: stress ? "Семейная подборка " + "Международный".repeat(8) : "Отдых на море, июнь 2027",
     template,
     availableTemplates: templates,
     offers: [
-      stress ? longOffer : modernTravel(template) ? { ...baseOffer, hotel: "Отель «Тихая бухта» 4*" } : baseOffer,
+      stress
+        ? longOffer
+        : editorial(template)
+          ? { ...baseOffer, hotel: "Отель «Янтарный берег» 4*" }
+          : modernTravel(template)
+            ? { ...baseOffer, hotel: "Отель «Тихая бухта» 4*" }
+            : baseOffer,
       {
         ...baseOffer,
         hotel: "Отель с недоступной фотографией",
         image: origin + "/missing-fixture.jpg",
-        ...(modernTravel(template) ? { description: "Я".repeat(360) } : {})
+        ...(checkExpandable(template) ? { description: (editorial(template) ? "🚀" : "Я").repeat(360) } : {})
       },
       { hotel: "Апартаменты без фотографии", image: "", price: "99 999", currency: "RUB" }
     ]
@@ -142,15 +165,23 @@ async function inspect(surface, template, width, stress) {
   await surface.waitForSelector(
     template === "detailed"
       ? ".universal-image-cell.image-error .universal-image-placeholder"
-      : ".client-photo-wrap.image-error .client-photo-fallback",
+      : editorial(template)
+        ? `.${template}-photo-link.image-error .${template}-photo-error-placeholder`
+        : ".client-photo-wrap.image-error .client-photo-fallback",
     { state: "visible" }
   );
-  if (modernTravel(template)) {
+  if (checkExpandable(template)) {
     const button = surface.locator("#app article").nth(0).locator(".client-description-toggle");
     await button.waitFor({ state: "visible" });
     assert.equal(await button.getAttribute("aria-expanded"), "false");
-    assert.equal(await button.textContent(), template === "travel" ? "Подробнее" : "подробное описание");
-    const paragraph = surface.locator("#app article").nth(0).locator(".client-description");
+    assert.equal(
+      await button.textContent(),
+      template === "travel" || editorial(template) ? "Подробнее" : "подробное описание"
+    );
+    const paragraph = surface
+      .locator("#app article")
+      .nth(0)
+      .locator(editorial(template) ? `.${template}-description` : ".client-description");
     const excerpt = await paragraph.textContent();
     const full = await paragraph.getAttribute("data-full");
     assert.ok(full.length > 360 && excerpt.endsWith("…") && excerpt.length < full.length);
@@ -168,20 +199,41 @@ async function inspect(surface, template, width, stress) {
     await button.click();
     assert.equal(await button.getAttribute("aria-expanded"), "false");
     assert.equal(await paragraph.textContent(), excerpt);
-    assert.equal(await button.textContent(), template === "travel" ? "Подробнее" : "подробное описание");
-    assert.equal(await surface.locator("#app article").nth(0).locator(".client-price s").textContent(), "129 709 ₽");
+    assert.equal(
+      await button.textContent(),
+      template === "travel" || editorial(template) ? "Подробнее" : "подробное описание"
+    );
+    assert.equal(
+      await surface
+        .locator("#app article")
+        .nth(0)
+        .locator(priceSelector(template) + " s")
+        .textContent(),
+      "129 709 ₽"
+    );
     assert.match(
-      await surface.locator("#app article").nth(0).locator(".client-price strong").textContent(),
+      await surface
+        .locator("#app article")
+        .nth(0)
+        .locator(priceSelector(template) + " strong")
+        .textContent(),
       /116[\s\u00a0\u202f]738 ₽/
     );
-    assert.match(await surface.locator("#app article").nth(0).locator(".client-price").textContent(), /−10%/);
+    assert.match(await surface.locator("#app article").nth(0).locator(priceSelector(template)).textContent(), /−10%/);
   }
   const metrics = await surface.evaluate(
     ({ template, width }) => {
       const bounds = (el) => el.getBoundingClientRect();
-      const avatar = document.querySelector("#app .manager-photo-avatar");
-      const avatarImg = avatar?.querySelector("img");
-      const social = [...document.querySelectorAll("#app .client-manager-buttons a")];
+      const isEditorial = template === "journal" || template === "premium";
+      const avatar = document.querySelector(
+        isEditorial ? `#app .${template}-manager > img` : "#app .manager-photo-avatar"
+      );
+      const avatarImg = isEditorial ? avatar : avatar?.querySelector("img");
+      const social = [
+        ...document.querySelectorAll(
+          isEditorial ? `#app .${template}-manager-links a` : "#app .client-manager-buttons a"
+        )
+      ];
       const visible = (el) => !!el && !!el.getClientRects().length && bounds(el).width > 0 && bounds(el).height > 0;
       const boxes = social.map((el) => {
         const label = el.querySelector("span");
@@ -200,13 +252,20 @@ async function inspect(surface, template, width, stress) {
           "h1, h2, .client-location, .universal-details td, .strict-details td, .client-manager-copy, .universal-price, .client-price" +
             (template === "modern" || template === "travel"
               ? ", .client-description, .travel-object-detail strong, .client-chip, .client-price-caption"
-              : "")
+              : isEditorial
+                ? `, .${template}-contacts, .${template}-contacts a, .${template}-brand, .${template}-location, .${template}-description, .${template}-offer-content, .${template}-detail strong, .${template}-price, .${template}-manager > div, .${template}-note`
+                : "")
         )
       ]
         .filter((el) => visible(el) && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 3)
         .map((el) => el.className || el.tagName);
       const articles = [...main.querySelectorAll("article")];
-      const placeholderSelector = template === "detailed" ? ".universal-image-placeholder" : ".client-photo-fallback";
+      const placeholderSelector =
+        template === "detailed"
+          ? ".universal-image-placeholder"
+          : isEditorial
+            ? `.${template}-no-photo`
+            : ".client-photo-fallback";
       const photos = articles.map((el) => {
         const placeholder = el.querySelector(placeholderSelector);
         const img = el.querySelector("img");
@@ -219,7 +278,25 @@ async function inspect(surface, template, width, stress) {
           placeholderFits: !!box && box.width <= wrap.width + 2 && box.height <= wrap.height + 2
         };
       });
+      const hero = template === "travel" ? document.querySelector("#app > .client-hero") : null;
+      const style = hero && getComputedStyle(hero);
       return {
+        hero: hero
+          ? {
+              width: bounds(hero).width,
+              left: bounds(hero).left,
+              right: bounds(hero).right,
+              appLeft: bounds(main).left,
+              appRight: bounds(main).right,
+              appWidth: main.clientWidth,
+              radii: [
+                style.borderTopLeftRadius,
+                style.borderTopRightRadius,
+                style.borderBottomRightRadius,
+                style.borderBottomLeftRadius
+              ]
+            }
+          : null,
         viewport: document.documentElement.clientWidth,
         docWidth: document.documentElement.scrollWidth,
         overflow,
@@ -247,15 +324,38 @@ async function inspect(surface, template, width, stress) {
   const test = [template, width, stress ? "long" : "normal"].join("/");
   assert.ok(metrics.docWidth <= metrics.viewport + 1, `${test}: document overflow ${metrics.docWidth}`);
   assert.deepEqual(metrics.overflow, [], `${test}: content overflow`);
+  if (template === "travel") {
+    const expectedRadius = width <= 640 ? "12px" : "16px";
+    assert.ok(
+      metrics.hero.width <= metrics.hero.appWidth + 1 &&
+        metrics.hero.left >= metrics.hero.appLeft &&
+        metrics.hero.right <= metrics.hero.appRight,
+      `${test}: hero clipped by parent ${JSON.stringify(metrics.hero)}`
+    );
+    assert.deepEqual(metrics.hero.radii, Array(4).fill(expectedRadius), `${test}: inconsistent radius`);
+  }
   if (template !== "simple" && !stress) {
     assert.ok(metrics.avatar, `${test}: missing manager avatar`);
+    const maxAvatar = editorial(template) ? 64 : 52;
     assert.ok(
-      metrics.avatar.w <= 52 && metrics.avatar.h <= 52 && metrics.avatar.wImg <= 52 && metrics.avatar.hImg <= 52,
+      metrics.avatar.w <= maxAvatar &&
+        metrics.avatar.h <= maxAvatar &&
+        metrics.avatar.wImg <= maxAvatar &&
+        metrics.avatar.hImg <= maxAvatar,
       `${test}: unbounded avatar`
     );
     assert.equal(metrics.avatar.fit, "cover");
   } else assert.equal(metrics.avatar, null, `${test}: unexpected avatar`);
   assert.equal(metrics.boxes.length, 4);
+  if (editorial(template)) {
+    const manager = surface.locator(`#app .${template}-manager-links`);
+    const footer = surface.locator(".client-footer-links");
+    assert.equal(await manager.locator("a").count(), 4);
+    assert.equal(await footer.locator("a").count(), 4);
+    assert.equal(await manager.locator("img,svg").count(), template === "premium" ? 0 : 4);
+    assert.equal(await footer.locator("img,svg").count(), template === "premium" ? 0 : 4);
+    assert.deepEqual(await manager.locator("a").allTextContents(), ["Telegram", "WhatsApp", "MAX", "ВКонтакте"]);
+  }
   if (template === "simple" && width <= 620) {
     assert.equal(new Set(metrics.boxes.map((b) => b.top)).size, 2, `${test}: socials must use two rows`);
     assert.ok(
@@ -263,7 +363,7 @@ async function inspect(surface, template, width, stress) {
       `${test}: broken social label`
     );
   }
-  if (modernTravel(template)) {
+  if (checkExpandable(template)) {
     assert.ok(
       metrics.boxes.every((b) => !b.overflowing && b.height < 30),
       `${test}: broken social label`
@@ -274,7 +374,7 @@ async function inspect(surface, template, width, stress) {
   assert.ok(metrics.photos[0].image && metrics.photos[0].naturalWidth > 0);
   assert.ok(metrics.photos[1].placeholder && !metrics.photos[1].image, `${test}: broken photo fallback`);
   assert.ok(metrics.photos[2].placeholder && !metrics.photos[2].image, `${test}: missing photo fallback`);
-  if (modernTravel(template)) {
+  if (checkExpandable(template)) {
     assert.ok(
       metrics.photos.slice(1).every((p) => p.placeholderFits),
       `${test}: clipped photo placeholder`
@@ -314,20 +414,25 @@ async function main() {
             if (process.env.SCREENSHOT_DIR && !stress && (width === 390 || width === 1440)) {
               await page.evaluate(() => window.scrollTo(0, 0));
               await page.screenshot({ path: path.join(process.env.SCREENSHOT_DIR, `${template}-${width}.png`) });
-              if (modernTravel(template)) {
+              if (template === "travel") {
+                await page.locator("#app > .client-hero").screenshot({
+                  path: path.join(process.env.SCREENSHOT_DIR, `travel-${width}-hero.png`)
+                });
+              }
+              if (checkExpandable(template)) {
                 const card = page.locator("#app article").nth(0);
                 await card.screenshot({ path: path.join(process.env.SCREENSHOT_DIR, `${template}-${width}-card.png`) });
                 if (width === 390) {
                   await page
                     .locator("#app article")
                     .nth(1)
-                    .locator(".client-photo-wrap")
+                    .locator(editorial(template) ? `.${template}-photo-error-placeholder` : ".client-photo-wrap")
                     .screenshot({
                       path: path.join(process.env.SCREENSHOT_DIR, `${template}-${width}-photo-fallback.png`)
                     });
                 }
-                if (template === "travel") {
-                  const toggle = card.locator(".travel-description-toggle");
+                if (template === "travel" || editorial(template)) {
+                  const toggle = card.locator(".client-description-toggle");
                   await toggle.click();
                   await card.screenshot({
                     path: path.join(process.env.SCREENSHOT_DIR, `${template}-${width}-expanded.png`)
@@ -359,6 +464,34 @@ async function main() {
         checks++;
       } finally {
         await context.close();
+      }
+    }
+    // Switching templates without refreshing must also restore/remove footer
+    // icons appropriately, including the actual toolbar action.
+    for (const width of [390, 1440]) {
+      const { collection, settings } = fixture("premium", false);
+      collection.canManageCollection = true;
+      const page = await browser.newPage({ viewport: { width, height: 1000 } });
+      try {
+        await setupRoute(page, collection, settings, { user: { role: "admin" }, access: { restricted: true } });
+        await page.goto(origin + "/c/local-fixture");
+        await page.waitForSelector("body.client-template-premium");
+        for (const next of ["journal", "premium"]) {
+          await page.locator("#chooseCollectionTemplate").click();
+          await page.locator(`#collectionTemplateMenu [data-template="${next}"]`).click();
+          await page.waitForSelector("body.client-template-" + next);
+          assert.equal(
+            await page.locator(`.${next}-manager-links img, .${next}-manager-links svg`).count(),
+            next === "premium" ? 0 : 4
+          );
+          assert.equal(
+            await page.locator(".client-footer-links img, .client-footer-links svg").count(),
+            next === "premium" ? 0 : 4
+          );
+          checks++;
+        }
+      } finally {
+        await page.close();
       }
     }
     // Same public renderer, all seven templates, desktop and phone. A logged-in

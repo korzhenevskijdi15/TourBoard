@@ -187,6 +187,8 @@ function updateHeaderContacts() {
     website.textContent = (managerSettings.website || "").replace(/^https?:\/\//, "");
     website.hidden = !managerSettings.website;
   }
+}
+function updateFooterSocialLinks(template) {
   [
     ["footerVk", "vk"],
     ["footerMax", "max"],
@@ -202,7 +204,7 @@ function updateHeaderContacts() {
     }
     el.hidden = false;
     el.href = url;
-    el.innerHTML = `${socialIcon(key)}<span>${el.dataset.label || el.textContent.trim()}</span>`;
+    el.innerHTML = `${template === "premium" ? "" : socialIcon(key)}<span>${el.dataset.label || el.textContent.trim()}</span>`;
   });
 }
 
@@ -963,59 +965,186 @@ function modernEmailBodyHtml(collection, travel = false) {
 function travelEmailBodyHtml(collection) {
   return modernEmailBodyHtml(collection, true);
 }
-function journalEmailBodyHtml(collection) {
+// The editorial emails keep each palette explicitly, rather than rewriting the
+// finished Journal HTML into Premium. The old replacements could introduce
+// literal quote characters into style attributes and lose the text colors.
+const editorialCollectionEmailStyle =
+  '<style type="text/css">@media only screen and (max-width:620px){.tb-editorial-email{width:100%!important}.tb-editorial-email .tb-editorial-pad{padding:18px 14px!important}.tb-editorial-email .tb-editorial-offers-pad{padding:0 12px 18px!important}.tb-editorial-email .tb-editorial-offer-pad{padding:12px 14px!important}.tb-editorial-email .tb-editorial-heading{font-size:30px!important}.tb-editorial-email .tb-editorial-hotel{font-size:22px!important}.tb-editorial-email .tb-editorial-number{font-size:40px!important}.tb-editorial-email .tb-editorial-price{font-size:24px!important}}@media only screen and (max-width:420px){.tb-editorial-email .tb-editorial-header-cell,.tb-editorial-email .tb-editorial-price-cell{display:block!important;width:100%!important;box-sizing:border-box!important;text-align:left!important;padding:4px 0!important}.tb-editorial-email .tb-editorial-header-cell a{text-align:left!important}.tb-editorial-email .tb-editorial-cta-cell{display:block!important;width:100%!important;box-sizing:border-box!important;padding:8px 0 0!important}.tb-editorial-email .tb-editorial-cta-cell a{display:block!important;width:auto!important}.tb-editorial-email .tb-editorial-heading{font-size:27px!important}}</style>';
+function editorialCollectionEmailPrice(o, premium, ink, muted, accent) {
+  const discount = discountPercent(o);
+  const original = formatOfferPrice({ ...o, discountPercent: 0 });
+  const price = formatOfferPrice(o);
+  const discounted = discount > 0 && original !== price;
+  return (
+    (discounted
+      ? '<div style="font:14px/1.5 Arial,Helvetica,sans-serif;color:' +
+        muted +
+        '"><s>' +
+        collectionTableEmailText(original) +
+        '</s> <span style="display:inline-block;padding:2px 7px;border-radius:999px;background:#fce8e6;color:#b3261e;font-size:12px;font-weight:700">−' +
+        esc(discount) +
+        "%</span></div>"
+      : "") +
+    '<div class="tb-editorial-price" style="font:30px/1.2 Georgia,Times New Roman,serif;color:' +
+    (premium ? accent : discounted ? "#b3261e" : ink) +
+    '">' +
+    collectionTableEmailText(price) +
+    "</div>"
+  );
+}
+function journalEmailBodyHtml(collection, premium = false) {
   const offers = Array.isArray(collection.offers) ? collection.offers : [],
     settings = managerSettings || {},
     company = value(settings.companyName, "Туристическая компания"),
     manager = value(settings.name, "Ваш менеджер"),
-    logo = emailImageUrl(settings.logo || document.getElementById("clientOrgLogo")?.src),
     first = offers[0] || {},
     guests = journalGuests(first);
+  const ink = premium ? "#f3eee2" : "#231f1c",
+    muted = premium ? "#a9b8b1" : "#756c61",
+    accent = premium ? "#cfae6d" : "#b0432a",
+    canvas = premium ? "#10231f" : "#f6f1e7",
+    paper = premium ? "#10231f" : "#fff",
+    managerBg = premium ? "#0a1815" : "#231f1c",
+    managerInk = premium ? "#f3eee2" : "#f6f1e7",
+    managerAccent = premium ? "#cfae6d" : "#f0a58f",
+    line = premium ? "#365049" : "#e6ded2",
+    rule = premium ? "1px solid #365049" : "3px double #231f1c",
+    buttonInk = premium ? "#10231f" : "#fff",
+    descInk = premium ? "#f3eee2" : "#39332e",
+    noteBg = premium ? "#0a1815" : "#fffaf0",
+    noteInk = premium ? "#a9b8b1" : "#665532";
+  const serif = "Georgia,Times New Roman,serif";
+  const table = ' role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"';
+  const fixed = "width:100%;table-layout:fixed;border-collapse:collapse";
+  const wrap = "overflow-wrap:anywhere;word-wrap:break-word;word-break:break-word";
+  const txt = collectionTableEmailText;
+  const logoNode = document.getElementById("clientOrgLogo");
+  const logo = collectionTableEmailImage(settings.logo || logoNode?.src, logoNode);
   const phone = value(settings.phone),
     email = value(settings.email),
     address = value(settings.address),
     website = value(settings.website);
-  const meta = [first.date ? "ЗАЕЗД " + first.date : "", first.nights ? first.nights + " НОЧЕЙ" : "", guests]
-    .filter(Boolean)
-    .map(
-      (x) =>
-        '<td style="padding:8px 10px;border-top:3px double #231f1c;border-bottom:3px double #231f1c;font:11px/1.5 Arial,Helvetica,sans-serif;letter-spacing:.4px;color:#231f1c">' +
-        esc(x) +
-        "</td>"
-    )
-    .join("");
+  const meta = [first.date ? "ЗАЕЗД " + first.date : "", first.nights ? first.nights + " НОЧЕЙ" : "", guests].filter(
+    Boolean
+  );
+  const metaTable = meta.length
+    ? "<table" +
+      table +
+      ' align="center" style="' +
+      fixed +
+      '"><tr>' +
+      meta
+        .map(
+          (item) =>
+            '<td width="' +
+            Math.floor(100 / meta.length) +
+            '%" valign="middle" style="padding:8px 5px;border-top:' +
+            rule +
+            ";border-bottom:" +
+            rule +
+            ";font:11px/1.5 Arial,Helvetica,sans-serif;color:" +
+            ink +
+            ";" +
+            wrap +
+            '">' +
+            txt(item) +
+            "</td>"
+        )
+        .join("") +
+      "</tr></table>"
+    : "";
   const socials = [
     ["telegram", "Telegram"],
     ["whatsapp", "WhatsApp"],
     ["max", "MAX"],
     ["vk", "ВКонтакте"]
-  ]
-    .filter((x) => /^https?:\/\//i.test(String(settings[x[0]] || "")))
-    .map(
-      (x) =>
-        '<a href="' +
-        emailSafeHref(settings[x[0]]) +
-        '" style="display:inline-block;margin:7px 10px 0 0;color:#f0a58f;font:12px Arial,sans-serif;text-decoration:none">' +
-        esc(x[1]) +
-        "</a>"
-    )
-    .join("");
+  ].filter(([key]) => /^https?:\/\//i.test(String(settings[key] || "").trim()));
+  const socialTable = socials.length
+    ? '<table class="tb-editorial-socials"' +
+      table +
+      ' style="' +
+      fixed +
+      ';margin:12px 0 0">' +
+      socials
+        .reduce((rows, [key, label], index) => {
+          const icon = premium ? "" : emailImageUrl(new URL("/icons/" + key + ".png", location.origin).href);
+          if (index % 2 === 0) rows.push("<tr>");
+          rows.push(
+            '<td width="50%" valign="middle" style="width:50%;padding:5px 3px;text-align:center;' +
+              wrap +
+              '">' +
+              '<a href="' +
+              emailSafeHref(settings[key]) +
+              '" style="display:inline-block;padding:6px 4px;color:' +
+              managerAccent +
+              ";font:12px/1.5 Arial,Helvetica,sans-serif;text-decoration:none;" +
+              wrap +
+              '">' +
+              (icon
+                ? '<img src="' +
+                  icon +
+                  '" width="16" height="16" alt="" style="display:inline-block;width:16px;height:16px;vertical-align:middle;border:0">&nbsp;&nbsp;'
+                : "") +
+              '<span style="vertical-align:middle">' +
+              esc(label) +
+              "</span></a></td>"
+          );
+          if (index % 2 === 1) rows.push("</tr>");
+          else if (index === socials.length - 1) rows.push('<td width="50%" style="width:50%"></td></tr>');
+          return rows;
+        }, [])
+        .join("") +
+      "</table>"
+    : "";
+  const welcome = txt(
+    value(settings.welcomeText, "Я ваш персональный менеджер. Помогу выбрать подходящий вариант и отвечу на вопросы.")
+  );
   const managerRow =
-    '<tr><td style="padding:22px 26px;background:#231f1c;color:#f6f1e7"><div style="font:italic 18px/1.55 Georgia,Times New Roman,serif">' +
-    esc(
-      value(settings.welcomeText, "Я ваш персональный менеджер. Помогу выбрать подходящий вариант и отвечу на вопросы.")
-    ) +
-    '</div><div style="margin-top:12px;font:13px/1.5 Arial,Helvetica,sans-serif">— <strong>' +
-    esc(manager) +
-    "</strong>" +
-    socials +
-    "</div></td></tr>";
+    '<tr><td class="tb-editorial-pad" style="padding:' +
+    (premium ? "36px 26px" : "22px 26px") +
+    ";background:" +
+    managerBg +
+    ";color:" +
+    managerInk +
+    ";" +
+    (premium ? "border:1px solid " + accent + ";text-align:center;" : "") +
+    wrap +
+    '">' +
+    (premium
+      ? '<div style="font:400 27px/1.2 ' +
+        serif +
+        ";color:" +
+        managerInk +
+        '">' +
+        txt(manager) +
+        '</div><div style="margin-top:14px;font:14px/1.6 Arial,Helvetica,sans-serif;color:' +
+        managerInk +
+        '">' +
+        welcome +
+        "</div>"
+      : '<div style="font:italic 18px/1.55 ' +
+        serif +
+        ";color:" +
+        managerInk +
+        '">' +
+        welcome +
+        '</div><div style="margin-top:12px;font:13px/1.5 Arial,Helvetica,sans-serif">— <strong>' +
+        txt(manager) +
+        "</strong></div>") +
+    socialTable +
+    "</td></tr>";
   const offerRows = offers
-    .map(function (o, i) {
+    .map((o, i) => {
       const hotel = value(o.hotel, "Вариант размещения"),
-        image = emailImageUrl(o.customImage || o.image || o.sourceImage),
+        image = collectionTableEmailImage(
+          o.customImage || o.image || o.sourceImage,
+          document
+            .querySelectorAll(premium ? ".premium-offer" : ".journal-offer")
+            [i]?.querySelector(premium ? ".premium-photo-link img" : ".journal-photo-link img")
+        ),
         description = value(o.description),
-        guestText = journalGuests(o);
+        guestText = journalGuests(o),
+        objectUrl = emailSafeHref(objectDescriptionUrl(o));
       const details = [
         ["Даты заезда", o.date],
         ["Ночей", o.nights],
@@ -1025,77 +1154,167 @@ function journalEmailBodyHtml(collection) {
         ["Город вылета", o.departureCity],
         ["Перелёт", o.flightIncluded === "yes" ? "Включён" : o.flightIncluded === "no" ? "Не включён" : ""],
         ["Тариф", o.tariff]
-      ].filter((x) => value(x[1]));
+      ].filter(([, v]) => value(v));
       const detailRows = details
         .map(
-          (x) =>
-            '<tr><td width="34%" valign="top" style="padding:7px 8px 7px 0;border-bottom:1px solid #e6ded2;font:10px/1.5 Arial,Helvetica,sans-serif;letter-spacing:.4px;text-transform:uppercase;color:#756c61">' +
-            esc(x[0]) +
-            '</td><td valign="top" style="padding:7px 0;border-bottom:1px solid #e6ded2;font:14px/1.5 Georgia,Times New Roman,serif;color:#231f1c">' +
-            emailLineText(value(x[1])) +
+          ([label, v]) =>
+            '<tr><td width="38%" valign="top" style="width:38%;padding:7px 6px 7px 0;border-bottom:1px solid ' +
+            line +
+            ";font:10px/1.5 Arial,Helvetica,sans-serif;letter-spacing:.4px;text-transform:uppercase;color:" +
+            muted +
+            '">' +
+            txt(label) +
+            '</td><td valign="top" style="padding:7px 0;border-bottom:1px solid ' +
+            line +
+            ";font:14px/1.5 " +
+            (premium ? "Arial,Helvetica,sans-serif;text-align:right" : serif) +
+            ";color:" +
+            ink +
+            '">' +
+            txt(value(v)) +
             "</td></tr>"
         )
         .join("");
+      const heading =
+        '<tr><td class="tb-editorial-offer-pad" style="padding:16px 24px 12px"><table' +
+        table +
+        ' style="' +
+        fixed +
+        '"><tr><td class="tb-editorial-number" width="48" valign="top" style="width:48px;font:italic 52px/1 ' +
+        serif +
+        ";color:" +
+        accent +
+        '">' +
+        (i + 1) +
+        '</td><td valign="top">' +
+        (!premium
+          ? '<div style="font:10px Arial,Helvetica,sans-serif;letter-spacing:2px;color:' +
+            accent +
+            '">ВАРИАНТ ' +
+            (i + 1) +
+            "</div>"
+          : "") +
+        '<div class="tb-editorial-hotel" style="padding-top:5px;font:25px/1.2 ' +
+        serif +
+        ";color:" +
+        ink +
+        '">' +
+        txt(hotel) +
+        "</div>" +
+        (o.location
+          ? '<div style="padding-top:6px;font:12px/1.5 Arial,Helvetica,sans-serif;color:' +
+            muted +
+            '">' +
+            txt(o.location) +
+            "</div>"
+          : "") +
+        "</td></tr></table></td></tr>";
       const photo = image
-        ? '<tr><td style="padding:0"><a href="' +
-          emailSafeHref(objectDescriptionUrl(o)) +
+        ? '<tr><td style="padding:' +
+          (premium ? "8px" : "0") +
+          '"><a href="' +
+          objectUrl +
           '"><img src="' +
           image +
-          '" width="600" alt="' +
-          esc(hotel) +
-          '" style="display:block;width:100%;max-width:600px;height:auto;border:0"></a></td></tr>'
-        : "";
-      const descriptionChars = Array.from(description),
-        descriptionShort =
-          descriptionChars.length > 360 ? descriptionChars.slice(0, 359).join("").trimEnd() + "…" : description;
-      const desc = description
-        ? '<tr><td style="padding:0 24px 16px;font:15px/1.7 Georgia,Times New Roman,serif;color:#39332e">' +
-          emailLineText(descriptionShort) +
-          (descriptionChars.length > 360
+          '" width="100%" alt="Фото объекта" style="display:block;width:100%;max-width:100%;height:auto;box-sizing:border-box;border:' +
+          (premium ? "1px solid " + accent : "0") +
+          '"></a></td></tr>'
+        : '<tr><td class="tb-editorial-offer-pad" style="padding:14px;background:' +
+          canvas +
+          ";color:" +
+          muted +
+          ';text-align:center;font:12px/1.5 Arial,Helvetica,sans-serif">Фотография объекта недоступна</td></tr>';
+      const chars = Array.from(description);
+      const descriptionShort = chars.length > 360 ? chars.slice(0, 359).join("").trimEnd() + "…" : description;
+      const desc = descriptionShort
+        ? '<tr><td class="tb-editorial-offer-pad" style="padding:12px 24px 16px;font:15px/1.7 ' +
+          serif +
+          ";color:" +
+          descInk +
+          ";" +
+          (premium ? "text-align:center;" : "") +
+          '">' +
+          txt(descriptionShort) +
+          (chars.length > 360
             ? '<br><a href="' +
-              emailSafeHref(objectDescriptionUrl(o)) +
-              '" style="display:inline-block;padding-top:8px;color:#b0432a;font:12px Arial,Helvetica,sans-serif;text-decoration:underline">Подробнее</a>'
+              objectUrl +
+              '" style="display:inline-block;padding:8px 0 0;color:' +
+              accent +
+              ';font:12px Arial,Helvetica,sans-serif;text-decoration:underline">Подробнее</a>'
             : "") +
           "</td></tr>"
         : "";
       const notes =
         (o.comment
-          ? '<tr><td style="padding:12px 24px;background:#fffaf0;font:13px/1.6 Arial,Helvetica,sans-serif;color:#665532"><strong>Комментарий менеджера</strong><br>' +
-            emailLineText(o.comment) +
+          ? '<tr><td class="tb-editorial-offer-pad" style="padding:12px 24px;background:' +
+            noteBg +
+            ";font:13px/1.6 Arial,Helvetica,sans-serif;color:" +
+            noteInk +
+            '"><strong>Комментарий менеджера</strong><br>' +
+            txt(o.comment) +
             "</td></tr>"
           : "") +
         (o.cancellation
-          ? '<tr><td style="padding:12px 24px;font:13px/1.6 Arial,Helvetica,sans-serif;color:#756c61"><strong>Условия:</strong> ' +
-            emailLineText(o.cancellation) +
+          ? '<tr><td class="tb-editorial-offer-pad" style="padding:12px 24px;font:13px/1.6 Arial,Helvetica,sans-serif;color:' +
+            muted +
+            '"><strong>Условия:</strong> ' +
+            txt(o.cancellation) +
             "</td></tr>"
           : "");
+      const detailsTable = detailRows
+        ? '<tr><td class="tb-editorial-offer-pad" style="padding:14px 24px"><table' +
+          table +
+          ' style="' +
+          fixed +
+          ";border-top:1px solid " +
+          (premium ? line : ink) +
+          '">' +
+          detailRows +
+          "</table></td></tr>"
+        : "";
+      const price =
+        '<tr><td class="tb-editorial-offer-pad" style="padding:16px 24px;border-top:1px solid ' +
+        (premium ? line : ink) +
+        ";border-bottom:" +
+        rule +
+        '"><table' +
+        table +
+        ' style="' +
+        fixed +
+        '"><tr><td class="tb-editorial-price-cell" width="58%" valign="middle" style="width:58%;padding:0 6px 0 0;' +
+        '">' +
+        editorialCollectionEmailPrice(o, premium, ink, muted, accent) +
+        '<div style="margin:5px 0 0;font:10px/1.5 Arial,Helvetica,sans-serif;color:' +
+        muted +
+        '">СТОИМОСТЬ ВСЕГО ПРЕДЛОЖЕНИЯ</div></td>' +
+        '<td class="tb-editorial-cta-cell" width="42%" align="right" valign="middle" style="width:42%;' +
+        '"><a href="' +
+        emailSafeHref(bookingInquiryUrl(i)) +
+        '" style="display:inline-block;padding:12px 8px;background:' +
+        accent +
+        ";color:" +
+        buttonInk +
+        ";text-decoration:none;text-align:center;font:12px/1.4 Arial,Helvetica,sans-serif;text-transform:uppercase;" +
+        '">Забронировать</a></td></tr></table></td></tr>';
       return (
         '<tr><td id="journal-email-' +
         i +
-        '" style="padding:28px 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background:#fff"><tr><td colspan="2" style="padding:16px 24px 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td width="48" valign="top" style="font:italic 52px/1 Georgia,serif;color:#b0432a">' +
-        (i + 1) +
-        '</td><td valign="top"><div style="font:10px Arial,Helvetica,sans-serif;letter-spacing:2px;color:#b0432a">ВАРИАНТ ' +
-        (i + 1) +
-        '</div><div style="padding-top:5px;font:25px/1.2 Georgia,Times New Roman,serif;color:#231f1c">' +
-        esc(hotel) +
-        "</div>" +
-        (o.location
-          ? '<div style="padding-top:6px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#756c61">' +
-            esc(o.location) +
-            "</div>"
-          : "") +
-        "</td></tr></table></td></tr>" +
+        '" style="padding:24px 0 0"><table' +
+        table +
+        ' style="' +
+        fixed +
+        ";background:" +
+        paper +
+        ";color:" +
+        ink +
+        '">' +
+        heading +
         photo +
         desc +
-        '<tr><td colspan="2" style="padding:14px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border-top:1px solid #231f1c">' +
-        detailRows +
-        "</table></td></tr>" +
+        detailsTable +
         notes +
-        '<tr><td colspan="2" style="padding:16px 24px;border-top:1px solid #231f1c;border-bottom:3px double #231f1c"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td valign="middle"><div style="font:30px/1.2 Georgia,Times New Roman,serif;color:#231f1c">' +
-        formatOfferPriceMarkup(o) +
-        '</div><div style="font:10px Arial,Helvetica,sans-serif;color:#756c61">СТОИМОСТЬ ВСЕГО ПРЕДЛОЖЕНИЯ</div></td><td align="right" valign="middle"><a href="' +
-        emailSafeHref(bookingInquiryUrl(i)) +
-        '" style="display:inline-block;padding:12px 14px;background:#b0432a;color:#fff;text-decoration:none;font:12px Arial,Helvetica,sans-serif;text-transform:uppercase">Забронировать</a></td></tr></table></td></tr></table></td></tr>'
+        price +
+        "</table></td></tr>"
       );
     })
     .join("");
@@ -1103,51 +1322,134 @@ function journalEmailBodyHtml(collection) {
     (phone
       ? '<a href="' +
         emailSafeHref("tel:" + phone.replace(/[^+\d]/g, "")) +
-        '" style="display:block;color:#231f1c;text-decoration:none;font:13px/1.5 Arial,Helvetica,sans-serif">' +
-        esc(phone) +
+        '" style="display:block;color:' +
+        ink +
+        ";text-decoration:none;font:13px/1.5 Arial,Helvetica,sans-serif;" +
+        wrap +
+        '">' +
+        txt(phone) +
         "</a>"
       : "") +
     (email
       ? '<a href="' +
         emailSafeHref("mailto:" + email) +
-        '" style="display:block;color:#b0432a;text-decoration:none;font:12px/1.5 Arial,Helvetica,sans-serif">' +
-        esc(email) +
+        '" style="display:block;color:' +
+        accent +
+        ";text-decoration:none;font:12px/1.5 Arial,Helvetica,sans-serif;" +
+        wrap +
+        '">' +
+        txt(email) +
         "</a>"
       : "");
   return (
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" align="center" style="width:100%;max-width:600px;margin:0 auto;border-collapse:collapse;background:#f6f1e7;color:#231f1c;font-family:Arial,Helvetica,sans-serif"><tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:18px 22px;border-bottom:1px solid #231f1c">' +
+    editorialCollectionEmailStyle +
+    "<table" +
+    table +
+    ' class="tb-editorial-email" align="center" style="' +
+    fixed +
+    ";max-width:" +
+    (premium ? "620" : "600") +
+    "px;margin:0 auto;background:" +
+    canvas +
+    ";color:" +
+    ink +
+    ";font-family:Arial,Helvetica,sans-serif;" +
+    wrap +
+    '">' +
+    '<tr><td class="tb-editorial-pad" style="padding:18px 22px;border-bottom:1px solid ' +
+    (premium ? line : ink) +
+    '"><table' +
+    table +
+    ' style="' +
+    fixed +
+    '"><tr><td class="tb-editorial-header-cell" width="44%" valign="middle" style="width:44%;padding:0 8px 0 0;' +
+    wrap +
+    '">' +
     (logo
       ? '<img src="' +
         logo +
-        '" width="130" alt="' +
-        esc(company) +
-        '" style="display:block;width:130px;max-width:100%;height:auto;border:0">'
-      : '<strong style="font:16px Arial,Helvetica,sans-serif">' + esc(company) + "</strong>") +
-    '</td><td align="right" style="padding:18px 22px 18px 0;border-bottom:1px solid #231f1c">' +
+        '" width="130" alt="Логотип организации" style="display:block;width:130px;max-width:100%;height:auto;border:0">'
+      : '<strong style="font:16px Arial,Helvetica,sans-serif;color:' +
+        ink +
+        ";" +
+        wrap +
+        '">' +
+        txt(company) +
+        "</strong>") +
+    '</td><td class="tb-editorial-header-cell" width="56%" align="right" valign="middle" style="width:56%;' +
+    wrap +
+    '">' +
     contacts +
-    '</td></tr></table></td></tr><tr><td style="padding:38px 26px 26px;text-align:center"><div style="font:10px Arial,Helvetica,sans-serif;letter-spacing:3px;color:#b0432a">ПОДБОРКА ТУРОВ</div><div style="padding:14px 0 18px;font:italic 38px/1.1 Georgia,Times New Roman,serif;color:#231f1c">' +
-    esc(value(collection.title, "Подборка отдыха")) +
+    '</td></tr></table></td></tr><tr><td class="tb-editorial-pad" style="padding:38px 26px 26px;text-align:center;' +
+    wrap +
+    '">' +
+    '<div style="font:10px Arial,Helvetica,sans-serif;letter-spacing:3px;color:' +
+    accent +
+    '">ПОДБОРКА ТУРОВ</div>' +
+    '<div class="tb-editorial-heading" style="padding:14px 0 18px;font:italic 38px/1.1 ' +
+    serif +
+    ";color:" +
+    ink +
+    ";" +
+    wrap +
+    '">' +
+    txt(value(collection.title, "Подборка отдыха")) +
     "</div>" +
-    (meta
-      ? '<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0"><tr>' +
-        meta +
-        "</tr></table>"
-      : "") +
+    metaTable +
     "</td></tr>" +
     managerRow +
-    '<tr><td style="padding:0 26px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">' +
-    offerRows +
-    '</table></td></tr><tr><td style="padding:28px 26px;text-align:center"><div style="font:italic 24px/1.3 Georgia,Times New Roman,serif">Не нашли подходящий вариант?</div><p style="font:14px/1.6 Georgia,Times New Roman,serif">Напишите менеджеру — подберём отдых под ваши пожелания.</p><a href="' +
+    '<tr><td class="tb-editorial-offers-pad" style="padding:0 26px 24px"><table' +
+    table +
+    ' style="' +
+    fixed +
+    '">' +
+    (offerRows ||
+      '<tr><td style="padding:20px 12px;font:14px/1.5 Arial,Helvetica,sans-serif;color:' +
+        muted +
+        '">В подборке пока нет предложений.</td></tr>') +
+    "</table></td></tr>" +
+    '<tr><td class="tb-editorial-pad" style="padding:28px 26px;text-align:center;' +
+    wrap +
+    '"><div style="font:italic 24px/1.3 ' +
+    serif +
+    ";color:" +
+    ink +
+    '">Не нашли подходящий вариант?</div><p style="font:14px/1.6 ' +
+    (premium ? "Arial,Helvetica,sans-serif" : serif) +
+    ";color:" +
+    ink +
+    '">Напишите менеджеру — подберём отдых под ваши пожелания.</p><a href="' +
     emailSafeHref(primaryContact()) +
-    '" style="display:inline-block;padding:12px 22px;border:1px solid #231f1c;color:#231f1c;text-decoration:none;font:13px Arial,Helvetica,sans-serif">Связаться с менеджером</a></td></tr><tr><td style="padding:18px;text-align:center;border-top:1px solid #231f1c;font:11px/1.6 Arial,Helvetica,sans-serif;color:#756c61"><strong style="color:#231f1c">' +
-    esc(company) +
+    '" style="display:inline-block;padding:12px 18px;border:1px solid ' +
+    (premium ? accent : ink) +
+    ";" +
+    (premium ? "background:" + accent + ";" : "") +
+    "color:" +
+    (premium ? buttonInk : ink) +
+    ";text-decoration:none;font:13px Arial,Helvetica,sans-serif;" +
+    wrap +
+    '">Связаться с менеджером</a></td></tr>' +
+    '<tr><td class="tb-editorial-pad" style="padding:18px;text-align:center;border-top:1px solid ' +
+    (premium ? line : ink) +
+    ";font:11px/1.6 Arial,Helvetica,sans-serif;color:" +
+    muted +
+    ";" +
+    wrap +
+    '"><strong style="color:' +
+    ink +
+    '">' +
+    txt(company) +
     "</strong>" +
-    (address ? "<br>" + esc(address) : "") +
+    (address ? "<br>" + txt(address) : "") +
     (website
       ? '<br><a href="' +
         emailSafeHref(website) +
-        '" style="color:#b0432a;text-decoration:none">' +
-        esc(website.replace(/^https?:\/\//, "")) +
+        '" style="color:' +
+        accent +
+        ";text-decoration:none;" +
+        wrap +
+        '">' +
+        txt(website.replace(/^https?:\/\//i, "")) +
         "</a>"
       : "") +
     "</td></tr></table>"
@@ -1164,7 +1466,7 @@ function premiumManagerContactLinks() {
     .filter(([key]) => /^https?:\/\//i.test(String(managerSettings[key] || "").trim()))
     .map(
       ([key, label]) =>
-        `<a class="client-social-link" href="${esc(String(managerSettings[key]).trim())}" target="_blank" rel="noopener">${socialIcon(key)}<span>${label}</span></a>`
+        `<a class="client-social-link" href="${esc(String(managerSettings[key]).trim())}" target="_blank" rel="noopener"><span>${label}</span></a>`
     )
     .join("");
 }
@@ -1198,149 +1500,7 @@ function premiumCollectionHtml(collection, offers) {
   return recolorPremiumMarkup(reordered);
 }
 function premiumEmailBodyHtml(collection) {
-  let html = recolorPremiumMarkup(journalEmailBodyHtml(collection));
-  html = html.replace(/max-width:600px/g, "max-width:620px").replace(/width:600px/g, "width:100%");
-  html = html.replace(
-    /border-top:3px double #f3eee2;border-bottom:3px double #f3eee2/g,
-    "border-top:1px solid #365049;border-bottom:1px solid #365049"
-  );
-  html = html.replace(
-    /<td style="padding:22px 26px;background:#0a1815;color:#10231f">/g,
-    '<td align="center" style="padding:40px 30px;background:#0a1815;color:#f3eee2;border:1px solid #cfae6d;text-align:center">'
-  );
-  html = html.replace(
-    /font:italic 18px\/1\.55 Georgia,Times New Roman,serif/g,
-    'font:400 27px\/1.2 Georgia,"Times New Roman",serif;text-align:center'
-  );
-  html = html.replace(
-    /font:13px\/1\.5 Arial,Helvetica,sans-serif/g,
-    "font:13px\/1.5 Arial,Helvetica,sans-serif;text-align:center"
-  );
-  html = html.replace(
-    /(<strong>[^<]*<\/strong>)(<a href="[^"]+" style="display:inline-block;margin:7px 10px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none">)/g,
-    "$1<br>$2"
-  );
-  html = html.replace(
-    /margin:7px 10px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none/g,
-    "margin:10px 8px 0 0;color:#cfae6d;font:12px Arial,sans-serif;text-decoration:none"
-  );
-  const managerMarker =
-    '<td align="center" style="padding:40px 30px;background:#0a1815;color:#f3eee2;border:1px solid #cfae6d;text-align:center">';
-  const managerStart = html.indexOf(managerMarker);
-  if (managerStart >= 0) {
-    const managerEnd = html.indexOf("</td>", managerStart);
-    if (managerEnd > managerStart) {
-      const managerBlock = html.slice(managerStart, managerEnd + 5);
-      const inner = managerBlock.slice(managerMarker.length, -5);
-      const firstDivEnd = inner.indexOf("</div>");
-      const welcome = firstDivEnd >= 0 ? inner.slice(inner.indexOf(">") + 1, firstDivEnd) : "";
-      const strongStart = inner.indexOf("<strong>");
-      const strongEnd = inner.indexOf("</strong>", strongStart);
-      const name = strongStart >= 0 && strongEnd > strongStart ? inner.slice(strongStart + 8, strongEnd) : "";
-      const socialStart = strongEnd >= 0 ? inner.indexOf("<a href=", strongEnd) : -1;
-      const socialEnd = inner.lastIndexOf("</div>");
-      const socialHtml =
-        socialStart >= 0 && socialEnd > socialStart
-          ? inner
-              .slice(socialStart, socialEnd)
-              .replaceAll("<br>", "")
-              .replaceAll("margin:10px 8px 0 0;", "margin:0 8px;")
-          : "";
-      const managerHtml =
-        managerMarker +
-        '<div style="font:400 27px/1.2 Georgia,Times New Roman,serif;color:#f3eee2">' +
-        name +
-        '</div><div style="margin-top:14px;font:14px/1.6 Arial,Helvetica,sans-serif;color:#f3eee2">' +
-        welcome +
-        "</div>" +
-        (socialHtml ? '<div style="margin-top:12px;text-align:center">' + socialHtml + "</div>" : "") +
-        "</td>";
-      html = html.slice(0, managerStart) + managerHtml + html.slice(managerEnd + 5);
-    }
-  }
-  html = html.replaceAll(
-    '<div style="padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1">',
-    '<div style="padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:left">'
-  );
-
-  html = html.replace(/padding:22px 24px 16px;text-align:center/g, "padding:22px 24px 16px;text-align:left");
-  html = html.replace(
-    /letter-spacing:2px;color:#cfae6d;text-align:center;text-transform:uppercase/g,
-    "letter-spacing:2px;color:#cfae6d;text-align:left;text-transform:uppercase"
-  );
-  html = html.replaceAll(
-    'max-width:30ch;margin:0 auto;font:25px/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center',
-    'max-width:30ch;margin:0;font:25px/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:left'
-  );
-  html = html.replaceAll(
-    "padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:center",
-    "padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:left"
-  );
-  html = html.replace(/padding:16px 24px 10px/g, "padding:22px 24px 16px;text-align:center");
-  html = html.replace(
-    /font:10px Arial,Helvetica,sans-serif;letter-spacing:2px;color:#cfae6d/g,
-    "font:10px Arial,Helvetica,sans-serif;letter-spacing:2px;color:#cfae6d;text-align:center;text-transform:uppercase"
-  );
-  html = html.replace(
-    /padding-top:5px;font:25px\/1\.2 Georgia,Times New Roman,serif;color:#f3eee2/g,
-    'padding-top:8px;max-width:30ch;margin:0 auto;font:25px\/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center'
-  );
-  html = html.replace(
-    /padding-top:6px;font:12px\/1\.5 Arial,Helvetica,sans-serif;color:#a9b8b1/g,
-    "padding-top:7px;font:12px\/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:center"
-  );
-  html = html.replace(/<td style="padding:0"><a href=/g, '<td align="center" style="padding:8px"><a href=');
-  html = html.replace(/max-width:620px;height:auto;border:0/g, "max-width:100%;height:auto;border:1px solid #cfae6d");
-  html = html.replace(
-    /padding:0 24px 16px;font:15px\/1\.7 Georgia,Times New Roman,serif;color:#f3eee2/g,
-    'padding:8px 24px 18px;font:15px\/1.7 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center'
-  );
-  html = html.replace(
-    /font:14px\/1\.5 Georgia,Times New Roman,serif;color:#f3eee2/g,
-    "font:14px\/1.5 Arial,Helvetica,sans-serif;color:#f3eee2;text-align:right"
-  );
-  html = html.replace(
-    /font:30px\/1\.2 Georgia,Times New Roman,serif;color:#f3eee2/g,
-    'font:30px\/1.2 Georgia,"Times New Roman",serif;color:#cfae6d'
-  );
-  html = html.replace(
-    /background:#cfae6d;color:#fff;text-decoration:none;font:12px Arial,Helvetica,sans-serif;text-transform:uppercase/g,
-    "background:#cfae6d;color:#10231f;text-decoration:none;font:12px Arial,Helvetica,sans-serif;text-transform:uppercase;border-radius:0"
-  );
-  html = html.replace(
-    /font:italic 24px\/1\.3 Georgia,Times New Roman,serif/g,
-    'font:italic 24px\/1.3 Georgia,"Times New Roman",serif;text-align:center'
-  );
-  html = html.replace(
-    /font:14px\/1\.6 Georgia,Times New Roman,serif/g,
-    "font:14px\/1.6 Arial,Helvetica,sans-serif;text-align:center"
-  );
-  html = html.replace(
-    /border:1px solid #f3eee2;color:#f3eee2;text-decoration:none;font:13px Arial,Helvetica,sans-serif/g,
-    "border:0;background:#cfae6d;color:#10231f;text-decoration:none;font:13px Arial,Helvetica,sans-serif;border-radius:0"
-  );
-  html = html.replace(
-    /border-top:1px solid #f3eee2;font:11px\/1\.6 Arial,Helvetica,sans-serif;color:#a9b8b1/g,
-    "border-top:1px solid #365049;font:11px\/1.6 Arial,Helvetica,sans-serif;color:#a9b8b1"
-  );
-  html = html.replace(/padding:22px 24px 16px;text-align:center/g, "padding:22px 24px 16px;text-align:left");
-  html = html.replace(
-    /letter-spacing:2px;color:#cfae6d;text-align:center;text-transform:uppercase/g,
-    "letter-spacing:2px;color:#cfae6d;text-align:left;text-transform:uppercase"
-  );
-  html = html.replaceAll(
-    'max-width:30ch;margin:0 auto;font:25px/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:center',
-    'max-width:30ch;margin:0;font:25px/1.2 Georgia,"Times New Roman",serif;color:#f3eee2;text-align:left'
-  );
-
-  // Final override: object address must be left-aligned after all shared email transformations.
-  html = html.replaceAll(
-    "padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:center",
-    "padding-top:7px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#a9b8b1;text-align:left"
-  );
-  // Premium email already has a large numbered marker; remove duplicate variant captions regardless of inline styling.
-  html = html.replace(/<div\b[^>]*>\s*ВАРИАНТ\s+\d+\s*<\/div>/gi, "");
-  return html;
+  return journalEmailBodyHtml(collection, true);
 }
 function recolorPremiumMarkup(markup) {
   let html = String(markup)
@@ -2913,6 +3073,13 @@ function sanitizeEmailHtml(html) {
     doc.querySelectorAll("style").forEach((el) => el.remove());
     return modernCollectionEmailStyle + doc.body.innerHTML;
   }
+  if (
+    (currentTemplate === "journal" || currentTemplate === "premium") &&
+    doc.body.querySelector("table.tb-editorial-email")
+  ) {
+    doc.querySelectorAll("style").forEach((el) => el.remove());
+    return editorialCollectionEmailStyle + doc.body.innerHTML;
+  }
   return doc.body.innerHTML;
 }
 function normalizeStrictEmailForMobile(html) {
@@ -3324,6 +3491,9 @@ function initEmailPreview() {
       } else if (currentTemplate === "modern" || currentTemplate === "travel") {
         const parsed = new DOMParser().parseFromString(html, "text/html");
         if (parsed.body.querySelector("table.tb-modern-email")) html = sanitizeEmailHtml(html);
+      } else if (currentTemplate === "journal" || currentTemplate === "premium") {
+        const parsed = new DOMParser().parseFromString(html, "text/html");
+        if (parsed.body.querySelector("table.tb-editorial-email")) html = sanitizeEmailHtml(html);
       }
       const response = await fetch("/api/collections/" + encodeURIComponent(id) + "/email", {
           method: "POST",
@@ -3389,7 +3559,9 @@ function journalOfferHtml(o, i, priceMarkup = formatOfferPriceMarkup) {
         esc(image) +
         '" alt="' +
         esc(hotel) +
-        '"></a>'
+        '" loading="' +
+        (i > 0 ? "lazy" : "eager") +
+        '" onerror="this.parentElement.classList.add(\'image-error\')"><span class="journal-no-photo journal-photo-error-placeholder">Фотография объекта не добавлена</span></a>'
       : '<div class="journal-no-photo">Фотография объекта не добавлена</div>') +
     '<div class="journal-offer-content"><div class="journal-offer-kicker">ВАРИАНТ ' +
     (i + 1) +
@@ -3404,7 +3576,7 @@ function journalOfferHtml(o, i, priceMarkup = formatOfferPriceMarkup) {
         esc(descriptionExcerpt) +
         "</div>" +
         (descriptionChars.length > 360
-          ? '<button type="button" class="client-description-toggle journal-description-toggle" aria-expanded="false">Подробнее ↓</button>'
+          ? '<button type="button" class="client-description-toggle journal-description-toggle" aria-expanded="false">Подробнее</button>'
           : "")
       : "") +
     '<div class="journal-details">' +
@@ -3499,6 +3671,7 @@ function render(c) {
     ? rawTemplate
     : "modern";
   document.body.className = "client-page client-template-" + template;
+  updateFooterSocialLinks(template);
   const first = offers[0] || {};
   const heading = value(c.title, "Подбор отдыха");
   const rawDate = value(first.date);
@@ -3532,7 +3705,7 @@ function render(c) {
   const managerIntro = `<section class="client-manager-intro ${managerSettings.managerPhoto ? "has-manager-photo" : "no-manager-photo"}">
   ${managerSettings.managerPhoto ? `<div class="client-manager-avatar manager-photo-avatar"><img src="${esc(managerSettings.managerPhoto)}" alt="Фото ${esc(managerSettings.name || "менеджера")}"></div>` : ""}
   <div class="client-manager-copy"><strong>${esc(managerSettings.name || "Ваш менеджер")}</strong><p>${esc(String(managerSettings.welcomeText || "").trim() || "Помогу выбрать подходящий вариант и отвечу на вопросы. Если предложенные варианты не подошли, подберу другие.")}</p>
-   <div class="client-manager-buttons">${managerContactLinks()}</div>
+   <div class="client-manager-buttons">${template === "premium" ? "" : managerContactLinks()}</div>
   </div>
  </section>`;
   app.innerHTML = `<section class="client-hero">
@@ -3559,8 +3732,18 @@ function render(c) {
         const paragraph = button.previousElementSibling,
           full = paragraph.dataset.full,
           expanded = button.getAttribute("aria-expanded") === "true";
-        paragraph.textContent = expanded ? (full.length > 360 ? full.slice(0, 357).trimEnd() + "…" : full) : full;
-        button.textContent = expanded ? (template === "travel" ? "Подробнее" : "подробное описание") : "Свернуть";
+        const editorial = template === "journal" || template === "premium";
+        const excerpt = editorial
+          ? Array.from(full).slice(0, 359).join("").trimEnd() + "…"
+          : full.length > 360
+            ? full.slice(0, 357).trimEnd() + "…"
+            : full;
+        paragraph.textContent = expanded ? excerpt : full;
+        button.textContent = expanded
+          ? template === "travel" || editorial
+            ? "Подробнее"
+            : "подробное описание"
+          : "Свернуть";
         button.setAttribute("aria-expanded", String(!expanded));
       })
     );
