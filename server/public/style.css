@@ -9521,3 +9521,656 @@ body.client-template-premium #app .premium-photo-link.image-error {
   padding: 0;
   border: 0;
 }
+
+/* Atlas retains the cards-scroll template id for existing links and access.
+   Scope the new layout to the actual web collection, never the email preview. */
+body.client-template-cards-scroll {
+  background: #f4f4f5;
+  color: #333541;
+  font-family: Arial, "DejaVu Sans", sans-serif;
+}
+body.client-template-cards-scroll > .client-shell {
+  width: min(calc(100% - 64px), 1056px) !important;
+  max-width: 1056px !important;
+  padding: 0 0 32px;
+}
+body.client-template-cards-scroll > .client-shell > .client-header {
+  padding: 25px 0 22px;
+  min-width: 0;
+  gap: 16px;
+  align-items: center;
+}
+body.client-template-cards-scroll > .client-shell > .client-header .client-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 58%;
+  min-width: 0;
+  color: #3f4054;
+  text-decoration: none;
+}
+body.client-template-cards-scroll > .client-shell > .client-header .client-brand img {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: min(120px, 42%);
+  max-height: 55px;
+  object-fit: contain;
+}
+body.client-template-cards-scroll > .client-shell > .client-header .client-brand:not(:has(.atlas-brand-name)) img {
+  max-width: 100%;
+}
+body.client-template-cards-scroll > .client-shell > .client-header .atlas-brand-name {
+  font-size: 24px;
+  line-height: 1.15;
+  letter-spacing: -0.5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+body.client-template-cards-scroll > .client-shell > .client-header .client-header-contacts {
+  min-width: 0;
+  max-width: 42%;
+  text-align: right;
+  font-size: 13px;
+}
+body.client-template-cards-scroll > .client-shell > .client-header .client-header-contacts a {
+  max-width: 100%;
+  color: #535667;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+body.client-template-cards-scroll > .client-shell > .client-header .client-header-contacts .client-phone {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #535667 !important;
+  font-size: inherit;
+  font-weight: 700;
+}
+body.client-template-cards-scroll #app {
+  background: transparent;
+  color: #333541;
+  padding: 0;
+  overflow: visible;
+}
+body.client-template-cards-scroll
+  #app
+  :is(
+    .atlas-hero,
+    .atlas-manager,
+    .atlas-section-bar,
+    .atlas-offers,
+    .atlas-last-cta,
+    .atlas-offer,
+    .atlas-split,
+    .atlas-description,
+    .atlas-photo,
+    .atlas-facts,
+    .atlas-fact,
+    .atlas-fact-value,
+    .atlas-price-info,
+    .client-manager-copy,
+    .client-price,
+    .atlas-note
+  ) {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+body.client-template-cards-scroll
+  #app
+  :is(
+    .atlas-hero h1,
+    .atlas-section-bar h2,
+    .atlas-description h2,
+    .atlas-description p,
+    .atlas-note p,
+    .atlas-last-cta h2,
+    .atlas-last-cta p
+  ) {
+  margin: 0;
+}
+body.client-template-cards-scroll #app .atlas-hero {
+  background: linear-gradient(105deg, #edebf1 0%, #faf9fb 88%);
+  color: #35354a;
+  border: 1px solid #e1dfe8;
+  border-left: 7px solid #77778e;
+  border-radius: 16px;
+  padding: 27px 32px 28px;
+  box-shadow: 0 3px 12px #32314206;
+}
+body.client-template-cards-scroll #app :is(.atlas-kicker, .atlas-offer-top) {
+  color: #66677c;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+}
+body.client-template-cards-scroll #app .atlas-hero h1 {
+  margin-top: 10px;
+  color: inherit;
+  font:
+    800 38px/1.12 Arial,
+    "DejaVu Sans",
+    sans-serif;
+  letter-spacing: -1.35px;
+}
+body.client-template-cards-scroll #app .atlas-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 15px;
+  margin-top: 14px;
+  color: #636579;
+  font-size: 13px;
+  font-weight: 600;
+}
+body.client-template-cards-scroll #app .atlas-hero-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+body.client-template-cards-scroll #app .atlas-hero-meta svg,
+body.client-template-cards-scroll #app .atlas-location svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+body.client-template-cards-scroll #app .atlas-manager {
+  display: flex;
+  gap: 15px;
+  align-items: center;
+  margin: 14px 0 0;
+  padding: 17px 20px;
+  background: white;
+  border: 1px solid #e0e0e5;
+  border-radius: 13px;
+  box-shadow: none;
+}
+body.client-template-cards-scroll #app .atlas-manager :is(.manager-photo-avatar, .atlas-initials) {
+  display: grid;
+  place-items: center;
+  flex: 0 0 52px;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  overflow: hidden;
+  color: #626278;
+  background: #e8e7ee;
+  box-shadow: none;
+  font-size: 18px;
+  font-weight: 700;
+}
+body.client-template-cards-scroll #app .atlas-manager [hidden] {
+  display: none !important;
+}
+body.client-template-cards-scroll #app .atlas-manager .manager-photo-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+body.client-template-cards-scroll #app .atlas-manager .client-manager-copy {
+  display: block;
+  flex: 1;
+}
+body.client-template-cards-scroll #app .atlas-manager-label {
+  margin-bottom: 3px;
+  color: #6b6d80;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+body.client-template-cards-scroll #app .atlas-manager .client-manager-copy > strong {
+  display: block;
+  color: #333541;
+  font-size: 17px;
+  line-height: 1.3;
+}
+body.client-template-cards-scroll #app .atlas-manager .client-manager-copy p {
+  margin: 4px 0 0;
+  color: #535d6a;
+  font-size: 13px;
+  line-height: 1.5;
+}
+body.client-template-cards-scroll #app .atlas-manager .client-manager-buttons {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 7px;
+  max-width: 50%;
+}
+body.client-template-cards-scroll #app .atlas-manager .client-manager-buttons a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 11px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  border: 1px solid #e1e0e8;
+  border-radius: 6px;
+  color: #55586e !important;
+  background: #faf9fb !important;
+}
+body.client-template-cards-scroll #app .atlas-manager .client-manager-buttons a span {
+  white-space: nowrap;
+}
+body.client-template-cards-scroll #app .atlas-manager .client-manager-buttons img {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  object-fit: contain;
+}
+body.client-template-cards-scroll #app .atlas-section-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 26px 0 12px;
+}
+body.client-template-cards-scroll #app .atlas-section-bar h2 {
+  font-size: 17px;
+  font-weight: 800;
+  color: #333541;
+}
+body.client-template-cards-scroll #app .atlas-section-bar span {
+  text-align: right;
+  font-size: 12px;
+  color: #757684;
+}
+body.client-template-cards-scroll #app .atlas-offers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+}
+body.client-template-cards-scroll #app .atlas-offer {
+  display: block;
+  width: 100%;
+  background: white;
+  border: 1px solid #e2e1e6;
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 4px 19px #31303a08;
+  transform: none;
+  transition: none;
+}
+body.client-template-cards-scroll #app .atlas-offer-top {
+  margin: 0 0 14px;
+}
+body.client-template-cards-scroll #app .atlas-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  border-radius: 11px;
+  overflow: hidden;
+}
+body.client-template-cards-scroll #app .atlas-photo {
+  position: relative;
+  min-height: 248px;
+  background: #ebeaf0;
+  overflow: hidden;
+  line-height: 1.4;
+}
+body.client-template-cards-scroll #app .atlas-photo .client-photo-link {
+  display: block;
+  position: absolute;
+  inset: 0;
+}
+body.client-template-cards-scroll #app .atlas-photo .client-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+body.client-template-cards-scroll #app .atlas-photo .client-photo-fallback {
+  display: none;
+  position: absolute;
+  inset: 0;
+  text-align: center;
+  place-items: center;
+  padding: 14px;
+  font-size: 13px;
+  color: #66677c;
+}
+body.client-template-cards-scroll #app .atlas-photo:is(.image-error, .no-photo) .client-photo-fallback {
+  display: grid;
+}
+body.client-template-cards-scroll #app .atlas-photo.image-error .client-photo-link {
+  display: none;
+}
+body.client-template-cards-scroll #app .atlas-description {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 248px;
+  padding: 23px 24px;
+  background: #f6f5f8;
+  color: #333541;
+}
+body.client-template-cards-scroll #app .atlas-description h2 {
+  font:
+    700 24px/1.2 Arial,
+    "DejaVu Sans",
+    sans-serif;
+  letter-spacing: -0.3px;
+}
+body.client-template-cards-scroll #app .atlas-description h2 a {
+  color: inherit;
+  text-decoration: none;
+}
+body.client-template-cards-scroll #app .atlas-description .atlas-location {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 7px;
+  color: #647185;
+  font-size: 13px;
+  line-height: 1.45;
+}
+body.client-template-cards-scroll #app .atlas-description .atlas-location span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+body.client-template-cards-scroll #app .atlas-description .atlas-description-text {
+  margin-top: 15px;
+  color: #555766;
+  font-size: 14px;
+  line-height: 1.55;
+  max-width: 100%;
+  white-space: pre-wrap;
+}
+body.client-template-cards-scroll #app .atlas-description :is(.client-description-toggle, .atlas-detail-link) {
+  color: #62637b;
+  font:
+    700 13px/1.4 Arial,
+    "DejaVu Sans",
+    sans-serif;
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 10px 0 0;
+  box-shadow: none;
+  text-align: left;
+}
+body.client-template-cards-scroll #app .atlas-description :is(.client-description-toggle, .atlas-detail-link):hover {
+  text-decoration: underline;
+}
+body.client-template-cards-scroll #app .atlas-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin: 17px 0;
+}
+body.client-template-cards-scroll #app .atlas-fact {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 11px 9px;
+  background: #f8f8fa;
+  border: 1px solid #e9e9ee;
+  border-radius: 8px;
+}
+body.client-template-cards-scroll #app .atlas-fact-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  height: 34px;
+  background: #ebeaf0;
+  color: #66677c;
+  border-radius: 7px;
+}
+body.client-template-cards-scroll #app .atlas-fact-icon svg {
+  width: 19px;
+  height: 19px;
+}
+body.client-template-cards-scroll #app .atlas-fact-value span {
+  display: block;
+  font-size: 11px;
+  line-height: 1.3;
+  color: #677182;
+  margin-bottom: 4px;
+}
+body.client-template-cards-scroll #app .atlas-fact-value strong {
+  display: block;
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 700;
+}
+body.client-template-cards-scroll #app .atlas-note {
+  padding: 11px 14px;
+  margin: 14px 0;
+  color: #535569;
+  background: #f3f2f6;
+  border-left: 3px solid #a1a1b2;
+  border-radius: 7px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+body.client-template-cards-scroll #app .atlas-note strong {
+  display: block;
+  margin-bottom: 3px;
+}
+body.client-template-cards-scroll #app .atlas-price-row {
+  border-top: 1px solid #e4e3e9;
+  margin-top: 16px;
+  padding-top: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+body.client-template-cards-scroll #app .atlas-price-info {
+  flex: 1 1 auto;
+}
+body.client-template-cards-scroll #app .atlas-price-info > span {
+  display: block;
+  color: #6b6d7f;
+  font-size: 12px;
+  line-height: 1.4;
+  margin-bottom: 5px;
+}
+body.client-template-cards-scroll #app .atlas-price-info .client-price {
+  color: #38394c;
+  font:
+    800 31px/1.2 Arial,
+    "DejaVu Sans",
+    sans-serif;
+  letter-spacing: -0.8px;
+  white-space: normal;
+}
+body.client-template-cards-scroll #app .atlas-price-info .tb-discount-price {
+  max-width: 100%;
+}
+body.client-template-cards-scroll #app .atlas-price-row .client-cta,
+body.client-template-cards-scroll #app .atlas-last-cta a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: #fff;
+  background: #62647d;
+  border-radius: 8px;
+  padding: 16px 27px;
+  min-height: 49px;
+  min-width: 205px;
+  width: auto;
+  max-width: 100%;
+  font:
+    700 15px/1.2 Arial,
+    "DejaVu Sans",
+    sans-serif;
+  text-align: center;
+  text-decoration: none;
+  text-transform: none;
+  box-shadow: none;
+}
+body.client-template-cards-scroll #app .atlas-price-row .client-cta:hover,
+body.client-template-cards-scroll #app .atlas-last-cta a:hover {
+  background: #4f5168;
+}
+body.client-template-cards-scroll #app .atlas-last-cta {
+  margin: 24px 0 0;
+  padding: 21px 12px;
+  text-align: center;
+}
+body.client-template-cards-scroll #app .atlas-last-cta h2 {
+  font-size: 19px;
+}
+body.client-template-cards-scroll #app .atlas-last-cta p {
+  margin: 9px 0 15px;
+  color: #535569;
+  font-size: 13px;
+  line-height: 1.5;
+}
+body.client-template-cards-scroll > .client-shell > .client-footer {
+  color: #777986;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  padding: 14px 0;
+}
+body.client-template-cards-scroll > .client-shell > .client-footer a {
+  color: #62637b;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  body.client-template-cards-scroll > .client-shell {
+    width: calc(100% - 28px) !important;
+    padding-bottom: 20px;
+  }
+  body.client-template-cards-scroll > .client-shell > .client-header {
+    padding: 18px 0;
+    gap: 9px;
+  }
+  body.client-template-cards-scroll > .client-shell > .client-header .client-brand {
+    gap: 7px;
+  }
+  body.client-template-cards-scroll > .client-shell > .client-header .atlas-brand-name {
+    font-size: 19px;
+  }
+  body.client-template-cards-scroll > .client-shell > .client-header .client-brand img {
+    max-height: 42px;
+  }
+  body.client-template-cards-scroll > .client-shell > .client-header .client-header-contacts {
+    font-size: 11px;
+  }
+  body.client-template-cards-scroll #app .atlas-hero {
+    padding: 21px 20px;
+    border-radius: 12px;
+  }
+  body.client-template-cards-scroll #app .atlas-hero h1 {
+    font-size: 28px;
+    letter-spacing: -0.8px;
+  }
+  body.client-template-cards-scroll #app .atlas-hero-meta {
+    font-size: 12px;
+    gap: 8px 12px;
+  }
+  body.client-template-cards-scroll #app .atlas-manager {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 13px;
+  }
+  body.client-template-cards-scroll #app .atlas-manager :is(.manager-photo-avatar, .atlas-initials) {
+    flex-basis: 44px !important;
+    width: 44px !important;
+    height: 44px !important;
+    font-size: 15px;
+  }
+  body.client-template-cards-scroll #app .atlas-manager .client-manager-copy p {
+    font-size: 12px;
+  }
+  body.client-template-cards-scroll #app .atlas-manager .client-manager-buttons {
+    width: 100%;
+    max-width: 100%;
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+  body.client-template-cards-scroll #app .atlas-manager .client-manager-buttons a {
+    padding: 7px 9px;
+  }
+  body.client-template-cards-scroll #app .atlas-section-bar {
+    margin: 20px 0 9px;
+  }
+  body.client-template-cards-scroll #app .atlas-section-bar h2 {
+    font-size: 15px;
+  }
+  body.client-template-cards-scroll #app .atlas-section-bar span {
+    font-size: 11px;
+  }
+  body.client-template-cards-scroll #app .atlas-offer {
+    padding: 12px;
+    border-radius: 12px;
+  }
+  body.client-template-cards-scroll #app .atlas-split {
+    display: flex;
+    flex-direction: column;
+  }
+  body.client-template-cards-scroll #app .atlas-photo {
+    height: 205px;
+    min-height: 0;
+  }
+  body.client-template-cards-scroll #app .atlas-description {
+    min-height: 0;
+    padding: 16px;
+  }
+  body.client-template-cards-scroll #app .atlas-description h2 {
+    font-size: 21px;
+  }
+  body.client-template-cards-scroll #app .atlas-description .atlas-description-text {
+    margin-top: 10px;
+    font-size: 13px;
+  }
+  body.client-template-cards-scroll #app .atlas-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    margin: 12px 0;
+  }
+  body.client-template-cards-scroll #app .atlas-fact {
+    gap: 5px;
+    padding: 8px 6px;
+  }
+  body.client-template-cards-scroll #app .atlas-fact-icon {
+    flex-basis: 29px;
+    height: 29px;
+  }
+  body.client-template-cards-scroll #app .atlas-fact-icon svg {
+    width: 16px;
+    height: 16px;
+  }
+  body.client-template-cards-scroll #app .atlas-fact-value span {
+    font-size: 10px;
+  }
+  body.client-template-cards-scroll #app .atlas-fact-value strong {
+    font-size: 13px;
+  }
+  body.client-template-cards-scroll #app .atlas-note {
+    font-size: 12px;
+  }
+  body.client-template-cards-scroll #app .atlas-price-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  body.client-template-cards-scroll #app .atlas-price-info .client-price {
+    font-size: 28px;
+  }
+  body.client-template-cards-scroll #app .atlas-price-row .client-cta,
+  body.client-template-cards-scroll #app .atlas-last-cta a {
+    width: 100%;
+    min-width: 0;
+    padding: 14px;
+  }
+}

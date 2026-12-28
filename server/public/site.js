@@ -285,7 +285,7 @@
     const templateNames = {
       detailed: "Универсальный",
       simple: "Строгий",
-      "cards-scroll": "Карточки с прокруткой",
+      "cards-scroll": "Атлас",
       modern: "Современный",
       travel: "Морской бриз",
       journal: "Журнал",

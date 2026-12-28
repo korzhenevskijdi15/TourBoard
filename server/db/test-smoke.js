@@ -101,11 +101,23 @@ async function runChecks(server) {
     userLimit: 5,
     analyticsLevel: "basic",
     periodPrices: { 1: 1000, 3: 2700, 6: 5000, 12: 9000 },
-    availableTemplates: ["detailed", "modern"],
+    availableTemplates: ["detailed", "cards-scroll", "modern"],
+    publishOnSite: true,
     crmEnabled: true
   });
   const tariff = tariffCreated.json.tariff || tariffCreated.json;
   assert.ok(tariff && tariff.id, "tariff is created");
+  // The replacement template keeps the persisted cards-scroll key. All
+  // public names (server HTML + browser scripts) now use the Atlas label.
+  assert.ok(tariff.availableTemplates.includes("cards-scroll"));
+  const oldName = new RegExp(["Карточки", "с", "прокруткой"].join(" "), "i");
+  for (const route of ["/tariffs", "/faq", "/site.js", "/cabinet.js", "/client.js"]) {
+    const page = await expectStatus(guest, "GET", route, 200);
+    assert.match(page.text, /Атлас/, route + ": Atlas is named");
+    assert.doesNotMatch(page.text, oldName);
+  }
+  const published = (await expectStatus(guest, "GET", "/api/public/tariffs", 200)).json;
+  assert.ok(published.some((t) => t.id === tariff.id && t.availableTemplates.includes("cards-scroll")));
   await expectStatus(creator, "POST", "/api/organizations", [200, 201], {
     companyName: "Smoke Travel",
     username: ADMIN_USERNAME,
@@ -150,8 +162,22 @@ async function runChecks(server) {
   });
   const collection = created.json.collection || created.json;
   assert.ok(collection && collection.id, "collection is created");
-  await expectStatus(admin, "GET", "/api/collections/" + encodeURIComponent(collection.id), 200);
-  await expectStatus(guest, "GET", "/c/" + encodeURIComponent(collection.id), 200);
+  const collectionPath = "/api/collections/" + encodeURIComponent(collection.id);
+  const own = (await expectStatus(admin, "GET", collectionPath, 200)).json;
+  assert.ok(own.availableTemplates.includes("cards-scroll"));
+  await expectStatus(admin, "PATCH", collectionPath, 200, { template: "cards-scroll" });
+  const retained = (await expectStatus(guest, "GET", collectionPath, 200)).json;
+  assert.equal(retained.id, collection.id);
+  assert.equal(retained.template, "cards-scroll");
+  assert.deepEqual(retained.offers, own.offers);
+  assert.equal(retained.canManageCollection, false);
+  const publicPage = await expectStatus(guest, "GET", "/c/" + encodeURIComponent(collection.id), 200);
+  assert.match(publicPage.text, /data-template="cards-scroll">Атлас<\/button>/);
+  assert.doesNotMatch(publicPage.text, oldName);
+  const cabinetPage = await expectStatus(admin, "GET", "/cabinet", 200);
+  assert.match(cabinetPage.text, /<option value="cards-scroll">Атлас<\/option>/);
+  assert.match(cabinetPage.text, /name="templates" value="cards-scroll" \/>Атлас/);
+  assert.doesNotMatch(cabinetPage.text, oldName);
   await expectStatus(guest, "GET", "/api/public/settings?collectionId=" + encodeURIComponent(collection.id), 200);
 
   // Saving a collection opens a CRM deal for the client.

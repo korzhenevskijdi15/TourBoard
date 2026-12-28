@@ -295,6 +295,63 @@ for (const template of ["journal", "premium"]) {
   }
   Object.assign(settings, originalSocials);
 }
+// Atlas retains the former cards-scroll ID, but generates its own vertical list.
+const atlas = wrap(
+  fixture("cards-scroll", [base, { ...base, image: "" }, { ...base, hotel: "НеразрывноеНазвание".repeat(5) }], true)
+);
+assert.match(atlas, /class="tb-atlas-email"/);
+assert.match(atlas, /background:#edebf1/);
+assert.match(atlas, /background:#62647d/);
+assert.equal((atlas.match(/Фотография объекта недоступна/g) || []).length, 2);
+assert.equal((atlas.match(/>Забронировать<\/a>/g) || []).length, 3);
+assert.equal((atlas.match(/<img[^>]*>&nbsp;&nbsp;/g) || []).length, 4);
+assert.match(atlas, /−17%/);
+assert.match(atlas, /<wbr>/);
+assert.match(atlas, /Информация от менеджера/);
+assert.match(atlas, /Условия/);
+assert.match(atlas, /Даты поездки/);
+assert.match(atlas, /Тариф/);
+assert.doesNotMatch(atlas, /↗|Листайте вправо|display:inline-flex|data-full=|<script\b|\bonerror\s*=/i);
+for (let i = 0; i < 3; i++) assert.match(atlas, new RegExp("collectionId=demo&amp;offerIndex=" + i));
+assert.match(wrap(fixture("cards-scroll", [])), /В подборке пока нет предложений/);
+assert.equal((wrap(fixture("cards-scroll", [base])).match(/>Забронировать<\/a>/g) || []).length, 1);
+const atlasMeta = (offers) => wrap(fixture("cards-scroll", offers)).match(/class="tb-atlas-meta"[^>]*>(.*?)<\/div>/)[1];
+assert.match(atlasMeta([base, base]), /15\.07\.2027/);
+assert.match(atlasMeta([base, base]), /2 взрослых/);
+assert.doesNotMatch(atlasMeta([base, { ...base, date: "25.08.2027" }]), /15\.07\.2027/);
+assert.match(atlasMeta([base, { ...base, date: "25.08.2027" }]), /2 взрослых/);
+assert.doesNotMatch(atlasMeta([base, { ...base, adults: "1" }]), /взрослых/);
+assert.match(atlasMeta([base, { ...base, adults: "1" }]), /15\.07\.2027/);
+const tenAtlas = wrap(
+  fixture(
+    "cards-scroll",
+    Array.from({ length: 10 }, () => ({ ...base }))
+  )
+);
+assert.ok(Buffer.byteLength(tenAtlas, "utf8") < 100 * 1024, Buffer.byteLength(tenAtlas, "utf8"));
+assert.equal((tenAtlas.match(/>Забронировать<\/a>/g) || []).length, 10);
+settings.managerPhoto = inlinePortrait;
+assert.ok(fixture("cards-scroll", [base]).includes('src="' + inlinePortrait + '"'));
+settings.managerPhoto = "data:image/svg+xml;base64,PHN2Zz4=";
+assert.ok(!fixture("cards-scroll", [base]).includes(settings.managerPhoto));
+settings.managerPhoto = previousManagerPhoto;
+for (const active of [[], ["vk"], ["telegram", "max"], ["telegram", "max", "vk"], socialKeys]) {
+  for (const key of socialKeys) settings[key] = active.includes(key) ? originalSocials[key] : "";
+  const html = wrap(fixture("cards-scroll", [base]));
+  const grid = html.match(/<table[^>]*class="tb-atlas-socials"[^>]*>([\s\S]*?)<\/table>/);
+  if (!active.length) {
+    assert.equal(grid, null);
+    continue;
+  }
+  assert.ok(grid);
+  const rows = [...grid[1].matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((m) => m[1]);
+  assert.equal(rows.length, Math.ceil(active.length / 2));
+  for (let i = 0; i < rows.length; i++) {
+    assert.equal((rows[i].match(/<td width="50%"/g) || []).length, 2);
+    assert.equal((rows[i].match(/<img[^>]*>&nbsp;&nbsp;/g) || []).length, Math.min(2, active.length - i * 2));
+  }
+}
+Object.assign(settings, originalSocials);
 // Shared compaction must not change the remaining existing template formats.
 const old =
   '<table style="height:auto;object-fit:cover;word-break:break-word;overflow-wrap:anywhere;width:100%;display:flex;gap:7px"></table>';
@@ -340,4 +397,8 @@ assert.equal(
   ),
   '<table class="tb-modern-email" style="height:auto"></table>'
 );
-console.log("Universal, Strict, Modern, Sea Breeze, Journal and Premium collection email layout tests passed");
+assert.equal(
+  plain('<style>@media { .x{} }</style><table class="tb-atlas-email"><tr><td>Название<wbr>Отеля</td></tr></table>'),
+  "НазваниеОтеля"
+);
+console.log("Universal, Strict, Modern, Sea Breeze, Journal, Premium and Atlas collection email layout tests passed");

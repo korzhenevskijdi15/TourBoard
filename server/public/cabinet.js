@@ -354,7 +354,7 @@
   const templateOptions = [
     ["detailed", "Универсальный"],
     ["simple", "Строгий"],
-    ["cards-scroll", "Карточки с прокруткой"],
+    ["cards-scroll", "Атлас"],
     ["modern", "Современный"],
     ["travel", "Морской бриз"],
     ["journal", "Журнал"],
@@ -2661,7 +2661,7 @@
           "</span><span>Шаблоны: " +
           esc(
             Array.isArray(s.availableTemplates) && s.availableTemplates.length
-              ? s.availableTemplates.join(", ")
+              ? s.availableTemplates.map((key) => templateNames[key] || key).join(", ")
               : "Не указаны"
           ) +
           "</span><span>Период: " +
@@ -3392,7 +3392,7 @@
   const tariffTemplates = [
     ["detailed", "Универсальный"],
     ["simple", "Строгий"],
-    ["cards-scroll", "Карточки с прокруткой"],
+    ["cards-scroll", "Атлас"],
     ["modern", "Современный"],
     ["travel", "Морской бриз"],
     ["journal", "Журнал"],
