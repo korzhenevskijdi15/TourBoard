@@ -358,7 +358,8 @@
     ["modern", "Современный"],
     ["travel", "Морской бриз"],
     ["journal", "Журнал"],
-    ["premium", "Премиум"]
+    ["premium", "Премиум"],
+    ["route", "Маршрут"]
   ];
   const templateNames = Object.fromEntries(templateOptions);
   const allowedCollectionTemplates = Array.isArray(subscriptionAccess?.availableTemplates)
@@ -3396,7 +3397,8 @@
     ["modern", "Современный"],
     ["travel", "Морской бриз"],
     ["journal", "Журнал"],
-    ["premium", "Премиум"]
+    ["premium", "Премиум"],
+    ["route", "Маршрут"]
   ];
   let creatorIntegrationsBusy = false;
   async function loadCreatorIntegrations(change = null) {

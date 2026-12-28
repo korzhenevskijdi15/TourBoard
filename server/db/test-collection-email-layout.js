@@ -420,3 +420,36 @@ assert.equal(
   "НазваниеОтеля"
 );
 console.log("Universal, Strict, Modern, Sea Breeze, Journal, Premium and Atlas collection email layout tests passed");
+
+// The eighth template is an independent email-native ticket layout.
+const routeSample = wrap(
+  fixture("route", [base, { ...base, image: "" }, { ...base, hotel: "ДлинноеНазвание".repeat(12) }], true)
+);
+assert.match(routeSample, /class="tb-route-email"/);
+assert.equal((routeSample.match(/class="tb-route-hotel"/g) || []).length, 3);
+assert.equal((routeSample.match(/>Забронировать<\/a>/g) || []).length, 3);
+assert.match(routeSample, /background:#293344/);
+assert.match(routeSample, /background:#e9b33e/);
+assert.match(routeSample, /15\.07\.2027/);
+assert.match(routeSample, /29\.07\.2027/);
+assert.match(routeSample, /Подробнее об отеле/);
+assert.match(routeSample, /word-wrap:break-word/);
+assert.match(routeSample, /height:auto/);
+assert.doesNotMatch(routeSample, /Паспорт поездки|↗|<a[^>]*>Предложение<\/a>/);
+assert.equal((routeSample.match(/Фотография объекта недоступна/g) || []).length, 2);
+assert.match(wrap(fixture("route", [{ ...base, date: "28.02.2028", nights: "2" }])), /01\.03\.2028/);
+assert.doesNotMatch(wrap(fixture("route", [{ ...base, date: "31.02.2028", nights: "2" }])), /04\.03\.2028/);
+assert.match(wrap(fixture("route", [])), /В подборке пока нет предложений/);
+const routeTen = wrap(
+  fixture(
+    "route",
+    Array.from({ length: 10 }, () => base)
+  )
+);
+assert.ok(Buffer.byteLength(routeTen, "utf8") < 100 * 1024, Buffer.byteLength(routeTen, "utf8"));
+assert.equal((routeTen.match(/>Забронировать<\/a>/g) || []).length, 10);
+console.log(
+  "Route email: correct numbering, dates, missing photos, booking and layout",
+  Buffer.byteLength(routeTen, "utf8"),
+  "bytes."
+);

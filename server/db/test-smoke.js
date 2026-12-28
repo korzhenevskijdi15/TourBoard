@@ -180,6 +180,55 @@ async function runChecks(server) {
   assert.doesNotMatch(cabinetPage.text, oldName);
   await expectStatus(guest, "GET", "/api/public/settings?collectionId=" + encodeURIComponent(collection.id), 200);
 
+  // Explicit entitlement: existing tariffs are not silently expanded.
+  assert.ok(!own.availableTemplates.includes("route"));
+  assert.match(publicPage.text, /data-template="route">Маршрут<\/button>/);
+  assert.match(cabinetPage.text, /name="templates" value="route" \/>Маршрут/);
+  assert.match(cabinetPage.text, /<option value="route">Маршрут<\/option>/);
+  await expectStatus(admin, "PATCH", collectionPath, 403, { template: "route" });
+  await expectStatus(admin, "POST", "/api/collections", 403, {
+    title: "New route",
+    clientId: tourist.id,
+    template: "route",
+    offers: own.offers
+  });
+  const routeTariff = {
+    name: tariff.name,
+    userLimit: tariff.userLimit,
+    analyticsLevel: tariff.analyticsLevel,
+    periodPrices: tariff.periodPrices,
+    availableTemplates: [...tariff.availableTemplates, "route"],
+    publishOnSite: true,
+    crmEnabled: true
+  };
+  await expectStatus(creator, "PATCH", "/api/tariffs/" + tariff.id, 200, routeTariff);
+  await expectStatus(admin, "PATCH", collectionPath, 200, { template: "route" });
+  const routePublic = (await expectStatus(guest, "GET", collectionPath, 200)).json;
+  assert.equal(routePublic.template, "route");
+  assert.deepEqual(routePublic.offers, own.offers);
+  assert.ok(routePublic.availableTemplates.includes("route"));
+  assert.equal(routePublic.canManageCollection, false);
+  const routeCreated = await expectStatus(admin, "POST", "/api/collections", [200, 201], {
+    title: "Route selection",
+    clientId: tourist.id,
+    template: "route",
+    offers: own.offers
+  });
+  assert.equal((routeCreated.json.collection || routeCreated.json).template, "route");
+  await expectStatus(creator, "PATCH", "/api/tariffs/" + tariff.id, 200, {
+    ...routeTariff,
+    availableTemplates: tariff.availableTemplates
+  });
+  const expiredRoute = (await expectStatus(guest, "GET", collectionPath, 200)).json;
+  assert.equal(expiredRoute.template, "route");
+  assert.ok(!expiredRoute.availableTemplates.includes("route"));
+  await expectStatus(admin, "POST", "/api/collections", 403, {
+    title: "Blocked route",
+    clientId: tourist.id,
+    template: "route",
+    offers: own.offers
+  });
+
   // Saving a collection opens a CRM deal for the client.
   const deals = await expectStatus(admin, "GET", "/api/crm/deals", 200);
   assert.ok(

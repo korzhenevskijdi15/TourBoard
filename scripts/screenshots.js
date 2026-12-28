@@ -34,7 +34,7 @@ const VIEWPORTS = {
 const LIVE_SCREENS = {
   "creator--cabinet-databaseControlPanel.png": "live server load, memory and database size"
 };
-const TEMPLATES = ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium"];
+const TEMPLATES = ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium", "route"];
 
 function loadPlaywright() {
   try {

@@ -15,11 +15,13 @@ try {
 }
 const publicDir = path.resolve(__dirname, "../server/public");
 const origin = "http://127.0.0.1:9876";
-const templates = ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium"];
+const templates = ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium", "route"];
 const modernTravel = (template) => template === "modern" || template === "travel";
 const editorial = (template) => template === "journal" || template === "premium";
 const atlas = (template) => template === "cards-scroll";
-const checkExpandable = (template) => modernTravel(template) || editorial(template) || atlas(template);
+const routeTemplate = (template) => template === "route";
+const checkExpandable = (template) =>
+  modernTravel(template) || editorial(template) || atlas(template) || routeTemplate(template);
 const priceSelector = (template) => (editorial(template) ? `.${template}-price` : ".client-price");
 const mimeTypes = {
   ".html": "text/html",
@@ -89,7 +91,7 @@ function fixture(template, stress) {
     longOffer.hotel = "SeasideHotel" + "InternationalFamilyDeluxe".repeat(4);
     longOffer.description = "Описание " + "X".repeat(420);
   }
-  if (editorial(template) || atlas(template)) {
+  if (editorial(template) || atlas(template) || routeTemplate(template)) {
     settings.name = stress ? "Александра " + "МеждународныйКонсультант".repeat(4) : "Елена Смирнова";
     settings.companyName = stress ? "ТуристическоеАгентство".repeat(7) : "Учебное туристическое агентство";
     settings.logo = stress ? "" : photo;
@@ -121,7 +123,9 @@ function fixture(template, stress) {
         hotel: "Отель с недоступной фотографией",
         image: origin + "/missing-fixture.jpg",
         ...(checkExpandable(template)
-          ? { description: (editorial(template) || atlas(template) ? "🚀" : "Я").repeat(360) }
+          ? {
+              description: (editorial(template) || atlas(template) || routeTemplate(template) ? "🚀" : "Я").repeat(360)
+            }
           : {})
       },
       { hotel: "Апартаменты без фотографии", image: "", price: "99 999", currency: "RUB" }
@@ -226,7 +230,9 @@ async function inspect(surface, template, width, stress) {
     assert.equal(await button.getAttribute("aria-expanded"), "false");
     assert.equal(
       await button.textContent(),
-      template === "travel" || editorial(template) || atlas(template) ? "Подробнее" : "подробное описание"
+      template === "travel" || editorial(template) || atlas(template) || routeTemplate(template)
+        ? "Подробнее"
+        : "подробное описание"
     );
     const paragraph = surface
       .locator("#app article")
@@ -251,7 +257,9 @@ async function inspect(surface, template, width, stress) {
     assert.equal(await paragraph.textContent(), excerpt);
     assert.equal(
       await button.textContent(),
-      template === "travel" || editorial(template) || atlas(template) ? "Подробнее" : "подробное описание"
+      template === "travel" || editorial(template) || atlas(template) || routeTemplate(template)
+        ? "Подробнее"
+        : "подробное описание"
     );
     assert.equal(
       await surface
@@ -304,9 +312,11 @@ async function inspect(surface, template, width, stress) {
               ? ", .client-description, .travel-object-detail strong, .client-chip, .client-price-caption"
               : template === "cards-scroll"
                 ? ", .atlas-description, .atlas-location, .atlas-fact-value, .atlas-note, .atlas-price-info"
-                : isEditorial
-                  ? `, .${template}-contacts, .${template}-contacts a, .${template}-brand, .${template}-location, .${template}-description, .${template}-offer-content, .${template}-detail strong, .${template}-price, .${template}-manager > div, .${template}-note`
-                  : "")
+                : template === "route"
+                  ? ", .route-hotel, .route-location, .route-description, .route-dates, .route-fact > div, .route-note, .route-price-info"
+                  : isEditorial
+                    ? `, .${template}-contacts, .${template}-contacts a, .${template}-brand, .${template}-location, .${template}-description, .${template}-offer-content, .${template}-detail strong, .${template}-price, .${template}-manager > div, .${template}-note`
+                    : "")
         )
       ]
         .filter((el) => visible(el) && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 3)
@@ -428,6 +438,27 @@ async function inspect(surface, template, width, stress) {
       await firstOffer.locator(".client-photo-link").getAttribute("href")
     );
   }
+  if (routeTemplate(template)) {
+    assert.equal(await surface.locator("#app .route-ticket-head h2").count(), 3);
+    assert.deepEqual(await surface.locator("#app .route-number").allTextContents(), ["01", "02", "03"]);
+    assert.equal(await surface.locator("#app .route-ticket-body h2").count(), 0);
+    assert.match(await surface.locator("#app .route-dates").first().textContent(), /09\.06\.2027/);
+    assert.ok(!(await surface.locator("#app").textContent()).includes("Паспорт поездки"));
+    assert.ok(!(await surface.locator("#app").textContent()).includes("↗"));
+    assert.equal(await surface.locator("#app .route-manager .client-manager-buttons img").count(), 0);
+    const split = await surface
+      .locator("#app .route-ticket-body")
+      .first()
+      .evaluate((el) => {
+        const a = el.children[0].getBoundingClientRect(),
+          b = el.children[1].getBoundingClientRect();
+        return {
+          equal: Math.abs(a.top - b.top) < 1 && Math.abs(a.height - b.height) < 1,
+          stacked: b.top >= a.bottom - 1
+        };
+      });
+    assert.ok(width > 700 ? split.equal : split.stacked, JSON.stringify(split));
+  }
   if (template === "travel") {
     const expectedRadius = width <= 640 ? "12px" : "16px";
     assert.ok(
@@ -502,7 +533,9 @@ async function main() {
   });
   let checks = 0;
   try {
-    for (const template of templates) {
+    for (const template of process.env.ONLY_TEMPLATE
+      ? templates.filter((t) => t === process.env.ONLY_TEMPLATE)
+      : templates) {
       for (const width of [320, 390, 768, 1440]) {
         for (const stress of [false, true]) {
           const { collection, settings } = fixture(template, stress);
@@ -732,7 +765,7 @@ async function main() {
     }
     // Same public renderer, all seven templates, desktop and phone. A logged-in
     // foreign organization's admin/manager must look exactly like a guest.
-    for (const template of ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium"]) {
+    for (const template of ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium", "route"]) {
       for (const width of [390, 1440]) {
         for (const [role, permitted, visible] of [
           ["admin", true, true],
