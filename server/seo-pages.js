@@ -240,6 +240,22 @@ function examples() {
       "/images/examples-podbor/france/regence.webp",
       "Журнал",
       "Франция"
+    ],
+    [
+      "Зимовка под солнцем Вьетнама",
+      "Подборка отелей для продолжительного отдыха на тропическом острове Фукуок.",
+      "https://tourboard.online/c/e1e0605ad52a",
+      "/images/examples-podbor/vietnam/palmy-phu-quoc-resort-spa.webp",
+      "Маршрут",
+      "Вьетнам"
+    ],
+    [
+      "Отдых на Средиземном море",
+      "Подборка курортных отелей в Испании, Тунисе и на Кипре.",
+      "https://tourboard.online/c/0bafc5ef18c2",
+      "/images/examples-podbor/mediterranean/4r-salou-park-resort.webp",
+      "Атлас",
+      "Средиземноморье"
     ]
   ];
   const templates = new Set(xs.map((x) => x[4])).size;
