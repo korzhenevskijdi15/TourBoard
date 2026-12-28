@@ -104,7 +104,7 @@ function fixture(template, stress) {
   return { collection, settings };
 }
 
-async function setupRoute(page, collection, settings) {
+async function setupRoute(page, collection, settings, auth = null) {
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     // Never connect to the live service, send email, record analytics or book.
@@ -113,7 +113,8 @@ async function setupRoute(page, collection, settings) {
     if (pathname.startsWith("/api/collections/")) return route.fulfill({ json: collection });
     if (pathname === "/api/public/settings" || pathname === "/api/preview/settings")
       return route.fulfill({ json: settings });
-    if (pathname === "/api/auth/me") return route.fulfill({ status: 401, json: {} });
+    if (pathname === "/api/auth/me")
+      return auth ? route.fulfill({ json: auth }) : route.fulfill({ status: 401, json: {} });
     if (pathname.startsWith("/api/")) return route.fulfill({ json: {} });
     if (pathname === "/editor-fixture") {
       const payload = JSON.stringify({ type: "tb-preview", collection, settings }).replaceAll("<", "\\u003c");
@@ -353,16 +354,62 @@ async function main() {
         const frame = page.frames().find((f) => f.url().includes("preview=1"));
         assert.ok(frame);
         await inspect(frame, template, 390, false);
+        assert.equal(await frame.locator("#collectionControlBar").isVisible(), false);
         assert.deepEqual(errors, []);
         checks++;
       } finally {
         await context.close();
       }
     }
+    // Same public renderer, all seven templates, desktop and phone. A logged-in
+    // foreign organization's admin/manager must look exactly like a guest.
+    for (const template of ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium"]) {
+      for (const width of [390, 1440]) {
+        for (const [role, permitted, visible] of [
+          ["admin", true, true],
+          ["manager", true, true],
+          ["admin", false, false],
+          ["manager", false, false],
+          ["creator", false, false],
+          [null, false, false],
+          ["admin", undefined, false]
+        ]) {
+          const { collection, settings } = fixture(template, false);
+          collection.canManageCollection = permitted;
+          const page = await browser.newPage({ viewport: { width, height: 1000 } });
+          try {
+            await setupRoute(
+              page,
+              collection,
+              settings,
+              role ? { user: { role }, access: { restricted: true } } : null
+            );
+            await page.goto(origin + "/c/local-fixture");
+            await page.waitForSelector("body.client-template-" + template);
+            assert.equal(await page.locator("#collectionControlBar").isVisible(), visible);
+            for (const id of [
+              "chooseCollectionTemplate",
+              "editCollectionButton",
+              "sendCollectionSocial",
+              "sendCollectionEmail"
+            ])
+              assert.equal(await page.locator("#" + id).isVisible(), visible);
+            assert.equal(await page.locator("#app .client-cta").count(), 3);
+            if (!visible) {
+              await page.evaluate(() => document.getElementById("sendCollectionEmail").click());
+              assert.equal(await page.locator("#emailPreviewModal").isVisible(), false);
+            }
+            checks++;
+          } finally {
+            await page.close();
+          }
+        }
+      }
+    }
   } finally {
     await browser.close();
   }
-  console.log(`Collection web layout: ${checks} cases passed`);
+  console.log(`Collection web layout and access: ${checks} cases passed`);
 }
 main().catch((error) => {
   console.error(error);

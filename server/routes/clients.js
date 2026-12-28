@@ -200,7 +200,7 @@ function createClientsRoutes(context) {
         const input = await body(req);
         if (input.collectionId) {
           const collection = db.collections?.[String(input.collectionId)];
-          if (!collection || collection.clientId !== clientId || !collectionOwnerAllowed(user, collection))
+          if (!collection || collection.clientId !== clientId || !collectionOwnerAllowed(user, collection, db))
             return send(res, 403, { error: "Клиент не связан с доступной вам подборкой" });
         }
         const name = Object.prototype.hasOwnProperty.call(input, "name")

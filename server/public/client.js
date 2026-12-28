@@ -578,13 +578,14 @@ function initCollectionControls(collection) {
     socialMenu = document.getElementById("collectionSocialMenu"),
     socialButton = document.getElementById("sendCollectionSocial"),
     status = document.getElementById("collectionControlStatus");
+  if (!bar) return;
+  bar.hidden = !managerMode;
+  if (!managerMode) return;
   const editButton = document.getElementById("editCollectionButton");
   if (editButton)
     editButton.onclick = () => {
       location.href = "/edit/" + encodeURIComponent(id);
     };
-  if (!managerMode || !bar) return;
-  bar.hidden = false;
   const controlTitle = document.getElementById("collectionControlTitle");
   if (controlTitle) controlTitle.textContent = value(collection.title, "Подборка");
   const allowedTemplates = Array.isArray(collection.availableTemplates) ? new Set(collection.availableTemplates) : null;
@@ -692,7 +693,7 @@ async function openEmailPreview() {
     recipient = document.getElementById("emailPreviewRecipient"),
     subject = document.getElementById("emailPreviewSubject"),
     status = document.getElementById("emailPreviewStatus");
-  if (!modal || !currentCollection) return;
+  if (!managerMode || !modal || !currentCollection) return;
   status.textContent = "";
   subject.value = value(currentCollection.title, "Подборка отдыха");
   emailPreviewClient = null;
@@ -740,6 +741,7 @@ async function openEmailPreview() {
   }
 }
 async function saveCollectionClientEmail(showStatus = true) {
+  if (!managerMode) return false;
   const recipient = document.getElementById("emailPreviewRecipient"),
     status = document.getElementById("emailPreviewStatus"),
     email = recipient.value.trim();
@@ -3291,6 +3293,7 @@ function initEmailPreview() {
   document.getElementById("emailBackToVisual").onclick = () => setEmailHtmlMode(false);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (!managerMode) return;
     const status = document.getElementById("emailPreviewStatus"),
       submit = form.querySelector('button[type="submit"]'),
       to = recipient.value.trim(),
@@ -3647,7 +3650,7 @@ else
   ])
     .then(([collection, settings, auth]) => {
       managerSettings = { ...managerSettings, ...settings };
-      managerMode = !!auth && ["admin", "manager"].includes(auth.user?.role);
+      managerMode = collection.canManageCollection === true && !!auth && ["admin", "manager"].includes(auth.user?.role);
       updateHeaderContacts();
       initCollectionControls(collection);
       render(collection);
