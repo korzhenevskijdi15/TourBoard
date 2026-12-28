@@ -323,7 +323,7 @@ function createCollectionsRoutes(context) {
             '.gif" width="1" height="1" alt="" style="display:none!important;width:1px;height:1px;border:0">';
         }
         const plainFromHtml = (source) =>
-          (/\bclass\s*=\s*["'][^"']*\b(?:tb-table-email|tb-modern-email|tb-editorial-email|tb-atlas-email)\b[^"']*["']/i.test(
+          (/\bclass\s*=\s*["'][^"']*\b(?:tb-table-email|tb-modern-email|tb-editorial-email|tb-atlas-email|tb-route-email)\b[^"']*["']/i.test(
             source
           )
             ? source.replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, "").replace(/<wbr\b[^>]*>/gi, "")
@@ -757,7 +757,7 @@ function createCollectionsRoutes(context) {
       try {
         const input = await body(req),
           id = crypto.randomBytes(6).toString("hex"),
-          allowedTemplates = ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium"];
+          allowedTemplates = ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium", "route"];
         if (["admin", "manager"].includes(user.role) && !input.clientId)
           return send(res, 400, { error: "Выберите клиента для подборки" });
         const clientId = validateCollectionClient(db, user, input.clientId),
@@ -824,7 +824,7 @@ function createCollectionsRoutes(context) {
       if (!collectionOwnerAllowed(user, item, db)) return send(res, 403, { error: "Нет прав на эту подборку" });
       try {
         const input = await body(req),
-          allowedTemplates = ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium"];
+          allowedTemplates = ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium", "route"];
         if (!allowedTemplates.includes(input.template)) return send(res, 400, { error: "Неизвестный шаблон" });
         const organizationAdminId = organizationIdForMember(user),
           allowedByTariff = organizationTemplates(db, organizationAdminId);
@@ -854,7 +854,16 @@ function createCollectionsRoutes(context) {
             return send(res, 400, { error: "Выберите клиента для подборки" });
           item.clientId = validateCollectionClient(db, user, input.clientId);
         }
-        const allowedTemplates = ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium"];
+        const allowedTemplates = [
+          "detailed",
+          "simple",
+          "cards-scroll",
+          "modern",
+          "travel",
+          "journal",
+          "premium",
+          "route"
+        ];
         if (allowedTemplates.includes(input.template)) {
           const organizationAdminId = organizationIdForMember(user),
             allowedByTariff = organizationTemplates(db, organizationAdminId);

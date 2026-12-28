@@ -289,7 +289,8 @@
       modern: "Современный",
       travel: "Морской бриз",
       journal: "Журнал",
-      premium: "Премиум"
+      premium: "Премиум",
+      route: "Маршрут"
     };
     const helpTip = (title, body) =>
       '<details class="pricing-help"><summary aria-label="Подробнее: ' +

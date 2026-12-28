@@ -59,7 +59,7 @@ function createTariffsRoutes(context) {
               : { 1: input.monthlyPrice },
           monthlyPrice = Number(periodPrices["1"]) || 0,
           templates = Array.isArray(input.availableTemplates) ? input.availableTemplates : [];
-        const allowed = ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium"];
+        const allowed = ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium", "route"];
         if (!name || name.length > 100)
           return send(res, 400, { error: "Название тарифа должно содержать от 1 до 100 символов" });
         if (!Number.isInteger(userLimit) || userLimit < 1 || userLimit > 10000)
@@ -153,7 +153,7 @@ function createTariffsRoutes(context) {
               : { 1: input.monthlyPrice },
           monthlyPrice = Number(periodPrices["1"]) || 0,
           templates = Array.isArray(input.availableTemplates) ? input.availableTemplates : [],
-          allowed = ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium"];
+          allowed = ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium", "route"];
         if (!name || name.length > 100)
           return send(res, 400, { error: "Название тарифа должно содержать от 1 до 100 символов" });
         if (!Number.isInteger(userLimit) || userLimit < 1 || userLimit > 10000)

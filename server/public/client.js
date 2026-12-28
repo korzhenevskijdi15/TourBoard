@@ -202,7 +202,7 @@ function updateFooterSocialLinks(template) {
     }
     el.hidden = false;
     el.href = url;
-    el.innerHTML = `${template === "premium" ? "" : socialIcon(key)}<span>${el.dataset.label || el.textContent.trim()}</span>`;
+    el.innerHTML = `${template === "premium" || template === "route" ? "" : socialIcon(key)}<span>${el.dataset.label || el.textContent.trim()}</span>`;
   });
 }
 
@@ -639,6 +639,63 @@ function atlasCollectionHtml(collection, offers) {
   <section class="atlas-offers">${offers.length ? offers.map(atlasOffer).join("") : '<div class="client-empty">В подборке пока нет предложений.</div>'}</section>
   <section class="atlas-last-cta"><h2>Не нашли подходящий вариант?</h2><p>Напишите менеджеру — подберём отдых под ваши пожелания.</p><a href="${esc(atlasContact())}" target="_blank" rel="noopener noreferrer">Связаться с менеджером</a></section>`;
 }
+function routeOffer(o, i) {
+  const hotel = value(o.hotel, "Вариант размещения");
+  const href = esc(atlasObjectUrl(o));
+  const image = value(o.customImage || o.image || o.sourceImage);
+  const description = value(o.description);
+  const excerpt = atlasExcerpt(description);
+  const dates = routeDateFields(o);
+  const facts = routeFactFields(o);
+  const details = facts
+    .map(
+      ([key, label, text]) =>
+        `<div class="route-fact"><span class="route-fact-icon">${atlasIcon(key)}</span><div><span>${esc(label)}</span><strong>${esc(text)}</strong></div></div>`
+    )
+    .join("");
+  return `<article class="client-offer route-offer">
+    <div class="route-ticket-head"><span class="route-number">${String(i + 1).padStart(2, "0")}</span><div class="route-hotel"><h2><a class="client-object-link" href="${href}" target="_blank" rel="noopener noreferrer">${esc(hotel)}</a></h2>${o.location ? `<p class="route-location">${esc(o.location)}</p>` : ""}</div></div>
+    <div class="route-ticket-body"><div class="route-left">
+      <div class="route-photo client-photo-wrap ${image ? "" : "no-photo"}">${image ? `<a class="client-object-link client-photo-link" href="${href}" target="_blank" rel="noopener noreferrer"><img class="client-photo" src="${esc(image)}" alt="${esc(hotel)}" loading="${i ? "lazy" : "eager"}" onerror="this.closest('.client-photo-wrap').classList.add('image-error');this.style.display='none'"></a>` : ""}<div class="client-photo-fallback">Фотография объекта не добавлена</div></div>
+      ${description ? `<p class="client-description route-description" data-full="${esc(description)}">${esc(excerpt)}</p>${description !== excerpt ? '<button type="button" class="client-description-toggle" aria-expanded="false">Подробнее</button>' : ""}` : ""}
+      <a class="route-detail-link" href="${href}" target="_blank" rel="noopener noreferrer">Подробнее об отеле</a>
+    </div>${
+      dates.length || details || o.comment
+        ? `<div class="route-right">
+      ${dates.length ? `<div class="route-dates">${dates.map(([label, text]) => `<div class="${label === "Продолжительность" ? "route-duration" : ""}"><span>${esc(label)}</span><strong>${esc(text)}</strong></div>`).join("")}</div>` : ""}
+      ${details ? `<div class="route-facts">${details}</div>` : ""}
+      ${o.comment ? `<div class="route-note"><strong>Комментарий менеджера</strong><div>${esc(o.comment)}</div></div>` : ""}
+    </div>`
+        : ""
+    }</div>
+    <div class="route-price-row"><div class="route-price-info"><span>Стоимость всего предложения</span><div class="client-price">${formatOfferPriceMarkup(o)}</div></div><a class="client-cta" href="#" target="_blank" rel="noopener noreferrer">Забронировать</a></div>
+  </article>`;
+}
+function routeCollectionHtml(c, offers) {
+  const first = offers[0] || {};
+  const common = (read) => (read(first) && offers.every((o) => read(o) === read(first)) ? read(first) : "");
+  const meta = [common((o) => value(o.date)), common(atlasGuests)].filter(Boolean).join(" · ");
+  const name = value(managerSettings.name);
+  const social = [
+    ["telegram", "Telegram"],
+    ["whatsapp", "WhatsApp"],
+    ["max", "MAX"],
+    ["vk", "ВКонтакте"]
+  ]
+    .filter(([key]) => atlasHttpUrl(managerSettings[key]))
+    .map(
+      ([key, label]) =>
+        `<a class="client-social-link" href="${esc(atlasHttpUrl(managerSettings[key]))}" target="_blank" rel="noopener noreferrer"><span>${label}</span></a>`
+    )
+    .join("");
+  return `<section class="route-hero"><div><div class="route-kicker">Ваша подборка туров</div><h1>${esc(value(c.title, "Подбор отдыха"))}</h1>${meta ? `<p>${esc(meta)}</p>` : ""}</div><div class="route-summary"><strong>${String(offers.length).padStart(2, "0")}</strong><span>${esc(atlasCount(offers.length).replace(/^\d+ /, ""))} отдыха<br> на выбор</span></div></section>
+  <section class="client-manager-intro route-manager">${value(managerSettings.managerPhoto) ? `<div class="manager-photo-avatar client-manager-avatar"><img src="${esc(value(managerSettings.managerPhoto))}" alt="Фото менеджера" onerror="this.closest('.route-manager').dataset.managerPhotoError='1';this.closest('.manager-photo-avatar').remove()"></div>` : ""}
+  <div class="client-manager-copy"><div class="route-manager-label">Ваш менеджер</div><strong>${esc(name || "Ваш менеджер")}</strong><p>${esc(value(managerSettings.welcomeText) || "Помогу выбрать подходящий вариант и отвечу на вопросы.")}</p></div><div class="client-manager-buttons">${social}</div></section>
+  <div class="route-section-bar"><h2>Ваши варианты</h2></div>
+  <section class="route-offers">${offers.length ? offers.map(routeOffer).join("") : '<div class="client-empty">В подборке пока нет предложений.</div>'}</section>
+  <section class="route-last"><h2>Не нашли подходящий вариант?</h2><p>Напишите менеджеру — подберём отдых под ваши пожелания.</p><a href="${esc(atlasContact())}" target="_blank" rel="noopener noreferrer">Связаться с менеджером</a></section>`;
+}
+
 function atlasCustomLogo(raw) {
   const logo = value(raw);
   if (!logo) return "";
@@ -722,7 +779,8 @@ const templateLabels = {
   modern: "Современный",
   travel: "Морской бриз",
   journal: "Журнал",
-  premium: "Премиум"
+  premium: "Премиум",
+  route: "Маршрут"
 };
 const socialLabels = { telegram: "Telegram", whatsapp: "WhatsApp", max: "MAX", vk: "ВКонтакте" };
 function initCollectionControls(collection) {
@@ -2286,6 +2344,156 @@ function atlasEmailBodyHtml(collection) {
   return `${atlasCollectionEmailStyle}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" align="center" class="tb-atlas-email" style="width:100%;max-width:620px;margin:0 auto;table-layout:fixed;border-collapse:collapse;background:${surface};font-family:Arial,sans-serif;color:${ink};${wrap}"><tr><td class="tb-atlas-pad" style="padding:18px"><table ${fixed}><tr><td class="tb-atlas-stack tb-atlas-head" width="44%" valign="middle" style="width:44%">${logo ? `<img src="${logo}" width="130" alt="Логотип организации" style="display:block;width:130px;max-width:100%;height:auto;border:0">` : `<strong style="color:#3f4054;font:700 18px/1.3 Arial,sans-serif">${txt(company)}</strong>`}</td><td class="tb-atlas-stack tb-atlas-head" width="56%" valign="middle" align="right" style="width:56%;font:13px/1.6 Arial,sans-serif">${contacts}</td></tr></table></td></tr><tr><td class="tb-atlas-pad" style="padding:0 16px 14px"><div style="background:#edebf1;border:1px solid #e1dfe8;border-radius:12px;padding:20px 16px"><div style="font:700 11px/1.4 Arial,sans-serif;color:${muted}">ПЕРСОНАЛЬНАЯ ПОДБОРКА ОТДЫХА</div><div class="tb-atlas-title" style="margin:8px 0 0;font:700 32px/1.2 Arial,sans-serif;color:#35354a">${txt(value(collection.title, "Подборка отдыха"))}</div><div class="tb-atlas-meta" style="margin:10px 0 0;font:13px/1.5 Arial,sans-serif;color:#636579">${meta ? meta + " · " : ""}Вариантов: ${offers.length}</div></div></td></tr><tr><td class="tb-atlas-pad" style="padding:0 16px 14px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;background:#fff;border:1px solid #e0e0e5;border-radius:10px"><tr><td style="padding:14px"><table ${fixed}><tr>${avatar ? `<td width="56" valign="top"><img src="${avatar}" width="48" height="48" alt="Фото менеджера" style="display:block;width:48px;height:48px;border-radius:50%;object-fit:cover;border:0"></td>` : ""}<td valign="top"><div style="font:700 10px/1.4 Arial,sans-serif;color:${muted}">ВАШ МЕНЕДЖЕР</div><div style="margin:4px 0;font:700 16px/1.4 Arial,sans-serif">${txt(manager)}</div><div style="font:13px/1.5 Arial,sans-serif;color:#535667">${txt(welcome)}</div></td></tr></table>${socialRows ? `<table ${fixed} class="tb-atlas-socials">${socialRows}</table>` : ""}</td></tr></table></td></tr><tr><td class="tb-atlas-pad" style="padding:8px 16px 0"><div style="font:700 17px/1.4 Arial,sans-serif;margin:0 0 10px">Предложения для вас</div><table ${fixed}>${offerRows || '<tr><td style="padding:20px;font:14px/1.5 Arial,sans-serif">В подборке пока нет предложений.</td></tr>'}</table></td></tr><tr><td class="tb-atlas-pad" style="padding:12px 16px;text-align:center;font:13px/1.5 Arial,sans-serif"><strong>Не нашли подходящий вариант?</strong><div style="margin:8px 0 12px">Напишите менеджеру — подберём отдых под ваши пожелания.</div><a href="${emailSafeHref(primaryContact())}" style="display:inline-block;background:${accent};border-radius:8px;padding:12px 16px;color:#fff;text-decoration:none;font:700 13px/1.4 Arial,sans-serif">Связаться с менеджером</a></td></tr><tr><td class="tb-atlas-pad" style="padding:18px;text-align:center;color:#777986;font:12px/1.6 Arial,sans-serif"><strong>${txt(company)}</strong>${address ? "<br>" + txt(address) : ""}${website ? `<br><a href="${emailSafeHref(website)}" style="color:${accent};text-decoration:none">${txt(website.replace(/^https?:\/\//i, ""))}</a>` : ""}</td></tr></table>`;
 }
 
+// The itinerary is derived only from dates and duration actually supplied.
+// Explicit ranges retain their endpoints; a valid full start date plus an
+// integer number of nights can be used to calculate the checkout date in UTC.
+function routeDateFields(o) {
+  const raw = value(o.date);
+  const nights = value(o.nights);
+  const count = /^\d+$/.test(nights) ? Number(nights) : 0;
+  let start = "",
+    end = "";
+  const parts = raw.replace(/^с\s+/i, "").split(/\s+(?:по|до|–|—|-)\s+/i);
+  if (parts.length === 2 && parts.every(Boolean)) [start, end] = parts;
+  else if (/^\d{2}\.\d{2}\.\d{4}$/.test(raw) && count > 0 && count <= 3650) {
+    const [day, month, year] = raw.split(".").map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCDate() === day && date.getUTCMonth() === month - 1 && date.getUTCFullYear() === year) {
+      start = raw;
+      date.setUTCDate(date.getUTCDate() + count);
+      end = [date.getUTCDate(), date.getUTCMonth() + 1, date.getUTCFullYear()]
+        .map((n, i) => String(n).padStart(i === 2 ? 4 : 2, "0"))
+        .join(".");
+    }
+  }
+  const word =
+    count % 10 === 1 && count % 100 !== 11
+      ? "ночь"
+      : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14)
+        ? "ночи"
+        : "ночей";
+  const duration = nights ? (count ? nights + " " + word : nights) : "";
+  return [
+    start ? ["Заезд", start] : raw ? ["Даты поездки", raw] : null,
+    duration ? ["Продолжительность", duration] : null,
+    end ? ["Выезд", end] : null
+  ].filter(Boolean);
+}
+function routeFactFields(o) {
+  return [
+    ["guests", "Туристы", journalGuests(o)],
+    ["room", "Номер", value(o.room)],
+    ["meal", "Питание", value(o.meal)],
+    [
+      "flight",
+      "Вылет",
+      [
+        value(o.departureCity),
+        o.flightIncluded === "yes" ? "С перелётом" : o.flightIncluded === "no" ? "Без перелёта" : ""
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    ],
+    ["tariff", "Тариф", value(o.tariff)],
+    ["terms", "Условия", value(o.cancellation)]
+  ].filter(([, , text]) => text);
+}
+const routeCollectionEmailStyle =
+  '<style type="text/css">@media only screen and (max-width:480px){.tb-route-email .tb-route-pad{padding:10px!important}.tb-route-email .tb-route-title{font-size:24px!important}.tb-route-email .tb-route-hotel{font-size:17px!important}.tb-route-email .tb-route-stack{display:block!important;width:100%!important;box-sizing:border-box!important}.tb-route-email .tb-route-head{text-align:left!important;padding:4px 0!important}}</style>';
+function routeEmailBodyHtml(collection) {
+  const offers = Array.isArray(collection.offers) ? collection.offers : [];
+  const settings = managerSettings || {};
+  const txt = collectionTableEmailText;
+  const fixed =
+    'role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;border-collapse:collapse"';
+  const dark = "#293344",
+    gold = "#e9b33e",
+    ink = "#292f3b",
+    muted = "#69635a",
+    surface = "#f8f6f1",
+    border = "#ded9cc";
+  const wrap = "overflow-wrap:anywhere;word-wrap:break-word;word-break:break-word";
+  const company = value(settings.companyName, "Туристическая компания");
+  const manager = value(settings.name, "Ваш менеджер");
+  const logoNode = document.getElementById("clientOrgLogo");
+  const logo = logoNode?.hidden ? "" : collectionTableEmailImage(settings.logo, logoNode);
+  const avatar =
+    document.querySelector(".route-manager")?.dataset?.managerPhotoError === "1"
+      ? ""
+      : collectionTableEmailImage(settings.managerPhoto, document.querySelector(".client-manager-avatar img"), true);
+  const phone = value(settings.phone),
+    mail = value(settings.email);
+  const address = value(settings.address),
+    website = value(settings.website);
+  const contacts = [
+    phone
+      ? `<a href="${emailSafeHref("tel:" + phone.replace(/[^+\d]/g, ""))}" style="color:${ink};text-decoration:none">${txt(phone)}</a>`
+      : "",
+    mail
+      ? `<a href="${emailSafeHref("mailto:" + mail)}" style="color:${ink};text-decoration:none">${txt(mail)}</a>`
+      : ""
+  ]
+    .filter(Boolean)
+    .join("<br>");
+  const socialRows = [
+    ["telegram", "Telegram"],
+    ["whatsapp", "WhatsApp"],
+    ["max", "MAX"],
+    ["vk", "ВКонтакте"]
+  ]
+    .filter(([key]) => /^https?:\/\//i.test(value(settings[key])))
+    .reduce((rows, [key, label], i, links) => {
+      if (i % 2 === 0) rows.push("<tr>");
+      rows.push(
+        `<td width="50%" style="padding:3px"><a href="${emailSafeHref(settings[key])}" style="display:block;text-align:center;padding:8px 4px;color:${ink};border-bottom:1px solid #b6aba0;text-decoration:none;font:700 12px/1.4 Arial,sans-serif">${txt(label)}</a></td>`
+      );
+      if (i % 2 === 1) rows.push("</tr>");
+      else if (i === links.length - 1) rows.push('<td width="50%"></td></tr>');
+      return rows;
+    }, [])
+    .join("");
+  const first = offers[0] || {};
+  const common = (read) => (read(first) && offers.every((o) => read(o) === read(first)) ? read(first) : "");
+  const meta = [common((o) => value(o.date)), common(journalGuests)].filter(Boolean).map(txt).join(" · ");
+  const welcome = value(settings.welcomeText, "Помогу выбрать подходящий вариант и отвечу на вопросы.");
+  const offerRows = offers
+    .map((o, i) => {
+      const hotel = value(o.hotel, "Вариант размещения");
+      const href = emailSafeHref(objectDescriptionUrl(o));
+      const image = collectionTableEmailImage(
+        o.customImage || o.image || o.sourceImage,
+        document.querySelectorAll(".client-offer")[i]?.querySelector(".client-photo-wrap img")
+      );
+      const chars = Array.from(value(o.description));
+      const description = chars.length > 360 ? chars.slice(0, 359).join("").trimEnd() + "…" : chars.join("");
+      const dates = routeDateFields(o);
+      const dateCells = dates
+        .map(
+          ([label, text]) =>
+            `<td width="${Math.floor(100 / dates.length)}%" valign="top" style="padding:7px 4px;text-align:center;font:11px/1.4 Arial,sans-serif;color:${muted}">${txt(label)}<br><strong style="font-size:14px;color:${dark}">${txt(text)}</strong></td>`
+        )
+        .join("");
+      const fields = routeFactFields(o);
+      const facts = fields
+        .reduce((rows, [, label, text], j) => {
+          if (j % 2 === 0) rows.push("<tr>");
+          rows.push(
+            `<td width="50%" valign="top" style="padding:8px 6px;border-bottom:1px solid #e9e1d3;font:11px/1.4 Arial,sans-serif;color:${muted}">${txt(label)}<br><strong style="font-size:13px;color:${ink}">${txt(text)}</strong></td>`
+          );
+          if (j % 2 === 1) rows.push("</tr>");
+          else if (j === fields.length - 1) rows.push('<td width="50%"></td></tr>');
+          return rows;
+        }, [])
+        .join("");
+      const photo = image
+        ? `<a href="${href}"><img src="${image}" alt="Фото объекта" width="100%" style="display:block;width:100%;height:auto;border:0"></a>`
+        : `<div style="background:#eee9dd;text-align:center;padding:16px;color:${muted};font:12px/1.4 Arial,sans-serif">Фотография объекта недоступна</div>`;
+      return `<tr><td style="padding:0 0 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;background:#fff;border:1px solid ${border};border-radius:4px"><tr><td style="background:${dark};padding:14px 12px"><table ${fixed}><tr><td width="37" valign="middle" style="color:#f6d17d;font:700 20px/1.2 Arial,sans-serif;border-right:1px solid #596170">${String(i + 1).padStart(2, "0")}</td><td valign="middle" style="padding-left:12px;color:#fff"><div class="tb-route-hotel" style="font:700 21px/1.25 Arial,sans-serif"><a href="${href}" style="color:#fff;text-decoration:none">${txt(hotel)}</a></div>${o.location ? `<div style="color:#dce1eb;font:12px/1.5 Arial,sans-serif;margin:5px 0 0">${txt(o.location)}</div>` : ""}</td></tr></table></td></tr><tr><td class="tb-route-pad" style="padding:14px">${photo}${description ? `<div style="margin:10px 0;font:13px/1.55 Arial,sans-serif;color:#555f69">${txt(description)}</div>` : ""}<div style="margin:10px 0 0;font:700 12px/1.4 Arial,sans-serif"><a href="${href}" style="color:#94630c;text-decoration:underline">Подробнее об отеле</a></div></td></tr>${dates.length || facts || o.comment ? `<tr><td class="tb-route-pad" style="padding:12px;background:#faf7ed;border-top:1px dashed #d9cdb6">${dateCells ? `<table ${fixed}><tr>${dateCells}</tr></table>` : ""}${facts ? `<table ${fixed}>${facts}</table>` : ""}${o.comment ? `<div style="margin:10px 0 0;background:#f9efcf;border-left:3px solid #e5b953;padding:10px;font:12px/1.5 Arial,sans-serif;color:#5a5043"><strong>Комментарий менеджера</strong><br>${txt(o.comment)}</div>` : ""}</td></tr>` : ""}<tr><td class="tb-route-pad" style="padding:14px;border-top:1px dashed #d9cdb6"><table ${fixed}><tr><td class="tb-route-stack" width="56%" valign="middle" style="padding:0 0 8px"><div style="font:12px/1.4 Arial,sans-serif;color:${muted}">Стоимость всего предложения</div>${modernCollectionEmailPrice(o, dark)}</td><td class="tb-route-stack" width="44%" valign="middle"><a href="${emailSafeHref(bookingInquiryUrl(i))}" style="display:block;background:${gold};border-radius:4px;padding:13px 5px;text-align:center;color:#2b2924;text-decoration:none;font:700 14px/1.4 Arial,sans-serif">Забронировать</a></td></tr></table></td></tr></table></td></tr>`;
+    })
+    .join("");
+  return `${routeCollectionEmailStyle}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" align="center" class="tb-route-email" style="width:100%;max-width:620px;margin:0 auto;table-layout:fixed;border-collapse:collapse;background:${surface};font-family:Arial,sans-serif;color:${ink};${wrap}"><tr><td class="tb-route-pad" style="padding:18px"><table ${fixed}><tr><td class="tb-route-stack tb-route-head" width="45%" valign="middle">${logo ? `<img src="${logo}" width="130" alt="Логотип организации" style="width:130px;max-width:100%;height:auto;display:block;border:0">` : `<strong style="font:700 18px/1.3 Arial,sans-serif">${txt(company)}</strong>`}</td><td class="tb-route-stack tb-route-head" width="55%" align="right" valign="middle" style="font:13px/1.5 Arial,sans-serif">${contacts}</td></tr></table></td></tr><tr><td class="tb-route-pad" style="padding:18px;border-top:1px solid #dcd7cc;border-bottom:1px solid #dcd7cc"><div style="color:#916108;font:700 11px/1.4 Arial,sans-serif">ВАША ПОДБОРКА ТУРОВ</div><div class="tb-route-title" style="margin:8px 0;font:700 31px/1.2 Arial,sans-serif;color:${ink}">${txt(value(collection.title, "Подбор отдыха"))}</div>${meta ? `<div style="font:13px/1.5 Arial,sans-serif;color:${muted}">${meta}</div>` : ""}<div style="margin:10px 0 0;padding:8px;background:#f4ce79;font:700 13px/1.4 Arial,sans-serif">Вариантов отдыха: ${offers.length}</div></td></tr><tr><td class="tb-route-pad" style="padding:14px"><table ${fixed}><tr>${avatar ? `<td width="54" valign="top"><img src="${avatar}" width="44" height="44" alt="Фото менеджера" style="width:44px;height:44px;object-fit:cover;border:0"></td>` : ""}<td valign="top"><div style="font:700 10px/1.4 Arial,sans-serif;color:#916108">ВАШ МЕНЕДЖЕР</div><strong style="font:700 16px/1.5 Arial,sans-serif">${txt(manager)}</strong><div style="font:13px/1.5 Arial,sans-serif;color:${muted}">${txt(welcome)}</div></td></tr></table>${socialRows ? `<table ${fixed} class="tb-route-socials">${socialRows}</table>` : ""}</td></tr><tr><td class="tb-route-pad" style="padding:12px"><div style="margin:0 0 10px;font:700 17px/1.4 Arial,sans-serif">Ваши варианты</div><table ${fixed}>${offerRows || '<tr><td style="padding:16px">В подборке пока нет предложений.</td></tr>'}</table></td></tr><tr><td style="padding:14px;text-align:center;font:13px/1.5 Arial,sans-serif"><strong>Не нашли подходящий вариант?</strong><div style="margin:8px 0 12px">Напишите менеджеру — подберём отдых под ваши пожелания.</div><a href="${emailSafeHref(primaryContact())}" style="display:inline-block;background:${gold};padding:12px 16px;text-decoration:none;color:#2b2924;font-weight:700">Связаться с менеджером</a></td></tr><tr><td style="padding:16px;text-align:center;color:${muted};font:12px/1.5 Arial,sans-serif"><strong>${txt(company)}</strong>${address ? "<br>" + txt(address) : ""}${website ? `<br><a href="${emailSafeHref(website)}" style="color:#94630c;text-decoration:none">${txt(website.replace(/^https?:\/\//i, ""))}</a>` : ""}</td></tr></table>`;
+}
+
 function defaultEmailBodyHtml() {
   if (currentCollection && (currentTemplate === "detailed" || currentTemplate === "simple"))
     return collectionTableEmailBodyHtml(currentCollection, currentTemplate === "simple");
@@ -2294,6 +2502,7 @@ function defaultEmailBodyHtml() {
   if (currentTemplate === "modern" && currentCollection) return modernEmailBodyHtml(currentCollection);
   if (currentTemplate === "travel" && currentCollection) return travelEmailBodyHtml(currentCollection);
   if (currentTemplate === "cards-scroll" && currentCollection) return atlasEmailBodyHtml(currentCollection);
+  if (currentTemplate === "route" && currentCollection) return routeEmailBodyHtml(currentCollection);
   const shell = document.querySelector(".client-shell");
   if (!shell)
     return `<div style="font-family:Arial,sans-serif">${esc(value(currentCollection?.title, "Подборка отдыха"))}</div>`;
@@ -3344,6 +3553,10 @@ function sanitizeEmailHtml(html) {
     doc.querySelectorAll("style").forEach((el) => el.remove());
     return editorialCollectionEmailStyle + doc.body.innerHTML;
   }
+  if (currentTemplate === "route" && doc.body.querySelector("table.tb-route-email")) {
+    doc.querySelectorAll("style").forEach((el) => el.remove());
+    return routeCollectionEmailStyle + doc.body.innerHTML;
+  }
   if (currentTemplate === "cards-scroll" && doc.body.querySelector("table.tb-atlas-email")) {
     doc.querySelectorAll("style").forEach((el) => el.remove());
     return atlasCollectionEmailStyle + doc.body.innerHTML;
@@ -3762,6 +3975,9 @@ function initEmailPreview() {
       } else if (currentTemplate === "journal" || currentTemplate === "premium") {
         const parsed = new DOMParser().parseFromString(html, "text/html");
         if (parsed.body.querySelector("table.tb-editorial-email")) html = sanitizeEmailHtml(html);
+      } else if (currentTemplate === "route") {
+        const parsed = new DOMParser().parseFromString(html, "text/html");
+        if (parsed.body.querySelector("table.tb-route-email")) html = sanitizeEmailHtml(html);
       } else if (currentTemplate === "cards-scroll") {
         const parsed = new DOMParser().parseFromString(html, "text/html");
         if (parsed.body.querySelector("table.tb-atlas-email")) html = sanitizeEmailHtml(html);
@@ -3936,14 +4152,14 @@ function render(c) {
   document.title = value(c.title, "Подбор отдыха");
   const offers = c.offers || [];
   const rawTemplate = c.template || "modern";
-  const template = ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium"].includes(
+  const template = ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium", "route"].includes(
     rawTemplate
   )
     ? rawTemplate
     : "modern";
   document.body.className = "client-page client-template-" + template;
   updateFooterSocialLinks(template);
-  updateAtlasHeader(template === "cards-scroll");
+  updateAtlasHeader(template === "cards-scroll" || template === "route");
   const first = offers[0] || {};
   const heading = value(c.title, "Подбор отдыха");
   const rawDate = value(first.date);
@@ -3979,6 +4195,7 @@ function render(c) {
   </div>
  </section>`;
   if (template === "cards-scroll") app.innerHTML = atlasCollectionHtml(c, offers);
+  else if (template === "route") app.innerHTML = routeCollectionHtml(c, offers);
   else if (template === "journal") app.innerHTML = journalCollectionHtml(c, offers);
   else if (template === "premium") app.innerHTML = premiumCollectionHtml(c, offers);
   else
@@ -4006,7 +4223,7 @@ function render(c) {
           expanded = button.getAttribute("aria-expanded") === "true";
         const editorial = template === "journal" || template === "premium";
         const excerpt =
-          template === "cards-scroll"
+          template === "cards-scroll" || template === "route"
             ? atlasExcerpt(full)
             : editorial
               ? Array.from(full).slice(0, 359).join("").trimEnd() + "…"
@@ -4015,7 +4232,7 @@ function render(c) {
                 : full;
         paragraph.textContent = expanded ? excerpt : full;
         button.textContent = expanded
-          ? template === "travel" || template === "cards-scroll" || editorial
+          ? template === "travel" || template === "cards-scroll" || template === "route" || editorial
             ? "Подробнее"
             : "подробное описание"
           : "Свернуть";
