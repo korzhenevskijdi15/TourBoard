@@ -9396,3 +9396,55 @@ body.client-template-simple #app .strict-photo:is(.image-error, .no-photo) .clie
     overflow-wrap: anywhere;
   }
 }
+
+/* Modern / Sea Breeze client-page fixes, including the live mobile preview.
+   Keep the email layouts and other collection templates independent. */
+body:is(.client-template-modern, .client-template-travel) #app .client-hero h1,
+body:is(.client-template-modern, .client-template-travel) #app .client-offer-title-row h2,
+body:is(.client-template-modern, .client-template-travel) #app .client-location,
+body:is(.client-template-modern, .client-template-travel) #app .client-manager-copy,
+body:is(.client-template-modern, .client-template-travel) #app .client-price-block,
+body:is(.client-template-modern, .client-template-travel) #app .client-price,
+body:is(.client-template-modern, .client-template-travel) > .client-shell > .client-header .client-header-contacts,
+body:is(.client-template-modern, .client-template-travel) > .client-shell > .client-header .client-header-contacts a,
+body:is(.client-template-modern, .client-template-travel) > .client-shell > .client-footer {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+body:is(.client-template-modern, .client-template-travel) #app .client-photo-wrap.image-error .client-photo-link {
+  display: none;
+}
+body.client-template-modern #app .client-photo-wrap:is(.image-error, .no-photo) .client-photo-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 290px;
+  height: 100%;
+  line-height: 1.5;
+}
+body.client-template-travel #app .travel-object-photo:is(.image-error, .no-photo) .client-photo-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: clamp(120px, 30vw, 220px);
+  box-sizing: border-box;
+  line-height: 1.5;
+  color: #788695;
+}
+body.client-template-travel #app .travel-description-expandable {
+  margin-bottom: 0;
+}
+body.client-template-travel #app .travel-description-toggle {
+  color: #0b7180;
+  margin: 7px 0 22px;
+}
+body.client-template-travel #app .travel-description-toggle:hover {
+  color: #17434c;
+}
+@media (max-width: 760px) {
+  body.client-template-modern #app .client-photo-wrap:is(.image-error, .no-photo) .client-photo-fallback {
+    min-height: 0;
+  }
+}

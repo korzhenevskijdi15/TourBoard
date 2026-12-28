@@ -223,7 +223,7 @@ function offerCard(o, i) {
     : "";
   const contactHref = primaryContact();
   return `<article class="client-offer">
-  ${image ? `<div class="client-photo-wrap"><a class="client-object-link client-photo-link" href="${esc(objectDescriptionUrl(o))}" target="_blank" rel="noopener"><img class="client-photo" src="${esc(image)}" alt="${esc(hotel)}" loading="${i > 0 ? "lazy" : "eager"}" onerror="this.closest('.client-photo-wrap').classList.add('image-error');this.style.display='none'"></a><div class="client-photo-fallback">Фото отеля</div></div>` : ""}
+  ${image ? `<div class="client-photo-wrap"><a class="client-object-link client-photo-link" href="${esc(objectDescriptionUrl(o))}" target="_blank" rel="noopener"><img class="client-photo" src="${esc(image)}" alt="${esc(hotel)}" loading="${i > 0 ? "lazy" : "eager"}" onerror="this.closest('.client-photo-wrap').classList.add('image-error');this.style.display='none'"></a><div class="client-photo-fallback">Фото отеля</div></div>` : '<div class="client-photo-wrap no-photo"><div class="client-photo-fallback">Фото отеля</div></div>'}
   <div class="client-offer-body">
    <div class="client-offer-title-row"><h2>${objectTitleLink(o, hotel)}</h2><span class="client-offer-mark" aria-hidden="true">✦</span></div>
    ${o.location ? `<div class="client-location">${esc(o.location)}</div>` : ""}
@@ -233,7 +233,7 @@ function offerCard(o, i) {
    ${cancellation}
    <div class="client-price-panel">
     <div class="client-price-block"><div class="client-price">${formatOfferPriceMarkup(o)}</div><div class="client-price-caption">${o.nights ? `за ${esc(o.nights)} ночей` : "Стоимость проживания"}${o.adults ? `, ${esc(o.adults)} взрослых` : ""}${childrenLabel(o) ? ` + ${esc(childrenLabel(o))}` : ""}${o.meal ? `, питание: ${esc(o.meal).toLowerCase()}` : ""}</div></div>
-    <a class="client-cta" href="${contactHref}" target="_blank" rel="noopener">Забронировать <span aria-hidden="true">↗</span></a>
+    <a class="client-cta" href="${contactHref}" target="_blank" rel="noopener">Забронировать</a>
    </div>
   </div>
  </article>`;
@@ -297,17 +297,22 @@ function travelOffer(o, i) {
         '" loading="' +
         (i > 0 ? "lazy" : "eager") +
         "\" onerror=\"this.closest('.client-photo-wrap').classList.add('image-error');this.style.display='none'\"></a><div class=\"client-photo-fallback\">Фото отеля</div></div>"
-      : "") +
+      : '<div class="client-photo-wrap travel-object-photo no-photo"><div class="client-photo-fallback">Фото отеля</div></div>') +
     '<div class="client-offer-body travel-object-body"><div class="client-offer-title-row"><h2>' +
     objectTitleLink(o, hotel) +
     "</h2></div>" +
     (o.location ? '<div class="client-location">' + esc(o.location) + "</div>" : "") +
     (description
-      ? '<p class="client-description travel-object-description" data-full="' +
+      ? '<p class="client-description travel-object-description' +
+        (description.length > 360 ? " travel-description-expandable" : "") +
+        '" data-full="' +
         esc(description) +
         '">' +
         esc(descriptionExcerpt) +
-        "</p>"
+        "</p>" +
+        (description.length > 360
+          ? '<button type="button" class="client-description-toggle travel-description-toggle" aria-expanded="false">Подробнее</button>'
+          : "")
       : "") +
     '<div class="travel-object-details">' +
     dates +
@@ -793,13 +798,47 @@ function emailImageUrl(raw) {
 function emailLineText(raw) {
   return esc(raw).replace(/\r\n?|\n/g, "<br>");
 }
-function modernEmailBodyHtml(collection) {
+// Only Modern and Sea Breeze use this scoped, known email stylesheet.
+// Inline fixed-layout tables keep the message fluid even if a mail client
+// strips media queries; no measurements of the sender's viewport are used.
+const modernCollectionEmailStyle =
+  '<style type="text/css">@media only screen and (max-width:620px){.tb-modern-email{width:100%!important}.tb-modern-email .tb-email-pad{padding:20px 14px!important}.tb-modern-email .tb-email-title{font-size:28px!important}.tb-modern-email .tb-email-header-pad,.tb-modern-email .tb-email-footer-pad{padding:18px 14px!important}.tb-modern-email .tb-modern-offer-pad{padding:16px 14px!important}}@media only screen and (max-width:420px){.tb-modern-email .tb-modern-header-cell{display:block!important;width:100%!important;padding:4px 0!important;text-align:left!important}.tb-modern-email .tb-modern-header-contacts,.tb-modern-email .tb-modern-header-contacts td{text-align:left!important}.tb-modern-email .tb-email-title{font-size:25px!important}.tb-modern-email .tb-modern-hotel{font-size:20px!important}.tb-modern-email .tb-modern-price{font-size:24px!important}}</style>';
+function modernCollectionEmailPrice(o, ink) {
+  const discount = discountPercent(o);
+  const original = formatOfferPrice({ ...o, discountPercent: 0 });
+  const price = formatOfferPrice(o);
+  const discounted = discount > 0 && original !== price;
+  // Avoid flexbox in email: the old-price line and discount badge can wrap.
+  return (
+    (discounted
+      ? '<div style="font:14px/1.5 Arial,Helvetica,sans-serif;color:#85818c"><s>' +
+        collectionTableEmailText(original) +
+        '</s> <span style="display:inline-block;padding:2px 7px;border-radius:999px;background:#fce8e6;color:#b3261e;font-size:12px;font-weight:700">−' +
+        esc(discount) +
+        "%</span></div>"
+      : "") +
+    '<div class="tb-modern-price" style="font:bold 28px/1.2 Arial,Helvetica,sans-serif;color:' +
+    (discounted ? "#b3261e" : ink) +
+    '">' +
+    collectionTableEmailText(price) +
+    "</div>"
+  );
+}
+function modernEmailBodyHtml(collection, travel = false) {
+  const txt = collectionTableEmailText;
+  const wrap = "overflow-wrap:anywhere;word-wrap:break-word;word-break:break-word";
+  const ink = travel ? "#0b4f5c" : "#173d65",
+    ctaColor = travel ? "#c45b27" : "#1769b2",
+    accent = travel ? "#0b7180" : "#356cae",
+    canvas = travel ? "#eef2f5" : "#f4f7fb",
+    noteBg = travel ? "#f4f8f7" : "#fffaf0";
   const title = value(collection.title, "Подборка отдыха"),
     offers = Array.isArray(collection.offers) ? collection.offers : [];
   const settings = managerSettings || {},
     company = value(settings.companyName, "Рюкзак путешествий"),
     manager = value(settings.name, "Ваш менеджер");
-  const logo = emailImageUrl(settings.logo || document.getElementById("clientOrgLogo")?.src);
+  const logoNode = document.getElementById("clientOrgLogo");
+  const logo = collectionTableEmailImage(settings.logo || logoNode?.src, logoNode);
   const phone = value(settings.phone),
     email = value(settings.email),
     website = value(settings.website),
@@ -807,15 +846,15 @@ function modernEmailBodyHtml(collection) {
   const phoneHref = phone ? `tel:${phone.replace(/[^+\d]/g, "")}` : "";
   const headerContacts = [
     phone
-      ? `<tr><td align="right" style="padding:0 0 5px;font: bold 16px/1.35 Arial,Helvetica,sans-serif;color:#173d65"><a href="${emailSafeHref(phoneHref)}" style="color:#173d65;text-decoration:none">${esc(phone)}</a></td></tr>`
+      ? `<tr><td align="right" style="padding:0 0 5px;font: bold 16px/1.35 Arial,Helvetica,sans-serif;color:${ink}"><a href="${emailSafeHref(phoneHref)}" style="color:${ink};text-decoration:none">${txt(phone)}</a></td></tr>`
       : "",
     email
-      ? `<tr><td align="right" style="padding:0;font:13px/1.45 Arial,Helvetica,sans-serif;word-break:break-word"><a href="${emailSafeHref(`mailto:${email}`)}" style="color:#356cae;text-decoration:none">${esc(email)}</a></td></tr>`
+      ? `<tr><td align="right" style="padding:0;font:13px/1.45 Arial,Helvetica,sans-serif;word-break:break-word"><a href="${emailSafeHref(`mailto:${email}`)}" style="color:${accent};text-decoration:none">${txt(email)}</a></td></tr>`
       : ""
   ].join("");
   const logoCell = logo
-    ? `<img src="${logo}" width="160" alt="${esc(company)}" style="display:block;width:160px;max-width:100%;height:auto;border:0">`
-    : `<div style="font:bold 18px/1.3 Arial,Helvetica,sans-serif;color:#173d65">${esc(company)}</div>`;
+    ? `<img src="${logo}" width="160" alt="Логотип организации" style="display:block;width:160px;max-width:100%;height:auto;border:0">`
+    : `<div style="font:bold 18px/1.3 Arial,Helvetica,sans-serif;color:${ink}">${txt(company)}</div>`;
   const arrivalRaw = value(offers[0]?.date),
     arrival = arrivalRaw
       ? arrivalRaw
@@ -826,7 +865,7 @@ function modernEmailBodyHtml(collection) {
   const nights = value(offers[0]?.nights);
   const meta = [arrival ? `🗓️ Заезд: ${arrival}` : "", nights ? `🌙 ${nights} ночей` : ""].filter(Boolean);
   const metaMarkup = meta.length
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr><td style="padding:14px 0 0;font:14px/1.5 Arial,Helvetica,sans-serif;color:#dceafa">${meta.map(esc).join("&nbsp;&nbsp;&nbsp;")}</td></tr></table>`
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse"><tr><td style="padding:14px 0 0;font:14px/1.5 Arial,Helvetica,sans-serif;color:#dceafa">${meta.map(txt).join(" · ")}</td></tr></table>`
     : "";
   const managerLinks = [
     ["telegram", "Telegram"],
@@ -834,29 +873,41 @@ function modernEmailBodyHtml(collection) {
     ["max", "MAX"],
     ["vk", "ВКонтакте"]
   ]
-    .filter(([key]) => /^https?:\/\//i.test(String(settings[key] || "")))
-    .map(([key, label]) => {
+    .filter(([key]) => /^https?:\/\//i.test(String(settings[key] || "").trim()))
+    .reduce((rows, [key, label], index, links) => {
       const icons = { telegram: "telegram.png", whatsapp: "whatsapp.png", max: "max.png", vk: "vk.png" };
       const icon = emailImageUrl(new URL(`/icons/${icons[key]}`, location.origin).href);
-      return `<tr><td align="left" style="padding:0 0 8px;max-width:100%;overflow-wrap:anywhere;word-break:break-word"><a href="${emailSafeHref(settings[key])}" style="display:inline-block;max-width:100%;box-sizing:border-box;padding:8px 11px;border:1px solid #e2eaf2;border-radius:8px;background:#f6f9fd;color:#356cae;text-decoration:none;font:12px/1.3 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;word-break:break-word">${icon ? `<img src="${icon}" width="16" height="16" alt="" style="display:inline-block;width:16px;height:16px;vertical-align:middle;border:0;margin-right:5px">` : ""}${esc(label)}</a></td></tr>`;
-    })
+      if (index % 2 === 0) rows.push("<tr>");
+      rows.push(
+        `<td width="50%" valign="top" style="width:50%;padding:4px 2px;box-sizing:border-box"><a href="${emailSafeHref(settings[key])}" style="display:block;max-width:100%;box-sizing:border-box;padding:8px 4px;border:1px solid #e2eaf2;border-radius:8px;background:#f6f9fd;color:${accent};text-decoration:none;text-align:center;font:12px/1.3 Arial,Helvetica,sans-serif;white-space:normal;overflow-wrap:anywhere;word-break:break-word">${icon ? `<img src="${icon}" width="16" height="16" alt="" style="display:inline-block;width:16px;height:16px;vertical-align:middle;border:0">&nbsp;&nbsp;` : ""}${txt(label)}</a></td>`
+      );
+      if (index % 2 === 1) rows.push("</tr>");
+      else if (index === links.length - 1) rows.push('<td width="50%" style="width:50%"></td></tr>');
+      return rows;
+    }, [])
     .join("");
-  const managerPhoto = emailImageUrl(settings.managerPhoto);
+  const managerPhoto = collectionTableEmailImage(
+    settings.managerPhoto,
+    document.querySelector(".client-manager-avatar img"),
+    true
+  );
   const managerWelcome =
-    String(managerSettings.welcomeText || "").trim() ||
+    String(settings.welcomeText || "").trim() ||
     "Помогу выбрать подходящий вариант и отвечу на вопросы. Если предложенные варианты не подошли, подберу другие.";
-  const managerBlock = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;box-sizing:border-box;background:#f4f7fb;border:1px solid #e4eaf2">
-  ${managerPhoto ? `<tr><td align="left" style="padding:16px 16px 0;width:100%;max-width:100%;box-sizing:border-box"><img src="${managerPhoto}" width="48" height="48" alt="${esc(manager)}" style="display:block;width:48px;height:48px;max-width:100%;border:0;border-radius:50%;object-fit:cover"></td></tr>` : ""}
-  <tr><td style="padding:16px 16px 0;width:100%;max-width:100%;box-sizing:border-box;font:700 16px/1.4 Arial,Helvetica,sans-serif;color:#173d65;overflow-wrap:anywhere;word-break:break-word">${esc(manager)}</td></tr>
-  <tr><td style="padding:6px 16px 0;width:100%;max-width:100%;box-sizing:border-box;font:14px/1.55 Arial,Helvetica,sans-serif;color:#52657d;overflow-wrap:anywhere;word-wrap:break-word;word-break:break-word">${emailLineText(managerWelcome)}</td></tr>
-  ${managerLinks ? `<tr><td style="padding:12px 16px 8px;width:100%;max-width:100%;box-sizing:border-box"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse">${managerLinks}</table></td></tr>` : ""}
+  const managerBlock = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;box-sizing:border-box;background:${canvas};border:1px solid #e4eaf2">
+  ${managerPhoto ? `<tr><td align="left" style="padding:16px 16px 0;width:100%;max-width:100%;box-sizing:border-box"><img src="${managerPhoto}" width="48" height="48" alt="Фото менеджера" style="display:block;width:48px;height:48px;max-width:100%;border:0;border-radius:50%;object-fit:cover"></td></tr>` : ""}
+  <tr><td style="padding:16px 16px 0;width:100%;max-width:100%;box-sizing:border-box;font:700 16px/1.4 Arial,Helvetica,sans-serif;color:${ink};overflow-wrap:anywhere;word-break:break-word">${txt(manager)}</td></tr>
+  <tr><td style="padding:6px 16px 0;width:100%;max-width:100%;box-sizing:border-box;font:14px/1.55 Arial,Helvetica,sans-serif;color:#52657d;overflow-wrap:anywhere;word-wrap:break-word;word-break:break-word">${txt(managerWelcome)}</td></tr>
+  ${managerLinks ? `<tr><td style="padding:12px 16px 8px;width:100%;max-width:100%;box-sizing:border-box"><table class="tb-modern-manager-socials" role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse">${managerLinks}</table></td></tr>` : ""}
   <tr><td style="height:8px;padding:0;font-size:0;line-height:0">&nbsp;</td></tr>
  </table>`;
   const offerHtml = offers
     .map((o, i) => {
       const hotel = value(o.hotel, "Вариант размещения"),
-        image = emailImageUrl(o.customImage || o.image || o.sourceImage),
-        price = formatOfferPrice(o),
+        image = collectionTableEmailImage(
+          o.customImage || o.image || o.sourceImage,
+          document.querySelectorAll(".client-offer")[i]?.querySelector(".client-photo-wrap img")
+        ),
         locationText = value(o.location),
         description = value(o.description),
         comment = value(o.comment),
@@ -865,7 +916,7 @@ function modernEmailBodyHtml(collection) {
         emailDescription =
           descriptionChars.length > 400 ? `${descriptionChars.slice(0, 399).join("").trimEnd()}…` : description;
       const descriptionHtml = emailDescription
-        ? `<div style="margin:14px 0 0;font:14px/1.65 Arial,Helvetica,sans-serif;color:#59677c">${emailLineText(emailDescription)}</div>`
+        ? `<div style="margin:14px 0 0;font:14px/1.65 Arial,Helvetica,sans-serif;color:#59677c">${txt(emailDescription)}</div>`
         : "";
       const detailRows = [
         ["Даты", o.date],
@@ -880,14 +931,14 @@ function modernEmailBodyHtml(collection) {
       const rows = detailRows
         .map(
           ([label, v]) =>
-            `<tr><td width="34%" valign="top" style="width:34%;padding:8px 10px 8px 0;border-bottom:1px solid #e8edf4;font:12px/1.45 Arial,Helvetica,sans-serif;color:#71839a">${esc(label)}</td><td valign="top" style="padding:8px 0;border-bottom:1px solid #e8edf4;font:bold 13px/1.45 Arial,Helvetica,sans-serif;color:#263b59;overflow-wrap:anywhere">${emailLineText(value(v))}</td></tr>`
+            `<tr><td width="34%" valign="top" style="width:34%;padding:8px 10px 8px 0;border-bottom:1px solid #e8edf4;font:12px/1.45 Arial,Helvetica,sans-serif;color:#71839a">${txt(label)}</td><td valign="top" style="padding:8px 0;border-bottom:1px solid #e8edf4;font:bold 13px/1.45 Arial,Helvetica,sans-serif;color:#263b59;overflow-wrap:anywhere">${txt(value(v))}</td></tr>`
         )
         .join("");
       const photo = image
-        ? `<tr><td style="padding:0"><a href="${emailSafeHref(objectDescriptionUrl(o))}" style="text-decoration:none"><img src="${image}" width="560" alt="${esc(hotel)}" style="display:block;width:100%;max-width:560px;height:auto;border:0;border-radius:14px 14px 0 0"></a></td></tr>`
-        : "";
+        ? `<tr><td style="padding:0"><a href="${emailSafeHref(objectDescriptionUrl(o))}" style="text-decoration:none"><img src="${image}" width="100%" alt="Фото объекта" style="display:block;width:100%;max-width:100%;height:auto;border:0;border-radius:14px 14px 0 0"></a></td></tr>`
+        : `<tr><td style="padding:14px;background:${canvas};color:#71839a;text-align:center;font:12px/1.5 Arial,Helvetica,sans-serif">Фотография объекта недоступна</td></tr>`;
       const contact = bookingInquiryUrl(i);
-      return `<tr><td style="padding:0 0 18px"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border:1px solid #e2eaf2;border-collapse:separate;border-spacing:0;background:#fff;border-radius:16px;overflow:hidden">${photo}<tr><td style="padding:22px 22px 20px"><div style="font:bold 22px/1.25 Arial,Helvetica,sans-serif;color:#173d65"><a href="${emailSafeHref(objectDescriptionUrl(o))}" style="color:#173d65;text-decoration:none">${esc(hotel)}</a></div>${locationText ? `<div style="margin:8px 0 0;font:13px/1.5 Arial,Helvetica,sans-serif;color:#3b78ad">${esc(locationText)}</div>` : ""}${descriptionHtml}${comment ? `<div style="margin:14px 0 0;padding:13px 14px;background:#fffaf0;border:1px solid #f2e5c7;border-radius:10px;font:13px/1.55 Arial,Helvetica,sans-serif;color:#665532"><strong>Информация от менеджера</strong><br>${emailLineText(comment)}</div>` : ""}${terms ? `<div style="margin:12px 0 0;padding:12px 14px;background:#f8fafc;border:1px solid #e7edf4;border-radius:10px;font:13px/1.55 Arial,Helvetica,sans-serif;color:#66758a"><strong>Условия</strong><br>${emailLineText(terms)}</div>` : ""}${rows ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;margin:16px 0 0;border-collapse:collapse">${rows}</table>` : ""}<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;margin:18px 0 0;border-collapse:collapse"><tr><td style="padding:16px 0 0;border-top:1px solid #e4edf6"><div style="font:bold 28px/1.2 Arial,Helvetica,sans-serif;color:#173d65">${formatOfferPriceMarkup(o)}</div><div style="margin:5px 0 14px;font:12px/1.4 Arial,Helvetica,sans-serif;color:#71839a">${o.nights ? `за ${esc(o.nights)} ночей · ` : ""}стоимость всего предложения</div><a href="${emailSafeHref(contact)}" style="display:block;padding:14px 16px;background:#1769b2;border-radius:10px;color:#fff;text-align:center;text-decoration:none;font:bold 14px/1.3 Arial,Helvetica,sans-serif">Забронировать&nbsp; ↗</a></td></tr></table></td></tr></table></td></tr>`;
+      return `<tr><td style="padding:0 0 18px"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;table-layout:fixed;border:1px solid #e2eaf2;border-collapse:separate;border-spacing:0;background:#fff;border-radius:16px;overflow:hidden">${photo}<tr><td class="tb-modern-offer-pad" style="padding:22px 22px 20px"><div class="tb-modern-hotel" style="font:bold 22px/1.25 Arial,Helvetica,sans-serif;color:${ink}"><a href="${emailSafeHref(objectDescriptionUrl(o))}" style="color:${ink};text-decoration:none">${txt(hotel)}</a></div>${locationText ? `<div style="margin:8px 0 0;font:13px/1.5 Arial,Helvetica,sans-serif;color:#3b78ad">${txt(locationText)}</div>` : ""}${descriptionHtml}${comment ? `<div style="margin:14px 0 0;padding:13px 14px;background:${noteBg};border:1px solid #f2e5c7;border-radius:10px;font:13px/1.55 Arial,Helvetica,sans-serif;color:#665532"><strong>Информация от менеджера</strong><br>${txt(comment)}</div>` : ""}${terms ? `<div style="margin:12px 0 0;padding:12px 14px;background:#f8fafc;border:1px solid #e7edf4;border-radius:10px;font:13px/1.55 Arial,Helvetica,sans-serif;color:#66758a"><strong>Условия</strong><br>${txt(terms)}</div>` : ""}${rows ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;table-layout:fixed;margin:16px 0 0;border-collapse:collapse">${rows}</table>` : ""}<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;table-layout:fixed;margin:18px 0 0;border-collapse:collapse"><tr><td style="padding:16px 0 0;border-top:1px solid #e4edf6">${modernCollectionEmailPrice(o, ink)}<div style="margin:5px 0 14px;font:12px/1.4 Arial,Helvetica,sans-serif;color:#71839a">${o.nights ? `за ${txt(o.nights)} ночей · ` : ""}стоимость всего предложения</div><a href="${emailSafeHref(contact)}" style="display:block;padding:14px 16px;background:${ctaColor};border-radius:10px;color:#fff;text-align:center;text-decoration:none;font:bold 14px/1.3 Arial,Helvetica,sans-serif">Забронировать</a></td></tr></table></td></tr></table></td></tr>`;
     })
     .join("");
   const footerLinks = [
@@ -899,21 +950,16 @@ function modernEmailBodyHtml(collection) {
     .filter(([key]) => /^https?:\/\//i.test(String(settings[key] || "")))
     .map(
       ([key, label]) =>
-        `<a href="${emailSafeHref(settings[key])}" style="color:#356cae;text-decoration:none;padding:0 6px">${esc(label)}</a>`
+        `<a href="${emailSafeHref(settings[key])}" style="color:${accent};text-decoration:none;padding:0 6px">${txt(label)}</a>`
     )
     .join(" · ");
   const web = website
-    ? `<a href="${emailSafeHref(website)}" style="color:#356cae;text-decoration:none">${esc(website.replace(/^https?:\/\//i, ""))}</a>`
+    ? `<a href="${emailSafeHref(website)}" style="color:${accent};text-decoration:none">${txt(website.replace(/^https?:\/\//i, ""))}</a>`
     : "";
-  return `<style type="text/css">@media screen and (max-width:620px){.tb-email-outer{width:100%!important}.tb-email-pad{padding:20px 14px!important}.tb-email-title{font-size:28px!important}.tb-email-header-pad{padding:18px 14px!important}.tb-email-footer-pad{padding:18px 14px!important}}</style><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" align="center" class="tb-email-outer" style="width:100%;max-width:600px;margin:0 auto;border-collapse:collapse;background:#f4f7fb;color:#263b59;font-family:Arial,Helvetica,sans-serif"><tr><td style="padding:18px 18px 14px" class="tb-email-header-pad"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse"><tr><td valign="middle" style="padding:0 12px 0 0">${logoCell}</td><td valign="middle" align="right" style="width:55%"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse">${headerContacts}</table></td></tr></table></td></tr><tr><td class="tb-email-pad" style="padding:28px 24px;background:#173d65;background-image:linear-gradient(125deg,#183a63,#2d80ae);border-radius:18px 18px 0 0"><div style="font:bold 10px/1.4 Arial,Helvetica,sans-serif;letter-spacing:1.5px;text-transform:uppercase;color:#c8e6f7">ПОДБОРКА ДЛЯ ВАС</div><div class="tb-email-title" style="margin:12px 0 0;font:bold 32px/1.15 Arial,Helvetica,sans-serif;letter-spacing:-.5px;color:#fff">${esc(title)}</div>${metaMarkup}</td></tr><tr><td style="padding:20px 24px;background:#fff;border-left:1px solid #e4eaf2;border-right:1px solid #e4eaf2">${managerBlock}</td></tr>${currentTemplate === "travel" ? "" : `<tr><td style="padding:22px 24px 8px;background:#fff;border-left:1px solid #e4eaf2;border-right:1px solid #e4eaf2"><div style="font:bold 19px/1.3 Arial,Helvetica,sans-serif;color:#173d65">Предложения для вас</div><div style="margin:5px 0 0;font:12px/1.4 Arial,Helvetica,sans-serif;color:#71839a">${offers.length} ${offers.length === 1 ? "вариант" : "варианта"}</div></td></tr>`}<tr><td style="padding:16px 16px 4px;background:#fff;border-left:1px solid #e4eaf2;border-right:1px solid #e4eaf2"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse">${offerHtml || `<tr><td style="padding:20px;font:14px Arial,sans-serif;color:#71839a">В подборке пока нет предложений.</td></tr>`}</table></td></tr><tr><td class="tb-email-pad" style="padding:24px;background:#fff;border-left:1px solid #e4eaf2;border-right:1px solid #e4eaf2;border-bottom:1px solid #e4eaf2;text-align:center"><div style="font:bold 19px/1.3 Arial,Helvetica,sans-serif;color:#173d65">Не нашли подходящий вариант?</div><div style="margin:8px 0 16px;font:13px/1.5 Arial,Helvetica,sans-serif;color:#66758a">Напишите менеджеру — подберём отдых под ваши пожелания.</div><a href="${emailSafeHref(primaryContact())}" style="display:inline-block;padding:13px 22px;background:#1769b2;border-radius:10px;color:#fff;text-decoration:none;font:bold 14px/1.2 Arial,Helvetica,sans-serif">Связаться с менеджером</a></td></tr><tr><td class="tb-email-footer-pad" style="padding:22px 18px;text-align:center;font:12px/1.7 Arial,Helvetica,sans-serif;color:#71839a"><div style="font:bold 14px/1.4 Arial,Helvetica,sans-serif;color:#173d65">${esc(company)}</div>${address ? `<div>${esc(address)}</div>` : ""}${footerLinks ? `<div style="margin:7px 0">${footerLinks}</div>` : ""}${web ? `<div>${web}</div>` : ""}</td></tr></table>`;
+  return `${modernCollectionEmailStyle}<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" align="center" class="tb-email-outer tb-modern-email" style="width:100%;max-width:600px;margin:0 auto;table-layout:fixed;border-collapse:collapse;${wrap};background:${canvas};color:#263b59;font-family:Arial,Helvetica,sans-serif"><tr><td style="padding:18px 18px 14px" class="tb-email-header-pad"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse"><tr><td valign="middle" style="padding:0 8px 0 0;width:45%" class="tb-modern-header-cell" width="45%">${logoCell}</td><td valign="middle" align="right" style="width:55%" class="tb-modern-header-cell" width="55%"><table class="tb-modern-header-contacts" role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse">${headerContacts}</table></td></tr></table></td></tr><tr><td class="tb-email-pad" style="padding:28px 24px;background:${ink};border-radius:18px 18px 0 0"><div style="font:bold 10px/1.4 Arial,Helvetica,sans-serif;letter-spacing:1.5px;text-transform:uppercase;color:#c8e6f7">ПОДБОРКА ДЛЯ ВАС</div><div class="tb-email-title" style="margin:12px 0 0;font:bold 32px/1.15 Arial,Helvetica,sans-serif;letter-spacing:-.5px;color:#fff">${txt(title)}</div>${metaMarkup}</td></tr><tr><td style="padding:20px 24px;background:#fff;border-left:1px solid #e4eaf2;border-right:1px solid #e4eaf2">${managerBlock}</td></tr>${travel ? "" : `<tr><td style="padding:22px 24px 8px;background:#fff;border-left:1px solid #e4eaf2;border-right:1px solid #e4eaf2"><div style="font:bold 19px/1.3 Arial,Helvetica,sans-serif;color:${ink}">Предложения для вас</div><div style="margin:5px 0 0;font:12px/1.4 Arial,Helvetica,sans-serif;color:#71839a">${offers.length} ${offers.length === 1 ? "вариант" : "варианта"}</div></td></tr>`}<tr><td style="padding:16px 16px 4px;background:#fff;border-left:1px solid #e4eaf2;border-right:1px solid #e4eaf2"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse">${offerHtml || `<tr><td style="padding:20px;font:14px Arial,sans-serif;color:#71839a">В подборке пока нет предложений.</td></tr>`}</table></td></tr><tr><td class="tb-email-pad" style="padding:24px;background:#fff;border-left:1px solid #e4eaf2;border-right:1px solid #e4eaf2;border-bottom:1px solid #e4eaf2;text-align:center"><div style="font:bold 19px/1.3 Arial,Helvetica,sans-serif;color:${ink}">Не нашли подходящий вариант?</div><div style="margin:8px 0 16px;font:13px/1.5 Arial,Helvetica,sans-serif;color:#66758a">Напишите менеджеру — подберём отдых под ваши пожелания.</div><a href="${emailSafeHref(primaryContact())}" style="display:inline-block;padding:13px 22px;background:${ctaColor};border-radius:10px;color:#fff;text-decoration:none;font:bold 14px/1.2 Arial,Helvetica,sans-serif">Связаться с менеджером</a></td></tr><tr><td class="tb-email-footer-pad" style="padding:22px 18px;text-align:center;font:12px/1.7 Arial,Helvetica,sans-serif;color:#71839a"><div style="font:bold 14px/1.4 Arial,Helvetica,sans-serif;color:${ink}">${txt(company)}</div>${address ? `<div>${txt(address)}</div>` : ""}${footerLinks ? `<div style="margin:7px 0">${footerLinks}</div>` : ""}${web ? `<div>${web}</div>` : ""}</td></tr></table>`;
 }
 function travelEmailBodyHtml(collection) {
-  return modernEmailBodyHtml(collection)
-    .replaceAll("#173d65", "#0b4f5c")
-    .replaceAll("#1769b2", "#c45b27")
-    .replaceAll("#356cae", "#0b7180")
-    .replaceAll("#f4f7fb", "#eef2f5")
-    .replaceAll("#fffaf0", "#f4f8f7");
+  return modernEmailBodyHtml(collection, true);
 }
 function journalEmailBodyHtml(collection) {
   const offers = Array.isArray(collection.offers) ? collection.offers : [],
@@ -2858,6 +2904,13 @@ function sanitizeEmailHtml(html) {
     doc.querySelectorAll("style").forEach((el) => el.remove());
     return collectionTableEmailStyle + doc.body.innerHTML;
   }
+  if (
+    (currentTemplate === "modern" || currentTemplate === "travel") &&
+    doc.body.querySelector("table.tb-modern-email")
+  ) {
+    doc.querySelectorAll("style").forEach((el) => el.remove());
+    return modernCollectionEmailStyle + doc.body.innerHTML;
+  }
   return doc.body.innerHTML;
 }
 function normalizeStrictEmailForMobile(html) {
@@ -3265,6 +3318,9 @@ function initEmailPreview() {
         const parsed = new DOMParser().parseFromString(html, "text/html");
         if (parsed.body.querySelector("table.tb-table-email")) html = sanitizeEmailHtml(html);
         else if (currentTemplate === "simple") html = normalizeStrictEmailForMobile(html);
+      } else if (currentTemplate === "modern" || currentTemplate === "travel") {
+        const parsed = new DOMParser().parseFromString(html, "text/html");
+        if (parsed.body.querySelector("table.tb-modern-email")) html = sanitizeEmailHtml(html);
       }
       const response = await fetch("/api/collections/" + encodeURIComponent(id) + "/email", {
           method: "POST",
@@ -3501,7 +3557,7 @@ function render(c) {
           full = paragraph.dataset.full,
           expanded = button.getAttribute("aria-expanded") === "true";
         paragraph.textContent = expanded ? (full.length > 360 ? full.slice(0, 357).trimEnd() + "…" : full) : full;
-        button.textContent = expanded ? "подробное описание" : "Свернуть";
+        button.textContent = expanded ? (template === "travel" ? "Подробнее" : "подробное описание") : "Свернуть";
         button.setAttribute("aria-expanded", String(!expanded));
       })
     );

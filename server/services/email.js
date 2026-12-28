@@ -42,9 +42,9 @@ const emailStyleProperties = new Set([
 const collectionTableStyleProperties = new Set(["height", "word-break", "word-wrap", "box-sizing", "object-fit"]);
 function compactEmailHtmlStyles(html) {
   const source = String(html);
-  // Only the dedicated Universal/Strict renderers need these extra properties.
+  // Only the four dedicated collection renderers need these extra properties.
   // Other templates retain the previously deployed style compaction.
-  const tableEmail = /\bclass\s*=\s*["'][^"']*\btb-table-email\b[^"']*["']/i.test(source);
+  const tableEmail = /\bclass\s*=\s*["'][^"']*\b(?:tb-table-email|tb-modern-email)\b[^"']*["']/i.test(source);
   return source.replace(/\sstyle\s*=\s*(["'])[\s\S]*?\1/gi, (match, quote) => {
     const raw = match.slice(match.indexOf(quote) + 1, -1),
       kept = [];

@@ -15,7 +15,8 @@ try {
 }
 const publicDir = path.resolve(__dirname, "../server/public");
 const origin = "http://127.0.0.1:9876";
-const templates = ["detailed", "simple"];
+const templates = ["detailed", "simple", "modern", "travel"];
+const modernTravel = (template) => template === "modern" || template === "travel";
 const mimeTypes = {
   ".html": "text/html",
   ".css": "text/css",
@@ -77,14 +78,26 @@ function fixture(template, stress) {
     room: "FamilyDeluxe" + "PremiumResidence".repeat(6),
     description: "Описание " + "X".repeat(120)
   };
+  if (modernTravel(template)) {
+    settings.name = "Мария Соколова";
+    settings.companyName = "Учебное туристическое агентство";
+    settings.welcomeText = "Помогу выбрать подходящий отель и ответить на вопросы.";
+    longOffer.hotel = "SeasideHotel" + "InternationalFamilyDeluxe".repeat(4);
+    longOffer.description = "Описание " + "X".repeat(420);
+  }
   const collection = {
     id: "local-fixture",
     title: stress ? "Семейная подборка " + "Международный".repeat(8) : "Отдых на море, июнь 2027",
     template,
     availableTemplates: templates,
     offers: [
-      stress ? longOffer : baseOffer,
-      { ...baseOffer, hotel: "Отель с недоступной фотографией", image: origin + "/missing-fixture.jpg" },
+      stress ? longOffer : modernTravel(template) ? { ...baseOffer, hotel: "Отель «Тихая бухта» 4*" } : baseOffer,
+      {
+        ...baseOffer,
+        hotel: "Отель с недоступной фотографией",
+        image: origin + "/missing-fixture.jpg",
+        ...(modernTravel(template) ? { description: "Я".repeat(360) } : {})
+      },
       { hotel: "Апартаменты без фотографии", image: "", price: "99 999", currency: "RUB" }
     ]
   };
@@ -106,7 +119,7 @@ async function setupRoute(page, collection, settings) {
       const payload = JSON.stringify({ type: "tb-preview", collection, settings }).replaceAll("<", "\\u003c");
       return route.fulfill({
         contentType: "text/html",
-        body: `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{display:block;width:100%;height:100vh;border:0}</style><script>window.addEventListener("message",function(e){if(e.origin===location.origin&&e.data.type==="tb-preview-ready")e.source.postMessage(${payload},location.origin)});</script><iframe src="/c/local-fixture?preview=1"></iframe>`
+        body: `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{display:block;width:100%;height:100vh;border:0}</style><script>window.addEventListener("message",function(e){if(e.origin===location.origin&&e.data.type==="tb-preview-ready")e.source.postMessage(${payload},location.origin)});</script><iframe src="/c/local-fixture?preview=1"></iframe>`
       });
     }
     if (pathname.startsWith("/c/")) pathname = "/client.html";
@@ -128,9 +141,40 @@ async function inspect(surface, template, width, stress) {
   await surface.waitForSelector(
     template === "detailed"
       ? ".universal-image-cell.image-error .universal-image-placeholder"
-      : ".strict-photo.image-error .client-photo-fallback",
+      : ".client-photo-wrap.image-error .client-photo-fallback",
     { state: "visible" }
   );
+  if (modernTravel(template)) {
+    const button = surface.locator("#app article").nth(0).locator(".client-description-toggle");
+    await button.waitFor({ state: "visible" });
+    assert.equal(await button.getAttribute("aria-expanded"), "false");
+    assert.equal(await button.textContent(), template === "travel" ? "Подробнее" : "подробное описание");
+    const paragraph = surface.locator("#app article").nth(0).locator(".client-description");
+    const excerpt = await paragraph.textContent();
+    const full = await paragraph.getAttribute("data-full");
+    assert.ok(full.length > 360 && excerpt.endsWith("…") && excerpt.length < full.length);
+    assert.equal(
+      await surface.locator("#app article").nth(1).locator(".client-description-toggle").count(),
+      0,
+      `${template}/${width}/${stress}: 360-character description must not toggle`
+    );
+    await button.click();
+    assert.equal(await button.getAttribute("aria-expanded"), "true");
+    assert.equal(await button.textContent(), "Свернуть");
+    assert.equal(await paragraph.textContent(), full);
+    const dimensions = await paragraph.evaluate((el) => ({ width: el.clientWidth, contentWidth: el.scrollWidth }));
+    assert.ok(dimensions.contentWidth <= dimensions.width + 3, "Expanded description must wrap");
+    await button.click();
+    assert.equal(await button.getAttribute("aria-expanded"), "false");
+    assert.equal(await paragraph.textContent(), excerpt);
+    assert.equal(await button.textContent(), template === "travel" ? "Подробнее" : "подробное описание");
+    assert.equal(await surface.locator("#app article").nth(0).locator(".client-price s").textContent(), "129 709 ₽");
+    assert.match(
+      await surface.locator("#app article").nth(0).locator(".client-price strong").textContent(),
+      /116[\s\u00a0\u202f]738 ₽/
+    );
+    assert.match(await surface.locator("#app article").nth(0).locator(".client-price").textContent(), /−10%/);
+  }
   const metrics = await surface.evaluate(
     ({ template, width }) => {
       const bounds = (el) => el.getBoundingClientRect();
@@ -152,7 +196,10 @@ async function inspect(surface, template, width, stress) {
       const main = document.querySelector("#app");
       const overflow = [
         ...main.querySelectorAll(
-          "h1, h2, .client-location, .universal-details td, .strict-details td, .client-manager-copy, .universal-price, .client-price"
+          "h1, h2, .client-location, .universal-details td, .strict-details td, .client-manager-copy, .universal-price, .client-price" +
+            (template === "modern" || template === "travel"
+              ? ", .client-description, .travel-object-detail strong, .client-chip, .client-price-caption"
+              : "")
         )
       ]
         .filter((el) => visible(el) && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 3)
@@ -162,7 +209,14 @@ async function inspect(surface, template, width, stress) {
       const photos = articles.map((el) => {
         const placeholder = el.querySelector(placeholderSelector);
         const img = el.querySelector("img");
-        return { placeholder: visible(placeholder), image: visible(img), naturalWidth: img?.naturalWidth || 0 };
+        const box = placeholder && bounds(placeholder);
+        const wrap = placeholder && bounds(placeholder.parentElement);
+        return {
+          placeholder: visible(placeholder),
+          image: visible(img),
+          naturalWidth: img?.naturalWidth || 0,
+          placeholderFits: !!box && box.width <= wrap.width + 2 && box.height <= wrap.height + 2
+        };
       });
       return {
         viewport: document.documentElement.clientWidth,
@@ -192,7 +246,7 @@ async function inspect(surface, template, width, stress) {
   const test = [template, width, stress ? "long" : "normal"].join("/");
   assert.ok(metrics.docWidth <= metrics.viewport + 1, `${test}: document overflow ${metrics.docWidth}`);
   assert.deepEqual(metrics.overflow, [], `${test}: content overflow`);
-  if (template === "detailed" && !stress) {
+  if (template !== "simple" && !stress) {
     assert.ok(metrics.avatar, `${test}: missing manager avatar`);
     assert.ok(
       metrics.avatar.w <= 52 && metrics.avatar.h <= 52 && metrics.avatar.wImg <= 52 && metrics.avatar.hImg <= 52,
@@ -208,11 +262,23 @@ async function inspect(surface, template, width, stress) {
       `${test}: broken social label`
     );
   }
+  if (modernTravel(template)) {
+    assert.ok(
+      metrics.boxes.every((b) => !b.overflowing && b.height < 30),
+      `${test}: broken social label`
+    );
+  }
   assert.equal(metrics.photos.length, 3);
   assert.equal(metrics.photos[0].placeholder, false);
   assert.ok(metrics.photos[0].image && metrics.photos[0].naturalWidth > 0);
   assert.ok(metrics.photos[1].placeholder && !metrics.photos[1].image, `${test}: broken photo fallback`);
   assert.ok(metrics.photos[2].placeholder && !metrics.photos[2].image, `${test}: missing photo fallback`);
+  if (modernTravel(template)) {
+    assert.ok(
+      metrics.photos.slice(1).every((p) => p.placeholderFits),
+      `${test}: clipped photo placeholder`
+    );
+  }
   assert.equal(metrics.cta.length, 3);
   metrics.cta.forEach(({ text, url }, index) => {
     assert.equal(text, "Забронировать", `${test}: booking label`);
@@ -247,6 +313,27 @@ async function main() {
             if (process.env.SCREENSHOT_DIR && !stress && (width === 390 || width === 1440)) {
               await page.evaluate(() => window.scrollTo(0, 0));
               await page.screenshot({ path: path.join(process.env.SCREENSHOT_DIR, `${template}-${width}.png`) });
+              if (modernTravel(template)) {
+                const card = page.locator("#app article").nth(0);
+                await card.screenshot({ path: path.join(process.env.SCREENSHOT_DIR, `${template}-${width}-card.png`) });
+                if (width === 390) {
+                  await page
+                    .locator("#app article")
+                    .nth(1)
+                    .locator(".client-photo-wrap")
+                    .screenshot({
+                      path: path.join(process.env.SCREENSHOT_DIR, `${template}-${width}-photo-fallback.png`)
+                    });
+                }
+                if (template === "travel") {
+                  const toggle = card.locator(".travel-description-toggle");
+                  await toggle.click();
+                  await card.screenshot({
+                    path: path.join(process.env.SCREENSHOT_DIR, `${template}-${width}-expanded.png`)
+                  });
+                  await toggle.click();
+                }
+              }
             }
             checks++;
           } finally {
