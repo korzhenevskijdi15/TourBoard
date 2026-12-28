@@ -77,6 +77,17 @@ async function main() {
           pathname + ": structured data is valid JSON"
         );
     }
+    const examples = (await expectStatus(guest, "GET", "/examples", 200)).text;
+    const exampleLinks = [...examples.matchAll(/<a class="ex-open"([^>]*)>([^<]*)<\/a>/g)];
+    assert.equal(exampleLinks.length, 6, "All six example links remain available");
+    assert.equal(new Set(exampleLinks.map((m) => attribute(m[1], "href"))).size, 6, "Examples have distinct links");
+    for (const [, attrs, label] of exampleLinks) {
+      assert.equal(label, "Открыть подборку");
+      assert.match(attribute(attrs, "href"), /^https:\/\/tourboard\.online\/c\/[a-f0-9]+$/);
+      assert.equal(attribute(attrs, "target"), "_blank");
+      assert.equal(attribute(attrs, "rel"), "noopener noreferrer");
+    }
+
     const home = (await expectStatus(guest, "GET", "/", 200)).text;
     const main = home.slice(home.search(/<main\b/i), home.search(/<\/main>/i));
     assert.equal(count(main, /<h1\b/), 1, "/: the home page has one h1");
