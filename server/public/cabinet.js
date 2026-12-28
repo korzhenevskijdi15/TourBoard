@@ -1439,6 +1439,12 @@
         }),
         d = await r.json();
       if (!r.ok) throw Error(d.error || "Ошибка сохранения");
+      if (d.user && currentUser.name !== d.user.name) {
+        currentUser.name = d.user.name;
+        const nameLine = badge?.querySelector("strong");
+        if (nameLine) nameLine.textContent = currentUser.name || currentUser.username;
+        void loadList();
+      }
       result.textContent = "Персональные настройки сохранены.";
     } catch (err) {
       result.textContent = "Не удалось сохранить: " + err.message;

@@ -73,8 +73,8 @@ function createOrganizationAccountRoutes(context) {
           ...Object.fromEntries(personalKeys.map((k) => [k, ""])),
           ...(db.users[user.id].settings || {})
         });
-        write(db);
-        return send(res, 200, { ok: true, settings: db.users[user.id].settings });
+        await write(db);
+        return send(res, 200, { ok: true, settings: db.users[user.id].settings, user: safeUser(db.users[user.id]) });
       } catch (e) {
         return send(res, 400, { error: e.message });
       }

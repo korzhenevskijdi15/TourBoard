@@ -1,6 +1,7 @@
 "use strict";
 
 const { organizationIdForMember, isPrimaryAdmin, isOrganizationEmployee } = require("./organization-membership");
+const { userDisplayName } = require("./user-display-name");
 
 // Сессии, пароли, проверка прав, восстановление пароля и ссылки для создания пароля.
 // Перенесено из server.js без изменений логики.
@@ -177,7 +178,7 @@ function safeUser(user) {
     primaryAdmin: isPrimaryAdmin(user),
     managerId: user.managerId || null,
     adminId: user.adminId || null,
-    name: user.name || "",
+    name: userDisplayName(user),
     createdAt: user.createdAt
   };
 }
