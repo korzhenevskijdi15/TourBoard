@@ -15,10 +15,11 @@ try {
 }
 const publicDir = path.resolve(__dirname, "../server/public");
 const origin = "http://127.0.0.1:9876";
-const templates = ["detailed", "simple", "modern", "travel", "journal", "premium"];
+const templates = ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium"];
 const modernTravel = (template) => template === "modern" || template === "travel";
 const editorial = (template) => template === "journal" || template === "premium";
-const checkExpandable = (template) => modernTravel(template) || editorial(template);
+const atlas = (template) => template === "cards-scroll";
+const checkExpandable = (template) => modernTravel(template) || editorial(template) || atlas(template);
 const priceSelector = (template) => (editorial(template) ? `.${template}-price` : ".client-price");
 const mimeTypes = {
   ".html": "text/html",
@@ -88,7 +89,7 @@ function fixture(template, stress) {
     longOffer.hotel = "SeasideHotel" + "InternationalFamilyDeluxe".repeat(4);
     longOffer.description = "Описание " + "X".repeat(420);
   }
-  if (editorial(template)) {
+  if (editorial(template) || atlas(template)) {
     settings.name = stress ? "Александра " + "МеждународныйКонсультант".repeat(4) : "Елена Смирнова";
     settings.companyName = stress ? "ТуристическоеАгентство".repeat(7) : "Учебное туристическое агентство";
     settings.logo = stress ? "" : photo;
@@ -119,7 +120,9 @@ function fixture(template, stress) {
         ...baseOffer,
         hotel: "Отель с недоступной фотографией",
         image: origin + "/missing-fixture.jpg",
-        ...(checkExpandable(template) ? { description: (editorial(template) ? "🚀" : "Я").repeat(360) } : {})
+        ...(checkExpandable(template)
+          ? { description: (editorial(template) || atlas(template) ? "🚀" : "Я").repeat(360) }
+          : {})
       },
       { hotel: "Апартаменты без фотографии", image: "", price: "99 999", currency: "RUB" }
     ]
@@ -176,7 +179,7 @@ async function inspect(surface, template, width, stress) {
     assert.equal(await button.getAttribute("aria-expanded"), "false");
     assert.equal(
       await button.textContent(),
-      template === "travel" || editorial(template) ? "Подробнее" : "подробное описание"
+      template === "travel" || editorial(template) || atlas(template) ? "Подробнее" : "подробное описание"
     );
     const paragraph = surface
       .locator("#app article")
@@ -201,7 +204,7 @@ async function inspect(surface, template, width, stress) {
     assert.equal(await paragraph.textContent(), excerpt);
     assert.equal(
       await button.textContent(),
-      template === "travel" || editorial(template) ? "Подробнее" : "подробное описание"
+      template === "travel" || editorial(template) || atlas(template) ? "Подробнее" : "подробное описание"
     );
     assert.equal(
       await surface
@@ -252,9 +255,11 @@ async function inspect(surface, template, width, stress) {
           "h1, h2, .client-location, .universal-details td, .strict-details td, .client-manager-copy, .universal-price, .client-price" +
             (template === "modern" || template === "travel"
               ? ", .client-description, .travel-object-detail strong, .client-chip, .client-price-caption"
-              : isEditorial
-                ? `, .${template}-contacts, .${template}-contacts a, .${template}-brand, .${template}-location, .${template}-description, .${template}-offer-content, .${template}-detail strong, .${template}-price, .${template}-manager > div, .${template}-note`
-                : "")
+              : template === "cards-scroll"
+                ? ", .atlas-description, .atlas-location, .atlas-fact-value, .atlas-note, .atlas-price-info"
+                : isEditorial
+                  ? `, .${template}-contacts, .${template}-contacts a, .${template}-brand, .${template}-location, .${template}-description, .${template}-offer-content, .${template}-detail strong, .${template}-price, .${template}-manager > div, .${template}-note`
+                  : "")
         )
       ]
         .filter((el) => visible(el) && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 3)
@@ -324,6 +329,52 @@ async function inspect(surface, template, width, stress) {
   const test = [template, width, stress ? "long" : "normal"].join("/");
   assert.ok(metrics.docWidth <= metrics.viewport + 1, `${test}: document overflow ${metrics.docWidth}`);
   assert.deepEqual(metrics.overflow, [], `${test}: content overflow`);
+  if (atlas(template)) {
+    assert.equal(await surface.locator("#offersPrev,#offersNext,.client-offers-scroll").count(), 0);
+    assert.equal(await surface.locator("#app .atlas-facts").count(), 2);
+    assert.equal(await surface.locator("#app article").nth(0).locator(".atlas-fact").count(), 8);
+    const grid = await surface
+      .locator("#app article")
+      .nth(0)
+      .locator(".atlas-split")
+      .evaluate((el) => {
+        const a = el.children[0].getBoundingClientRect(),
+          b = el.children[1].getBoundingClientRect();
+        return {
+          equal: Math.abs(a.height - b.height) < 1 && Math.abs(a.top - b.top) < 1,
+          stacked: Math.abs(a.width - b.width) < 1 && b.top >= a.bottom - 1
+        };
+      });
+    assert.ok(width > 700 ? grid.equal : grid.stacked, `${test}: Atlas split layout ${JSON.stringify(grid)}`);
+    // Old carousel CSS previously gave the booking button 100% width even on
+    // desktop. Catch collapsed, character-by-character price rendering.
+    for (const row of await surface.locator("#app .atlas-price-row").all()) {
+      const px = await row.evaluate((el) => {
+        const a = el.querySelector(".atlas-price-info").getBoundingClientRect();
+        const b = el.querySelector(".client-cta").getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        const price = el.querySelector(".client-price").getBoundingClientRect();
+        return {
+          row: r.width,
+          info: a.width,
+          infoHeight: a.height,
+          button: b.width,
+          priceHeight: price.height,
+          stacked: b.top >= a.bottom - 1
+        };
+      });
+      assert.ok(
+        px.info > 120 && px.priceHeight < 120 && px.infoHeight < 160,
+        `${test}: price column collapsed ${JSON.stringify(px)}`
+      );
+      assert.ok(
+        width > 700 ? !px.stacked && px.button < px.row * 0.6 : px.stacked && Math.abs(px.info - px.button) < 1,
+        `${test}: Atlas price layout ${JSON.stringify(px)}`
+      );
+    }
+    assert.ok(!(await surface.locator("#app").textContent()).includes("↗"));
+    assert.equal(await surface.locator(".client-header .atlas-brand-name").count(), stress ? 1 : 0);
+  }
   if (template === "travel") {
     const expectedRadius = width <= 640 ? "12px" : "16px";
     assert.ok(
@@ -464,6 +515,57 @@ async function main() {
         checks++;
       } finally {
         await context.close();
+      }
+    }
+    for (const width of [320, 1440]) {
+      for (const count of [0, 1, 10]) {
+        const { collection, settings } = fixture("cards-scroll", false);
+        collection.offers = Array.from({ length: count }, (_, i) => ({
+          ...baseOffer,
+          hotel: "Нейтральный вариант " + i,
+          descriptionLink: i === 0 ? "javascript:alert(1)" : "https://example.invalid/hotel/" + i,
+          image: i === 0 ? "" : photo,
+          ...(i === 0 ? { flightIncluded: "no", departureCity: "" } : {})
+        }));
+        settings.telegram = "javascript:alert(1)";
+        settings.website = "javascript:alert(1)";
+        const page = await browser.newPage({ viewport: { width, height: 1000 } });
+        try {
+          await setupRoute(page, collection, settings);
+          await page.goto(origin + "/c/local-fixture");
+          await page.waitForSelector("#app .atlas-hero");
+          assert.equal(await page.locator("#app article").count(), count);
+          assert.equal(await page.locator("#app .client-cta").count(), count);
+          assert.equal(await page.locator("a[href^='javascript:']").count(), 0);
+          assert.ok(
+            await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)
+          );
+          const cards = await page.locator("#app article").evaluateAll((els) =>
+            els.map((el) => {
+              const rect = el.getBoundingClientRect();
+              return {
+                top: rect.top,
+                bottom: rect.bottom,
+                book: el.querySelector(".client-cta").href,
+                href: el.querySelector("h2 a").href
+              };
+            })
+          );
+          cards.forEach((card, i) => {
+            assert.equal(new URL(card.book).searchParams.get("offerIndex"), String(i));
+            assert.ok(card.href.startsWith("https://"));
+            if (i) assert.ok(card.top >= cards[i - 1].bottom);
+          });
+          if (count) {
+            assert.equal(
+              await page.locator("#app article").nth(0).locator(".atlas-facts").getByText("Без перелёта").count(),
+              1
+            );
+          } else assert.equal(await page.locator("#app .client-empty").count(), 1);
+          checks++;
+        } finally {
+          await page.close();
+        }
       }
     }
     // Switching templates without refreshing must also restore/remove footer

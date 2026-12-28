@@ -45,7 +45,9 @@ function compactEmailHtmlStyles(html) {
   // Only the dedicated collection renderers need these extra properties.
   // Other templates retain the previously deployed style compaction.
   const tableEmail =
-    /\bclass\s*=\s*["'][^"']*\b(?:tb-table-email|tb-modern-email|tb-editorial-email)\b[^"']*["']/i.test(source);
+    /\bclass\s*=\s*["'][^"']*\b(?:tb-table-email|tb-modern-email|tb-editorial-email|tb-atlas-email)\b[^"']*["']/i.test(
+      source
+    );
   const editorialEmail = /\bclass\s*=\s*["'][^"']*\btb-editorial-email\b[^"']*["']/i.test(source);
   return source.replace(/\sstyle\s*=\s*(["'])[\s\S]*?\1/gi, (match, quote) => {
     const raw = match.slice(match.indexOf(quote) + 1, -1),
