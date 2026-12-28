@@ -270,7 +270,7 @@ function examples() {
           x[1] +
           '</p><a class="ex-open" href="' +
           x[2] +
-          '" target="_blank" rel="noopener noreferrer">Открыть подборку ↗</a></div></article>'
+          '" target="_blank" rel="noopener noreferrer">Открыть подборку</a></div></article>'
       )
       .join("") +
     '</section><section class="tf-trial ex-final"><h2>Создайте свою подборку в TourBoard</h2><p class="lp-section-lead">Выберите тариф и начните работать с подборками уже сегодня.</p><a class="lp-button" href="/tariffs">Выбрать тариф</a></section></div>'
