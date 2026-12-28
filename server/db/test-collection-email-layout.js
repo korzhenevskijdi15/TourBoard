@@ -77,6 +77,9 @@ function fixture(template, offers, badFirstPhoto = false) {
     source.slice(0, source.indexOf("let managerSettings")) +
     between("function primaryContact()", "function socialIcon(") +
     between("function bookingInquiryUrl(", "function journalEmailBodyHtml(") +
+    between("function journalEmailBodyHtml(", "function premiumManagerContactLinks()") +
+    between("function premiumEmailBodyHtml(", "function recolorPremiumMarkup(") +
+    between("function journalGuests(", "function journalOfferHtml(") +
     between("const collectionTableEmailStyle =", "function defaultEmailBodyHtml()") +
     between("function defaultEmailBodyHtml()", '  const shell = document.querySelector(".client-shell");') +
     "\n}";
@@ -211,6 +214,87 @@ for (const template of ["modern", "travel"]) {
   }
 }
 Object.assign(settings, originalSocials);
+// Journal and Premium explicitly use their own palettes (no HTML-global
+// replacement of font strings). Validate intact text colors and safe markup.
+for (const template of ["journal", "premium"]) {
+  const premium = template === "premium";
+  const sample = wrap(
+    fixture(
+      template,
+      [
+        { ...base },
+        { ...base, image: "" },
+        { ...base, hotel: "НеразрывноеНазвание".repeat(5), location: "ОченьДлинныйАдрес".repeat(4) }
+      ],
+      true
+    )
+  );
+  assert.match(sample, /class="tb-editorial-email"/);
+  assert.match(sample, /<style\b[^>]*>.*@media.*tb-editorial-price-cell/);
+  assert.equal((sample.match(/Фотография объекта недоступна/g) || []).length, 2);
+  assert.equal((sample.match(/>Забронировать<\/a>/g) || []).length, 3);
+  assert.match(sample, /10[\s\u00a0]246[\s\u00a0]913/);
+  assert.match(sample, /−17%/);
+  assert.match(sample, /<wbr>/);
+  assert.match(sample, /&lt;script&gt;/);
+  assert.doesNotMatch(
+    sample,
+    /<script\b|\bonerror\s*=|↗|display:inline-flex|data-full=|times=""|new=""|Georgia,"Times New Roman"/i
+  );
+  assert.match(
+    sample,
+    premium
+      ? /font:25px\/1\.2 Georgia,Times New Roman,serif;color:#f3eee2/
+      : /font:25px\/1\.2 Georgia,Times New Roman,serif;color:#231f1c/
+  );
+  assert.match(
+    sample,
+    premium
+      ? /font:30px\/1\.2 Georgia,Times New Roman,serif;color:#cfae6d/
+      : /font:30px\/1\.2 Georgia,Times New Roman,serif;color:#b3261e/
+  );
+  assert.match(sample, premium ? /background:#cfae6d;color:#10231f/ : /background:#b0432a;color:#fff/);
+  if (premium) assert.doesNotMatch(sample, /ВАРИАНТ 1/);
+  else assert.match(sample, /ВАРИАНТ 1/);
+  for (let i = 0; i < 3; i++) assert.match(sample, new RegExp("collectionId=demo&amp;offerIndex=" + i));
+  assert.match(wrap(fixture(template, [])), /В подборке пока нет предложений/);
+  assert.equal((wrap(fixture(template, [base])).match(/>Забронировать<\/a>/g) || []).length, 1);
+  const ten = wrap(
+    fixture(
+      template,
+      Array.from({ length: 10 }, () => ({ ...base }))
+    )
+  );
+  assert.ok(Buffer.byteLength(ten, "utf8") < 100 * 1024, `${template} size: ${Buffer.byteLength(ten, "utf8")}`);
+  assert.equal((ten.match(/>Забронировать<\/a>/g) || []).length, 10);
+  // Premium messenger links are text-only; Journal keeps icon/text spacing.
+  // Both preserve optional link order and two equal-width cells.
+  for (const active of [[], ["vk"], ["telegram", "max"], ["telegram", "max", "vk"], socialKeys]) {
+    for (const key of socialKeys) settings[key] = active.includes(key) ? originalSocials[key] : "";
+    const html = wrap(fixture(template, [base]));
+    const grid = html.match(/<table class="tb-editorial-socials"[^>]*>([\s\S]*?)<\/table>/);
+    if (!active.length) {
+      assert.equal(grid, null);
+      continue;
+    }
+    assert.ok(grid, template);
+    const rows = [...grid[1].matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((match) => match[1]);
+    assert.equal(rows.length, Math.ceil(active.length / 2));
+    for (const [index, row] of rows.entries()) {
+      assert.equal((row.match(/<td width="50%"/g) || []).length, 2);
+      const expectedLinks = Math.min(2, active.length - index * 2);
+      assert.equal((row.match(/<a href=/g) || []).length, expectedLinks);
+      assert.equal((row.match(/<img[^>]*>&nbsp;&nbsp;/g) || []).length, premium ? 0 : expectedLinks);
+      if (premium) assert.doesNotMatch(row, /<img\b|<svg\b|&nbsp;&nbsp;/i);
+    }
+    const links = [...grid[1].matchAll(/<a href="([^"]+)"/g)].map((match) => match[1]);
+    assert.deepEqual(
+      links,
+      active.map((key) => originalSocials[key])
+    );
+  }
+  Object.assign(settings, originalSocials);
+}
 // Shared compaction must not change the remaining existing template formats.
 const old =
   '<table style="height:auto;object-fit:cover;word-break:break-word;overflow-wrap:anywhere;width:100%;display:flex;gap:7px"></table>';
@@ -240,4 +324,20 @@ assert.equal(
   plain("<style>@media legacy</style><table><tr><td>Название<wbr>Отеля</td></tr></table>"),
   "@media legacy Название Отеля"
 );
-console.log("Universal, Strict, Modern and Sea Breeze collection email layout tests passed");
+assert.equal(
+  plain('<style>@media { .x{} }</style><table class="tb-editorial-email"><tr><td>Название<wbr>Отеля</td></tr></table>'),
+  "НазваниеОтеля"
+);
+assert.equal(
+  compactEmailHtmlStyles(
+    '<table class="tb-editorial-email" style="letter-spacing:2px;text-transform:uppercase;height:auto"></table>'
+  ),
+  '<table class="tb-editorial-email" style="letter-spacing:2px;text-transform:uppercase;height:auto"></table>'
+);
+assert.equal(
+  compactEmailHtmlStyles(
+    '<table class="tb-modern-email" style="letter-spacing:2px;text-transform:uppercase;height:auto"></table>'
+  ),
+  '<table class="tb-modern-email" style="height:auto"></table>'
+);
+console.log("Universal, Strict, Modern, Sea Breeze, Journal and Premium collection email layout tests passed");

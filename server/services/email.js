@@ -42,9 +42,11 @@ const emailStyleProperties = new Set([
 const collectionTableStyleProperties = new Set(["height", "word-break", "word-wrap", "box-sizing", "object-fit"]);
 function compactEmailHtmlStyles(html) {
   const source = String(html);
-  // Only the four dedicated collection renderers need these extra properties.
+  // Only the dedicated collection renderers need these extra properties.
   // Other templates retain the previously deployed style compaction.
-  const tableEmail = /\bclass\s*=\s*["'][^"']*\b(?:tb-table-email|tb-modern-email)\b[^"']*["']/i.test(source);
+  const tableEmail =
+    /\bclass\s*=\s*["'][^"']*\b(?:tb-table-email|tb-modern-email|tb-editorial-email)\b[^"']*["']/i.test(source);
+  const editorialEmail = /\bclass\s*=\s*["'][^"']*\btb-editorial-email\b[^"']*["']/i.test(source);
   return source.replace(/\sstyle\s*=\s*(["'])[\s\S]*?\1/gi, (match, quote) => {
     const raw = match.slice(match.indexOf(quote) + 1, -1),
       kept = [];
@@ -54,7 +56,9 @@ function compactEmailHtmlStyles(html) {
       const name = declaration.slice(0, colon).trim().toLowerCase(),
         value = declaration.slice(colon + 1).trim();
       if (
-        (!emailStyleProperties.has(name) && !(tableEmail && collectionTableStyleProperties.has(name))) ||
+        (!emailStyleProperties.has(name) &&
+          !(tableEmail && collectionTableStyleProperties.has(name)) &&
+          !(editorialEmail && ["letter-spacing", "text-transform", "padding-top", "margin-top"].includes(name))) ||
         !value ||
         /expression\s*\(|javascript\s*:/i.test(value)
       )

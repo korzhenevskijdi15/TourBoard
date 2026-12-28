@@ -323,7 +323,7 @@ function createCollectionsRoutes(context) {
             '.gif" width="1" height="1" alt="" style="display:none!important;width:1px;height:1px;border:0">';
         }
         const plainFromHtml = (source) =>
-          (/\bclass\s*=\s*["'][^"']*\b(?:tb-table-email|tb-modern-email)\b[^"']*["']/i.test(source)
+          (/\bclass\s*=\s*["'][^"']*\b(?:tb-table-email|tb-modern-email|tb-editorial-email)\b[^"']*["']/i.test(source)
             ? source.replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, "").replace(/<wbr\b[^>]*>/gi, "")
             : source
           )
