@@ -60,7 +60,8 @@ async function main() {
       "034_crm_task_deadline_and_result.sql",
       "035_crm_first_response.sql",
       "036_first_run_onboarding.sql",
-      "037_trial_activation_reminders.sql"
+      "037_trial_activation_reminders.sql",
+      "038_organization_mail.sql"
     ],
     "The expected ordered subscription migrations must be present"
   );

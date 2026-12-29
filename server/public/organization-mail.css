@@ -1,0 +1,240 @@
+#orgMailPanel {
+  grid-column: 1/-1;
+  border: 1px solid #e8eaed;
+  border-radius: 20px;
+  padding: 20px 20px 18px;
+  background: #fff;
+  min-width: 0;
+  margin: 3px 0 2px;
+}
+#orgMailPanel h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: #1f1f1f;
+}
+#orgMailPanel p,
+#orgMailDialog p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #5f6368;
+}
+.org-mail-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.org-mail-status {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: #f8f9fa;
+  color: #5f6368;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  gap: 5px;
+}
+.org-mail-status.on {
+  background: #e6f4ea;
+  color: #137333;
+}
+.org-mail-options {
+  margin: 16px 0 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 9px;
+}
+#orgMailPanel .org-mail-option {
+  border: 1px solid #e8eaed;
+  border-radius: 14px;
+  padding: 13px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  font-weight: 400;
+  min-width: 0;
+}
+#orgMailPanel .org-mail-option.selected {
+  border-color: #4b2fb5;
+  background: #f3f0fc;
+}
+#orgMailPanel .org-mail-option input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  flex: 0 0 18px;
+  accent-color: #4b2fb5;
+}
+.org-mail-option > span {
+  flex: 1;
+  min-width: 0;
+}
+#orgMailPanel .org-mail-option strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1f1f1f;
+}
+.org-mail-option small {
+  display: block;
+  color: #5f6368;
+  font-size: 12px;
+  line-height: 1.4;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+#orgMailPanel button {
+  margin: 0;
+  min-height: 36px;
+  font-size: 13px;
+  padding: 9px 14px;
+}
+.org-mail-actions {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-top: 13px;
+}
+#orgMailPanel .org-mail-disconnect {
+  color: #c5221f;
+}
+#orgMailPanel #orgMailHint {
+  font-size: 12px;
+  margin-top: 12px;
+}
+#orgMailPanel #orgMailResult:empty,
+#orgMailDialogResult:empty {
+  display: none;
+}
+#orgMailPanel [hidden] {
+  display: none !important;
+}
+#orgMailDialog {
+  background: #fff;
+  border: 1px solid #e8eaed;
+  border-radius: 24px;
+  padding: 26px;
+  width: min(560px, calc(100% - 32px));
+  box-shadow: 0 15px 64px rgba(0, 0, 0, 0.13);
+  max-height: calc(100dvh - 40px);
+  overflow: auto;
+  box-sizing: border-box;
+  color: #1f1f1f;
+}
+#orgMailDialog::backdrop {
+  background: rgba(31, 31, 31, 0.36);
+}
+#orgMailDialog h2 {
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  margin: 0;
+  font-weight: 600;
+}
+#orgMailDialog label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  margin-top: 17px;
+}
+#orgMailDialog input,
+#orgMailDialog select {
+  font: inherit;
+  background: #fff;
+  width: 100%;
+  border: 1px solid #dadce0;
+  border-radius: 14px;
+  padding: 12px;
+  color: #1f1f1f;
+  box-sizing: border-box;
+  min-height: 44px;
+}
+#orgMailHelp {
+  font-size: 13px;
+  color: #4b2fb5;
+  text-decoration: none;
+  display: inline-block;
+  margin-top: 8px;
+}
+.org-mail-test-note {
+  background: #f8f9fa;
+  border-radius: 14px;
+  padding: 13px;
+  margin-top: 17px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #5f6368;
+  overflow-wrap: anywhere;
+}
+.org-mail-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 21px;
+}
+.org-mail-dialog-actions button {
+  margin: 0;
+}
+#orgMailDialog .org-mail-close {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  padding: 0 !important;
+  font-size: 22px !important;
+  color: #5f6368 !important;
+  background: transparent !important;
+  border: 0 !important;
+  cursor: pointer;
+}
+@media (max-width: 620px) {
+  #orgMailPanel {
+    padding: 16px;
+    border-radius: 18px;
+  }
+  #orgMailPanel .org-mail-heading {
+    display: block;
+  }
+  .org-mail-status {
+    margin-top: 8px;
+  }
+  #orgMailPanel .org-mail-option {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    align-items: flex-start;
+    gap: 10px;
+  }
+  #orgMailPanel .org-mail-option button {
+    grid-column: 2;
+    min-width: 0;
+    width: 100%;
+    margin: 1px 0 0;
+    padding: 9px 10px;
+    white-space: normal;
+  }
+  .org-mail-actions button {
+    flex: 1 1 auto;
+  }
+  #orgMailDialog {
+    padding: 19px;
+    border-radius: 20px;
+    max-height: calc(100dvh - 24px);
+    width: calc(100% - 24px);
+    min-width: 0;
+  }
+  .org-mail-dialog-actions {
+    flex-direction: column-reverse;
+  }
+  .org-mail-dialog-actions button {
+    width: 100%;
+  }
+}

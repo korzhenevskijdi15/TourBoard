@@ -50,6 +50,7 @@ const {
 const { DATA, HOST, PORT, PUBLIC_URL } = require("./services/config");
 const { read, waitForDatabaseWrite, write } = require("./services/data-store");
 const { compactEmailHtmlStyles, mailFrom, resetMailTransport } = require("./services/email");
+const { provisionEncryptionKey } = require("./services/organization-mail");
 const { recordAccessEvent, recordSystemEvent, recordTariffAssignment } = require("./services/events");
 const { applyCors, applySecurityHeaders, body, cookie, send, sendPage } = require("./services/http");
 const {
@@ -327,6 +328,15 @@ async function start() {
     .sort()
     .map((name) => ({ name, sql: fs.readFileSync(path.join(migrationsDir, name), "utf8") }));
   runtime.dbCache = await runtime.pgStore.initialize(schema, migrations);
+  try {
+    if (
+      !(await provisionEncryptionKey(runtime.pgStore.pool, path.join(__dirname, ".env"))) &&
+      process.env.NODE_ENV !== "test"
+    )
+      console.warn("Organization mail: encryption key not configured; own-mail connections unavailable.");
+  } catch {
+    console.warn("Organization mail: unable to initialize encryption key; existing service mail unaffected.");
+  }
   runtime.crmHandler = createCrmHandler({ pool: runtime.pgStore.pool, read, write, requireCrmUser, send, body });
   try {
     await runCrmWorker({ pool: runtime.pgStore.pool, read, crmAccessState });

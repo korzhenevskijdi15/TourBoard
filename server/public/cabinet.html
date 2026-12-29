@@ -12,6 +12,7 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="stylesheet" href="/first-run-onboarding.css?v=1" />
+    <link rel="stylesheet" href="/organization-mail.css?v=1" />
   </head>
   <body class="cabinet-expressive">
     <header class="tb10-header">
@@ -692,12 +693,50 @@
                 <p class="org-email-note" id="orgEmailOwnerHint" hidden>
                   Изменить Email организации может только основной администратор.
                 </p>
-                <p class="org-email-note">
-                  Письма отправляются от имени TourBoard. Если клиент ответит на письмо, его ответ будет направлен на
-                  Email организации, указанный выше.
+                <p class="org-email-note" id="orgMailContactNote">
+                  На этот адрес поступают ответы при отправке через TourBoard и копии подборок, если включена отправка
+                  копий.
                 </p>
               </div>
               <label>Telegram<input id="orgTelegram" placeholder="https://t.me/username" /></label>
+              <section id="orgMailPanel" aria-label="Отправка подборок по Email">
+                <div class="org-mail-heading">
+                  <div>
+                    <h3>Отправка подборок по Email</h3>
+                    <p>Выберите отправителя для всех менеджеров организации.</p>
+                  </div>
+                  <span id="orgMailStatus" class="org-mail-status">Загрузка…</span>
+                </div>
+                <div class="org-mail-options">
+                  <label class="org-mail-option" id="orgMailDefaultCard">
+                    <input type="radio" name="orgMailMode" id="orgMailDefault" checked disabled />
+                    <span
+                      ><strong>Через TourBoard</strong
+                      ><small>Письма отправляются через сервис. Ответы идут на Email организации.</small></span
+                    >
+                  </label>
+                  <div class="org-mail-option" id="orgMailOwnCard">
+                    <input type="radio" name="orgMailMode" id="orgMailOwn" aria-label="С почты организации" disabled />
+                    <span
+                      ><label for="orgMailOwn"><strong>С почты организации</strong></label
+                      ><small id="orgMailAccount"
+                        >Подключите почтовый ящик, чтобы отправлять письма со своего адреса.</small
+                      ></span
+                    >
+                    <button type="button" id="orgMailConnect" disabled>Подключить почту</button>
+                  </div>
+                </div>
+                <div class="org-mail-actions" id="orgMailActions" hidden>
+                  <button type="button" class="secondary" id="orgMailCheck">Проверить отправку</button>
+                  <button type="button" class="secondary" id="orgMailChange">Изменить подключение</button>
+                  <button type="button" class="secondary org-mail-disconnect" id="orgMailDisconnect">Отключить</button>
+                </div>
+                <p id="orgMailHint">
+                  Настройка изменяет только отправителя подборок. Системные письма TourBoard останутся без изменений.
+                </p>
+                <p id="orgMailResult" role="status" aria-live="polite"></p>
+              </section>
+
               <label>WhatsApp<input id="orgWhatsapp" placeholder="https://wa.me/…" /></label>
               <label>MAX<input id="orgMax" placeholder="https://max.ru/…" /></label>
               <label>VK<input id="orgVk" placeholder="https://vk.com/…" /></label>
@@ -1442,7 +1481,51 @@
     <script src="/client-transfer.js?v=2"></script>
     <script src="/first-run-onboarding.js?v=1"></script>
     <script src="/phone-mask.js?v=1"></script>
-    <script src="/cabinet.js?v=0.19.19"></script>
+    <dialog id="orgMailDialog" aria-labelledby="orgMailDialogTitle">
+      <form id="orgMailConnectForm">
+        <div class="org-mail-heading">
+          <h2 id="orgMailDialogTitle">Подключить почту организации</h2>
+          <button type="button" class="org-mail-close" id="orgMailClose" aria-label="Закрыть">×</button>
+        </div>
+        <p>После подключения менеджеры смогут отправлять подборки с почты организации.</p>
+        <label
+          >Почтовый сервис<select id="orgMailProvider">
+            <option value="yandex">Яндекс Почта</option>
+            <option value="mail">Почта Mail</option>
+            <option value="gmail">Gmail</option>
+          </select></label
+        >
+        <label>Email<input type="email" id="orgMailAddress" maxlength="254" required autocomplete="off" /></label>
+        <label
+          >Пароль приложения<input
+            type="password"
+            id="orgMailPassword"
+            minlength="8"
+            maxlength="256"
+            placeholder="Введите пароль приложения"
+            required
+            autocomplete="new-password"
+        /></label>
+        <a
+          id="orgMailHelp"
+          href="https://www.yandex.ru/support/yandex-360/business/mail/ru/mail-clients/others"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Как создать пароль приложения</a
+        >
+        <p id="orgMailPasswordHint">Не вводите обычный пароль от почты. TourBoard не будет читать входящие письма.</p>
+        <div class="org-mail-test-note">
+          При подключении отправим тестовое письмо на <strong id="orgMailTestAddress"></strong>. Если проверка пройдёт,
+          этот адрес станет отправителем подборок.
+        </div>
+        <p id="orgMailDialogResult" role="status" aria-live="polite"></p>
+        <div class="org-mail-dialog-actions">
+          <button type="button" class="secondary" id="orgMailCancel">Отмена</button
+          ><button type="submit" id="orgMailSubmit">Проверить и подключить</button>
+        </div>
+      </form>
+    </dialog>
+    <script src="/cabinet.js?v=0.19.21"></script>
     <script src="/tb10-shell.js?v=1.3.2"></script>
   </body>
 </html>
