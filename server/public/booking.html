@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#ffffff" />
     <title>Запрос на бронирование — TourBoard</title>
     <link rel="stylesheet" href="/site.css" />
-    <link rel="stylesheet" href="/booking.css?v=2.0.0" />
+    <link rel="stylesheet" href="/booking.css?v=2.0.1" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
@@ -102,6 +102,26 @@
       </div>
     </main>
     <footer class="booking-footer">TourBoard · Подборки для вашего отдыха</footer>
-    <script src="/booking.js?v=2.0.0"></script>
+    <dialog class="lp booking-success-dialog" id="bookingSuccessDialog" aria-labelledby="bookingSuccessText">
+      <div class="booking-success-icon" aria-hidden="true">
+        <svg
+          width="32"
+          height="32"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="m5 12 4 4L19 6" />
+        </svg>
+      </div>
+      <h2 id="bookingSuccessText">
+        <strong>Заявка успешно отправлена,</strong> <span>менеджер свяжется с Вами в ближайшее время</span>
+      </h2>
+      <button type="button" class="lp-button booking-success-close" id="bookingSuccessClose" autofocus>Хорошо</button>
+    </dialog>
+    <script src="/booking.js?v=2.0.1"></script>
   </body>
 </html>

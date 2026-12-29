@@ -53,8 +53,14 @@ async function runChecks(server) {
   assert.match(bookingPage.text, /href="\/site\.css"/);
   assert.match(bookingPage.text, /class="lp-button booking-submit" disabled/);
   assert.match(bookingPage.text, /id="bookingPrivacyConsent"[^>]*required/);
-  const bookingScript = await expectStatus(guest, "GET", "/booking.js?v=2.0.0", 200);
-  await expectStatus(guest, "GET", "/booking.css?v=2.0.0", 200);
+  assert.match(bookingPage.text, /<dialog[^>]+id="bookingSuccessDialog"[^>]+aria-labelledby="bookingSuccessText"/);
+  assert.match(
+    bookingPage.text,
+    /Заявка успешно отправлена,<\/strong>\s*<span>менеджер свяжется с Вами в ближайшее время<\/span>/
+  );
+  assert.match(bookingPage.text, /id="bookingSuccessClose"[^>]*autofocus/);
+  const bookingScript = await expectStatus(guest, "GET", "/booking.js?v=2.0.1", 200);
+  await expectStatus(guest, "GET", "/booking.css?v=2.0.1", 200);
   const mockElement = {
     addEventListener() {},
     setAttribute() {},
