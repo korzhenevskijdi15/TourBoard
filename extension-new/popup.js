@@ -763,6 +763,7 @@ showCreateClient.addEventListener("click", () => {
     const name = /@/.test(q) ? "email" : /^[+\d][\d\s()-]{5,}$/.test(q) ? "phone" : "name";
     createClientForm.elements[name].value = q;
   }
+  window.TBPhoneMask?.refresh(createClientForm, { preserveLegacy: false });
   createClientForm.hidden = false;
   showCreateClient.hidden = true;
   createClientForm.elements.name.focus();

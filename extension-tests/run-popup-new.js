@@ -252,13 +252,17 @@ async function createClient(browser) {
   const { page, errors } = await openPopup(browser);
   await page.click("#save");
   await page.waitForSelector("#clientModal:not([hidden])");
-  await page.fill("#saveSearch", "+7 999 123-45-67");
-  assert.equal(await page.textContent("#showCreateClient"), "+ Новый клиент «+7 999 123-45-67»");
+  await page.fill("#saveSearch", "8 999 123-45-67");
+  assert.equal(await page.textContent("#showCreateClient"), "+ Новый клиент «8 999 123-45-67»");
   await page.click("#showCreateClient");
-  assert.equal(await page.inputValue('#popupCreateClientForm [name="phone"]'), "+7 999 123-45-67");
+  assert.equal(await page.inputValue('#popupCreateClientForm [name="phone"]'), "+7 (999) 123-45-67");
   await page.fill('#popupCreateClientForm [name="name"]', "Олег");
   await page.click('#popupCreateClientForm [type="submit"]');
   await page.waitForFunction(() => document.getElementById("confirmSave").textContent === "Сохранить для: Олег");
+  const request = await page.evaluate(() =>
+    window.__requests.find((r) => r.method === "POST" && r.path === "/api/clients")
+  );
+  assert.equal(request.body.phone, "+7 (999) 123-45-67");
   assert.deepEqual(errors, []);
   await page.close();
 }

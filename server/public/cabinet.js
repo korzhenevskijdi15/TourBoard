@@ -1403,6 +1403,7 @@
         s = await r.json();
       if (!r.ok) throw Error(s.error || "Не удалось загрузить настройки");
       settingKeys.forEach((k) => ($(settingIds[k]).value = s[k] || ""));
+      window.TBPhoneMask?.refresh($("settingsForm"));
       $("settingsForm").dataset.loaded = "1";
       window.dispatchEvent(new Event("tb10-settings-preview"));
       const welcomeField = $("managerWelcomeText").closest(".welcome-text-field");
@@ -2003,6 +2004,7 @@
     form.elements.name.value = client.name || "";
     form.elements.email.value = client.email || "";
     form.elements.phone.value = client.phone || "";
+    window.TBPhoneMask?.refresh(form);
     $("clientEditResult").textContent = "";
     modal.hidden = false;
     document.body.classList.add("modal-open");

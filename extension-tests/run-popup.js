@@ -58,6 +58,7 @@ function stubs({ offers, collections }) {
       body = options.body ? JSON.parse(options.body) : null;
     window.__requests.push({ method: options.method || "GET", path: u.pathname, body });
     if (u.pathname === "/api/extension/branding") return reply({ authenticated: true, companyName: "Тест" });
+    if (u.pathname === "/api/clients" && options.method === "POST") return reply({ id: "client-new", ...body }, 201);
     if (u.pathname === "/api/clients") return reply([{ id: "client-1", name: "Иван Петров" }]);
     if (u.pathname === "/api/collections" && !options.method) return reply(collections);
     if (u.pathname === "/api/collections" && options.method === "POST")
@@ -165,12 +166,35 @@ async function saveNew(browser) {
   await page.close();
 }
 
+async function maskedPhone(browser) {
+  const { page, errors } = await openPopup(browser);
+  await page.click("#save");
+  await page.waitForSelector("#clientModal:not([hidden])");
+  await page.click("#showCreateClient");
+  const phone = page.locator('#popupCreateClientForm input[name="phone"]');
+  await phone.pressSequentially("89001234567");
+  assert.equal(await phone.inputValue(), "+7 (900) 123-45-67");
+  await phone.press("Backspace");
+  assert.equal(await phone.inputValue(), "+7 (900) 123-45-6");
+  await phone.pressSequentially("7");
+  await page.fill('#popupCreateClientForm [name="name"]', "Тестовый клиент");
+  await page.click('#popupCreateClientForm [type="submit"]');
+  await page.waitForFunction(() => window.__requests.some((r) => r.method === "POST" && r.path === "/api/clients"));
+  const request = await page.evaluate(() =>
+    window.__requests.find((r) => r.method === "POST" && r.path === "/api/clients")
+  );
+  assert.equal(request.body.phone, "+7 (900) 123-45-67");
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;
   for (const [name, run] of [
     ["popup: новая подборка", saveNew],
-    ["popup: добавить в существующую", addToExisting]
+    ["popup: добавить в существующую", addToExisting],
+    ["popup: телефон клиента", maskedPhone]
   ]) {
     try {
       await run(browser);
