@@ -77,7 +77,8 @@ function createOrganizationAccountRoutes(context) {
         return send(res, 200, state);
       } catch (error) {
         return send(res, error.organizationMail ? error.status : 503, {
-          error: error.organizationMail ? error.message : "Не удалось обработать подключение почты."
+          error: error.organizationMail ? error.message : "Не удалось обработать подключение почты.",
+          ...(error.organizationMail && error.diagnostic ? { diagnostic: error.diagnostic } : {})
         });
       } finally {
         busyMailOrganizations.delete(orgId);

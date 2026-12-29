@@ -113,14 +113,82 @@ function createTransport(provider, email, password, nodemailer = require("nodema
     disableUrlAccess: true
   });
 }
+// Do not return or log raw SMTP replies: a provider may echo addresses,
+// message contents or AUTH arguments. Only expose allowlisted diagnostic data.
 function smtpFailure(error) {
   if (error.organizationMail) return error;
-  return mailError(
-    error.code === "EAUTH"
-      ? "Почта отклонила вход. Проверьте пароль приложения и разрешение на отправку писем."
-      : "Не удалось отправить письмо с почты организации. Проверьте подключение в настройках. Повторите отправку только убедившись, что письмо не ушло.",
-    502
-  );
+  const responseCode = Number(error.responseCode);
+  const smtpStatus = Number.isInteger(responseCode) && responseCode >= 400 && responseCode <= 599 ? responseCode : null;
+  const code = [
+    "EAUTH",
+    "EENVELOPE",
+    "EMESSAGE",
+    "ECONNECTION",
+    "ETIMEDOUT",
+    "ESOCKET",
+    "ETLS",
+    "EDNS",
+    "EPROTOCOL",
+    "ESTREAM"
+  ].includes(error.code)
+    ? error.code
+    : null;
+  const command = String(error.command || "").toUpperCase();
+  const stage =
+    ["AUTH", "MAIL FROM", "RCPT TO", "DATA", "CONN", "EHLO", "HELO", "STARTTLS"].find(
+      (part) => command === part || command.startsWith(part + " ") || command.startsWith(part + ":")
+    ) || null;
+  // Inspect the response only for known categories, not as output.
+  const reply = String(error.response || "").slice(0, 4096);
+  let category = "unknown";
+  let message =
+    "Не удалось отправить письмо с почты организации. Повторите отправку только убедившись, что письмо не ушло.";
+  if (code === "EAUTH" || stage === "AUTH") {
+    category = "authentication";
+    message = "Почта отклонила вход. Проверьте пароль приложения и разрешение на отправку писем.";
+  } else if (
+    /spam limit exceeded|sending limit|rate limit|too many (?:messages|recipients)|daily.{0,30}limit|quota exceeded/i.test(
+      reply
+    )
+  ) {
+    category = "limit";
+    message =
+      "Почтовый сервис ограничил отправку писем. Проверьте ограничения ящика и дождитесь снятия блокировки. Не повторяйте отправку подряд.";
+  } else if (/suspicion of spam|rejected.{0,40}spam|spam.{0,30}reject|unsolicited|похож.{0,20}спам/i.test(reply)) {
+    category = "spam";
+    message =
+      "Почтовый сервис отклонил письмо из-за подозрения на спам. Проверьте уведомления и ограничения в самом почтовом ящике. Не повторяйте отправку подряд.";
+  } else if (
+    /not owned by auth user|sender address rejected|not authorized to send|sender verification failed/i.test(reply)
+  ) {
+    category = "sender";
+    message =
+      "Почтовый сервис не разрешил отправку с подключённого адреса. Проверьте адрес отправителя и разрешения почтового ящика.";
+  } else if (smtpStatus === 552 || /message.{0,30}(?:too large|size exceeds)|maximum message size/i.test(reply)) {
+    category = "size";
+    message =
+      "Почтовый сервис отклонил письмо из-за размера. Уменьшите число вариантов или изображений либо отправьте ссылку на подборку.";
+  } else if (
+    stage === "RCPT TO" ||
+    /recipient address rejected|no such user|invalid recipient|bad recipient address/i.test(reply)
+  ) {
+    category = "recipient";
+    message = "Почтовый сервис отклонил адрес получателя. Проверьте правильность Email клиента.";
+  } else if (smtpStatus >= 400 && smtpStatus < 500) {
+    category = "temporary";
+    message =
+      "Почтовый сервис временно отклонил письмо. Попробуйте позже; перед повторной отправкой убедитесь, что письмо не ушло.";
+  } else if (smtpStatus >= 500) {
+    category = "rejected";
+    message = "Почтовый сервис отклонил письмо. Проверьте ограничения ящика и передайте код ошибки в поддержку.";
+  } else if (["ECONNECTION", "ETIMEDOUT", "ESOCKET", "ETLS", "EDNS"].includes(code)) {
+    category = "connection";
+    message =
+      "Связь с почтовым сервисом прервалась. Проверьте, не было ли письмо отправлено, прежде чем повторить попытку.";
+  }
+  const diagnostic = { category, smtpStatus, stage, code };
+  const details = [smtpStatus ? "SMTP " + smtpStatus : null, stage, code].filter(Boolean).join(" · ");
+  return Object.assign(mailError(message + (details ? " Код: " + details + "." : ""), 502), { diagnostic });
 }
 async function sendWithTransport(transport, message) {
   try {
@@ -128,7 +196,11 @@ async function sendWithTransport(transport, message) {
     if (!info.accepted?.length) throw mailError("Почта не приняла письмо к отправке.", 502);
     return info;
   } catch (error) {
-    throw smtpFailure(error);
+    const failure = smtpFailure(error);
+    // Nested wrappers (check/transportFor) should report a failure once.
+    if (!error.organizationMail && failure.diagnostic)
+      console.warn("Organization SMTP failure:", JSON.stringify(failure.diagnostic));
+    throw failure;
   }
 }
 function transportFor(row) {
@@ -219,6 +291,7 @@ module.exports = {
   decryptPassword,
   validateConnection,
   createTransport,
+  smtpFailure,
   mailError,
   getConnection,
   publicConnection,

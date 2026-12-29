@@ -413,7 +413,8 @@ function createCollectionsRoutes(context) {
             : "Письмо туристу отправлено, но копию организации отправить не удалось."
         });
       } catch (e) {
-        if (e.organizationMail) return send(res, e.status, { error: e.message });
+        if (e.organizationMail)
+          return send(res, e.status, { error: e.message, ...(e.diagnostic ? { diagnostic: e.diagnostic } : {}) });
         console.error("Collection email error:", e.code || "", e.message);
         return send(res, 502, {
           error:
