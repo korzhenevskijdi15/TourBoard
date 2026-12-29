@@ -14,6 +14,7 @@ const {
   encryptPassword,
   decryptPassword,
   createTransport,
+  smtpFailure,
   validateConnection,
   collectionDelivery
 } = require("../services/organization-mail");
@@ -24,6 +25,57 @@ const primaryEmail = "sender@example.test",
   contactEmail = "contact@example.test";
 const pathname = "/api/organization/mail";
 async function unitCases() {
+  const cases = [
+    [
+      {
+        code: "EMESSAGE",
+        responseCode: 554,
+        command: "DATA",
+        response: "554 5.7.1 Message rejected under suspicion of SPAM private@example.test secret-content"
+      },
+      "spam",
+      "SMTP 554"
+    ],
+    [
+      { code: "EAUTH", responseCode: 535, command: "AUTH PLAIN encoded-secret", response: "535 secret-content" },
+      "authentication",
+      "SMTP 535"
+    ],
+    [
+      { code: "EENVELOPE", responseCode: 550, command: "RCPT TO", response: "550 no such user private@example.test" },
+      "recipient",
+      "SMTP 550"
+    ],
+    [{ code: "EMESSAGE", responseCode: 552, command: "DATA", response: "552 Message too large" }, "size", "SMTP 552"],
+    [
+      { code: "EMESSAGE", responseCode: 451, command: "DATA", response: "451 temporary problem" },
+      "temporary",
+      "SMTP 451"
+    ],
+    [{ code: "ETIMEDOUT", command: "DATA" }, "connection", "ETIMEDOUT"],
+    [
+      { code: "EMESSAGE", responseCode: 554, command: "DATA", response: "554 confidential text" },
+      "rejected",
+      "SMTP 554"
+    ],
+    [{ code: "EMESSAGE", responseCode: 554, command: "DATA", response: "554 Spam limit exceeded" }, "limit", "SMTP 554"]
+  ];
+  for (const [input, category, detail] of cases) {
+    const error = smtpFailure(input);
+    assert.equal(error.diagnostic.category, category);
+    assert.ok(error.message.includes(detail));
+    assert.doesNotMatch(
+      JSON.stringify({ message: error.message, ...error.diagnostic }),
+      /private@example.test|secret-content|encoded-secret|confidential text/
+    );
+  }
+  const unexpected = smtpFailure({
+    code: "raw-secret",
+    command: "raw-secret",
+    responseCode: "raw-secret",
+    response: "raw-secret"
+  });
+  assert.doesNotMatch(JSON.stringify({ message: unexpected.message, ...unexpected.diagnostic }), /raw-secret/);
   const values = { organization_id: "a", provider: "yandex", email: primaryEmail };
   const encrypted = encryptPassword(key, "a", "yandex", primaryEmail, password);
   assert.notEqual(encrypted, password);
@@ -266,6 +318,32 @@ async function run() {
     const self = (await expectStatus(employee, "POST", mailPath, 200, { ...letter, to: primaryEmail })).json;
     assert.equal(self.analyticsSkipped, true);
     await expectStatus(employee, "POST", mailPath, 400, { ...letter, to: "a@example.test,b@example.test" });
+    const blockedRecipient = "blocked@example.test";
+    const rejectedBefore = smtp.messages.length;
+    smtp.rejectData.set(blockedRecipient, "554 5.7.1 Message rejected under suspicion of SPAM private@example.test");
+    const spam = await expectStatus(employee, "POST", mailPath, 502, { ...letter, to: blockedRecipient });
+    assert.equal(spam.json.diagnostic.category, "spam");
+    assert.equal(spam.json.diagnostic.smtpStatus, 554);
+    assert.equal(spam.json.diagnostic.stage, "DATA");
+    assert.ok(spam.json.error.includes("SMTP 554"));
+    assert.ok(!spam.text.includes("private@example.test"));
+    assert.equal(smtp.messages.length, rejectedBefore);
+    smtp.rejectData.delete(blockedRecipient);
+    smtp.rejectRecipients.add(blockedRecipient);
+    const badRecipient = await expectStatus(employee, "POST", mailPath, 502, { ...letter, to: blockedRecipient });
+    assert.equal(badRecipient.json.diagnostic.category, "recipient");
+    assert.equal(badRecipient.json.diagnostic.smtpStatus, 550);
+    assert.equal(smtp.messages.length, rejectedBefore);
+    smtp.rejectRecipients.delete(blockedRecipient);
+    assert.equal(
+      (
+        await sql.query(
+          "SELECT COUNT(*)::int AS count FROM analytics_events WHERE organization_id=$1 AND event_type='email_sent'",
+          [a.id]
+        )
+      ).rows[0].count,
+      analytics
+    );
     const rejectedCount = smtp.messages.length;
     await sql.query("UPDATE organization_mail_connections SET encrypted_password=$2 WHERE organization_id=$1", [
       a.id,
@@ -352,6 +430,7 @@ async function run() {
     );
     assert.ok(!server.output.join("").includes(password));
     assert.ok(!server.output.join("").includes("sensitive-password"));
+    assert.ok(!server.output.join("").includes("private@example.test"));
     assert.ok(!server.output.join("").includes("abcdefghijklmnop"));
     console.log(
       "Organization mail: protected credentials, role/tenant isolation, real API, SMTP routing, tracking, copies, failures and disconnect passed."

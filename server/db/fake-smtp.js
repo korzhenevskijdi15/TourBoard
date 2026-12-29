@@ -14,6 +14,7 @@ function decodeQuotedPrintable(text) {
 function startFakeSmtp() {
   const messages = [];
   const rejectRecipients = new Set();
+  const rejectData = new Map();
   const server = net.createServer((socket) => {
     let buffer = "",
       inData = false,
@@ -30,10 +31,12 @@ function startFakeSmtp() {
         if (inData) {
           if (line === ".") {
             inData = false;
-            messages.push({ from: envelope.from, to: envelope.to, raw: data, text: decodeQuotedPrintable(data) });
+            const rejection = envelope.to.map((address) => rejectData.get(address)).find(Boolean);
+            if (!rejection)
+              messages.push({ from: envelope.from, to: envelope.to, raw: data, text: decodeQuotedPrintable(data) });
             data = "";
             envelope = { from: "", to: [] };
-            reply("250 OK: queued");
+            reply(rejection || "250 OK: queued");
           } else data += (line.startsWith("..") ? line.slice(1) : line) + "\n";
           continue;
         }
@@ -70,6 +73,7 @@ function startFakeSmtp() {
         port: server.address().port,
         messages,
         rejectRecipients,
+        rejectData,
         // Environment for server.js: both mail channels go to this server without TLS.
         env() {
           const port = String(server.address().port);
