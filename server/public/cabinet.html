@@ -361,7 +361,12 @@
                 ></label
               >
               <label
-                >Телефон<input id="managerPhone" name="phone" type="tel" maxlength="80" placeholder="+7 …"
+                >Телефон<input
+                  id="managerPhone"
+                  name="phone"
+                  type="tel"
+                  maxlength="80"
+                  placeholder="+7 (___) ___-__-__"
               /></label>
               <label
                 >Email<input
@@ -676,7 +681,7 @@
                 ></label
               >
               <label>URL логотипа<input id="orgLogo" type="url" placeholder="https://example.com/logo.png" /></label>
-              <label>Телефон<input id="orgPhone" type="tel" maxlength="100" placeholder="+7 …" /></label>
+              <label>Телефон<input id="orgPhone" type="tel" maxlength="100" placeholder="+7 … или 8 (800) …" /></label>
               <div class="org-email-settings">
                 <label for="orgEmail">Email организации</label
                 ><input id="orgEmail" type="email" maxlength="150" placeholder="info@example.ru" /><label
@@ -766,7 +771,7 @@
         <form id="clientCreateForm" class="client-create-form" hidden>
           <div class="field-grid settings-grid">
             <label>Имя клиента<input name="name" maxlength="150" placeholder="Имя клиента" /></label
-            ><label>Телефон<input name="phone" type="tel" maxlength="80" placeholder="+7 …" /></label
+            ><label>Телефон<input name="phone" type="tel" maxlength="80" placeholder="+7 (___) ___-__-__" /></label
             ><label>Email<input name="email" type="email" maxlength="150" placeholder="client@example.ru" /></label>
           </div>
           <div class="actions">
@@ -793,7 +798,7 @@
             <div class="field-grid settings-grid">
               <label>Имя клиента<input name="name" maxlength="150" placeholder="Имя клиента" /></label
               ><label>Email<input name="email" type="email" maxlength="150" placeholder="client@example.ru" /></label
-              ><label>Телефон<input name="phone" type="tel" maxlength="80" placeholder="+7 …" /></label>
+              ><label>Телефон<input name="phone" type="tel" maxlength="80" placeholder="+7 (___) ___-__-__" /></label>
             </div>
             <div class="actions">
               <button type="submit" id="clientEditSave">Сохранить изменения</button
@@ -1436,7 +1441,8 @@
     <script src="/notification-menu.js?v=1"></script>
     <script src="/client-transfer.js?v=2"></script>
     <script src="/first-run-onboarding.js?v=1"></script>
-    <script src="/cabinet.js?v=0.19.18"></script>
+    <script src="/phone-mask.js?v=1"></script>
+    <script src="/cabinet.js?v=0.19.19"></script>
     <script src="/tb10-shell.js?v=1.3.2"></script>
   </body>
 </html>

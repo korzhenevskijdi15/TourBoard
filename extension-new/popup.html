@@ -100,7 +100,7 @@
         <button type="button" id="showCreateClient" class="dashed">+ Новый клиент</button>
         <form id="popupCreateClientForm" class="create-client" hidden>
           <label>Имя<input name="name" maxlength="150" placeholder="Имя клиента" /></label
-          ><label>Телефон<input name="phone" type="tel" maxlength="80" placeholder="+7 …" /></label
+          ><label>Телефон<input name="phone" type="tel" maxlength="80" placeholder="+7 (___) ___-__-__" /></label
           ><label>Email<input name="email" type="email" maxlength="150" placeholder="client@example.ru" /></label>
           <div class="modal-actions">
             <button type="button" id="cancelPopupCreateClient" class="secondary">Отмена</button
@@ -111,6 +111,7 @@
         <button type="button" id="confirmSave" class="primary wide" disabled>Выберите клиента или подборку</button>
       </div>
     </div>
+    <script src="phone-mask.js"></script>
     <script src="popup.js"></script>
     <script src="onboarding-popup.js"></script>
   </body>

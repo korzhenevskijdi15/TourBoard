@@ -11,7 +11,8 @@
     <script defer src="/notification-menu.js?v=1"></script>
     <script defer src="/client-transfer.js?v=2"></script>
     <script defer src="/crm-payment-preview.js?v=1"></script>
-    <script defer src="/crm.js?v=37"></script>
+    <script defer src="/phone-mask.js?v=1"></script>
+    <script defer src="/crm.js?v=38"></script>
   </head>
   <body class="tb10-crm">
     <header class="tbh tb10-header">
@@ -321,7 +322,13 @@
         <div id="newClientFields" class="new-client-fields" hidden>
           <label>Имя клиента<input name="newClientName" maxlength="150" autocomplete="off" /></label>
           <div class="formrow">
-            <label>Телефон<input name="newClientPhone" maxlength="80" autocomplete="off" /></label
+            <label
+              >Телефон<input
+                name="newClientPhone"
+                type="tel"
+                maxlength="80"
+                autocomplete="tel"
+                placeholder="+7 (___) ___-__-__" /></label
             ><label>Email<input name="newClientEmail" type="email" maxlength="150" autocomplete="off" /></label>
           </div>
         </div>

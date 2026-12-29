@@ -50,6 +50,45 @@ async function runChecks(server) {
   // Booking uses the public site's styles; check the actual served formatter,
   // including explicit currencies, existing symbols, discounts and missing prices.
   const bookingPage = await expectStatus(guest, "GET", "/booking", 200);
+  assert.match(bookingPage.text, /src="\/phone-mask\.js\?v=1"/);
+  const phoneScript = await expectStatus(guest, "GET", "/phone-mask.js?v=1", 200);
+  const phoneModule = { exports: {} };
+  vm.runInNewContext(phoneScript.text, { module: phoneModule });
+  const { formatComplete, parse, formatNational } = phoneModule.exports;
+  for (const raw of [
+    "89001234567",
+    "8 (900) 123-45-67",
+    "+79001234567",
+    "7 900 1234567",
+    "9001234567",
+    "+7 (900) 123-45-67"
+  ])
+    assert.equal(formatComplete(raw), "+7 (900) 123-45-67");
+  for (const raw of [
+    "",
+    "8",
+    "+7",
+    "+7 900",
+    "+44 7700 900123",
+    "+7 900 123 45 678",
+    "123",
+    "8 900 123 45 67 / 123",
+    "+7 900 123 45 67 доб. 10"
+  ])
+    assert.equal(formatComplete(raw), null);
+  assert.equal(formatComplete("8001234567"), "+7 (800) 123-45-67");
+  assert.equal(formatNational(parse("8", true).digits), "+7");
+  assert.equal(formatNational(parse("+7 (900) 12", true).digits), "+7 (900) 12");
+  for (const formId of ["orgSettingsForm", "crmRequisitesForm", "organizationCreateForm"]) {
+    assert.equal(
+      phoneModule.exports.isPhoneInput({
+        matches: () => true,
+        closest: (selector) => (selector.includes("#" + formId) ? {} : null)
+      }),
+      false
+    );
+  }
+  assert.equal(phoneModule.exports.isPhoneInput({ matches: () => true, closest: () => null }), true);
   assert.match(bookingPage.text, /href="\/site\.css"/);
   assert.match(bookingPage.text, /class="lp-button booking-submit" disabled/);
   assert.match(bookingPage.text, /id="bookingPrivacyConsent"[^>]*required/);
@@ -189,7 +228,10 @@ async function runChecks(server) {
   ]) {
     await expectStatus(admin, "GET", route, 200);
   }
-  for (const page of ["/cabinet", "/crm"]) await expectStatus(admin, "GET", page, 200);
+  for (const page of ["/cabinet", "/crm"]) {
+    const html = await expectStatus(admin, "GET", page, 200);
+    assert.match(html.text, /src="\/phone-mask\.js\?v=1"/);
+  }
 
   const clientCreated = await expectStatus(admin, "POST", "/api/clients", [200, 201], {
     name: "Smoke Client",

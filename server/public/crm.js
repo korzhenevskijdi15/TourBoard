@@ -65,6 +65,7 @@
       if (el.type === "checkbox") el.checked = v === true || v === "on";
       else el.value = v ?? "";
     }
+    window.TBPhoneMask?.refresh(form, { preserveLegacy: false });
   }
   function draftStatus(form, text) {
     let s = form.querySelector(".draft-status");

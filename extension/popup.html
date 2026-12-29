@@ -98,7 +98,7 @@
           </div>
           <form id="popupCreateClientForm" hidden>
             <label>Имя клиента<input name="name" maxlength="150" placeholder="Имя клиента" /></label
-            ><label>Телефон<input name="phone" type="tel" maxlength="80" placeholder="+7 …" /></label
+            ><label>Телефон<input name="phone" type="tel" maxlength="80" placeholder="+7 (___) ___-__-__" /></label
             ><label>Email<input name="email" type="email" maxlength="150" placeholder="client@example.ru" /></label>
             <div class="client-modal-actions">
               <button type="submit" class="secondary">Сохранить клиента</button
@@ -124,6 +124,7 @@
       <button id="save" class="primary">Сохранить</button>
       <small id="saveStatus">Версия 0.20.6 · подборка привязывается к клиенту</small>
     </footer>
+    <script src="phone-mask.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>
