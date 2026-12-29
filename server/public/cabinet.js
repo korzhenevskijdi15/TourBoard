@@ -1680,7 +1680,12 @@
       ? `<div class="organization-user-usage-heading"><strong>Доступное количество пользователей</strong><span>${count} пользователей · без ограничений</span></div><p>Для организации не установлен лимит пользователей.</p>`
       : `<div class="organization-user-usage-heading"><strong>Доступное количество пользователей</strong><span><b>${count}</b> из <b>${limit}</b></span></div><div class="organization-user-usage-track"><span style="width:${percent}%"></span></div><p>${usage.overLimit ? `Текущее количество пользователей превышает установленный лимит. Новых пользователей добавить нельзя.` : count >= limit ? `Лимит достигнут. Для добавления пользователей обратитесь к Создателю.` : percent >= 80 ? `Использовано ${Math.round(percent)}% лимита. Осталось мест: ${limit - count}.` : `Можно добавить ещё ${limit - count} ${limit - count === 1 ? "пользователя" : "пользователей"}.`}</p>`;
   }
-  const mailProviders = { yandex: "Яндекс Почта", mail: "Почта Mail", gmail: "Gmail" };
+  const mailProviders = {
+    yandex: "Яндекс Почта",
+    mail: "Почта Mail",
+    gmail: "Gmail",
+    custom: "Корпоративная почта (SMTP)"
+  };
   let orgMailState = null,
     orgMailBusy = false;
   function renderOrgMail() {
@@ -1752,14 +1757,31 @@
   }
   const orgMailDialog = $("orgMailDialog");
   function syncOrgMailDialog() {
-    const provider = $("orgMailProvider").value;
-    $("orgMailHelp").href = {
-      mail: "https://help.mail.ru/mail/login/mailer/",
-      yandex: "https://www.yandex.ru/support/yandex-360/business/mail/ru/mail-clients/others",
-      gmail: "https://support.google.com/accounts/answer/185833?hl=ru"
-    }[provider];
-    $("orgMailPasswordHint").textContent =
-      provider === "gmail"
+    const provider = $("orgMailProvider").value,
+      custom = provider === "custom";
+    orgMailDialog.classList.toggle("is-custom", custom);
+    $("orgMailCustomFields").hidden = !custom;
+    for (const id of ["orgMailSmtpHost", "orgMailSmtpPort", "orgMailSmtpUser"]) $(id).disabled = !custom;
+    $("orgMailSmtpHost").required = custom;
+    $("orgMailHelp").hidden = custom;
+    $("orgMailPasswordLabel").textContent = custom ? "Пароль SMTP" : "Пароль приложения";
+    $("orgMailPassword").placeholder = custom ? "Введите пароль для SMTP" : "Введите пароль приложения";
+    $("orgMailPassword").minLength = custom ? 1 : 8;
+    $("orgMailTestPrefix").textContent = custom
+      ? "Отправим тестовое письмо на "
+      : "При подключении отправим тестовое письмо на ";
+    $("orgMailTestSuffix").textContent = custom
+      ? ". Если проверка пройдёт, подключим этот адрес."
+      : ". Если проверка пройдёт, этот адрес станет отправителем подборок.";
+    $("orgMailHelp").href =
+      {
+        mail: "https://help.mail.ru/mail/login/mailer/",
+        yandex: "https://www.yandex.ru/support/yandex-360/business/mail/ru/mail-clients/others",
+        gmail: "https://support.google.com/accounts/answer/185833?hl=ru"
+      }[provider] || "https://tourboard.online/faq";
+    $("orgMailPasswordHint").textContent = custom
+      ? "Параметры и пароль SMTP уточните у провайдера. Только защищённое подключение. TourBoard не читает входящие письма."
+      : provider === "gmail"
         ? "Включите двухэтапную аутентификацию Google и создайте пароль приложения из 16 символов. Не вводите обычный пароль от почты. TourBoard не будет читать входящие письма."
         : "Не вводите обычный пароль от почты. TourBoard не будет читать входящие письма.";
     $("orgMailTestAddress").textContent = $("orgMailAddress").value.trim() || "указанный адрес";
@@ -1771,12 +1793,19 @@
     $("orgMailProvider").value = orgMailState?.provider || "yandex";
     $("orgMailAddress").value = orgMailState?.email || $("orgEmail").value;
     $("orgMailPassword").value = "";
+    $("orgMailSmtpHost").value = orgMailState?.smtpHost || "";
+    $("orgMailSmtpPort").value = String(orgMailState?.smtpPort || 465);
+    $("orgMailSmtpUser").value = orgMailState?.smtpUser || "";
     $("orgMailDialogResult").textContent = "";
     syncOrgMailDialog();
     orgMailDialog.showModal();
   }
   $("orgMailConnect").onclick = $("orgMailChange").onclick = showOrgMailDialog;
-  $("orgMailProvider").onchange = $("orgMailAddress").oninput = syncOrgMailDialog;
+  $("orgMailProvider").onchange = () => {
+    $("orgMailPassword").value = "";
+    syncOrgMailDialog();
+  };
+  $("orgMailAddress").oninput = syncOrgMailDialog;
   $("orgMailClose").onclick = $("orgMailCancel").onclick = () => {
     if (!orgMailBusy) orgMailDialog.close();
   };
@@ -1793,7 +1822,14 @@
       action: "connect",
       provider: $("orgMailProvider").value,
       email: $("orgMailAddress").value,
-      password: $("orgMailPassword").value
+      password: $("orgMailPassword").value,
+      ...($("orgMailProvider").value === "custom"
+        ? {
+            smtpHost: $("orgMailSmtpHost").value,
+            smtpPort: Number($("orgMailSmtpPort").value),
+            smtpUser: $("orgMailSmtpUser").value
+          }
+        : {})
     };
     $("orgMailPassword").value = "";
     const success = await changeOrgMail("POST", payload, "Подключено.", $("orgMailDialogResult"));
@@ -1812,13 +1848,13 @@
   $("orgMailDisconnect").onclick = () => {
     if (
       confirm(
-        "Отключить почту? Сохранённый пароль приложения будет удалён, подборки будут отправляться через TourBoard."
+        "Отключить почту? Сохранённый пароль подключения будет удалён, подборки будут отправляться через TourBoard."
       )
     )
       changeOrgMail(
         "DELETE",
         null,
-        "Почта отключена. Для полной отмены доступа удалите пароль приложения в настройках почты."
+        "Почта отключена. Для полной отмены доступа отзовите отдельный пароль SMTP или пароль приложения в настройках почты."
       );
   };
   async function loadOrgSettings() {
