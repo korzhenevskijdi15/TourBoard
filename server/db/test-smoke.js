@@ -5,6 +5,7 @@
 
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
+const vm = require("node:vm");
 const { startTestServer, session, expectStatus } = require("./server-harness");
 
 const ADMIN_USERNAME = "smoke-admin";
@@ -46,6 +47,44 @@ async function runChecks(server) {
     const result = await expectStatus(guest, "GET", page, 200);
     assert.match(result.type, /text\/html/, page + " must be HTML");
   }
+  // Booking uses the public site's styles; check the actual served formatter,
+  // including explicit currencies, existing symbols, discounts and missing prices.
+  const bookingPage = await expectStatus(guest, "GET", "/booking", 200);
+  assert.match(bookingPage.text, /href="\/site\.css"/);
+  assert.match(bookingPage.text, /class="lp-button booking-submit" disabled/);
+  assert.match(bookingPage.text, /id="bookingPrivacyConsent"[^>]*required/);
+  const bookingScript = await expectStatus(guest, "GET", "/booking.js?v=2.0.0", 200);
+  await expectStatus(guest, "GET", "/booking.css?v=2.0.0", 200);
+  const mockElement = {
+    addEventListener() {},
+    setAttribute() {},
+    appendChild() {},
+    querySelector() {
+      return this;
+    }
+  };
+  const formatPrice = vm.runInNewContext(bookingScript.text + "\nformatBookingPrice", {
+    location: { search: "" },
+    URLSearchParams,
+    document: { getElementById: () => mockElement, createElement: () => mockElement }
+  });
+  for (const [price, currency, discount, expected] of [
+    ["120 000", "RUB", 0, "120 000 ₽"],
+    ["950", "EUR", 0, "950 €"],
+    ["1 250", "usd", 0, "1 250 $"],
+    ["1 250 USD", "USD", 0, "1 250 USD"],
+    ["120 000 ₽", "RUB", 0, "120 000 ₽"],
+    ["€ 950", "EUR", 10, "€ 855"],
+    ["120 000", "RUB", 10, "108\u00a0000 ₽"],
+    ["155 Br", "BYN", 0, "155 Br"],
+    ["155", "BYN", 0, "155 Br"],
+    ["100", "CHF", 0, "100 CHF"],
+    ["100 CHF", "CHF", 0, "100 CHF"],
+    ["100", "", 0, "100"],
+    ["", "RUB", 0, "Цена уточняется"],
+    ["Цена по запросу", "EUR", 5, "Цена по запросу"]
+  ])
+    assert.equal(formatPrice(price, currency, discount), expected);
   // Pages behind login must not crash for a guest.
   for (const page of ["/cabinet", "/crm", "/edit"]) await expectStatus(guest, "GET", page, [200, 302, 303]);
 
