@@ -47,7 +47,7 @@
     "test:organization-roles": "node db/test-organization-roles.js",
     "test:trial-activation": "node db/test-trial-activation.js",
     "test:collection-link-preview": "node db/test-collection-link-preview.js",
-    "test:organization-mail": "node db/test-organization-mail.js"
+    "test:organization-mail": "node db/test-organization-mail.js && node db/test-corporate-smtp.js"
   },
   "dependencies": {
     "docxtemplater": "^3.71.3",

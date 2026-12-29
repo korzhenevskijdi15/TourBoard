@@ -61,7 +61,8 @@ async function main() {
       "035_crm_first_response.sql",
       "036_first_run_onboarding.sql",
       "037_trial_activation_reminders.sql",
-      "038_organization_mail.sql"
+      "038_organization_mail.sql",
+      "039_corporate_smtp.sql"
     ],
     "The expected ordered subscription migrations must be present"
   );
@@ -101,7 +102,28 @@ async function main() {
       JSON.stringify({ clientId: "deleted-client" })
     ]);
 
+    // Reproduce an upgrade from deployed migration 038 with an existing encrypted preset mailbox.
+    await store.initialize(schemaSql, migrations.slice(0, -1));
+    const mailKey = require("node:crypto").randomBytes(32);
+    const mailService = require("../services/organization-mail");
+    const legacyEmail = "legacy@example.test",
+      legacyPassword = "synthetic-old-smtp-password";
+    const oldPassword = mailService.encryptPassword(mailKey, legacyShareOrg, "yandex", legacyEmail, legacyPassword);
+    await bootstrap.query(
+      "INSERT INTO organization_mail_connections(organization_id,provider,email,encrypted_password) VALUES($1,'yandex',$2,$3)",
+      [legacyShareOrg, legacyEmail, oldPassword]
+    );
     const loaded = await store.initialize(schemaSql, migrations);
+    const mailbox = (
+      await bootstrap.query("SELECT * FROM organization_mail_connections WHERE organization_id=$1", [legacyShareOrg])
+    ).rows[0];
+    assert.equal(mailbox.encrypted_password, oldPassword);
+    assert.equal(mailService.decryptPassword(mailKey, mailbox), legacyPassword);
+    assert.equal(mailbox.enabled, true);
+    assert.equal(mailbox.smtp_host, null);
+    assert.equal(mailbox.smtp_port, null);
+    assert.equal(mailbox.smtp_user, null);
+    await bootstrap.query("DELETE FROM organization_mail_connections WHERE organization_id=$1", [legacyShareOrg]);
     const shareBackfill = await bootstrap.query("SELECT id,client_id FROM analytics_shares WHERE id IN ($1,$2)", [
       "ci-legacy-valid-share-" + process.pid,
       "ci-legacy-orphan-share-" + process.pid

@@ -50,7 +50,10 @@ function createOrganizationAccountRoutes(context) {
           return send(
             res,
             200,
-            organizationMail.publicConnection(await organizationMail.getConnection(pgStore.pool, orgId))
+            organizationMail.publicConnection(
+              await organizationMail.getConnection(pgStore.pool, orgId),
+              isPrimaryAdmin(user)
+            )
           );
         } catch {
           return send(res, 503, { error: "Не удалось загрузить подключение почты." });

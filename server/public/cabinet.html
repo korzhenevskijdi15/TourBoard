@@ -12,7 +12,7 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="stylesheet" href="/first-run-onboarding.css?v=1" />
-    <link rel="stylesheet" href="/organization-mail.css?v=1" />
+    <link rel="stylesheet" href="/organization-mail.css?v=2" />
   </head>
   <body class="cabinet-expressive">
     <header class="tb10-header">
@@ -1493,11 +1493,42 @@
             <option value="yandex">Яндекс Почта</option>
             <option value="mail">Почта Mail</option>
             <option value="gmail">Gmail</option>
+            <option value="custom">Корпоративная почта (SMTP)</option>
           </select></label
         >
         <label>Email<input type="email" id="orgMailAddress" maxlength="254" required autocomplete="off" /></label>
+        <div id="orgMailCustomFields" hidden>
+          <div class="org-mail-smtp-grid">
+            <label
+              >SMTP-сервер<input
+                id="orgMailSmtpHost"
+                type="text"
+                maxlength="253"
+                placeholder="smtp.example.ru"
+                autocomplete="off"
+                disabled
+            /></label>
+            <label
+              >Порт и защита<select id="orgMailSmtpPort" disabled>
+                <option value="465">465 · SSL/TLS</option>
+                <option value="587">587 · STARTTLS</option>
+              </select></label
+            >
+          </div>
+          <label
+            >Логин SMTP<small class="org-mail-label-hint">Если отличается от Email</small
+            ><input
+              type="text"
+              id="orgMailSmtpUser"
+              maxlength="254"
+              placeholder="Совпадает с Email"
+              autocomplete="off"
+              disabled
+          /></label>
+        </div>
         <label
-          >Пароль приложения<input
+          ><span id="orgMailPasswordLabel">Пароль приложения</span
+          ><input
             type="password"
             id="orgMailPassword"
             minlength="8"
@@ -1515,8 +1546,9 @@
         >
         <p id="orgMailPasswordHint">Не вводите обычный пароль от почты. TourBoard не будет читать входящие письма.</p>
         <div class="org-mail-test-note">
-          При подключении отправим тестовое письмо на <strong id="orgMailTestAddress"></strong>. Если проверка пройдёт,
-          этот адрес станет отправителем подборок.
+          <span id="orgMailTestPrefix">При подключении отправим тестовое письмо на </span
+          ><strong id="orgMailTestAddress"></strong
+          ><span id="orgMailTestSuffix">. Если проверка пройдёт, этот адрес станет отправителем подборок.</span>
         </div>
         <p id="orgMailDialogResult" role="status" aria-live="polite"></p>
         <div class="org-mail-dialog-actions">
@@ -1525,7 +1557,7 @@
         </div>
       </form>
     </dialog>
-    <script src="/cabinet.js?v=0.19.21"></script>
+    <script src="/cabinet.js?v=0.19.22"></script>
     <script src="/tb10-shell.js?v=1.3.2"></script>
   </body>
 </html>

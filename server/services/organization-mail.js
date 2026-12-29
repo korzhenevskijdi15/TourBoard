@@ -3,6 +3,7 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const { collectionMailbox, collectionMailHeaders } = require("../mail");
+const { normalizeCorporateSmtp, createCorporateTransport } = require("./corporate-smtp");
 
 const providers = Object.freeze({ yandex: "smtp.yandex.ru", mail: "smtp.mail.ru", gmail: "smtp.gmail.com" });
 function providerHost(provider) {
@@ -60,13 +61,19 @@ function keyOrThrow() {
   if (!key) throw mailError("Подключение почты временно недоступно. Обратитесь в поддержку TourBoard.", 503);
   return key;
 }
-function aad(orgId, provider, email) {
-  return Buffer.from(JSON.stringify(["organization-mail-v1", orgId, provider, email]));
+function aad(orgId, provider, email, smtp) {
+  // Keep the exact legacy format for all three existing providers.
+  const data = ["organization-mail-v1", orgId, provider, email];
+  if (provider === "custom") data.push(smtp.host, smtp.port, smtp.user);
+  return Buffer.from(JSON.stringify(data));
 }
-function encryptPassword(key, orgId, provider, email, password) {
+function smtpForRow(row) {
+  return row.provider === "custom" ? { host: row.smtp_host, port: row.smtp_port, user: row.smtp_user } : null;
+}
+function encryptPassword(key, orgId, provider, email, password, smtp = null) {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
-  cipher.setAAD(aad(orgId, provider, email));
+  cipher.setAAD(aad(orgId, provider, email, smtp));
   const data = Buffer.concat([cipher.update(password, "utf8"), cipher.final()]);
   return [iv, cipher.getAuthTag(), data].map((x) => x.toString("base64")).join(".");
 }
@@ -74,7 +81,7 @@ function decryptPassword(key, row) {
   try {
     const [iv, tag, data] = row.encrypted_password.split(".").map((x) => Buffer.from(x, "base64"));
     const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
-    decipher.setAAD(aad(row.organization_id, row.provider, row.email));
+    decipher.setAAD(aad(row.organization_id, row.provider, row.email, smtpForRow(row)));
     decipher.setAuthTag(tag);
     return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
   } catch {
@@ -84,9 +91,15 @@ function decryptPassword(key, row) {
 function validateConnection(input) {
   const provider = input.provider;
   const email = collectionMailbox(input.email);
-  let password = typeof input.password === "string" ? input.password.trim() : "";
-  if (!providerHost(provider)) throw mailError("Выберите Яндекс Почту, Почту Mail или Gmail.");
+  if (!providerHost(provider) && provider !== "custom")
+    throw mailError("Выберите Яндекс Почту, Почту Mail, Gmail или корпоративную почту.");
   if (!email) throw mailError("Укажите корректный Email.");
+  if (provider === "custom") {
+    const password = typeof input.password === "string" ? input.password : "";
+    if (!password || password.length > 256 || /[\x00-\x1f\x7f]/.test(password)) throw mailError("Введите пароль SMTP.");
+    return { provider, email, password, smtp: normalizeCorporateSmtp(input, email) };
+  }
+  let password = typeof input.password === "string" ? input.password.trim() : "";
   if (password.length < 8 || password.length > 256 || /[\x00-\x1f\x7f]/.test(password))
     throw mailError("Введите пароль приложения (не обычный пароль от почты).");
   if (provider === "gmail") {
@@ -145,7 +158,7 @@ function smtpFailure(error) {
     "Не удалось отправить письмо с почты организации. Повторите отправку только убедившись, что письмо не ушло.";
   if (code === "EAUTH" || stage === "AUTH") {
     category = "authentication";
-    message = "Почта отклонила вход. Проверьте пароль приложения и разрешение на отправку писем.";
+    message = "Почта отклонила вход. Проверьте логин, пароль приложения или SMTP и разрешение на отправку писем.";
   } else if (
     /spam limit exceeded|sending limit|rate limit|too many (?:messages|recipients)|daily.{0,30}limit|quota exceeded/i.test(
       reply
@@ -205,22 +218,39 @@ async function sendWithTransport(transport, message) {
 }
 function transportFor(row) {
   const password = decryptPassword(keyOrThrow(), row);
-  const transport = createTransport(row.provider, row.email, password);
-  return { sendMail: (msg) => sendWithTransport(transport, msg) };
+  let transport;
+  return {
+    async sendMail(msg) {
+      // Defer custom DNS until the collection route has charged its attempt quota.
+      // Resolve and pin anew for each collection send/check, not for the lifetime of a saved connection.
+      transport ||=
+        row.provider === "custom"
+          ? await createCorporateTransport(smtpForRow(row), password)
+          : createTransport(row.provider, row.email, password);
+      return sendWithTransport(transport, msg);
+    }
+  };
 }
 async function getConnection(pool, orgId) {
   return (
     (await pool.query("SELECT * FROM organization_mail_connections WHERE organization_id=$1", [orgId])).rows[0] || null
   );
 }
-function publicConnection(row) {
+function publicConnection(row, canConfigure = false) {
   return {
     available: !!encryptionKey(),
     connected: !!row,
     enabled: !!row?.enabled,
     provider: row?.provider || null,
     email: row?.email || null,
-    checkedAt: row?.checked_at || null
+    checkedAt: row?.checked_at || null,
+    ...(canConfigure && row?.provider === "custom"
+      ? {
+          smtpHost: row.smtp_host,
+          smtpPort: row.smtp_port,
+          smtpUser: row.smtp_user === row.email ? "" : row.smtp_user
+        }
+      : {})
   };
 }
 async function testSend(transport, email) {
@@ -233,14 +263,15 @@ async function testSend(transport, email) {
 }
 async function connect(pool, orgId, input) {
   const key = keyOrThrow();
-  const { provider, email, password } = validateConnection(input);
-  const encrypted = encryptPassword(key, orgId, provider, email, password);
-  await testSend(createTransport(provider, email, password), email);
+  const { provider, email, password, smtp } = validateConnection(input);
+  const encrypted = encryptPassword(key, orgId, provider, email, password, smtp);
+  const transport = smtp ? await createCorporateTransport(smtp, password) : createTransport(provider, email, password);
+  await testSend(transport, email);
   const result = await pool.query(
-    "INSERT INTO organization_mail_connections(organization_id,provider,email,encrypted_password,enabled) VALUES($1,$2,$3,$4,TRUE) ON CONFLICT(organization_id) DO UPDATE SET provider=EXCLUDED.provider,email=EXCLUDED.email,encrypted_password=EXCLUDED.encrypted_password,enabled=TRUE,checked_at=NOW() RETURNING *",
-    [orgId, provider, email, encrypted]
+    "INSERT INTO organization_mail_connections(organization_id,provider,email,encrypted_password,enabled,smtp_host,smtp_port,smtp_user) VALUES($1,$2,$3,$4,TRUE,$5,$6,$7) ON CONFLICT(organization_id) DO UPDATE SET provider=EXCLUDED.provider,email=EXCLUDED.email,encrypted_password=EXCLUDED.encrypted_password,smtp_host=EXCLUDED.smtp_host,smtp_port=EXCLUDED.smtp_port,smtp_user=EXCLUDED.smtp_user,enabled=TRUE,checked_at=NOW() RETURNING *",
+    [orgId, provider, email, encrypted, smtp?.host || null, smtp?.port || null, smtp?.user || null]
   );
-  return publicConnection(result.rows[0]);
+  return publicConnection(result.rows[0], true);
 }
 async function check(pool, orgId) {
   const row = await getConnection(pool, orgId);
@@ -251,7 +282,7 @@ async function check(pool, orgId) {
     [orgId, row.encrypted_password]
   );
   if (!result.rows[0]) throw mailError("Подключение изменилось. Обновите страницу.", 409);
-  return publicConnection(result.rows[0]);
+  return publicConnection(result.rows[0], true);
 }
 async function setEnabled(pool, orgId, enabled) {
   if (typeof enabled !== "boolean") throw mailError("Выберите способ отправки.");
@@ -265,7 +296,7 @@ async function setEnabled(pool, orgId, enabled) {
     [orgId, enabled]
   );
   if (enabled && !result.rows[0]) throw mailError("Сначала подключите почту.");
-  return publicConnection(result.rows[0]);
+  return publicConnection(result.rows[0], true);
 }
 async function disconnect(pool, orgId) {
   await pool.query("DELETE FROM organization_mail_connections WHERE organization_id=$1", [orgId]);
