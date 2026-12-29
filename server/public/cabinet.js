@@ -1680,6 +1680,147 @@
       ? `<div class="organization-user-usage-heading"><strong>Доступное количество пользователей</strong><span>${count} пользователей · без ограничений</span></div><p>Для организации не установлен лимит пользователей.</p>`
       : `<div class="organization-user-usage-heading"><strong>Доступное количество пользователей</strong><span><b>${count}</b> из <b>${limit}</b></span></div><div class="organization-user-usage-track"><span style="width:${percent}%"></span></div><p>${usage.overLimit ? `Текущее количество пользователей превышает установленный лимит. Новых пользователей добавить нельзя.` : count >= limit ? `Лимит достигнут. Для добавления пользователей обратитесь к Создателю.` : percent >= 80 ? `Использовано ${Math.round(percent)}% лимита. Осталось мест: ${limit - count}.` : `Можно добавить ещё ${limit - count} ${limit - count === 1 ? "пользователя" : "пользователей"}.`}</p>`;
   }
+  const mailProviders = { yandex: "Яндекс Почта", mail: "Почта Mail", gmail: "Gmail" };
+  let orgMailState = null,
+    orgMailBusy = false;
+  function renderOrgMail() {
+    const s = orgMailState;
+    const canEdit = !!currentUser.primaryAdmin && !orgMailBusy && !!s;
+    const connected = !!s?.connected,
+      enabled = connected && s.enabled;
+    $("orgMailStatus").textContent = !s ? "Загрузка…" : connected ? "✓ Подключено" : "Не подключено";
+    $("orgMailStatus").classList.toggle("on", connected);
+    $("orgMailDefault").checked = !enabled;
+    $("orgMailOwn").checked = enabled;
+    $("orgMailDefault").disabled = !canEdit || !connected;
+    $("orgMailOwn").disabled = !canEdit || !connected || !s.available;
+    $("orgMailDefaultCard").classList.toggle("selected", !enabled);
+    $("orgMailOwnCard").classList.toggle("selected", enabled);
+    $("orgMailAccount").textContent = connected
+      ? s.email + " · " + mailProviders[s.provider]
+      : "Подключите почтовый ящик, чтобы отправлять письма со своего адреса.";
+    $("orgMailConnect").hidden = connected || !currentUser.primaryAdmin;
+    $("orgMailConnect").disabled = !canEdit || !s.available;
+    $("orgMailActions").hidden = !connected || !currentUser.primaryAdmin;
+    $("orgMailCheck").disabled = !canEdit || !s.available;
+    $("orgMailChange").disabled = !canEdit || !s.available;
+    $("orgMailDisconnect").disabled = !canEdit;
+    $("orgMailHint").textContent = !currentUser.primaryAdmin
+      ? "Подключение может изменить только основной администратор."
+      : s && !s.available
+        ? "Подключение почты временно недоступно. Обратитесь в поддержку TourBoard."
+        : connected
+          ? "Менеджеры не получают доступ к паролю. При отправке со своей почты ответы клиентов поступают на подключённый адрес."
+          : "Настройка изменяет только отправителя подборок. Системные письма TourBoard останутся без изменений.";
+  }
+  async function mailRequest(method, payload) {
+    const r = await fetch("/api/organization/mail", {
+      method,
+      cache: "no-store",
+      ...(payload ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) } : {})
+    });
+    const data = await r.json();
+    if (!r.ok) throw Error(data.error || "Не удалось выполнить действие.");
+    return data;
+  }
+  async function loadOrgMail() {
+    try {
+      orgMailState = await mailRequest("GET");
+      $("orgMailResult").textContent = "";
+    } catch (e) {
+      orgMailState = null;
+      $("orgMailResult").textContent = e.message;
+    }
+    renderOrgMail();
+  }
+  async function changeOrgMail(method, payload, message, result = $("orgMailResult")) {
+    if (orgMailBusy) return false;
+    orgMailBusy = true;
+    result.textContent = "Пожалуйста, подождите…";
+    renderOrgMail();
+    try {
+      orgMailState = await mailRequest(method, payload);
+      result.textContent = message;
+      return true;
+    } catch (e) {
+      result.textContent = e.message;
+      return false;
+    } finally {
+      orgMailBusy = false;
+      renderOrgMail();
+    }
+  }
+  const orgMailDialog = $("orgMailDialog");
+  function syncOrgMailDialog() {
+    const provider = $("orgMailProvider").value;
+    $("orgMailHelp").href = {
+      mail: "https://help.mail.ru/mail/login/mailer/",
+      yandex: "https://www.yandex.ru/support/yandex-360/business/mail/ru/mail-clients/others",
+      gmail: "https://support.google.com/accounts/answer/185833?hl=ru"
+    }[provider];
+    $("orgMailPasswordHint").textContent =
+      provider === "gmail"
+        ? "Включите двухэтапную аутентификацию Google и создайте пароль приложения из 16 символов. Не вводите обычный пароль от почты. TourBoard не будет читать входящие письма."
+        : "Не вводите обычный пароль от почты. TourBoard не будет читать входящие письма.";
+    $("orgMailTestAddress").textContent = $("orgMailAddress").value.trim() || "указанный адрес";
+  }
+  function showOrgMailDialog() {
+    $("orgMailDialogTitle").textContent = orgMailState?.connected
+      ? "Изменить подключение"
+      : "Подключить почту организации";
+    $("orgMailProvider").value = orgMailState?.provider || "yandex";
+    $("orgMailAddress").value = orgMailState?.email || $("orgEmail").value;
+    $("orgMailPassword").value = "";
+    $("orgMailDialogResult").textContent = "";
+    syncOrgMailDialog();
+    orgMailDialog.showModal();
+  }
+  $("orgMailConnect").onclick = $("orgMailChange").onclick = showOrgMailDialog;
+  $("orgMailProvider").onchange = $("orgMailAddress").oninput = syncOrgMailDialog;
+  $("orgMailClose").onclick = $("orgMailCancel").onclick = () => {
+    if (!orgMailBusy) orgMailDialog.close();
+  };
+  orgMailDialog.addEventListener("cancel", (e) => {
+    if (orgMailBusy) e.preventDefault();
+  });
+  orgMailDialog.addEventListener("close", () => {
+    $("orgMailPassword").value = "";
+  });
+  $("orgMailConnectForm").onsubmit = async (e) => {
+    e.preventDefault();
+    $("orgMailSubmit").disabled = true;
+    const payload = {
+      action: "connect",
+      provider: $("orgMailProvider").value,
+      email: $("orgMailAddress").value,
+      password: $("orgMailPassword").value
+    };
+    $("orgMailPassword").value = "";
+    const success = await changeOrgMail("POST", payload, "Подключено.", $("orgMailDialogResult"));
+    $("orgMailSubmit").disabled = false;
+    if (success) {
+      orgMailDialog.close();
+      $("orgMailResult").textContent = "Проверочное письмо принято почтовым сервером. Почта подключена.";
+    } else $("orgMailPassword").focus();
+  };
+  $("orgMailDefault").onchange = () =>
+    changeOrgMail("POST", { action: "mode", enabled: false }, "Подборки будут отправляться через TourBoard.");
+  $("orgMailOwn").onchange = () =>
+    changeOrgMail("POST", { action: "mode", enabled: true }, "Подборки будут отправляться с почты организации.");
+  $("orgMailCheck").onclick = () =>
+    changeOrgMail("POST", { action: "check" }, "Проверочное письмо принято почтовым сервером. Проверьте ящик.");
+  $("orgMailDisconnect").onclick = () => {
+    if (
+      confirm(
+        "Отключить почту? Сохранённый пароль приложения будет удалён, подборки будут отправляться через TourBoard."
+      )
+    )
+      changeOrgMail(
+        "DELETE",
+        null,
+        "Почта отключена. Для полной отмены доступа удалите пароль приложения в настройках почты."
+      );
+  };
   async function loadOrgSettings() {
     try {
       const r = await fetch("/api/organization"),
@@ -1697,6 +1838,7 @@
       $("orgSettingsForm").dataset.loaded = "1";
       window.dispatchEvent(new Event("tb10-settings-preview"));
       renderOrganizationUserUsage(s.userUsage);
+      await loadOrgMail();
     } catch (e) {
       $("orgResult").textContent = "Не удалось загрузить: " + e.message;
     }

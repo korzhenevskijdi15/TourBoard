@@ -14,7 +14,8 @@ const fs = require("fs");
 const path = require("path");
 const { crmAccessState } = require("../crm/access");
 const { recordCollectionSent } = require("../crm/collection-sent");
-const { collectionMailHeaders } = require("../mail");
+const { collectionMailbox } = require("../mail");
+const { collectionDelivery } = require("../services/organization-mail");
 const { bookingEmailPrice } = require("../services/booking-price");
 
 const { NOT_HANDLED } = require("./not-handled");
@@ -206,8 +207,7 @@ function createCollectionsRoutes(context) {
             .trim()
             .slice(0, 200);
         let html = String(input.html || "");
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to))
-          return send(res, 400, { error: "Укажите корректный Email получателя" });
+        if (!collectionMailbox(to)) return send(res, 400, { error: "Укажите корректный Email получателя" });
         if (!subject) return send(res, 400, { error: "Укажите тему письма" });
         if (!html || html.length > 8000000)
           return send(res, 400, { error: "Письмо пустое или слишком большое (максимум 8 МБ)" });
@@ -231,7 +231,6 @@ function createCollectionsRoutes(context) {
         const inlineImages = html.match(/\bsrc\s*=\s*["']\s*data:image\//gi) || [];
         if (inlineImages.length > MAX_EMAIL_IMAGES)
           return send(res, 400, { error: "В письме слишком много картинок (максимум " + MAX_EMAIL_IMAGES + ")" });
-        const transport = resetMailTransport("offers");
         // Compact the editor-generated computed CSS before transport.
         html = compactEmailHtmlStyles(html);
         html = html.replace(/>\s+</g, "><").replace(/<!--[\s\S]*?-->/g, "");
@@ -267,8 +266,14 @@ function createCollectionsRoutes(context) {
         const adminId = organizationIdForMember(user),
           admin = db.users?.[adminId],
           settings = admin ? orgSettingsFor(db, admin) : { ...defaultOrganization, ...(db.organization || {}) };
-        const { from, replyTo } = collectionMailHeaders(settings, mailFrom("offers"));
-        const organizationEmail = replyTo || "",
+        const { transport, from, replyTo, connectedEmail } = await collectionDelivery(
+          pgStore.pool,
+          adminId,
+          settings,
+          mailFrom("offers"),
+          () => resetMailTransport("offers")
+        );
+        const organizationEmail = collectionMailbox(settings.email) || "",
           sameEmail = (a, b) =>
             String(a || "")
               .trim()
@@ -276,7 +281,9 @@ function createCollectionsRoutes(context) {
             String(b || "")
               .trim()
               .toLowerCase();
-        const organizationRecipient = !!organizationEmail && sameEmail(to, organizationEmail),
+        const organizationRecipient =
+            (!!organizationEmail && sameEmail(to, organizationEmail)) ||
+            (!!connectedEmail && sameEmail(to, connectedEmail)),
           sendOrganizationCopy = !!settings.emailCollectionBcc && !!organizationEmail && !organizationRecipient;
         const organizationCopyHtml = html;
         const token = organizationRecipient ? null : crypto.randomBytes(24).toString("hex"),
@@ -340,8 +347,13 @@ function createCollectionsRoutes(context) {
             .replace(/\s{2,}/g, " ")
             .trim();
         const text = plainFromHtml(html);
+        // Own-mail failures still consume an attempt, preventing repeated authentication or SMTP abuse.
+        if (connectedEmail) {
+          if (!emailQuota.take(quotaOrganizationId))
+            return send(res, 429, { error: "Достигнут суточный лимит писем с подборками.", code: "EMAIL_DAILY_LIMIT" });
+        }
         const info = await transport.sendMail({ from, to, subject, html, text, replyTo });
-        emailQuota.hit(quotaOrganizationId);
+        if (!connectedEmail) emailQuota.hit(quotaOrganizationId);
         if (pendingShare) {
           db.analyticsShares = db.analyticsShares || {};
           db.analyticsShares[shareId] = pendingShare;
@@ -401,6 +413,7 @@ function createCollectionsRoutes(context) {
             : "Письмо туристу отправлено, но копию организации отправить не удалось."
         });
       } catch (e) {
+        if (e.organizationMail) return send(res, e.status, { error: e.message });
         console.error("Collection email error:", e.code || "", e.message);
         return send(res, 502, {
           error:

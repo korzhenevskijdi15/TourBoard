@@ -10,6 +10,11 @@ const { addCalendarMonths } = require("../order-provisioning");
 const { isValidEmail, subtractCalendarMonths } = require("../tariff-change");
 
 const { NOT_HANDLED } = require("./not-handled");
+const organizationMail = require("../services/organization-mail");
+const { createRateLimiter, clientIp } = require("../services/rate-limit");
+const mailAttempts = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 10 });
+const mailAttemptsByIp = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 40 });
+const busyMailOrganizations = new Set();
 
 function createOrganizationAccountRoutes(context) {
   return async function handleOrganizationAccountRoute(req, res, u, db) {
@@ -34,6 +39,50 @@ function createOrganizationAccountRoutes(context) {
       validSettings,
       write
     } = context;
+    if (u.pathname === "/api/organization/mail" && ["GET", "POST", "DELETE"].includes(req.method)) {
+      const user = requireAdmin(req, res);
+      if (!user) return;
+      const orgId = orgIdFor(user);
+      if (req.method !== "GET" && !isPrimaryAdmin(user))
+        return send(res, 403, { error: "Подключение почты может изменить только основной администратор." });
+      if (req.method === "GET") {
+        try {
+          return send(
+            res,
+            200,
+            organizationMail.publicConnection(await organizationMail.getConnection(pgStore.pool, orgId))
+          );
+        } catch {
+          return send(res, 503, { error: "Не удалось загрузить подключение почты." });
+        }
+      }
+      if (busyMailOrganizations.has(orgId)) return send(res, 409, { error: "Дождитесь окончания проверки почты." });
+      busyMailOrganizations.add(orgId);
+      try {
+        if (req.method === "DELETE") return send(res, 200, await organizationMail.disconnect(pgStore.pool, orgId));
+        const input = await body(req);
+        if (input.action === "mode")
+          return send(res, 200, await organizationMail.setEnabled(pgStore.pool, orgId, input.enabled));
+        if (!["connect", "check"].includes(input.action)) return send(res, 400, { error: "Неизвестное действие." });
+        const ip = clientIp(req);
+        const wait = Math.max(mailAttempts.retryAfter(orgId), mailAttemptsByIp.retryAfter(ip));
+        if (wait)
+          return send(res, 429, { error: "Слишком много попыток. Попробуйте позже." }, { "Retry-After": String(wait) });
+        mailAttempts.hit(orgId);
+        mailAttemptsByIp.hit(ip);
+        const state =
+          input.action === "connect"
+            ? await organizationMail.connect(pgStore.pool, orgId, input)
+            : await organizationMail.check(pgStore.pool, orgId);
+        return send(res, 200, state);
+      } catch (error) {
+        return send(res, error.organizationMail ? error.status : 503, {
+          error: error.organizationMail ? error.message : "Не удалось обработать подключение почты."
+        });
+      } finally {
+        busyMailOrganizations.delete(orgId);
+      }
+    }
     if (req.method === "GET" && u.pathname === "/api/extension/branding") {
       const user = currentUser(req);
       if (!user)
