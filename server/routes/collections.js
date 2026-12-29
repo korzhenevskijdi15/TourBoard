@@ -15,6 +15,7 @@ const path = require("path");
 const { crmAccessState } = require("../crm/access");
 const { recordCollectionSent } = require("../crm/collection-sent");
 const { collectionMailHeaders } = require("../mail");
+const { bookingEmailPrice } = require("../services/booking-price");
 
 const { NOT_HANDLED } = require("./not-handled");
 const { clientIp, createRateLimiter } = require("../services/rate-limit");
@@ -505,7 +506,7 @@ function createCollectionsRoutes(context) {
           ["Состав гостей", guests],
           ["Номер", val(offer.room)],
           ["Питание", val(offer.meal)],
-          ["Цена", val(offer.price)]
+          ["Цена", bookingEmailPrice(item, offer)]
         ];
         const consentId = "consent_" + crypto.randomBytes(12).toString("hex"),
           consentedAt = new Date().toISOString();

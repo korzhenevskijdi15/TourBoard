@@ -23,7 +23,7 @@
     "test:auto-renewal": "node db/test-auto-renewal.js",
     "test:tariff-change": "node db/test-tariff-change.js",
     "test:trial": "node db/test-trial-period.js",
-    "test:mail": "node db/test-mail.js",
+    "test:mail": "node db/test-mail.js && node db/test-booking-email-price.js",
     "test:public-trial": "node db/test-public-trial.js",
     "test:tbank": "node db/test-tbank-acquiring.js",
     "test:crm-access": "node db/test-crm-access.js",
