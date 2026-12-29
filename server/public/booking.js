@@ -144,6 +144,24 @@ bookingStatus.setAttribute("role", "status");
 bookingStatus.setAttribute("aria-live", "polite");
 bookingStatus.hidden = true;
 bookingForm.appendChild(bookingStatus);
+const successDialog = document.getElementById("bookingSuccessDialog");
+const successClose = document.getElementById("bookingSuccessClose");
+successClose.addEventListener("click", () => successDialog.close());
+successDialog.addEventListener("close", () => bookingSubmit.focus());
+function showBookingSuccess() {
+  bookingForm.reset();
+  if (typeof successDialog.showModal === "function") {
+    try {
+      successDialog.showModal();
+      return;
+    } catch {
+      // If the browser cannot open a modal, still acknowledge the successful request.
+    }
+  }
+  bookingStatus.textContent = document.getElementById("bookingSuccessText").textContent.trim().replace(/\s+/g, " ");
+  bookingStatus.className = "booking-status is-success";
+  bookingStatus.hidden = false;
+}
 bookingForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (bookingSubmit.disabled || !bookingForm.reportValidity()) return;
@@ -168,12 +186,8 @@ bookingForm.addEventListener("submit", async (event) => {
       })
     });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || "Не удалось отправить запрос");
-    bookingStatus.textContent =
-      "Запрос отправлен! Организация получила ваши контактные данные и подтверждение согласия с политикой обработки персональных данных.";
-    bookingStatus.className = "booking-status is-success";
-    bookingStatus.hidden = false;
-    bookingForm.reset();
+    if (!response.ok || result.ok !== true) throw new Error(result.error || "Не удалось отправить запрос");
+    showBookingSuccess();
   } catch (error) {
     bookingStatus.textContent = error.message || "Ошибка отправки. Попробуйте ещё раз.";
     bookingStatus.className = "booking-status is-error";
