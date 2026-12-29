@@ -4,10 +4,11 @@
 // Маршруты перенесены из server.js без изменений; зависимости приходят из контекста сервера.
 
 const { NOT_HANDLED } = require("./not-handled");
+const { collectionPreviewMeta } = require("../services/collection-preview");
 
 function createPagesRoutes(context) {
   return async function handlePagesRoute(req, res, u, db) {
-    const { collectionOwnerAllowed, currentUser, pgStore, send, sendPage } = context;
+    const { PUBLIC_URL, collectionOwnerAllowed, currentUser, findAnalyticsShare, pgStore, send, sendPage } = context;
     const loadPublicTariffs = async () => {
       const result = await pgStore.pool.query(
         "SELECT id,name,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled,telegram_enabled,max_enabled FROM tariffs WHERE status='active' AND publish_on_site=TRUE ORDER BY user_limit,monthly_price,name"
@@ -106,7 +107,30 @@ function createPagesRoutes(context) {
       }
       return sendPage(res, "social-templates.html");
     }
-    if (req.method === "GET" && u.pathname.startsWith("/c/")) return sendPage(res, "client.html");
+    if (req.method === "GET" && u.pathname.startsWith("/c/")) {
+      const match = u.pathname.match(/^\/c\/([^/]+)\/?$/);
+      // Collection IDs are generated as URL-safe identifiers. Decode only
+      // well-formed paths, preserving the old empty-page fallback otherwise.
+      let collectionId = "";
+      try {
+        if (match) collectionId = decodeURIComponent(match[1]);
+      } catch {}
+      const collection = Object.hasOwn(db.collections || {}, collectionId) ? db.collections[collectionId] : null;
+      // The editor's live preview, deleted/missing IDs and malformed routes do
+      // not expose a link card. The existing page and API behavior stay intact.
+      if (!collection || collectionId === "preview" || u.searchParams.get("preview") === "1")
+        return sendPage(res, "client.html", u.pathname);
+      const token = u.searchParams.get("tb");
+      const share = token ? findAnalyticsShare(db, token) : null;
+      const collectionPreview = collectionPreviewMeta({
+        collection,
+        collectionId,
+        publicUrl: PUBLIC_URL,
+        shareToken: share?.collectionId === collectionId ? token : null,
+        clientName: db.clients?.[collection.clientId]?.name
+      });
+      return sendPage(res, "client.html", u.pathname, { collectionPreview });
+    }
     return NOT_HANDLED;
   };
 }

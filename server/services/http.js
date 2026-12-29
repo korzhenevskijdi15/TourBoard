@@ -9,6 +9,7 @@ const { allowedOrigin } = require("../csrf");
 const { getPublicStructuredData, renderPublicSeoContent } = require("../seo-pages");
 const { runtime } = require("./runtime");
 const { PUBLIC_URL, SERVER_DIR } = require("./config");
+const { applyCollectionPreview } = require("./collection-preview");
 
 function send(res, status, obj, headers = {}) {
   runtime.pendingDbWrite
@@ -153,6 +154,8 @@ function sendPage(res, file, routePath = "/", pageData = {}) {
             open.replace(/>$/, routePath === "/tariffs" ? ">" : ' data-server-rendered="true">') + seoContent + close
         );
       data = Buffer.from(html, "utf8");
+    } else if (file === "client.html" && pageData.collectionPreview) {
+      data = Buffer.from(applyCollectionPreview(data.toString("utf8"), pageData.collectionPreview), "utf8");
     }
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
     res.end(data);
