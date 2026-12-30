@@ -5,6 +5,7 @@
 
 const { NOT_HANDLED } = require("./not-handled");
 const { collectionPreviewMeta } = require("../services/collection-preview");
+const { exampleSeoForRequest } = require("../services/example-seo");
 
 function createPagesRoutes(context) {
   return async function handlePagesRoute(req, res, u, db) {
@@ -129,7 +130,10 @@ function createPagesRoutes(context) {
         shareToken: share?.collectionId === collectionId ? token : null,
         clientName: db.clients?.[collection.clientId]?.name
       });
-      return sendPage(res, "client.html", u.pathname, { collectionPreview });
+      return sendPage(res, "client.html", u.pathname, {
+        collectionPreview,
+        exampleSeo: exampleSeoForRequest(u, collectionId, collection)
+      });
     }
     return NOT_HANDLED;
   };

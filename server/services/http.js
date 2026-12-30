@@ -10,6 +10,7 @@ const { getPublicStructuredData, renderPublicSeoContent } = require("../seo-page
 const { runtime } = require("./runtime");
 const { PUBLIC_URL, SERVER_DIR } = require("./config");
 const { applyCollectionPreview } = require("./collection-preview");
+const { applyExampleSeo } = require("./example-seo");
 
 function send(res, status, obj, headers = {}) {
   runtime.pendingDbWrite
@@ -155,7 +156,9 @@ function sendPage(res, file, routePath = "/", pageData = {}) {
         );
       data = Buffer.from(html, "utf8");
     } else if (file === "client.html" && pageData.collectionPreview) {
-      data = Buffer.from(applyCollectionPreview(data.toString("utf8"), pageData.collectionPreview), "utf8");
+      let html = applyCollectionPreview(data.toString("utf8"), pageData.collectionPreview);
+      if (pageData.exampleSeo) html = applyExampleSeo(html, pageData.exampleSeo);
+      data = Buffer.from(html, "utf8");
     }
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
     res.end(data);

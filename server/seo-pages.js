@@ -1,5 +1,6 @@
 "use strict";
 const offerParts = require("./public/offer-content");
+const { PUBLIC_EXAMPLES } = require("./public-examples");
 const { renderLanding, landingFaq } = require("./landing-page");
 const esc = (v) =>
   String(v ?? "").replace(
@@ -192,72 +193,7 @@ function start() {
   );
 }
 function examples() {
-  const xs = [
-    [
-      "Отдых с лечением в Крыму",
-      "Подборка для тех, кто рассматривает отдых с оздоровлением.",
-      "https://tourboard.online/c/4646d7b8bbc3",
-      "/images/examples-podbor/crimea/zolotoy-bereg.webp",
-      "Универсальный",
-      "Крым"
-    ],
-    [
-      "Семейный отдых в Турции",
-      "Подборка предложений для семейного путешествия.",
-      "https://tourboard.online/c/51d789376e90",
-      "/images/examples-podbor/turkey/orange-county.webp",
-      "Современный",
-      "Турция"
-    ],
-    [
-      "Премиум-отдых на Сейшельских островах",
-      "Подборка для клиентов, выбирающих премиальный отдых.",
-      "https://tourboard.online/c/b70a69e4a919",
-      "/images/examples-podbor/seychelles/raffles-praslin.webp",
-      "Премиум",
-      "Сейшелы"
-    ],
-    [
-      "Навстречу океану: Мальдивы",
-      "Романтическое путешествие для двоих среди тропических островов и бирюзового океана.",
-      "https://tourboard.online/c/763df570292d",
-      "/images/examples-podbor/Maldives/nova.webp",
-      "Морской бриз",
-      "Мальдивы"
-    ],
-    [
-      "Деловая поездка в Москву",
-      "Подборка вариантов размещения для комфортной деловой поездки.",
-      "https://tourboard.online/c/e1ae83d8d28a",
-      "/images/examples-podbor/moskov/kamergerskiy.webp",
-      "Строгий",
-      "Москва"
-    ],
-    [
-      "Франция в деталях: очарование Иль-де-Франс",
-      "Подборка для знакомства с атмосферой и достопримечательностями региона Иль-де-Франс.",
-      "https://tourboard.online/c/82da065b25dc",
-      "/images/examples-podbor/france/regence.webp",
-      "Журнал",
-      "Франция"
-    ],
-    [
-      "Зимовка под солнцем Вьетнама",
-      "Подборка отелей для продолжительного отдыха на тропическом острове Фукуок.",
-      "https://tourboard.online/c/e1e0605ad52a",
-      "/images/examples-podbor/vietnam/palmy-phu-quoc-resort-spa.webp",
-      "Маршрут",
-      "Вьетнам"
-    ],
-    [
-      "Отдых на Средиземном море",
-      "Подборка курортных отелей в Испании, Тунисе и на Кипре.",
-      "https://tourboard.online/c/0bafc5ef18c2",
-      "/images/examples-podbor/mediterranean/4r-salou-park-resort.webp",
-      "Атлас",
-      "Средиземноморье"
-    ]
-  ];
+  const xs = PUBLIC_EXAMPLES;
   const templates = new Set(xs.map((x) => x[4])).size;
   return (
     '<div class="lp ex"><section class="ex-hero"><div class="ex-hero-copy"><p class="lp-pill">Галерея TourBoard</p><h1 class="ex-title">Примеры <span class="lp-accent">подборок туров</span></h1><p class="ex-lead">Посмотрите, как выглядят готовые подборки в TourBoard: фотографии, цены и детали поездки на одной странице. Так вы можете показать варианты отдыха и отправить их туристам в один клик.</p></div><div class="ex-collage" aria-hidden="true"><img class="ex-c1" src="' +
