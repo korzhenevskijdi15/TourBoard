@@ -3,7 +3,7 @@
 const crypto = require("node:crypto");
 const { NOT_HANDLED } = require("./not-handled");
 const { issueLinkToken, consumeLinkToken, disconnect } = require("../services/messenger-connections");
-const { messengerAllowed } = require("../services/messenger-access");
+const { messengerAllowed, messengerMode, accountSignalTypes } = require("../services/messenger-access");
 const { getPreferences, savePreferences, validatePreferences } = require("../services/messenger-preferences");
 const { createTelegramTransport } = require("../services/messenger-telegram");
 const { createMaxTransport } = require("../services/messenger-max");
@@ -147,16 +147,24 @@ function createMessengerRoutes(context) {
     if (!organizationId) return send(res, 403, { error: "Недоступно для этой роли" });
     const args = { userId: user.id, organizationId, provider };
     if (path === "/api/messengers/preferences") {
-      const account = { ...args, role: user.role };
-      if (req.method === "GET") return send(res, 200, await getPreferences(pgStore.pool, account));
+      const state = read();
+      const allowedTypes = accountSignalTypes(state, organizationId);
+      const account = { ...args, role: user.role, allowedTypes };
+      const mode = messengerMode(state, user, organizationId);
+      const describe = (preferences) => ({
+        ...preferences,
+        availableSignalTypes: allowedTypes,
+        collectionOnly: mode === "collection"
+      });
+      if (req.method === "GET") return send(res, 200, describe(await getPreferences(pgStore.pool, account)));
       if (req.method !== "POST") return send(res, 405, { error: "Method not allowed" });
       let input;
       try {
-        input = validatePreferences(await body(req), user.role);
+        input = validatePreferences(await body(req), user.role, allowedTypes);
       } catch (error) {
         return send(res, 400, { error: error.message });
       }
-      return send(res, 200, await savePreferences(pgStore.pool, account, input));
+      return send(res, 200, describe(await savePreferences(pgStore.pool, account, input)));
     }
     if (path.endsWith("/disconnect") && req.method === "POST") {
       await disconnect(pgStore.pool, args);

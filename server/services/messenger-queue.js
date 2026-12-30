@@ -1,6 +1,7 @@
 "use strict";
 
-const { messengerAllowed } = require("./messenger-access");
+const { messengerAllowed, messengerMode, accountSignalTypes } = require("./messenger-access");
+const { collectCollectionSignals, collectionRecipient } = require("./messenger-collection-signals");
 const { getPreferences, inQuietHours } = require("./messenger-preferences");
 
 const SIGNALS = Object.freeze({
@@ -13,18 +14,22 @@ const SIGNALS = Object.freeze({
 });
 
 // Read durable in-app signals instead of coupling the CRM worker to delivery.
-async function collectSignals(pool, providers) {
+async function collectSignals(pool, providers, collectionOrganizationIds = []) {
   if (!providers.length) return 0;
   const result = await pool.query(
     `INSERT INTO messenger_outbox(user_id,provider,generation,organization_id,event_key,event_type,deal_id)
      SELECT c.user_id,c.provider,c.generation,c.organization_id,n.id,n.notification_type,d.id
      FROM organization_notifications n
      JOIN crm_deals d ON d.id=n.payload->>'dealId' AND d.organization_id=n.organization_id
+     LEFT JOIN organizations org ON org.id=n.organization_id
+     LEFT JOIN tariffs tariff ON tariff.id=org.payload->>'tariffId'
      JOIN messenger_connections c ON c.organization_id=n.organization_id
      JOIN users u ON u.id=c.user_id AND u.organization_id=c.organization_id
      JOIN messenger_platform_settings platform ON platform.provider=c.provider AND platform.enabled
      LEFT JOIN messenger_preferences p ON p.user_id=u.id AND p.organization_id=c.organization_id
      WHERE n.notification_type=ANY($1::text[]) AND c.provider=ANY($2::text[])
+       AND NOT(n.organization_id=ANY($3::text[]))
+       AND (tariff.id IS NULL OR n.notification_type=ANY(tariff.messenger_signal_types))
        AND n.created_at>=NOW()-INTERVAL '24 hours' AND n.created_at>=c.connected_at AND n.created_at>=platform.updated_at
        AND c.enabled
        AND ((p.user_id IS NULL AND n.notification_type IN ('crm_share_first_opened','crm_booking_request','crm_contact_clicked')) OR n.notification_type=ANY(p.signal_types))
@@ -36,9 +41,16 @@ async function collectSignals(pool, providers) {
          SELECT 1 FROM messenger_outbox o WHERE o.user_id=c.user_id AND o.provider=c.provider
            AND o.generation=c.generation AND o.event_key=n.id
        )
+       AND NOT EXISTS (
+         SELECT 1 FROM messenger_outbox o WHERE o.user_id=c.user_id AND o.provider=c.provider AND o.generation=c.generation
+           AND o.organization_id=n.organization_id AND o.share_id=n.payload->>'shareId' AND o.event_type=n.notification_type
+           AND (n.notification_type NOT IN ('crm_contact_clicked','crm_share_reopened')
+             OR (n.notification_type='crm_contact_clicked' AND o.source_event_id=n.payload->>'analyticsEventId')
+             OR (n.notification_type='crm_share_reopened' AND right(n.notification_key,13)=to_char(o.source_event_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24')))
+       )
      ORDER BY n.created_at,n.id LIMIT 500
      ON CONFLICT(user_id,provider,generation,event_key) DO NOTHING`,
-    [Object.keys(SIGNALS), providers]
+    [Object.keys(SIGNALS), providers, collectionOrganizationIds]
   );
   return result.rowCount;
 }
@@ -50,7 +62,7 @@ function buildMessengerButtons(publicUrl, recipient) {
       text: "Открыть подборку",
       url: new URL("/c/" + encodeURIComponent(recipient.collection_id), publicUrl).href
     });
-  if (recipient.client_id)
+  if (recipient.client_id && !recipient.collection_only)
     buttons.push({
       text: "Открыть карточку клиента",
       url: new URL("/crm#client/" + encodeURIComponent(recipient.client_id), publicUrl).href
@@ -70,7 +82,7 @@ function buildMessengerText(publicUrl, eventType, recipient) {
     "TourBoard · " +
     SIGNALS[eventType] +
     "\n" +
-    new URL("/crm#deals", publicUrl).href +
+    new URL(recipient.collection_only ? "/cabinet" : "/crm#deals", publicUrl).href +
     "\n\nКлиент: " +
     client +
     "\nПодборка: " +
@@ -85,7 +97,13 @@ async function runMessengerQueue({ pool, read, transports, publicUrl }) {
   );
   const providers = Object.keys(transports).filter((key) => transports[key]?.send);
   if (!providers.length) return;
-  await collectSignals(pool, providers);
+  const state = read();
+  const collectionOrganizationIds = Object.keys(state.organizations || {}).filter((organizationId) => {
+    const owner = { id: organizationId, role: "admin", organizationId };
+    return messengerMode(state, owner, organizationId) === "collection";
+  });
+  await collectSignals(pool, providers, collectionOrganizationIds);
+  await collectCollectionSignals(pool, providers, collectionOrganizationIds);
   await pool.query(
     "UPDATE messenger_outbox SET status='cancelled',last_error='expired' WHERE status='pending' AND created_at<NOW()-INTERVAL '24 hours'"
   );
@@ -103,8 +121,11 @@ async function runMessengerQueue({ pool, read, transports, publicUrl }) {
     if (!job) break;
     let outcome = { status: "cancelled", reason: "access_revoked" };
     try {
-      const current = await pool.query(
-        `SELECT c.chat_id,u.role,d.manager_id,n.payload->>'managerId' AS event_manager_id,
+      const recipient = job.share_id
+        ? await collectionRecipient(pool, job)
+        : (
+            await pool.query(
+              `SELECT c.chat_id,u.role,d.manager_id,n.payload->>'managerId' AS event_manager_id,
           client.id AS client_id,collection.id AS collection_id,
           client.payload->>'name' AS client_name,
           COALESCE(NULLIF(collection.payload->>'title',''),collection.payload->>'name') AS collection_title
@@ -126,25 +147,36 @@ async function runMessengerQueue({ pool, read, transports, publicUrl }) {
                AND NOT EXISTS (SELECT 1 FROM analytics_events e WHERE e.organization_id=dc.organization_id
                  AND e.share_id=dc.share_id AND e.event_type='page_view' AND COALESCE(e.payload->>'viewerUserId','')='')
            ))`,
-        [job.user_id, job.provider, job.generation, job.organization_id, job.deal_id, job.event_key]
-      );
+              [job.user_id, job.provider, job.generation, job.organization_id, job.deal_id, job.event_key]
+            )
+          ).rows[0];
       if (
-        current.rowCount &&
-        (await messengerAllowed(pool, read, job.user_id, job.organization_id, job.provider)) &&
+        recipient &&
+        (await messengerAllowed(
+          pool,
+          read,
+          job.user_id,
+          job.organization_id,
+          job.provider,
+          job.event_type,
+          job.share_id ? "collection" : "crm"
+        )) &&
         Object.hasOwn(SIGNALS, job.event_type)
       ) {
-        const recipient = current.rows[0];
         const preferences = await getPreferences(pool, {
           userId: job.user_id,
           organizationId: job.organization_id,
-          role: recipient.role
+          role: recipient.role,
+          allowedTypes: accountSignalTypes(read(), job.organization_id)
         });
         if (
           preferences.signalTypes.includes(job.event_type) &&
           ((recipient.manager_id === job.user_id && recipient.event_manager_id === job.user_id) ||
             (recipient.role === "admin" &&
               (preferences.scope === "organization" ||
-                (recipient.manager_id === null && recipient.event_manager_id === null))))
+                (recipient.manager_id === null &&
+                  recipient.event_manager_id === null &&
+                  (!recipient.collection_only || job.user_id === job.organization_id)))))
         ) {
           if (inQuietHours(preferences)) {
             await pool.query(

@@ -4,6 +4,7 @@
 // Маршруты перенесены из server.js без изменений; зависимости приходят из контекста сервера.
 
 const crypto = require("crypto");
+const { supportedSignalTypes, validateTariffSignalTypes } = require("../services/messenger-policy");
 const { priceChangeNotice } = require("../auto-renewal");
 
 const { NOT_HANDLED } = require("./not-handled");
@@ -17,7 +18,7 @@ function createTariffsRoutes(context) {
       if (user.role !== "creator") return send(res, 403, { error: "Доступно только Создателю" });
       try {
         const result = await pgStore.pool.query(
-          "SELECT id,name,publish_on_site,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled,telegram_enabled,max_enabled,status,created_at,updated_at FROM tariffs ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END,name"
+          "SELECT id,name,publish_on_site,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled,telegram_enabled,max_enabled,messenger_signal_types,status,created_at,updated_at FROM tariffs ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END,name"
         );
         return send(
           res,
@@ -34,6 +35,7 @@ function createTariffsRoutes(context) {
             crmEnabled: row.crm_enabled === true,
             telegramEnabled: row.telegram_enabled === true,
             maxEnabled: row.max_enabled === true,
+            messengerSignalTypes: row.messenger_signal_types,
             status: row.status,
             createdAt: row.created_at,
             updatedAt: row.updated_at
@@ -77,9 +79,18 @@ function createTariffsRoutes(context) {
           return send(res, 400, { error: "Выберите доступный уровень аналитики" });
         if (templates.some((value) => !allowed.includes(value)) || new Set(templates).size !== templates.length)
           return send(res, 400, { error: "Список шаблонов содержит недопустимые значения" });
+        let messengerSignalTypes;
+        try {
+          messengerSignalTypes =
+            input.messengerSignalTypes === undefined
+              ? [...supportedSignalTypes(input.crmEnabled)]
+              : validateTariffSignalTypes(input.messengerSignalTypes, input.crmEnabled);
+        } catch (error) {
+          return send(res, 400, { error: error.message });
+        }
         const id = "tariff_" + crypto.randomBytes(12).toString("hex");
         const result = await pgStore.pool.query(
-          "INSERT INTO tariffs(id,name,publish_on_site,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled,telegram_enabled,max_enabled) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7::jsonb,$8,$9,$10,$11) RETURNING id,name,publish_on_site,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled,telegram_enabled,max_enabled,status,created_at,updated_at",
+          "INSERT INTO tariffs(id,name,publish_on_site,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled,telegram_enabled,max_enabled,messenger_signal_types) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7::jsonb,$8,$9,$10,$11,$12) RETURNING id,name,publish_on_site,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled,telegram_enabled,max_enabled,messenger_signal_types,status,created_at,updated_at",
           [
             id,
             name,
@@ -91,7 +102,8 @@ function createTariffsRoutes(context) {
             analyticsLevel,
             input.crmEnabled === true,
             input.telegramEnabled === true,
-            input.maxEnabled === true
+            input.maxEnabled === true,
+            messengerSignalTypes
           ]
         );
         const row = result.rows[0],
@@ -107,6 +119,7 @@ function createTariffsRoutes(context) {
             crmEnabled: row.crm_enabled === true,
             telegramEnabled: row.telegram_enabled === true,
             maxEnabled: row.max_enabled === true,
+            messengerSignalTypes: row.messenger_signal_types,
             status: row.status,
             createdAt: row.created_at,
             updatedAt: row.updated_at
@@ -125,7 +138,8 @@ function createTariffsRoutes(context) {
             analyticsLevel: row.analytics_level,
             crmEnabled: row.crm_enabled === true,
             telegramEnabled: row.telegram_enabled === true,
-            maxEnabled: row.max_enabled === true
+            maxEnabled: row.max_enabled === true,
+            messengerSignalTypes: row.messenger_signal_types
           },
           null,
           user.id
@@ -171,10 +185,25 @@ function createTariffsRoutes(context) {
           return send(res, 400, { error: "Выберите доступный уровень аналитики" });
         if (templates.some((value) => !allowed.includes(value)) || new Set(templates).size !== templates.length)
           return send(res, 400, { error: "Список шаблонов содержит недопустимые значения" });
-        const previousTariff = await pgStore.pool.query("SELECT period_prices FROM tariffs WHERE id=$1", [id]),
+        const previousTariff = await pgStore.pool.query(
+            "SELECT period_prices,messenger_signal_types FROM tariffs WHERE id=$1",
+            [id]
+          ),
           previousPrices = previousTariff.rows[0]?.period_prices || {};
+        if (!previousTariff.rowCount) return send(res, 404, { error: "Тариф не найден" });
+        let messengerSignalTypes;
+        try {
+          messengerSignalTypes =
+            input.messengerSignalTypes === undefined
+              ? supportedSignalTypes(input.crmEnabled).filter((type) =>
+                  previousTariff.rows[0].messenger_signal_types.includes(type)
+                )
+              : validateTariffSignalTypes(input.messengerSignalTypes, input.crmEnabled);
+        } catch (error) {
+          return send(res, 400, { error: error.message });
+        }
         const result = await pgStore.pool.query(
-          "UPDATE tariffs SET name=$2,publish_on_site=$3,monthly_price=$4,period_prices=$5::jsonb,user_limit=$6,available_templates=$7::jsonb,analytics_level=$8,crm_enabled=$9,telegram_enabled=COALESCE($10,telegram_enabled),max_enabled=COALESCE($11,max_enabled),updated_at=NOW() WHERE id=$1 RETURNING id,name,publish_on_site,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled,telegram_enabled,max_enabled,status,created_at,updated_at",
+          "UPDATE tariffs SET name=$2,publish_on_site=$3,monthly_price=$4,period_prices=$5::jsonb,user_limit=$6,available_templates=$7::jsonb,analytics_level=$8,crm_enabled=$9,telegram_enabled=COALESCE($10,telegram_enabled),max_enabled=COALESCE($11,max_enabled),messenger_signal_types=$12,updated_at=NOW() WHERE id=$1 RETURNING id,name,publish_on_site,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled,telegram_enabled,max_enabled,messenger_signal_types,status,created_at,updated_at",
           [
             id,
             name,
@@ -186,7 +215,8 @@ function createTariffsRoutes(context) {
             analyticsLevel,
             input.crmEnabled === true,
             typeof input.telegramEnabled === "boolean" ? input.telegramEnabled : null,
-            typeof input.maxEnabled === "boolean" ? input.maxEnabled : null
+            typeof input.maxEnabled === "boolean" ? input.maxEnabled : null,
+            messengerSignalTypes
           ]
         );
         if (!result.rowCount) return send(res, 404, { error: "Тариф не найден" });
@@ -225,6 +255,7 @@ function createTariffsRoutes(context) {
           crmEnabled: row.crm_enabled === true,
           telegramEnabled: row.telegram_enabled === true,
           maxEnabled: row.max_enabled === true,
+          messengerSignalTypes: row.messenger_signal_types,
           status: row.status,
           createdAt: row.created_at,
           updatedAt: row.updated_at
@@ -243,7 +274,8 @@ function createTariffsRoutes(context) {
             analyticsLevel: row.analytics_level,
             crmEnabled: row.crm_enabled === true,
             telegramEnabled: row.telegram_enabled === true,
-            maxEnabled: row.max_enabled === true
+            maxEnabled: row.max_enabled === true,
+            messengerSignalTypes: row.messenger_signal_types
           },
           null,
           user.id
@@ -285,7 +317,7 @@ function createTariffsRoutes(context) {
     if (req.method === "GET" && u.pathname === "/api/public/tariffs") {
       try {
         const result = await pgStore.pool.query(
-          "SELECT id,name,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled,telegram_enabled,max_enabled FROM tariffs WHERE status='active' AND publish_on_site=TRUE ORDER BY user_limit,monthly_price,name"
+          "SELECT id,name,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled,telegram_enabled,max_enabled,messenger_signal_types FROM tariffs WHERE status='active' AND publish_on_site=TRUE ORDER BY user_limit,monthly_price,name"
         );
         return send(
           res,
@@ -300,7 +332,8 @@ function createTariffsRoutes(context) {
             analyticsLevel: row.analytics_level,
             crmEnabled: row.crm_enabled === true,
             telegramEnabled: row.telegram_enabled === true,
-            maxEnabled: row.max_enabled === true
+            maxEnabled: row.max_enabled === true,
+            messengerSignalTypes: row.messenger_signal_types
           }))
         );
       } catch (error) {

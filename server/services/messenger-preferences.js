@@ -1,12 +1,6 @@
 "use strict";
 
-const DEFAULT_SIGNAL_TYPES = ["crm_share_first_opened", "crm_booking_request", "crm_contact_clicked"];
-const SIGNAL_TYPES = Object.freeze([
-  ...DEFAULT_SIGNAL_TYPES,
-  "crm_share_reopened",
-  "crm_share_high_interest",
-  "crm_share_not_opened"
-]);
+const { DEFAULT_SIGNAL_TYPES, SIGNAL_TYPES } = require("./messenger-policy");
 const defaults = {
   signalTypes: DEFAULT_SIGNAL_TYPES,
   scope: "own",
@@ -16,8 +10,8 @@ const defaults = {
   timeZone: "Europe/Moscow"
 };
 
-function validatePreferences(input, role) {
-  if (!input || !Array.isArray(input.signalTypes) || input.signalTypes.some((type) => !SIGNAL_TYPES.includes(type)))
+function validatePreferences(input, role, allowedTypes = SIGNAL_TYPES) {
+  if (!input || !Array.isArray(input.signalTypes) || input.signalTypes.some((type) => !allowedTypes.includes(type)))
     throw new Error("Выберите допустимые типы уведомлений");
   if (!["own", "organization"].includes(input.scope) || (input.scope === "organization" && role !== "admin"))
     throw new Error("Недопустимый охват уведомлений");
@@ -58,15 +52,15 @@ function inQuietHours(preferences, now = new Date()) {
   return start < end ? time >= start && time < end : time >= start || time < end;
 }
 
-async function getPreferences(pool, { userId, organizationId, role }) {
+async function getPreferences(pool, { userId, organizationId, role, allowedTypes = SIGNAL_TYPES }) {
   const result = await pool.query("SELECT * FROM messenger_preferences WHERE user_id=$1 AND organization_id=$2", [
     userId,
     organizationId
   ]);
   const row = result.rows[0];
-  if (!row) return { ...defaults, signalTypes: [...DEFAULT_SIGNAL_TYPES] };
+  if (!row) return { ...defaults, signalTypes: DEFAULT_SIGNAL_TYPES.filter((type) => allowedTypes.includes(type)) };
   return {
-    signalTypes: row.signal_types,
+    signalTypes: row.signal_types.filter((type) => allowedTypes.includes(type)),
     scope: role === "admin" ? row.scope : "own",
     quietEnabled: row.quiet_enabled,
     quietStart: row.quiet_start,
@@ -75,8 +69,8 @@ async function getPreferences(pool, { userId, organizationId, role }) {
   };
 }
 
-async function savePreferences(pool, { userId, organizationId, role }, input) {
-  const p = validatePreferences(input, role);
+async function savePreferences(pool, { userId, organizationId, role, allowedTypes = SIGNAL_TYPES }, input) {
+  const p = validatePreferences(input, role, allowedTypes);
   const result = await pool.query(
     `INSERT INTO messenger_preferences(user_id,organization_id,signal_types,scope,quiet_enabled,quiet_start,quiet_end,time_zone)
      SELECT id,organization_id,$3,$4,$5,$6,$7,$8 FROM users

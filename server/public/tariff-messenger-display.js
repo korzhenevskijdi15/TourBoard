@@ -1,14 +1,36 @@
 "use strict";
 
 // Display the provider flags exactly as configured in each public tariff.
-// Actual delivery still requires writable CRM access and a connected messenger;
+// Actual delivery requires a connected messenger and allowed signal types;
 // the public table and card state this separately from the configuration.
 (function () {
   const title = "Уведомление в мессенджерах";
-  const note = '<p class="tf-note">Для получения уведомлений требуется доступ к CRM и подключение мессенджера.</p>';
+  const note =
+    '<p class="tf-note">Для получения уведомлений подключите мессенджер. Доступные типы определяются тарифом.</p>';
   const helpTitle = "Уведомления в мессенджерах";
-  const helpBody =
-    "<p>Уведомления о событиях по подборкам (например, когда клиент открыл подборку, нажал «Забронировать», открыл контакты или проявил активный интерес) отправляются в соответствующий мессенджер при наличии доступа к CRM и после подключения мессенджера.</p>";
+  const descriptions = {
+    crm_share_first_opened: "Первое открытие подборки",
+    crm_booking_request: "Запрос на бронирование",
+    crm_contact_clicked: "Нажатие на контакт в подборке",
+    crm_share_reopened: "Повторное открытие подборки",
+    crm_share_high_interest: "Повышенная активность по подборке",
+    crm_share_not_opened: "Подборка не открыта 48 часов"
+  };
+  function helpBody(tariff) {
+    const types = (
+      Array.isArray(tariff?.messengerSignalTypes)
+        ? tariff.messengerSignalTypes
+        : Object.keys(descriptions).filter(
+            (type) => tariff?.crmEnabled || !["crm_booking_request", "crm_share_high_interest"].includes(type)
+          )
+    ).filter((type) => Object.hasOwn(descriptions, type));
+    return (
+      "<p>Выберите и подключите мессенджер в личном кабинете. Доступные уведомления:</p>" +
+      (types.length
+        ? "<ul>" + types.map((type) => "<li>" + descriptions[type] + "</li>").join("") + "</ul>"
+        : "<p>Типы уведомлений не выбраны.</p>")
+    );
+  }
 
   function label(tariff) {
     return [tariff?.maxEnabled === true ? "MAX" : "", tariff?.telegramEnabled === true ? "Telegram" : ""]
@@ -36,7 +58,11 @@
     const value = label(tariff);
     if (!value) return '<li class="pricing-feature pricing-feature-off"><span>—</span></li>';
     return (
-      '<li class="pricing-feature"><span>Уведомления в ' + value + "</span>" + helpTip(helpTitle, helpBody) + "</li>"
+      '<li class="pricing-feature"><span>Уведомления в ' +
+      value +
+      "</span>" +
+      helpTip(helpTitle, helpBody(tariff)) +
+      "</li>"
     );
   }
 

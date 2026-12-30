@@ -1347,8 +1347,21 @@
   function renderMessengerPreferences(data) {
     const form = messengerPreferencesForm;
     form.querySelectorAll('input[name="signalTypes"]').forEach((input) => {
-      input.checked = data.signalTypes.includes(input.value);
+      const available = !Array.isArray(data.availableSignalTypes) || data.availableSignalTypes.includes(input.value);
+      input.checked = available && data.signalTypes.includes(input.value);
+      input.disabled = !available;
+      input.closest("label").hidden = !available;
     });
+    const collectionOnly = data.collectionOnly === true;
+    $("messengerSettingsHint").textContent = collectionOnly
+      ? "Получайте сигналы об активности клиентов по отслеживаемым ссылкам подборок."
+      : "Получайте сигналы об активности клиентов по вашим сделкам.";
+    form.elements.scope.options[0].textContent = collectionOnly
+      ? "Только по своим подборкам"
+      : "Только по своим сделкам";
+    form.elements.scope.options[1].textContent = collectionOnly
+      ? "По всем подборкам организации"
+      : "По всем сделкам организации";
     form.elements.scope.value = currentUser.role === "admin" ? data.scope : "own";
     form.elements.quietEnabled.checked = data.quietEnabled;
     form.elements.quietStart.value = data.quietStart;
@@ -1373,7 +1386,10 @@
     result.textContent = "";
     try {
       const input = {
-        signalTypes: Array.from(form.querySelectorAll('input[name="signalTypes"]:checked'), (item) => item.value),
+        signalTypes: Array.from(
+          form.querySelectorAll('input[name="signalTypes"]:checked:not(:disabled)'),
+          (item) => item.value
+        ),
         scope: currentUser.role === "admin" ? form.elements.scope.value : "own",
         quietEnabled: form.elements.quietEnabled.checked,
         quietStart: form.elements.quietStart.value,
@@ -3662,12 +3678,25 @@
   $("refreshCreatorIntegrations").addEventListener("click", () => void loadCreatorIntegrations());
 
   let tariffsCache = [];
+  const tariffForm = $("tariffForm");
+  function syncTariffSignalFields(selectDefaults = false) {
+    const crm = tariffForm.elements.crmEnabled.checked;
+    tariffForm.querySelectorAll('input[name="messengerSignalTypes"][data-crm-required]').forEach((input) => {
+      input.disabled = !crm;
+      if (!crm) input.checked = false;
+      else if (selectDefaults) input.checked = true;
+    });
+  }
+  tariffForm.elements.crmEnabled.addEventListener("change", () =>
+    syncTariffSignalFields(!tariffForm.elements.id.value)
+  );
   function resetTariffForm(clearResult = true) {
     const form = $("tariffForm");
     form.reset();
     form.elements.id.value = "";
     form.elements.userLimit.value = "2";
     form.elements.analyticsLevel.value = "basic";
+    syncTariffSignalFields();
     for (const period of [1, 3, 6, 12]) form.elements["price" + period].value = "0";
     $("saveTariffButton").textContent = "Создать тариф";
     $("cancelTariffEdit").hidden = true;
@@ -3687,7 +3716,7 @@
         return `<article class="tariff-row ${t.status === "archived" ? "tariff-row-archived" : ""}">
    <div class="tariff-row-main"><div class="tariff-row-heading"><h4>${esc(t.name)}</h4><span class="tariff-status ${t.status === "archived" ? "archived" : "active"}">${t.status === "archived" ? "Архивный" : "Активный"}</span></div>
     <div class="meta">Стоимость: ${[1, 3, 6, 12].map((period) => period + " мес. — " + Number((t.periodPrices || {})[String(period)] || 0).toLocaleString("ru-RU") + " ₽").join(" · ")} · Пользователей: до ${Number(t.userLimit).toLocaleString("ru-RU")} · ${t.analyticsLevel === "advanced" ? "Расширенная аналитика" : "Базовая аналитика"} · ${t.crmEnabled ? "CRM включена" : "Без CRM"}</div>
-    <div class="meta">Мессенджеры: ${[t.telegramEnabled && "Telegram", t.maxEnabled && "MAX"].filter(Boolean).join(", ") || "не включены"}</div>
+    <div class="meta">Мессенджеры: ${[t.telegramEnabled && "Telegram", t.maxEnabled && "MAX"].filter(Boolean).join(", ") || "не включены"} · Типов уведомлений: ${Array.isArray(t.messengerSignalTypes) ? t.messengerSignalTypes.length : t.crmEnabled ? 6 : 4}</div>
     <div class="meta">Шаблоны: ${templateLabels.length ? templateLabels.map(esc).join(", ") : "не выбраны"}</div>
     <div class="meta">${t.publishOnSite ? "Предусмотрена публикация на сайте" : "Не публиковать на сайте"}</div>
    </div><div class="tariff-row-actions"><button type="button" class="secondary" data-tariff-edit="${esc(t.id)}">Редактировать</button>${t.status === "active" ? `<button type="button" class="danger" data-tariff-archive="${esc(t.id)}">В архив</button>` : `<button type="button" data-tariff-restore="${esc(t.id)}">Восстановить</button>`}</div>
@@ -3770,6 +3799,12 @@
     form.elements.crmEnabled.checked = tariff.crmEnabled === true;
     form.elements.telegramEnabled.checked = tariff.telegramEnabled === true;
     form.elements.maxEnabled.checked = tariff.maxEnabled === true;
+    form.querySelectorAll('input[name="messengerSignalTypes"]').forEach((input) => {
+      input.checked = Array.isArray(tariff.messengerSignalTypes)
+        ? tariff.messengerSignalTypes.includes(input.value)
+        : tariff.crmEnabled || !input.hasAttribute("data-crm-required");
+    });
+    syncTariffSignalFields();
     form.elements.publishOnSite.checked = !!tariff.publishOnSite;
     form
       .querySelectorAll('input[name="templates"]')
@@ -3815,6 +3850,7 @@
       crmEnabled: data.get("crmEnabled") === "on",
       telegramEnabled: data.get("telegramEnabled") === "on",
       maxEnabled: data.get("maxEnabled") === "on",
+      messengerSignalTypes: data.getAll("messengerSignalTypes"),
       availableTemplates: [...form.querySelectorAll('input[name="templates"]:checked')].map((input) => input.value)
     };
     const result = $("tariffFormResult");
