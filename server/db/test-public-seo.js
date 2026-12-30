@@ -10,6 +10,7 @@ const path = require("node:path");
 const { startTestServer, session, expectStatus } = require("./server-harness");
 const { renderPublicSeoContent } = require("../seo-pages");
 const { PUBLIC_EXAMPLES } = require("../public-examples");
+const tariffMessengers = require("../public/tariff-messenger-display");
 
 const PAGES = [
   "/",
@@ -209,6 +210,64 @@ async function main() {
     assert.match(main, /Только расширение для Google Chrome/, "/: FAQ answers are in the server HTML");
     assert.match(main, /data-pains="after"[\s\S]*Заявка уже в CRM/, "/: both before/after tabs are in the server HTML");
     assert.match(home, /"@type":"FAQPage"/, "/: the home page has FAQ structured data");
+    // Messenger comparison uses the configured tariff flags, independently
+    // of the separate CRM precondition for actual delivery.
+    const creator = session(server.baseUrl);
+    await expectStatus(creator, "POST", "/api/auth/login", 200, {
+      username: await server.creatorLogin(),
+      password: server.creatorPassword
+    });
+    const plans = [
+      { name: "Старт 0.2", userLimit: 2, crmEnabled: false, maxEnabled: true, telegramEnabled: false },
+      { name: "Старт 0.5", userLimit: 5, crmEnabled: false, maxEnabled: true, telegramEnabled: false },
+      { name: "Команда 1.0", userLimit: 10, crmEnabled: true, maxEnabled: true, telegramEnabled: true },
+      { name: "Команда 1.5", userLimit: 15, crmEnabled: true, maxEnabled: true, telegramEnabled: true },
+      { name: "Агентство 2.5", userLimit: 25, crmEnabled: true, maxEnabled: true, telegramEnabled: true },
+      { name: "Агентство 5.0", userLimit: 50, crmEnabled: true, maxEnabled: true, telegramEnabled: true }
+    ];
+    for (const plan of plans) {
+      await expectStatus(creator, "POST", "/api/tariffs", 201, {
+        ...plan,
+        publishOnSite: true,
+        periodPrices: { 1: 1000, 3: 3000 },
+        analyticsLevel: "basic",
+        availableTemplates: ["modern"]
+      });
+    }
+    const pricing = (await expectStatus(guest, "GET", "/tariffs", 200)).text;
+    const messengerRow = pricing.match(/<tr><th scope="row">Уведомление в мессенджерах<\/th>([\s\S]*?)<\/tr>/);
+    assert.ok(messengerRow, "messenger comparison row is SSR-rendered");
+    assert.match(messengerRow[1], /data-label="Старт">MAX<\/td>/);
+    assert.match(messengerRow[1], /data-label="Команда">MAX \/ Telegram<\/td>/);
+    assert.match(messengerRow[1], /data-label="Агентство">MAX \/ Telegram<\/td>/);
+    assert.match(pricing, /Для получения уведомлений требуется доступ к CRM и подключение мессенджера/);
+    const pricingCards = [...pricing.matchAll(/<article class="price-card family-card [^"]*">([\s\S]*?)<\/article>/g)];
+    assert.equal(pricingCards.length, 3);
+    assert.match(pricingCards[0][1], /Уведомления в MAX<\/span>/);
+    assert.match(pricingCards[0][1], /при наличии доступа к CRM/);
+    assert.match(pricingCards[1][1], /Уведомления в MAX \/ Telegram/);
+    assert.match(pricingCards[2][1], /Уведомления в MAX \/ Telegram/);
+    const esc = (s) => String(s).replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    for (const [plan, expected] of [
+      [{ crmEnabled: false, maxEnabled: true, telegramEnabled: true }, "MAX / Telegram"],
+      [{ crmEnabled: false, maxEnabled: true, telegramEnabled: false }, "MAX"],
+      [{ crmEnabled: true, maxEnabled: false, telegramEnabled: false }, ""],
+      [{ crmEnabled: true, maxEnabled: true, telegramEnabled: false }, "MAX"],
+      [{ crmEnabled: true, maxEnabled: false, telegramEnabled: true }, "Telegram"],
+      [{ crmEnabled: true, maxEnabled: true, telegramEnabled: true }, "MAX / Telegram"]
+    ])
+      assert.equal(tariffMessengers.label(plan), expected);
+    assert.equal(tariffMessengers.cell([{ crmEnabled: true, maxEnabled: true }], esc), "MAX");
+    assert.equal(tariffMessengers.cell([{ crmEnabled: true, telegramEnabled: true }], esc), "Telegram");
+    const mixed = tariffMessengers.cell(
+      [
+        { name: "Команда <1.0>", crmEnabled: true, maxEnabled: true },
+        { name: "Команда 1.5", crmEnabled: true, telegramEnabled: true }
+      ],
+      esc
+    );
+    assert.equal(mixed, "<span>Команда &lt;1.0&gt;: MAX<br>Команда 1.5: Telegram</span>");
+    await expectStatus(guest, "GET", "/tariff-messenger-display.js", 200);
     console.log(
       "Public SEO tests passed: one title, canonical link, description and social tags on every public page."
     );

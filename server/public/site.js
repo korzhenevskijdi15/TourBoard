@@ -158,6 +158,7 @@
       });
     });
   }
+  const tariffMessengers = window.TB_TARIFF_MESSENGERS;
   const tariffCompare = (tariffs, families, selected, templateNames, money) => {
     const groups = families
       .map((f) => ({
@@ -195,7 +196,8 @@
           g.items[0].crmEnabled === true
             ? '<span class="tf-yes" aria-label="Есть">✓</span>'
             : '<span class="tf-no" aria-label="Нет">—</span>'
-      ]
+      ],
+      [tariffMessengers.title, (g) => tariffMessengers.cell(g.items, esc)]
     ];
     return (
       '<div class="lp-head"><p class="lp-eyebrow">Сравнение</p><h2>Что входит в каждый тариф</h2></div><div class="tf-table-wrap"><table class="tf-table"><thead><tr><th scope="col"><span class="lp-visually-hidden">Параметр</span></th>' +
@@ -213,7 +215,8 @@
             "</tr>"
         )
         .join("") +
-      "</tbody></table></div>"
+      "</tbody></table></div>" +
+      tariffMessengers.note
     );
   };
   async function tariffs() {
@@ -359,20 +362,7 @@
                   : "<p>Просмотры подборки, переходы по ссылкам, отправленные и открытые письма, клики по контактам.</p><p>Также доступны статистика по каналам отправки и динамика просмотров и переходов за последние 30 дней. Показатели бронирований и статистика по отдельным предложениям в базовый уровень не входят.</p>"
               ) +
               "</li>" +
-              (chosen.maxEnabled !== true && chosen.telegramEnabled !== true
-                ? '<li class="pricing-feature pricing-feature-off"><span>—</span></li>'
-                : '<li class="pricing-feature"><span>Уведомления в ' +
-                  (chosen.maxEnabled === true && chosen.telegramEnabled === true
-                    ? "MAX / Telegram"
-                    : chosen.maxEnabled === true
-                      ? "MAX"
-                      : "Telegram") +
-                  "</span>" +
-                  helpTip(
-                    "Уведомления в мессенджерах",
-                    "<p>Уведомления о событиях по подборкам (например, когда клиент открыл подборку, нажал „Забронировать“, открыл контакты или проявил активный интерес) отправляются в соответствующий мессенджер.</p>"
-                  ) +
-                  "</li>") +
+              tariffMessengers.feature(chosen, helpTip) +
               (chosen.crmEnabled !== true
                 ? '<li class="pricing-feature pricing-feature-off"><span>Без CRM</span></li>'
                 : '<li class="pricing-feature"><span>CRM: сделки, оплаты, задачи</span>' +
