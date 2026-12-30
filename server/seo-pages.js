@@ -1,5 +1,6 @@
 "use strict";
 const offerParts = require("./public/offer-content");
+const tariffMessengers = require("./public/tariff-messenger-display");
 const { PUBLIC_EXAMPLES } = require("./public-examples");
 const { renderLanding, landingFaq } = require("./landing-page");
 const { renderExtensionPage, EXTENSION_STORE_URL } = require("./extension-page");
@@ -535,7 +536,8 @@ const tariffCompare = (tariffs, families, selected, templateNames, money) => {
         g.items[0].crmEnabled === true
           ? '<span class="tf-yes" aria-label="Есть">✓</span>'
           : '<span class="tf-no" aria-label="Нет">—</span>'
-    ]
+    ],
+    [tariffMessengers.title, (g) => tariffMessengers.cell(g.items, esc)]
   ];
   return (
     '<div class="lp-head"><p class="lp-eyebrow">Сравнение</p><h2>Что входит в каждый тариф</h2></div><div class="tf-table-wrap"><table class="tf-table"><thead><tr><th scope="col"><span class="lp-visually-hidden">Параметр</span></th>' +
@@ -553,7 +555,8 @@ const tariffCompare = (tariffs, families, selected, templateNames, money) => {
           "</tr>"
       )
       .join("") +
-    "</tbody></table></div>"
+    "</tbody></table></div>" +
+    tariffMessengers.note
   );
 };
 function tariffs(tariffData = []) {
@@ -694,6 +697,7 @@ function tariffs(tariffData = []) {
           "</span>" +
           helpTip("Что входит в аналитику", analyticsDetails) +
           "</li>" +
+          tariffMessengers.feature(chosen, helpTip) +
           (sample.crmEnabled !== true
             ? '<li class="pricing-feature pricing-feature-off"><span>Без CRM</span></li>'
             : '<li class="pricing-feature"><span>CRM: сделки, оплаты, задачи</span>' +
