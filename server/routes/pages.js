@@ -14,7 +14,7 @@ function createPagesRoutes(context) {
     const { PUBLIC_URL, collectionOwnerAllowed, currentUser, findAnalyticsShare, pgStore, send, sendPage } = context;
     const loadPublicTariffs = async () => {
       const result = await pgStore.pool.query(
-        "SELECT id,name,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled,telegram_enabled,max_enabled FROM tariffs WHERE status='active' AND publish_on_site=TRUE ORDER BY user_limit,monthly_price,name"
+        "SELECT id,name,monthly_price,period_prices,user_limit,available_templates,analytics_level,crm_enabled,telegram_enabled,max_enabled,messenger_signal_types FROM tariffs WHERE status='active' AND publish_on_site=TRUE ORDER BY user_limit,monthly_price,name"
       );
       return result.rows.map((row) => ({
         id: row.id,
@@ -26,7 +26,8 @@ function createPagesRoutes(context) {
         analyticsLevel: row.analytics_level,
         crmEnabled: row.crm_enabled === true,
         telegramEnabled: row.telegram_enabled === true,
-        maxEnabled: row.max_enabled === true
+        maxEnabled: row.max_enabled === true,
+        messengerSignalTypes: row.messenger_signal_types
       }));
     };
     if (readPage && u.pathname === "/crm") {

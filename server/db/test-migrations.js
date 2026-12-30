@@ -62,7 +62,8 @@ async function main() {
       "036_first_run_onboarding.sql",
       "037_trial_activation_reminders.sql",
       "038_organization_mail.sql",
-      "039_corporate_smtp.sql"
+      "039_corporate_smtp.sql",
+      "040_tariff_messenger_signal_types.sql"
     ],
     "The expected ordered subscription migrations must be present"
   );
@@ -103,7 +104,24 @@ async function main() {
     ]);
 
     // Reproduce an upgrade from deployed migration 038 with an existing encrypted preset mailbox.
-    await store.initialize(schemaSql, migrations.slice(0, -1));
+    // Apply the historical schema without loading it using the current store
+    // (the current SELECT includes columns introduced in 040).
+    for (const migration of migrations.slice(0, -2)) {
+      await bootstrap.query("BEGIN");
+      try {
+        await bootstrap.query(migration.sql);
+        await bootstrap.query("INSERT INTO schema_migrations(version) VALUES($1)", [migration.name]);
+        await bootstrap.query("COMMIT");
+      } catch (error) {
+        await bootstrap.query("ROLLBACK");
+        throw error;
+      }
+    }
+    const legacyCrmTariffId = "ci-legacy-crm-messenger-" + process.pid;
+    await bootstrap.query(
+      "INSERT INTO tariffs(id,name,user_limit,analytics_level,monthly_price,crm_enabled) VALUES($1,'Команда legacy',5,'basic',1490,TRUE)",
+      [legacyCrmTariffId]
+    );
     const mailKey = require("node:crypto").randomBytes(32);
     const mailService = require("../services/organization-mail");
     const legacyEmail = "legacy@example.test",
@@ -114,6 +132,10 @@ async function main() {
       [legacyShareOrg, legacyEmail, oldPassword]
     );
     const loaded = await store.initialize(schemaSql, migrations);
+    const { COLLECTION_SIGNAL_TYPES, SIGNAL_TYPES } = require("../services/messenger-policy");
+    assert.deepEqual(loaded.tariffs[tariffId].messengerSignalTypes, COLLECTION_SIGNAL_TYPES);
+    assert.deepEqual(loaded.tariffs[legacyCrmTariffId].messengerSignalTypes, SIGNAL_TYPES);
+
     const mailbox = (
       await bootstrap.query("SELECT * FROM organization_mail_connections WHERE organization_id=$1", [legacyShareOrg])
     ).rows[0];

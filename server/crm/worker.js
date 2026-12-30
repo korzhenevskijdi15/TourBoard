@@ -462,7 +462,7 @@ async function notifyMessengerSignal(pool, organizationId, type, title, payload,
   try {
     await pool.query(
       `INSERT INTO organization_notifications(id,organization_id,notification_type,title,body,payload,notification_key,read_at)
-       VALUES($1,$2,$3,$4,'',$5::jsonb,$6,NOW()) ON CONFLICT(notification_key) DO NOTHING`,
+       VALUES($1,$2,$3,$4,'',$5::jsonb,$6,NOW()) ON CONFLICT(notification_key) WHERE notification_key IS NOT NULL DO NOTHING`,
       [makeId("org_notification"), organizationId, type, title, JSON.stringify(payload), key]
     );
   } catch (error) {

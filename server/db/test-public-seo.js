@@ -211,7 +211,7 @@ async function main() {
     assert.match(main, /data-pains="after"[\s\S]*Заявка уже в CRM/, "/: both before/after tabs are in the server HTML");
     assert.match(home, /"@type":"FAQPage"/, "/: the home page has FAQ structured data");
     // Messenger comparison uses the configured tariff flags, independently
-    // of the separate CRM precondition for actual delivery.
+    // from CRM availability, which determines the notification types.
     const creator = session(server.baseUrl);
     await expectStatus(creator, "POST", "/api/auth/login", 200, {
       username: await server.creatorLogin(),
@@ -240,11 +240,12 @@ async function main() {
     assert.match(messengerRow[1], /data-label="Старт">MAX<\/td>/);
     assert.match(messengerRow[1], /data-label="Команда">MAX \/ Telegram<\/td>/);
     assert.match(messengerRow[1], /data-label="Агентство">MAX \/ Telegram<\/td>/);
-    assert.match(pricing, /Для получения уведомлений требуется доступ к CRM и подключение мессенджера/);
+    assert.match(pricing, /Для получения уведомлений подключите мессенджер. Доступные типы определяются тарифом./);
     const pricingCards = [...pricing.matchAll(/<article class="price-card family-card [^"]*">([\s\S]*?)<\/article>/g)];
     assert.equal(pricingCards.length, 3);
     assert.match(pricingCards[0][1], /Уведомления в MAX<\/span>/);
-    assert.match(pricingCards[0][1], /при наличии доступа к CRM/);
+    assert.match(pricingCards[0][1], /Подборка не открыта 48 часов/);
+    assert.doesNotMatch(pricingCards[0][1], /Запрос на бронирование|Повышенная активность по подборке/);
     assert.match(pricingCards[1][1], /Уведомления в MAX \/ Telegram/);
     assert.match(pricingCards[2][1], /Уведомления в MAX \/ Telegram/);
     const esc = (s) => String(s).replace(/</g, "&lt;").replace(/>/g, "&gt;");

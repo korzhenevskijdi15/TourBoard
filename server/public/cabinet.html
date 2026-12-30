@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>TourBoard — кабинет</title>
     <link rel="stylesheet" href="/style.css?v=0.14.3" />
-    <link rel="stylesheet" href="/expressive-cabinet.css?v=1.0.8" />
+    <link rel="stylesheet" href="/expressive-cabinet.css?v=1.0.9" />
     <link rel="stylesheet" href="/vps-monitor.css?v=1.0.1" />
     <link rel="stylesheet" href="/tb10.css?v=1.9.11" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
@@ -541,7 +541,9 @@
         <div class="toolbar">
           <div>
             <h3 id="messengerSettingsTitle">Уведомления в мессенджерах</h3>
-            <p class="settings-hint">Получайте сигналы об активности клиентов по вашим сделкам.</p>
+            <p class="settings-hint" id="messengerSettingsHint">
+              Получайте сигналы об активности клиентов по вашим сделкам.
+            </p>
           </div>
         </div>
         <div class="tb-messenger-row">
@@ -1013,18 +1015,60 @@
               </select></label
             >
             <label class="checkbox-setting tariff-publish-setting"
-              ><input name="crmEnabled" type="checkbox" />CRM включена в тариф</label
-            >
-            <label class="checkbox-setting tariff-publish-setting">
-              <input name="telegramEnabled" type="checkbox" />Уведомления в Telegram
-            </label>
-            <label class="checkbox-setting tariff-publish-setting">
-              <input name="maxEnabled" type="checkbox" />Уведомления в MAX
-            </label>
-            <label class="checkbox-setting tariff-publish-setting"
               ><input name="publishOnSite" type="checkbox" />Выгружать на сайт</label
             >
           </div>
+          <fieldset class="tariff-template-fieldset tariff-messenger-fieldset">
+            <legend>CRM и уведомления</legend>
+            <div class="tariff-template-options">
+              <label class="checkbox-setting"><input name="crmEnabled" type="checkbox" />CRM включена в тариф</label>
+            </div>
+            <p class="settings-hint">Мессенджеры</p>
+            <div class="tariff-template-options">
+              <label class="checkbox-setting"><input name="telegramEnabled" type="checkbox" />Telegram</label>
+              <label class="checkbox-setting"><input name="maxEnabled" type="checkbox" />MAX</label>
+            </div>
+            <p class="settings-hint">Доступные типы уведомлений</p>
+            <div class="tariff-template-options tariff-messenger-types">
+              <label class="checkbox-setting"
+                ><input type="checkbox" name="messengerSignalTypes" value="crm_share_first_opened" checked />Первое
+                открытие подборки</label
+              >
+              <label class="checkbox-setting"
+                ><input type="checkbox" name="messengerSignalTypes" value="crm_contact_clicked" checked />Нажатие на
+                контакт в подборке</label
+              >
+              <label class="checkbox-setting"
+                ><input type="checkbox" name="messengerSignalTypes" value="crm_share_not_opened" checked />Подборка не
+                открыта 48 часов</label
+              >
+              <label class="checkbox-setting"
+                ><input type="checkbox" name="messengerSignalTypes" value="crm_share_reopened" checked />Повторное
+                открытие подборки</label
+              >
+              <label class="checkbox-setting"
+                ><input
+                  type="checkbox"
+                  name="messengerSignalTypes"
+                  value="crm_booking_request"
+                  data-crm-required
+                  disabled
+                />Запрос на бронирование (CRM)</label
+              >
+              <label class="checkbox-setting"
+                ><input
+                  type="checkbox"
+                  name="messengerSignalTypes"
+                  value="crm_share_high_interest"
+                  data-crm-required
+                  disabled
+                />Повышенная активность по подборке (CRM)</label
+              >
+            </div>
+            <p class="settings-hint">
+              Без CRM доступны первые четыре типа. Менеджеры смогут выбрать только разрешённые в тарифе уведомления.
+            </p>
+          </fieldset>
           <fieldset class="tariff-template-fieldset">
             <legend>Доступные шаблоны подборок</legend>
             <div class="tariff-template-options">
@@ -1557,7 +1601,7 @@
         </div>
       </form>
     </dialog>
-    <script src="/cabinet.js?v=0.19.22"></script>
+    <script src="/cabinet.js?v=0.19.23"></script>
     <script src="/tb10-shell.js?v=1.3.2"></script>
   </body>
 </html>
