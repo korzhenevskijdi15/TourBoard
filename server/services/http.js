@@ -97,15 +97,19 @@ const publicPageMeta = {
   "/privacy": {
     title: "Политика обработки персональных данных — TourBoard",
     description: "Политика обработки персональных данных пользователей сервиса TourBoard."
+  },
+  "/payment-terms": {
+    title: "Условия оплаты и возврата — TourBoard",
+    description: "Условия оплаты подписки на TourBoard, порядок расчётов, отмены и возврата денежных средств."
   }
 };
-function sendPage(res, file, routePath = "/", pageData = {}) {
+function sendPage(res, file, routePath = null, pageData = {}) {
   fs.readFile(path.join(SERVER_DIR, "public", file), (err, data) => {
     if (err) {
       res.writeHead(404);
       return res.end("Not found");
     }
-    const meta = publicPageMeta[routePath];
+    const meta = Object.hasOwn(publicPageMeta, routePath) ? publicPageMeta[routePath] : null;
     if (meta) {
       let html = data.toString("utf8");
       const safe = (value) =>
@@ -160,7 +164,21 @@ function sendPage(res, file, routePath = "/", pageData = {}) {
       if (pageData.exampleSeo) html = applyExampleSeo(html, pageData.exampleSeo);
       data = Buffer.from(html, "utf8");
     }
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    // Fail closed on every HTML page not explicitly designated as public SEO content.
+    // Preserve the template's own title and social link-card metadata.
+    const indexable = !!meta || (file === "client.html" && !!pageData.collectionPreview && !!pageData.exampleSeo);
+    if (!indexable) {
+      let html = data.toString("utf8");
+      const robotsTag = /<meta\s+name="robots"[^>]*>/i;
+      if (!robotsTag.test(html))
+        html = html.replace(/<\/head>/i, '<meta name="robots" content="noindex,nofollow">\n</head>');
+      data = Buffer.from(html, "utf8");
+    }
+    res.writeHead(pageData.status || 200, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...(!indexable ? { "X-Robots-Tag": "noindex, nofollow" } : {})
+    });
     res.end(data);
   });
 }

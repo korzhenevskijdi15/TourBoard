@@ -8,6 +8,8 @@ const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const { startTestServer, session, expectStatus } = require("./server-harness");
+const { renderPublicSeoContent } = require("../seo-pages");
+const { PUBLIC_EXAMPLES } = require("../public-examples");
 
 const PAGES = [
   "/",
@@ -18,7 +20,8 @@ const PAGES = [
   "/faq",
   "/offer",
   "/crm-dlya-turagentstva",
-  "/privacy"
+  "/privacy",
+  "/payment-terms"
 ];
 
 function count(html, pattern) {
@@ -79,7 +82,9 @@ async function main() {
           pathname + ": structured data is valid JSON"
         );
     }
-    const examples = (await expectStatus(guest, "GET", "/examples", 200)).text;
+    const emptyGallery = (await expectStatus(guest, "GET", "/examples", 200)).text;
+    assert.doesNotMatch(emptyGallery, /class="ex-open"/, "fresh test database must not advertise missing demo links");
+    const examples = renderPublicSeoContent("/examples", { examples: PUBLIC_EXAMPLES });
     const exampleLinks = [...examples.matchAll(/<a class="ex-open"([^>]*)>([^<]*)<\/a>/g)];
     const expectedIds = [
       "4646d7b8bbc3",

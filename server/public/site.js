@@ -14,38 +14,8 @@
       (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
     );
   const money = (n) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(Number(n) || 0) + " ₽";
-  const pageTitles = {
-    "/": "TourBoard — подборки туров для туристических агентств",
-    "/features": "Возможности TourBoard — сервис для турагентств",
-    "/tariffs": "Тарифы и подписка на сервис TourBoard для турагентства",
-    "/start": "Инструкция по созданию подборок туров — TourBoard",
-    "/examples": "Примеры подборок туров — TourBoard",
-    "/faq": "Вопросы о создании подборок туров и работе TourBoard",
-    "/offer": "Публичная оферта — TourBoard",
-    "/crm-dlya-turagentstva": "CRM для турагентства: сделки, оплаты и напоминания — TourBoard"
-  };
-  const pageDescriptions = {
-    "/": "Создавайте красивые подборки туров, оформляйте предложения для туристов, отправляйте клиентам в один клик, отслеживайте просмотры и ведите заявки во встроенной CRM.",
-    "/features":
-      "TourBoard — онлайн-программа для турагентств и менеджеров по туризму. Все инструменты турагента в одном кабинете: подбор туров, оформление подборок, отправка клиентам, статистика, обратная связь и CRM для ведения заявок.",
-    "/tariffs":
-      "Сравните тарифы TourBoard для туристических агентств: лимиты пользователей, шаблоны подборок, аналитика и доступные периоды оплаты.",
-    "/start":
-      "Пошаговая инструкция для турагента: настройка организации, установка расширения Chrome, добавление предложений, создание и отправка подборки клиенту.",
-    "/examples":
-      "Посмотрите, как выглядят готовые подборки в TourBoard: фотографии, цены и детали поездки на одной странице. Так вы можете показать варианты отдыха и отправить их туристам в один клик.",
-    "/faq":
-      "Ответы на вопросы турагентов о создании подборок, расширении Chrome, отправке предложений клиентам, CRM, тарифах и аналитике.",
-    "/offer":
-      "Публичная оферта TourBoard: условия предоставления доступа к сервису для туристических агентств и организаций.",
-    "/crm-dlya-turagentstva":
-      "CRM для турагентства, которая заполняется сама: сделка создаётся при сохранении подборки туров, заявки «Забронировать» попадают в CRM, а менеджер получает задачи, напоминания об оплатах и отчёты."
-  };
-  document.title = pageTitles[path] || pageTitles["/"];
-  const description = document.querySelector('meta[name="description"]');
-  if (description) description.setAttribute("content", pageDescriptions[path] || pageDescriptions["/"]);
-  const ogDescription = document.querySelector('meta[property="og:description"]');
-  if (ogDescription) ogDescription.setAttribute("content", pageDescriptions[path] || pageDescriptions["/"]);
+  // The server is the sole source of SEO metadata. Do not overwrite
+  // Title, Description, Open Graph or canonical after rendering.
   const navKey =
     path === "/features"
       ? "features"

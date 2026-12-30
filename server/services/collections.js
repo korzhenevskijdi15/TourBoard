@@ -12,6 +12,7 @@ const { runtime } = require("./runtime");
 const { read, write } = require("./data-store");
 const { orgIdFor } = require("./organizations");
 const { userDisplayName } = require("./user-display-name");
+const { publicExampleForId } = require("../public-examples");
 
 // A saved collection with a client starts (or joins) the client's deal in the CRM, when the tariff includes CRM.
 // options.offersAdded — сколько туров дописано в подборку (запрос «добавить туры»):
@@ -232,6 +233,9 @@ function runCollectionRetention() {
     now = Date.now();
   let changed = false;
   for (const item of Object.values(db.collections || {})) {
+    // Only the eight explicitly published gallery examples are protected from
+    // automatic retention; explicit deletion and every other collection are unchanged.
+    if (publicExampleForId(item.id)) continue;
     if (item.archivedAt) {
       const archivedAt = new Date(item.archivedAt).getTime();
       if (Number.isFinite(archivedAt) && now - archivedAt >= DELETE_ARCHIVE_AFTER_MS) {

@@ -95,10 +95,13 @@ async function main() {
     const pg = new Client({ connectionString: databaseUrl(name) });
     await pg.connect();
     try {
-      for (const id of IDS) {
+      const aged = "2020-01-01T00:00:00.000Z";
+      for (const [index, id] of [...IDS, "old-normal", "old-archived"].entries()) {
+        const archived = index === 7 || id === "old-archived" ? aged : null;
+        const patch = archived ? { updatedAt: aged, archivedAt: archived } : { updatedAt: aged };
         await pg.query(
-          "INSERT INTO collections(id,organization_id,owner_id,client_id,created_at,payload) SELECT $1,organization_id,owner_id,client_id,created_at,payload FROM collections WHERE id=$2",
-          [id, privateId]
+          "INSERT INTO collections(id,organization_id,owner_id,client_id,created_at,payload) SELECT $1,organization_id,owner_id,client_id,$3::timestamptz,payload || $4::jsonb FROM collections WHERE id=$2",
+          [id, privateId, aged, JSON.stringify(patch)]
         );
       }
     } finally {
@@ -106,6 +109,15 @@ async function main() {
     }
     server = await startTestServer({ name: "example_seo", database: name });
     const guest = session(server.baseUrl);
+    // Retention runs at startup. Exact allowlisted IDs survive both thresholds.
+    const oldNormal = (await expectStatus(guest, "GET", "/api/collections/old-normal", 200)).json;
+    assert.ok(oldNormal.archivedAt, "ordinary old collection still auto-archives");
+    await expectStatus(guest, "GET", "/api/collections/old-archived", 404);
+    for (const id of IDS) {
+      const row = (await expectStatus(guest, "GET", "/api/collections/" + id, 200)).json;
+      if (id !== IDS[7]) assert.ok(!row.archivedAt, "demo must not auto-archive");
+      else assert.ok(row.archivedAt, "already archived demo must not be auto-deleted");
+    }
     assert.deepEqual(
       PUBLIC_EXAMPLES.map((entry) => new URL(entry[2]).pathname),
       IDS.map(pathFor)
@@ -115,7 +127,14 @@ async function main() {
       [...sitemap.matchAll(/<loc>https:\/\/tourboard\.online\/c\/([^<]+)<\/loc>/g)].map((m) => m[1]),
       IDS
     );
-    assert.equal((sitemap.match(/<loc>/g) || []).length, 17);
+    assert.equal((sitemap.match(/<loc>/g) || []).length, 18);
+    assert.ok(sitemap.includes("<loc>https://tourboard.online/payment-terms</loc>"));
+    const gallery = (await expectStatus(guest, "GET", "/examples", 200)).text;
+    assert.deepEqual(
+      [...gallery.matchAll(/class="ex-open" href="https:\/\/tourboard\.online\/c\/([^"]+)"/g)].map((m) => m[1]),
+      IDS
+    );
+    assert.match(gallery, /8 примеров · 8 шаблонов/);
     const titles = new Set(),
       descriptions = new Set();
     for (const id of IDS) {
@@ -127,6 +146,13 @@ async function main() {
       assert.equal((head(page).match(/rel="canonical"/g) || []).length, 1);
       titles.add(head(page).match(/<title>(.*?)<\/title>/)[1]);
       descriptions.add(meta(page, "description"));
+      const alias = await fetch(server.baseUrl + pathFor(id) + "/", { redirect: "manual" });
+      assert.equal(alias.status, 301);
+      assert.equal(alias.headers.get("location"), "https://tourboard.online" + pathFor(id));
+      const headResponse = await fetch(server.baseUrl + pathFor(id), { method: "HEAD" });
+      assert.equal(headResponse.status, 200);
+      assert.equal(await headResponse.text(), "");
+      assert.equal(headResponse.headers.get("x-robots-tag"), null);
       assert.match(meta(page, "description"), /TourBoard/);
       assert.equal(meta(page, "og:title"), "Подборка отдыха — Анапа");
       assert.equal(meta(page, "og:image"), "https://cdn.example.com/hotel.jpg");
@@ -138,7 +164,7 @@ async function main() {
         page,
         /PRIVATE_TITLE|PRIVATE_CLIENT|PRIVATE_COMMENT|private@example\.com|99999|reservation@bagtravels\.ru|Рюкзак путешествий/
       );
-      for (const suffix of ["?tb=bad", "?preview=1", "?utm_source=test", "/"]) {
+      for (const suffix of ["?tb=bad", "?preview=1", "?utm_source=test", "/?tb=bad"]) {
         const variant = (await expectStatus(guest, "GET", pathFor(id) + suffix, 200)).text;
         assert.equal(meta(variant, "robots"), "noindex,nofollow", suffix);
         assert.equal(canonical(variant), undefined);
@@ -148,7 +174,7 @@ async function main() {
     assert.equal(titles.size, 8);
     assert.equal(descriptions.size, 8);
     for (const pathname of [pathFor(privateId), "/c/unknown", "/c/preview?preview=1", "/client.html"]) {
-      const page = (await expectStatus(guest, "GET", pathname, 200)).text;
+      const page = (await expectStatus(guest, "GET", pathname, pathname === "/c/unknown" ? 404 : 200)).text;
       assert.equal(meta(page, "robots"), "noindex,nofollow", pathname);
       assert.equal(canonical(page), undefined);
       assert.doesNotMatch(page, /data-example-seo/);
@@ -169,7 +195,13 @@ async function main() {
     assert.equal(meta(tracked, "robots"), "noindex,nofollow");
     assert.equal(meta(tracked, "og:url"), share.trackingUrl);
     await expectStatus(loggedIn, "DELETE", "/api/collections/" + IDS[0], 200);
-    const deleted = (await expectStatus(guest, "GET", pathFor(IDS[0]), 200)).text;
+    const deleted = (await expectStatus(guest, "GET", pathFor(IDS[0]), 404)).text;
+    const updatedSitemap = (await expectStatus(guest, "GET", "/sitemap.xml", 200)).text;
+    assert.equal((updatedSitemap.match(/<loc>/g) || []).length, 17);
+    assert.ok(!updatedSitemap.includes(pathFor(IDS[0])));
+    const updatedGallery = (await expectStatus(guest, "GET", "/examples", 200)).text;
+    assert.ok(!updatedGallery.includes('href="https://tourboard.online' + pathFor(IDS[0]) + '"'));
+    assert.match(updatedGallery, /7 примеров · 7 шаблонов/);
     assert.equal(meta(deleted, "robots"), "noindex,nofollow");
     assert.equal(canonical(deleted), undefined);
     console.log(

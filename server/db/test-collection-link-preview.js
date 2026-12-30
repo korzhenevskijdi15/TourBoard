@@ -163,7 +163,7 @@ async function main() {
     assert.equal(tag(emptyPage.text, "og:image"), null);
     assert.equal(tag(emptyPage.text, "og:description"), "Посмотреть подборку");
     for (const pathname of ["/c/preview?preview=1", "/c/missing", "/c/__proto__", "/c/%", "/c/" + id + "?preview=1"]) {
-      const page = await expectStatus(guest, "GET", pathname, 200);
+      const page = await expectStatus(guest, "GET", pathname, pathname.includes("?preview=1") ? 200 : 404);
       assert.equal(tag(page.text, "og:title"), null, pathname);
     }
 
@@ -228,7 +228,7 @@ async function main() {
     );
     assert.equal((await readStats()).summary.views, beforeRealView.summary.views + 1);
     await expectStatus(admin, "DELETE", "/api/collections/" + id, 200);
-    assert.equal(tag((await expectStatus(guest, "GET", direct, 200)).text, "og:title"), null);
+    assert.equal(tag((await expectStatus(guest, "GET", direct, 404)).text, "og:title"), null);
     await expectStatus(guest, "GET", "/s/" + tokens[0], 404);
     console.log(
       "Collection link previews: public HTML, all 5 share channels, privacy, images, deleted IDs, analytics passed"

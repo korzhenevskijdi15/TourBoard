@@ -6,9 +6,11 @@
 const { NOT_HANDLED } = require("./not-handled");
 const { collectionPreviewMeta } = require("../services/collection-preview");
 const { exampleSeoForRequest } = require("../services/example-seo");
+const { existingPublicExamples } = require("../public-examples");
 
 function createPagesRoutes(context) {
   return async function handlePagesRoute(req, res, u, db) {
+    const readPage = req.method === "GET" || req.method === "HEAD";
     const { PUBLIC_URL, collectionOwnerAllowed, currentUser, findAnalyticsShare, pgStore, send, sendPage } = context;
     const loadPublicTariffs = async () => {
       const result = await pgStore.pool.query(
@@ -27,17 +29,14 @@ function createPagesRoutes(context) {
         maxEnabled: row.max_enabled === true
       }));
     };
-    if (req.method === "GET" && u.pathname === "/crm") {
+    if (readPage && u.pathname === "/crm") {
       const user = currentUser(req);
       if (!user) return sendPage(res, "login.html");
       if (!["admin", "manager"].includes(user.role))
         return send(res, 403, { error: "CRM доступна Администратору и Менеджеру" });
       return sendPage(res, "crm.html");
     }
-    if (
-      req.method === "GET" &&
-      (u.pathname === "/cabinet" || u.pathname === "/edit" || u.pathname.startsWith("/edit/"))
-    ) {
+    if (readPage && (u.pathname === "/cabinet" || u.pathname === "/edit" || u.pathname.startsWith("/edit/"))) {
       const hasAdmin = Object.values(db.users || {}).some((x) => x.role === "admin"),
         user = currentUser(req);
       const editRoute = u.pathname.match(/^\/edit\/([^/]+)\/?$/);
@@ -48,7 +47,7 @@ function createPagesRoutes(context) {
       }
       return sendPage(res, user ? "cabinet.html" : hasAdmin ? "login.html" : "setup.html");
     }
-    if (req.method === "GET" && u.pathname === "/") {
+    if (readPage && u.pathname === "/") {
       try {
         return sendPage(res, "site.html", "/", { tariffs: await loadPublicTariffs() });
       } catch (error) {
@@ -56,9 +55,9 @@ function createPagesRoutes(context) {
         return sendPage(res, "site.html", "/", { tariffs: [] });
       }
     }
-    if (req.method === "GET" && u.pathname === "/privacy") return sendPage(res, "privacy.html", "/privacy");
-    if (req.method === "GET" && u.pathname === "/payment-terms") return sendPage(res, "payment-terms.html");
-    if (req.method === "GET" && u.pathname === "/tariffs") {
+    if (readPage && u.pathname === "/privacy") return sendPage(res, "privacy.html", "/privacy");
+    if (readPage && u.pathname === "/payment-terms") return sendPage(res, "payment-terms.html", "/payment-terms");
+    if (readPage && u.pathname === "/tariffs") {
       try {
         return sendPage(res, "site.html", u.pathname, { tariffs: await loadPublicTariffs() });
       } catch (error) {
@@ -67,24 +66,28 @@ function createPagesRoutes(context) {
       }
     }
     if (
-      req.method === "GET" &&
+      readPage &&
       ["/features", "/start", "/examples", "/faq", "/offer", "/crm-dlya-turagentstva"].includes(u.pathname)
     )
-      return sendPage(res, "site.html", u.pathname);
-    if (req.method === "GET" && u.pathname === "/tariff-request") return sendPage(res, "tariff-request.html");
-    if (req.method === "GET" && u.pathname === "/trial-request") return sendPage(res, "trial-request.html");
-    if (req.method === "GET" && u.pathname === "/trial-reminders/stop")
-      return sendPage(res, "trial-reminders-stop.html");
-    if (req.method === "GET" && u.pathname === "/payment-result") return sendPage(res, "payment-result.html");
-    if (req.method === "GET" && u.pathname === "/login") return sendPage(res, "login.html");
-    if (req.method === "GET" && u.pathname === "/password-recovery") return sendPage(res, "password-recovery.html");
-    if (req.method === "GET" && u.pathname === "/create-password") return sendPage(res, "create-password.html");
-    if (req.method === "GET" && u.pathname === "/setup")
+      return sendPage(
+        res,
+        "site.html",
+        u.pathname,
+        u.pathname === "/examples" ? { examples: existingPublicExamples(db.collections) } : {}
+      );
+    if (readPage && u.pathname === "/tariff-request") return sendPage(res, "tariff-request.html");
+    if (readPage && u.pathname === "/trial-request") return sendPage(res, "trial-request.html");
+    if (readPage && u.pathname === "/trial-reminders/stop") return sendPage(res, "trial-reminders-stop.html");
+    if (readPage && u.pathname === "/payment-result") return sendPage(res, "payment-result.html");
+    if (readPage && u.pathname === "/login") return sendPage(res, "login.html");
+    if (readPage && u.pathname === "/password-recovery") return sendPage(res, "password-recovery.html");
+    if (readPage && u.pathname === "/create-password") return sendPage(res, "create-password.html");
+    if (readPage && u.pathname === "/setup")
       return sendPage(
         res,
         Object.values(db.users || {}).some((x) => x.role === "creator") ? "login.html" : "setup.html"
       );
-    if (req.method === "GET" && /^\/analytics\/[^/]+$/.test(u.pathname)) {
+    if (readPage && /^\/analytics\/[^/]+$/.test(u.pathname)) {
       const user = currentUser(req);
       if (!user) return sendPage(res, "login.html");
       const collectionId = decodeURIComponent(u.pathname.split("/").pop()),
@@ -96,8 +99,8 @@ function createPagesRoutes(context) {
       }
       return sendPage(res, "analytics.html");
     }
-    if (req.method === "GET" && u.pathname === "/booking") return sendPage(res, "booking.html");
-    if (req.method === "GET" && u.pathname === "/social-templates") {
+    if (readPage && u.pathname === "/booking") return sendPage(res, "booking.html");
+    if (readPage && u.pathname === "/social-templates") {
       const collectionId = u.searchParams.get("collectionId");
       if (collectionId) {
         const user = currentUser(req);
@@ -108,19 +111,21 @@ function createPagesRoutes(context) {
       }
       return sendPage(res, "social-templates.html");
     }
-    if (req.method === "GET" && u.pathname.startsWith("/c/")) {
+    if (readPage && u.pathname.startsWith("/c/")) {
       const match = u.pathname.match(/^\/c\/([^/]+)\/?$/);
       // Collection IDs are generated as URL-safe identifiers. Decode only
-      // well-formed paths, preserving the old empty-page fallback otherwise.
+      // well-formed paths; missing/malformed URLs keep the client error screen with HTTP 404.
       let collectionId = "";
       try {
         if (match) collectionId = decodeURIComponent(match[1]);
       } catch {}
       const collection = Object.hasOwn(db.collections || {}, collectionId) ? db.collections[collectionId] : null;
       // The editor's live preview, deleted/missing IDs and malformed routes do
-      // not expose a link card. The existing page and API behavior stay intact.
-      if (!collection || collectionId === "preview" || u.searchParams.get("preview") === "1")
+      // not expose a link card. The editor preview stays 200; missing collections return 404.
+      if (collectionId === "preview" && u.searchParams.get("preview") === "1")
         return sendPage(res, "client.html", u.pathname);
+      if (!collection) return sendPage(res, "client.html", u.pathname, { status: 404 });
+      if (u.searchParams.get("preview") === "1") return sendPage(res, "client.html", u.pathname);
       const token = u.searchParams.get("tb");
       const share = token ? findAnalyticsShare(db, token) : null;
       const collectionPreview = collectionPreviewMeta({

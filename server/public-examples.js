@@ -73,4 +73,11 @@ function publicExampleForId(id) {
   return PUBLIC_EXAMPLES.find((entry) => entry[2] === "https://tourboard.online/c/" + id) || null;
 }
 
-module.exports = { PUBLIC_EXAMPLES, publicExampleForId };
+// Shared by sitemap and the gallery; manual deletion is still permitted.
+function existingPublicExamples(collections) {
+  return PUBLIC_EXAMPLES.filter((entry) => {
+    const id = entry[2].split("/").pop();
+    return Object.hasOwn(collections || {}, id) && !!collections[id];
+  });
+}
+module.exports = { PUBLIC_EXAMPLES, publicExampleForId, existingPublicExamples };

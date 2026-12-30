@@ -192,22 +192,27 @@ function start() {
     )
   );
 }
-function examples() {
-  const xs = PUBLIC_EXAMPLES;
-  const templates = new Set(xs.map((x) => x[4])).size;
+function examples(xs) {
+  // Retain the same decorative collage for the full gallery, but handle removed
+  // entries without linking to a deleted collection or indexing a missing image.
+  const available = xs || [];
+  const collage = [PUBLIC_EXAMPLES[3], PUBLIC_EXAMPLES[1], PUBLIC_EXAMPLES[5]].map((entry, i) =>
+    available.includes(entry) ? entry : available[i % Math.max(available.length, 1)]
+  );
+  const templates = new Set(available.map((x) => x[4])).size;
   return (
     '<div class="lp ex"><section class="ex-hero"><div class="ex-hero-copy"><p class="lp-pill">Галерея TourBoard</p><h1 class="ex-title">Примеры <span class="lp-accent">подборок туров</span></h1><p class="ex-lead">Посмотрите, как выглядят готовые подборки в TourBoard: фотографии, цены и детали поездки на одной странице. Так вы можете показать варианты отдыха и отправить их туристам в один клик.</p></div><div class="ex-collage" aria-hidden="true"><img class="ex-c1" src="' +
-    xs[3][3] +
+    (collage[0]?.[3] || PUBLIC_EXAMPLES[3][3]) +
     '" alt=""><img class="ex-c2" src="' +
-    xs[1][3] +
+    (collage[1]?.[3] || PUBLIC_EXAMPLES[1][3]) +
     '" alt=""><img class="ex-c3" src="' +
-    xs[5][3] +
+    (collage[2]?.[3] || PUBLIC_EXAMPLES[5][3]) +
     '" alt=""><span class="ex-count">' +
-    xs.length +
+    available.length +
     " примеров · " +
     templates +
     ' шаблонов</span></div></section><section class="ex-grid">' +
-    xs
+    available
       .map(
         (x) =>
           '<article class="ex-card">' +
@@ -1198,7 +1203,7 @@ function renderPublicSeoContent(path, options = {}) {
     case "/start":
       return start();
     case "/examples":
-      return examples();
+      return examples(options.examples);
     case "/faq":
       return faqPage();
     case "/tariffs":
