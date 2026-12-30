@@ -5164,3 +5164,216 @@ body.tb10-crm #dealHistoryDialog::backdrop {
     font-size: 11px;
   }
 }
+
+/* Cabinet iOS: native date/time inputs must shrink with their containing fields.
+   Keep the native picker and value semantics; constrain the field, not the page. */
+body.cabinet-expressive #collectionsPanel .collection-filters label,
+body.cabinet-expressive #messengerPreferencesForm .settings-grid label,
+body.tb10-crm main .deal-filters label,
+body.tb10-crm main .report-filters label {
+  min-width: 0;
+}
+body.cabinet-expressive #collectionsPanel .collection-filters input,
+body.cabinet-expressive #messengerPreferencesForm .settings-grid input:is([type="time"], [name="timeZone"]),
+body.tb10-crm main .deal-filters :is(input, select),
+body.tb10-crm main .report-filters input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+body.cabinet-expressive #collectionsPanel .collection-filters input[type="date"],
+body.cabinet-expressive #messengerPreferencesForm input[type="time"],
+body.tb10-crm main :is(.deal-filters, .report-filters) input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  color: var(--tb10-ink);
+}
+body.cabinet-expressive #collectionsPanel .collection-filters input[type="date"]::-webkit-date-and-time-value,
+body.cabinet-expressive #messengerPreferencesForm input[type="time"]::-webkit-date-and-time-value,
+body.tb10-crm main :is(.deal-filters, .report-filters) input[type="date"]::-webkit-date-and-time-value {
+  min-width: 0;
+  min-height: 1em;
+  text-align: left;
+}
+
+/* Tour operators use the same white, unhighlighted disclosure style as organization settings. */
+body.cabinet-expressive #crmDocumentsMount .crm-operator {
+  min-width: 0;
+  margin-top: 8px;
+  border: 0;
+  border-top: 1px solid var(--tb10-line);
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+}
+body.cabinet-expressive #crmDocumentsMount .crm-operator > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 0;
+  list-style: none;
+  color: var(--tb10-primary);
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+body.cabinet-expressive #crmDocumentsMount .crm-operator > summary::-webkit-details-marker {
+  display: none;
+}
+body.cabinet-expressive #crmDocumentsMount .crm-operator > summary::after {
+  content: "";
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  margin: 0 5px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+body.cabinet-expressive #crmDocumentsMount .crm-operator[open] > summary {
+  background: transparent;
+  font-weight: 600;
+}
+body.cabinet-expressive #crmDocumentsMount .crm-operator[open] > summary::after {
+  transform: rotate(225deg);
+}
+body.cabinet-expressive #crmDocumentsMount .crm-operator > summary:focus-visible {
+  outline: 2px solid var(--tb10-primary);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+body.cabinet-expressive #crmDocumentsMount .crm-operator-form {
+  min-width: 0;
+  padding: 4px 0 16px;
+}
+body.cabinet-expressive #crmDocumentsMount .crm-operator-form .field-grid > label {
+  min-width: 0;
+}
+body.cabinet-expressive #crmDocumentsMount .crm-operator-form :is(input, textarea) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 700px) {
+  /* The two period fields form one row; the remaining filters never collide. */
+  body.cabinet-expressive #collectionsPanel .collection-filters,
+  body.tb10-crm main .deal-filters.open,
+  body.tb10-crm main .report-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: 12px 10px;
+  }
+  body.cabinet-expressive #collectionsPanel .collection-filters label:not(:has(input[type="date"])),
+  body.cabinet-expressive #collectionsPanel .collection-filters button,
+  body.tb10-crm main .deal-filters label:has(select[name="stage"]),
+  body.tb10-crm main .deal-filters #managerFilterLabel,
+  body.tb10-crm main .report-filters > div {
+    grid-column: 1 / -1;
+  }
+  body.cabinet-expressive #collectionsPanel .collection-filters button {
+    justify-self: start;
+  }
+  body.tb10-crm main .deal-filters .view-toggle {
+    margin: 0;
+    justify-self: start;
+    max-width: 100%;
+  }
+  body.tb10-crm main .deal-filters .view-toggle button {
+    padding-inline: 8px;
+  }
+  body.tb10-crm main .deal-filters button[type="reset"] {
+    justify-self: end;
+  }
+  body.tb10-crm main .report-filters label {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 0;
+  }
+  body.tb10-crm main .report-filters > div {
+    margin: 0;
+  }
+  body.tb10-crm main .report-filters button {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    padding-inline: 8px;
+  }
+  body.tb10-crm main .report-filters button:only-of-type {
+    grid-column: 1 / -1;
+  }
+  body.cabinet-expressive #collectionsPanel .collection-filters input,
+  body.tb10-crm main :is(.deal-filters, .report-filters) input,
+  body.tb10-crm main .deal-filters select,
+  body.tb10-crm main .report-filters button {
+    min-height: 44px;
+  }
+  body.cabinet-expressive #collectionsPanel .collection-filters input[type="date"],
+  body.tb10-crm main :is(.deal-filters, .report-filters) input[type="date"] {
+    padding-inline: 10px;
+  }
+  body.cabinet-expressive #messengerPreferencesForm .settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.cabinet-expressive #messengerPreferencesForm input[type="time"] {
+    min-height: 44px;
+  }
+
+  /* Keep the status readable near the summary; give all actions a predictable row. */
+  body.cabinet-expressive #collectionsPanel .tb10-collection-row:not(.tb10-archived-row) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 8px;
+  }
+  body.cabinet-expressive #collectionsPanel .tb10-collection-row:not(.tb10-archived-row) .tb10-cell-status {
+    grid-column: 1;
+    grid-row: 2;
+    align-items: flex-start;
+  }
+  body.cabinet-expressive #collectionsPanel .tb10-collection-row:not(.tb10-archived-row) .tb10-status {
+    box-sizing: border-box;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding-inline: 9px;
+  }
+  body.cabinet-expressive #collectionsPanel .tb10-collection-row:not(.tb10-archived-row) .tb10-cell-offers {
+    grid-column: 2;
+    grid-row: 2;
+    justify-content: flex-end;
+    text-align: right;
+  }
+  body.cabinet-expressive #collectionsPanel .tb10-collection-row:not(.tb10-archived-row) .tb10-cell-offers small {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  body.cabinet-expressive #collectionsPanel .tb10-collection-row:not(.tb10-archived-row) .collection-actions-wrap {
+    grid-row: 3;
+    width: 100%;
+  }
+  body.cabinet-expressive #collectionsPanel .tb10-collection-row:not(.tb10-archived-row) .collection-actions {
+    display: grid;
+    grid-template-columns: 40px 40px minmax(0, 1fr) 40px;
+    gap: 4px;
+  }
+  body.cabinet-expressive #collectionsPanel .tb10-collection-row:not(.tb10-archived-row) .collection-actions button {
+    width: 100%;
+    min-width: 0;
+    height: 44px;
+    padding: 0;
+  }
+  body.cabinet-expressive
+    #collectionsPanel
+    .tb10-collection-row:not(.tb10-archived-row)
+    .collection-actions
+    .tb10-edit-btn {
+    margin: 0;
+    padding-inline: 4px;
+    font-size: 12px;
+  }
+}
