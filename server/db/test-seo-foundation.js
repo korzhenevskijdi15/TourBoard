@@ -9,6 +9,7 @@ const ORIGIN = "https://tourboard.online";
 const expectedPublicPaths = [
   "/",
   "/features",
+  "/extension",
   "/tariffs",
   "/start",
   "/examples",
@@ -116,6 +117,7 @@ async function main() {
       ["/index.html", "/"],
       ["/site.html?utm_source=vk", "/?utm_source=vk"],
       ["/tariffs/", "/tariffs"],
+      ["/extension/?utm_source=test", "/extension?utm_source=test"],
       ["/examples/", "/examples"],
       ["/privacy/", "/privacy"],
       ["/privacy.html", "/privacy"],

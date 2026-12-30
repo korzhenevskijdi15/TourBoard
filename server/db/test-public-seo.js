@@ -14,6 +14,7 @@ const { PUBLIC_EXAMPLES } = require("../public-examples");
 const PAGES = [
   "/",
   "/features",
+  "/extension",
   "/tariffs",
   "/start",
   "/examples",
@@ -81,6 +82,59 @@ async function main() {
           () => JSON.parse(block.replace(/^<script[^>]*>/i, "").replace(/<\/script>$/i, "")),
           pathname + ": structured data is valid JSON"
         );
+    }
+    const extensionPage = (await expectStatus(guest, "GET", "/extension", 200)).text;
+    const extensionMain = extensionPage.slice(extensionPage.search(/<main\b/i), extensionPage.search(/<\/main>/i));
+    assert.equal(count(extensionMain, /<h1\b/), 1);
+    assert.match(extensionMain, /Расширение Chrome <span>для турагентов<\/span>/);
+    assert.match(extensionPage, /data-server-rendered="true"/);
+    assert.match(extensionPage, /"@id":"https:\/\/tourboard\.online\/extension#software"/);
+    assert.match(
+      extensionMain,
+      /href="https:\/\/chromewebstore\.google\.com\/detail\/tourboard\/pnhhakielfikginbamegicaednabcbmi"/
+    );
+    assert.match(extensionMain, /href="\/trial-request"/);
+    assert.match(extensionMain, /Поддерживаемые сайты/);
+    assert.match(extensionMain, /Tourvisor/);
+    assert.equal(count(extensionMain, /<details\b/), 5);
+    for (const asset of ["/extension-page.css", "/public-navigation.css", "/public-navigation.js"])
+      await expectStatus(guest, "GET", asset, 200);
+    for (const file of ["tourvisor", "popup", "edit-offer", "collection", "add-offer"]) {
+      const response = await fetch(server.baseUrl + "/images/extension/" + file + ".webp");
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("content-type"), /^image\/webp/);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
+    }
+    const navPaths = ["/features", "/extension", "/crm-dlya-turagentstva", "/tariffs", "/start", "/examples", "/faq"];
+    let commonBottomNav = null;
+    for (const navigationPath of [...PAGES, "/trial-request", "/tariff-request", "/not-found-nav-test"]) {
+      const html = (
+        await expectStatus(guest, "GET", navigationPath, navigationPath === "/not-found-nav-test" ? 404 : 200)
+      ).text;
+      assert.match(html, /<body class="public-site">/);
+      const nav = html.match(/<nav class="public-bottom-nav"[\s\S]*?<\/nav>/)?.[0];
+      assert.ok(nav, navigationPath + ": mobile navigation is server HTML");
+      assert.equal(count(nav, /<details\b/), 1);
+      assert.equal(count(nav, /class="public-bottom-item" href=/), 3);
+      assert.equal(count(nav, /<a\b/), 7);
+      for (const linkPath of navPaths) {
+        assert.match(nav, new RegExp('href="' + linkPath + '"'), navigationPath + ": mobile link " + linkPath);
+        assert.ok(
+          html.slice(0, html.indexOf("</header>")).includes('href="' + linkPath + '"'),
+          "desktop link " + linkPath
+        );
+        assert.ok(
+          html.slice(html.indexOf("<footer"), html.indexOf("</footer>")).includes('href="' + linkPath + '"'),
+          "footer link " + linkPath
+        );
+      }
+      if (commonBottomNav === null) commonBottomNav = nav;
+      else assert.equal(nav, commonBottomNav, "same mobile navigation in every public template");
+    }
+    for (const privatePath of ["/login", "/cabinet", "/booking", "/c/preview?preview=1"]) {
+      const html = (await expectStatus(guest, "GET", privatePath, 200)).text;
+      assert.doesNotMatch(html, /class="public-bottom-nav"/, "never add public navigation to " + privatePath);
     }
     const emptyGallery = (await expectStatus(guest, "GET", "/examples", 200)).text;
     assert.doesNotMatch(emptyGallery, /class="ex-open"/, "fresh test database must not advertise missing demo links");

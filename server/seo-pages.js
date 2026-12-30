@@ -2,6 +2,7 @@
 const offerParts = require("./public/offer-content");
 const { PUBLIC_EXAMPLES } = require("./public-examples");
 const { renderLanding, landingFaq } = require("./landing-page");
+const { renderExtensionPage, EXTENSION_STORE_URL } = require("./extension-page");
 const esc = (v) =>
   String(v ?? "").replace(
     /[&<>"']/g,
@@ -87,7 +88,7 @@ function features() {
       "01 / Быстрый сбор",
       "Добавляйте предложения с туристических сайтов",
       "Расширение Chrome переносит предложения в подборку без ручного копирования. Сервис для подбора туров экономит менеджеру время на рутинные задачи.",
-      "",
+      '<a class="fx-link" href="/extension">Подробнее о расширении</a>',
       shot("/images/getting-started/new-item-in-podbor.webp", "Расширение Chrome TourBoard"),
       "tonal",
       false
@@ -184,6 +185,7 @@ function start() {
       "Дополнительная информация",
       ul([
         a("/features", "Возможности сервиса"),
+        a("/extension", "Расширение Chrome для турагентов"),
         a("/crm-dlya-turagentstva", "CRM для турагентства"),
         a("/examples", "Примеры подборок туров"),
         a("/faq", "Ответы на частые вопросы"),
@@ -826,6 +828,22 @@ function getPublicStructuredData(path, meta, pageData = {}) {
       });
     }
   }
+  if (path === "/extension") {
+    const extensionId = baseUrl + "/extension#software";
+    graph.push({
+      "@type": "SoftwareApplication",
+      "@id": extensionId,
+      name: "TourBoard — расширение Chrome для турагентов",
+      applicationCategory: "BusinessApplication",
+      applicationSubCategory: "Browser extension",
+      url: baseUrl + "/extension",
+      downloadUrl: EXTENSION_STORE_URL,
+      description: meta.description,
+      provider: { "@id": organizationId },
+      screenshot: baseUrl + "/images/extension/popup.webp"
+    });
+    page.mainEntity = { "@id": extensionId };
+  }
   if (path === "/start") {
     page["@type"] = "WebPage";
     page.mainEntity = {
@@ -1200,6 +1218,8 @@ function renderPublicSeoContent(path, options = {}) {
       return home(options.tariffs || []);
     case "/features":
       return features();
+    case "/extension":
+      return renderExtensionPage();
     case "/start":
       return start();
     case "/examples":

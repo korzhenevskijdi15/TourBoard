@@ -16,23 +16,6 @@
   const money = (n) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(Number(n) || 0) + " ₽";
   // The server is the sole source of SEO metadata. Do not overwrite
   // Title, Description, Open Graph or canonical after rendering.
-  const navKey =
-    path === "/features"
-      ? "features"
-      : path === "/tariffs"
-        ? "tariffs"
-        : path === "/start"
-          ? "start"
-          : path === "/examples"
-            ? "examples"
-            : path === "/faq"
-              ? "faq"
-              : path === "/crm-dlya-turagentstva"
-                ? "crm"
-                : "";
-  document.querySelectorAll("[data-nav]").forEach((a) => {
-    if (a.dataset.nav === navKey) a.classList.add("active");
-  });
 
   const preview = () =>
     '<div class="product-preview" aria-label="Личный кабинет TourBoard — мои подборки"><img class="hero-screen" src="/images/getting-started/gl-screen.webp" alt="Личный кабинет TourBoard — раздел «Мои подборки»" fetchpriority="high"></div>';
@@ -1004,6 +987,7 @@
   if (content?.dataset.serverRendered !== "true" || path === "/" || path === "/start") {
     switch (path) {
       case "/features":
+      case "/extension":
         break;
       case "/tariffs":
         tariffs();
