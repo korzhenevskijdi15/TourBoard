@@ -34,7 +34,7 @@
     "test:tbank-refund-route": "node db/test-tbank-refund-route.js",
     "test:request-errors": "node db/test-request-errors.js",
     "test:smoke": "node db/test-smoke.js",
-    "test:public-seo": "node db/test-public-seo.js",
+    "test:public-seo": "node db/test-public-seo.js && node db/test-public-example-seo.js",
     "test:static-files": "node db/test-static-files.js",
     "test:trial-flow": "node db/test-trial-flow.js",
     "test:creator-access": "node db/test-creator-access.js",

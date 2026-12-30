@@ -4155,7 +4155,7 @@ function journalCollectionHtml(collection, offers, priceMarkup = formatOfferPric
   );
 }
 function render(c) {
-  document.title = value(c.title, "Подбор отдыха");
+  if (app.dataset.exampleSeo !== "true") document.title = value(c.title, "Подбор отдыха");
   const offers = c.offers || [];
   const rawTemplate = c.template || "modern";
   const template = ["detailed", "simple", "cards-scroll", "modern", "travel", "journal", "premium", "route"].includes(
