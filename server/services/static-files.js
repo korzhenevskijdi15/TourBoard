@@ -45,7 +45,11 @@ function entityTag(data) {
 
 function sendNotFound(res) {
   fs.readFile(NOT_FOUND_PAGE, (pageError, page) => {
-    res.writeHead(404, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    res.writeHead(404, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Robots-Tag": "noindex, follow"
+    });
     if (pageError) return res.end("404 — Страница не найдена");
     return res.end(page);
   });
@@ -60,22 +64,27 @@ function sendStaticFile(req, res, pathname) {
   fs.readFile(full, (err, data) => {
     if (err) return sendNotFound(res);
     const extension = path.extname(full).toLowerCase();
-    const etag = entityTag(data);
-    const headers = {
-      "Content-Type": TYPES[extension] || "application/octet-stream",
-      "Cache-Control": cacheControlFor(extension),
-      "ETag": etag
-    };
-    const known = String(req.headers["if-none-match"] || "")
-      .split(",")
-      .map((value) => value.trim().replace(/^W\//, ""));
-    if (known.includes(etag)) {
-      res.writeHead(304, headers);
-      return res.end();
-    }
-    res.writeHead(200, headers);
-    res.end(data);
+    sendStaticPayload(req, res, data, extension);
   });
 }
 
-module.exports = { sendStaticFile, sendNotFound };
+// Used for static files and the generated sitemap, with identical HTTP cache semantics.
+function sendStaticPayload(req, res, data, extension) {
+  const etag = entityTag(data);
+  const headers = {
+    "Content-Type": TYPES[extension] || "application/octet-stream",
+    "Cache-Control": cacheControlFor(extension),
+    "ETag": etag,
+    ...(extension === ".html" ? { "X-Robots-Tag": "noindex, nofollow" } : {})
+  };
+  const known = String(req.headers["if-none-match"] || "")
+    .split(",")
+    .map((value) => value.trim().replace(/^W\//, ""));
+  if (known.includes(etag)) {
+    res.writeHead(304, headers);
+    return res.end();
+  }
+  res.writeHead(200, headers);
+  res.end(data);
+}
+module.exports = { sendStaticFile, sendNotFound, sendStaticPayload };

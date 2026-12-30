@@ -12,6 +12,12 @@ try {
 const { runtime } = require("./services/runtime");
 const { sendStaticFile, sendNotFound } = require("./services/static-files");
 const {
+  CANONICAL_ORIGIN,
+  parseOriginTarget,
+  canonicalPublicPath,
+  sendPublicSitemap
+} = require("./services/public-seo-routes");
+const {
   PASSWORD_RESET_CODE_TTL,
   PASSWORD_RESET_TOKEN_TTL,
   cleanupPasswordResets,
@@ -230,12 +236,21 @@ async function handleRequest(req, res) {
   const requestHost = String(req.headers.host || "")
     .toLowerCase()
     .replace(/:\d+$/, "");
-  if (requestHost === "www.tourboard.online" && (req.method === "GET" || req.method === "HEAD")) {
-    res.writeHead(301, {
-      "Location": "https://tourboard.online" + (req.url || "/"),
-      "Cache-Control": "public, max-age=86400"
-    });
-    return res.end();
+  const u = parseOriginTarget(req.url);
+  if (!u) {
+    res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+    return res.end("Некорректный адрес запроса");
+  }
+  const db = read();
+  if (req.method === "GET" || req.method === "HEAD") {
+    const canonical = canonicalPublicPath(u, db.collections);
+    if ((canonical && canonical !== u.pathname) || requestHost === "www.tourboard.online") {
+      res.writeHead(301, {
+        "Location": CANONICAL_ORIGIN + (canonical || u.pathname) + u.search,
+        "Cache-Control": "public, max-age=86400"
+      });
+      return res.end();
+    }
   }
   applySecurityHeaders(res);
   applyCors(req, res);
@@ -253,8 +268,8 @@ async function handleRequest(req, res) {
     if (originCheck.origin && !originCheck.allowed)
       return send(res, 403, { error: "Запрос отклонён: источник не разрешён", code: "CSRF_ORIGIN_REJECTED" });
   }
-  const u = new URL(req.url, "http://localhost"),
-    db = read();
+  if ((req.method === "GET" || req.method === "HEAD") && u.pathname === "/sitemap.xml")
+    return sendPublicSitemap(req, res, db.collections);
   for (const handleRoute of routeHandlers) {
     if ((await handleRoute(req, res, u, db)) !== NOT_HANDLED) return;
   }
