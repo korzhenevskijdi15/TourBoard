@@ -64,6 +64,11 @@ const publicPageMeta = {
     description:
       "Сервис для турагентств и менеджеров по туризму: создание подборок с помощью расширения Chrome, оформление предложений, отправка клиентам, аналитика, обратная связь и CRM для ведения заявок."
   },
+  "/extension": {
+    title: "Расширение Chrome для турагентов — TourBoard",
+    description:
+      "Установите расширение TourBoard для Chrome: добавляйте предложения с туристических сайтов в подборки туров, редактируйте цены и условия, сохраняйте и отправляйте клиентам."
+  },
   "/tariffs": {
     title: "Тарифы и подписка на сервис TourBoard для турагентства",
     description:
@@ -145,6 +150,9 @@ function sendPage(res, file, routePath = null, pageData = {}) {
           return whole;
         });
         if (!replaced) html = html.replace("</head>", tag + "\n</head>");
+      }
+      if (routePath === "/extension") {
+        html = html.replace("</head>", '<link rel="stylesheet" href="/extension-page.css">\n</head>');
       }
       const structuredData = getPublicStructuredData(routePath, meta, pageData);
       if (structuredData) {

@@ -67,7 +67,9 @@ function createPagesRoutes(context) {
     }
     if (
       readPage &&
-      ["/features", "/start", "/examples", "/faq", "/offer", "/crm-dlya-turagentstva"].includes(u.pathname)
+      ["/features", "/extension", "/start", "/examples", "/faq", "/offer", "/crm-dlya-turagentstva"].includes(
+        u.pathname
+      )
     )
       return sendPage(
         res,

@@ -127,8 +127,9 @@ async function main() {
       [...sitemap.matchAll(/<loc>https:\/\/tourboard\.online\/c\/([^<]+)<\/loc>/g)].map((m) => m[1]),
       IDS
     );
-    assert.equal((sitemap.match(/<loc>/g) || []).length, 18);
+    assert.equal((sitemap.match(/<loc>/g) || []).length, 19);
     assert.ok(sitemap.includes("<loc>https://tourboard.online/payment-terms</loc>"));
+    assert.ok(sitemap.includes("<loc>https://tourboard.online/extension</loc>"));
     const gallery = (await expectStatus(guest, "GET", "/examples", 200)).text;
     assert.deepEqual(
       [...gallery.matchAll(/class="ex-open" href="https:\/\/tourboard\.online\/c\/([^"]+)"/g)].map((m) => m[1]),
@@ -197,7 +198,7 @@ async function main() {
     await expectStatus(loggedIn, "DELETE", "/api/collections/" + IDS[0], 200);
     const deleted = (await expectStatus(guest, "GET", pathFor(IDS[0]), 404)).text;
     const updatedSitemap = (await expectStatus(guest, "GET", "/sitemap.xml", 200)).text;
-    assert.equal((updatedSitemap.match(/<loc>/g) || []).length, 17);
+    assert.equal((updatedSitemap.match(/<loc>/g) || []).length, 18);
     assert.ok(!updatedSitemap.includes(pathFor(IDS[0])));
     const updatedGallery = (await expectStatus(guest, "GET", "/examples", 200)).text;
     assert.ok(!updatedGallery.includes('href="https://tourboard.online' + pathFor(IDS[0]) + '"'));
