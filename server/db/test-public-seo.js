@@ -26,6 +26,12 @@ const PAGES = [
   "/payment-terms"
 ];
 
+const SOCIAL_PROFILES = [
+  ["vk", "ВКонтакте", "https://vk.ru/tourboard_online"],
+  ["youtube", "YouTube", "https://youtube.com/@tourboard"],
+  ["rutube", "RUTUBE", "https://rutube.ru/channel/84455901/"]
+];
+
 function count(html, pattern) {
   return (html.match(new RegExp(pattern.source, "gi")) || []).length;
 }
@@ -78,11 +84,32 @@ async function main() {
       const ogDescription = head.match(/<meta\s+property="og:description"[^>]*>/i)[0];
       assert.equal(attribute(ogDescription, "content"), description, pathname + ": Open Graph repeats the description");
 
-      for (const block of head.match(/<script type="application\/ld\+json">[\s\S]*?<\/script>/gi) || [])
-        assert.doesNotThrow(
-          () => JSON.parse(block.replace(/^<script[^>]*>/i, "").replace(/<\/script>$/i, "")),
-          pathname + ": structured data is valid JSON"
-        );
+      const graphs = (head.match(/<script type="application\/ld\+json">[\s\S]*?<\/script>/gi) || []).map((block) =>
+        JSON.parse(block.replace(/^<script[^>]*>/i, "").replace(/<\/script>$/i, ""))
+      );
+      const organizations = graphs
+        .flatMap((graph) => graph["@graph"] || [])
+        .filter((node) => node["@type"] === "Organization");
+      assert.equal(organizations.length, 1, pathname + ": one organization graph");
+      assert.deepEqual(
+        organizations[0].sameAs,
+        SOCIAL_PROFILES.map((profile) => profile[2]),
+        pathname + ": official profiles in sameAs"
+      );
+      const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+      assert.equal(count(main, /class="public-video-lessons"/), pathname === "/start" ? 1 : 0);
+      if (pathname === "/start") {
+        const videos = main.match(/<section class="public-video-lessons"[\s\S]*?<\/section>/)?.[0];
+        assert.ok(videos, "lessons links are in the initial response, without JavaScript");
+        assert.match(videos, /Видеоуроки TourBoard/);
+        assert.equal(count(videos, /class="public-video-link"/), 2);
+        for (const [, name, url] of SOCIAL_PROFILES.slice(1)) {
+          assert.ok(videos.includes('href="' + url + '"'));
+          assert.ok(videos.includes(">" + name + "</span>"));
+        }
+        assert.doesNotMatch(videos, /vk\.ru/);
+        assert.equal(count(videos, /target="_blank" rel="noopener noreferrer"/), 2);
+      }
     }
     const extensionPage = (await expectStatus(guest, "GET", "/extension", 200)).text;
     const extensionMain = extensionPage.slice(extensionPage.search(/<main\b/i), extensionPage.search(/<\/main>/i));
@@ -98,7 +125,12 @@ async function main() {
     assert.match(extensionMain, /Поддерживаемые сайты/);
     assert.match(extensionMain, /Tourvisor/);
     assert.equal(count(extensionMain, /<details\b/), 5);
-    for (const asset of ["/extension-page.css", "/public-navigation.css", "/public-navigation.js"])
+    for (const asset of [
+      "/extension-page.css",
+      "/public-navigation.css",
+      "/public-navigation.js",
+      "/public-social.css"
+    ])
       await expectStatus(guest, "GET", asset, 200);
     for (const file of ["tourvisor", "popup", "edit-offer", "collection", "add-offer"]) {
       const response = await fetch(server.baseUrl + "/images/extension/" + file + ".webp");
@@ -107,8 +139,15 @@ async function main() {
       const bytes = Buffer.from(await response.arrayBuffer());
       assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
     }
+    for (const [key] of SOCIAL_PROFILES) {
+      const response = await fetch(server.baseUrl + "/images/public-social/" + key + ".svg");
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("content-type"), /^image\/svg\+xml/);
+      assert.match(await response.text(), /^<svg /);
+    }
     const navPaths = ["/features", "/extension", "/crm-dlya-turagentstva", "/tariffs", "/start", "/examples", "/faq"];
     let commonBottomNav = null;
+    let commonSocialFooter = null;
     for (const navigationPath of [...PAGES, "/trial-request", "/tariff-request", "/not-found-nav-test"]) {
       const html = (
         await expectStatus(guest, "GET", navigationPath, navigationPath === "/not-found-nav-test" ? 404 : 200)
@@ -132,10 +171,26 @@ async function main() {
       }
       if (commonBottomNav === null) commonBottomNav = nav;
       else assert.equal(nav, commonBottomNav, "same mobile navigation in every public template");
+      const footer = html.slice(html.indexOf("<footer"), html.indexOf("</footer>"));
+      const profiles = footer.match(/<div class="public-social-links"[\s\S]*?<\/div>/)?.[0];
+      assert.ok(profiles, navigationPath + ": all social links are emitted as HTML without JS");
+      assert.equal(count(profiles, /<a\b/), 3);
+      for (const [key, name, url] of SOCIAL_PROFILES) {
+        assert.ok(profiles.includes('href="' + url + '"'), navigationPath + ": official " + name);
+        assert.ok(profiles.includes('alt="TourBoard — ' + name + '"'), "accessible icon link name");
+        assert.ok(profiles.includes('title="TourBoard — ' + name + '"'), "desktop tooltip");
+        assert.ok(profiles.includes('src="/images/public-social/' + key + '.svg"'));
+      }
+      assert.equal(count(profiles, /target="_blank"/), 3);
+      assert.equal(count(profiles, /rel="noopener noreferrer"/), 3);
+      assert.match(html, /href="\/public-social\.css"/);
+      if (commonSocialFooter === null) commonSocialFooter = profiles;
+      else assert.equal(profiles, commonSocialFooter, "same official profiles across public templates");
     }
     for (const privatePath of ["/login", "/cabinet", "/booking", "/c/preview?preview=1"]) {
       const html = (await expectStatus(guest, "GET", privatePath, 200)).text;
       assert.doesNotMatch(html, /class="public-bottom-nav"/, "never add public navigation to " + privatePath);
+      assert.doesNotMatch(html, /class="public-social-links"/, "never add public profile links to " + privatePath);
     }
     const emptyGallery = (await expectStatus(guest, "GET", "/examples", 200)).text;
     assert.doesNotMatch(emptyGallery, /class="ex-open"/, "fresh test database must not advertise missing demo links");
