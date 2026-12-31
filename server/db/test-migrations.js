@@ -63,7 +63,8 @@ async function main() {
       "037_trial_activation_reminders.sql",
       "038_organization_mail.sql",
       "039_corporate_smtp.sql",
-      "040_tariff_messenger_signal_types.sql"
+      "040_tariff_messenger_signal_types.sql",
+      "041_crm_payment_plan_progress.sql"
     ],
     "The expected ordered subscription migrations must be present"
   );
@@ -106,7 +107,7 @@ async function main() {
     // Reproduce an upgrade from deployed migration 038 with an existing encrypted preset mailbox.
     // Apply the historical schema without loading it using the current store
     // (the current SELECT includes columns introduced in 040).
-    for (const migration of migrations.slice(0, -2)) {
+    for (const migration of migrations.slice(0, -3)) {
       await bootstrap.query("BEGIN");
       try {
         await bootstrap.query(migration.sql);
@@ -131,7 +132,62 @@ async function main() {
       "INSERT INTO organization_mail_connections(organization_id,provider,email,encrypted_password) VALUES($1,'yandex',$2,$3)",
       [legacyShareOrg, legacyEmail, oldPassword]
     );
+    // Existing deals from the previous release: ordinary payment form wrote no plan_id.
+    const legacyPlanDeal = "legacy-payment-deal-" + process.pid;
+    await bootstrap.query(
+      "INSERT INTO crm_deals(id,organization_id,client_id,stage,sale_amount) VALUES($1,$2,$3,'booking',11332300)",
+      [legacyPlanDeal, legacyShareOrg, validShareClient]
+    );
+    await bootstrap.query(
+      `INSERT INTO crm_payment_plans(id,organization_id,deal_id,direction,amount,due_at) VALUES
+      ($1||'-prepay',$2,$1,'customer_to_agency',3399690,NOW()),
+      ($1||'-final',$2,$1,'customer_to_agency',7932610,NOW()+INTERVAL '1 day'),
+      ($1||'-op1',$2,$1,'agency_to_operator',4000000,NOW()),
+      ($1||'-op2',$2,$1,'agency_to_operator',6200000,NOW()+INTERVAL '1 day')`,
+      [legacyPlanDeal, legacyShareOrg]
+    );
+    await bootstrap.query(
+      `INSERT INTO crm_payments(id,organization_id,deal_id,direction,amount,paid_at) VALUES
+      ($1||'-received',$2,$1,'customer_to_agency',11332300,NOW()),
+      ($1||'-operator',$2,$1,'agency_to_operator',5000000,NOW())`,
+      [legacyPlanDeal, legacyShareOrg]
+    );
+    await bootstrap.query(
+      `INSERT INTO crm_tasks(id,organization_id,deal_id,type,text,source,dedupe_key)
+      VALUES($1||'-old-reminder',$2,$1,'payment','Напомнить об оплате туристу','signal','payment-reminder:'||$1||'-prepay')`,
+      [legacyPlanDeal, legacyShareOrg]
+    );
     const loaded = await store.initialize(schemaSql, migrations);
+    const repaired = await bootstrap.query("SELECT id,status FROM crm_payment_plans WHERE deal_id=$1 ORDER BY id", [
+      legacyPlanDeal
+    ]);
+    assert.deepEqual(
+      repaired.rows.map((p) => [p.id.slice(legacyPlanDeal.length), p.status]),
+      [
+        ["-final", "paid"],
+        ["-op1", "paid"],
+        ["-op2", "partial"],
+        ["-prepay", "paid"]
+      ],
+      "Migration must backfill historical unlinked payment progress independently for both directions"
+    );
+    const legacyLedger = await bootstrap.query(
+      "SELECT amount,plan_id FROM crm_payments WHERE deal_id=$1 ORDER BY amount",
+      [legacyPlanDeal]
+    );
+    assert.deepEqual(
+      legacyLedger.rows,
+      [
+        { amount: "5000000", plan_id: null },
+        { amount: "11332300", plan_id: null }
+      ],
+      "Migration must not split, link or change actual ledger entries"
+    );
+    assert.ok(
+      (await bootstrap.query("SELECT suppressed_at FROM crm_tasks WHERE id=$1||'-old-reminder'", [legacyPlanDeal]))
+        .rows[0].suppressed_at
+    );
+    await bootstrap.query("DELETE FROM crm_deals WHERE id=$1", [legacyPlanDeal]);
     const { COLLECTION_SIGNAL_TYPES, SIGNAL_TYPES } = require("../services/messenger-policy");
     assert.deepEqual(loaded.tariffs[tariffId].messengerSignalTypes, COLLECTION_SIGNAL_TYPES);
     assert.deepEqual(loaded.tariffs[legacyCrmTariffId].messengerSignalTypes, SIGNAL_TYPES);
