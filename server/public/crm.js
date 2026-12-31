@@ -1318,7 +1318,7 @@
               '<div class="compact-row" data-deal="' +
               esc(p.deal_id) +
               '"><div><strong>' +
-              money(p.amount) +
+              paymentRubles(p.amount == null ? null : Number(p.amount)) +
               "</strong><br><small>до " +
               shortDate(p.due_at) +
               "</small></div></div>"
@@ -2021,7 +2021,9 @@
   function planStatusLine(p) {
     return (
       '<small class="muted plan-paid">' +
-      (p.status === "paid" ? "Оплачено полностью" : "Оплачено " + money(p.paid) + " · остаток " + money(p.balance)) +
+      (p.status === "paid"
+        ? "Оплачено полностью"
+        : "Оплачено " + paymentRubles(p.paid) + " · остаток " + paymentRubles(p.balance)) +
       "</small>"
     );
   }
@@ -2050,7 +2052,7 @@
           '"></label></div>' +
           (final ? planStatusLine(final) : "") +
           '<p class="muted small">Стоимость тура: ' +
-          money(sale) +
+          paymentRubles(sale) +
           '</p><button class="secondary">Сохранить план</button></form>') +
       (other.length
         ? '<div class="plan-other"><small class="muted">Другие платежи туриста по плану:</small>' +
@@ -2058,13 +2060,13 @@
             .map(
               (p) =>
                 '<div class="event"><b>' +
-                money(p.amount) +
+                paymentRubles(p.amount) +
                 "</b> до " +
                 shortDate(p.dueAt) +
                 "<small>Оплачено " +
-                money(p.paid) +
+                paymentRubles(p.paid) +
                 " · остаток " +
-                money(p.balance) +
+                paymentRubles(p.balance) +
                 "</small></div>"
             )
             .join("") +
@@ -2081,20 +2083,20 @@
         .map(
           (p) =>
             '<div class="event"><b>' +
-            money(p.amount) +
+            paymentRubles(p.amount) +
             "</b> до " +
             shortDate(p.dueAt) +
             "<small>Оплачено " +
-            money(p.paid) +
+            paymentRubles(p.paid) +
             " · остаток " +
-            money(p.balance) +
+            paymentRubles(p.balance) +
             "</small></div>"
         )
         .join("") +
       '</div><form id="planForm" class="inline-form"><input type="hidden" name="direction" value="agency_to_operator"><div class="formrow"><label>Сумма, ₽<input name="amount" type="number" min="1" step="1" required></label><label>Оплатить до<input name="dueAt" type="date" required></label></div><button class="secondary">Добавить платёж оператору</button></form><div class="settlement"><div><b>Расчёт с оператором</b><small>' +
       (f.operatorSettlement?.closed ? "Закрыт" : "Открыт") +
       " · итоговая сумма: " +
-      money(f.operatorSettlement?.finalAmount) +
+      paymentRubles(f.operatorSettlement?.finalAmount) +
       "</small></div>" +
       (f.operatorSettlement?.closed
         ? '<button class="secondary" id="reopenSettlement">Переоткрыть</button>'

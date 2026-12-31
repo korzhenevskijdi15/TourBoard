@@ -302,8 +302,9 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
           FROM crm_deals d
           LEFT JOIN LATERAL (
             SELECT SUM(p.amount) AS amount,
-              MIN(p.due_at) FILTER (WHERE p.status IN ('expected','partial')) AS next_due
-            FROM crm_payment_plans p WHERE p.organization_id=d.organization_id AND p.deal_id=d.id
+              MIN(p.due_at) FILTER (WHERE progress.balance>0) AS next_due
+            FROM crm_payment_plans p
+            LEFT JOIN crm_payment_plan_progress(d.organization_id,d.id) progress ON progress.plan_id=p.id WHERE p.organization_id=d.organization_id AND p.deal_id=d.id
               AND p.direction='customer_to_agency' AND p.status<>'cancelled'
           ) plan ON TRUE
           LEFT JOIN LATERAL (
@@ -593,8 +594,9 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
          ) task ON TRUE
          LEFT JOIN LATERAL (
            SELECT p.due_at FROM crm_payment_plans p
-           WHERE p.organization_id=d.organization_id AND p.deal_id=d.id AND p.direction='customer_to_agency' AND p.status IN ('expected','partial')
-           ORDER BY p.due_at LIMIT 1
+           JOIN crm_payment_plan_progress(d.organization_id,d.id) progress ON progress.plan_id=p.id
+           WHERE p.organization_id=d.organization_id AND p.deal_id=d.id AND p.direction='customer_to_agency' AND progress.balance>0
+           ORDER BY p.due_at,p.created_at,p.id LIMIT 1
          ) plan ON TRUE
          LEFT JOIN LATERAL (
            SELECT COALESCE(SUM(CASE WHEN p.direction='customer_to_agency' THEN p.amount WHEN p.direction='agency_to_customer' THEN -p.amount ELSE 0 END),0) AS net
@@ -1574,22 +1576,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
   }
 
   async function recalculatePaymentPlans(db, organizationId, dealId) {
-    await db.query(
-      `UPDATE crm_payment_plans p SET status=CASE
-         WHEN p.status='cancelled' THEN 'cancelled'
-         WHEN COALESCE(x.paid,0)=0 THEN 'expected'
-         WHEN x.paid < p.amount THEN 'partial'
-         ELSE 'paid' END, updated_at=NOW()
-       FROM (
-         SELECT p2.id, COALESCE(SUM(pay.amount),0)::bigint AS paid
-         FROM crm_payment_plans p2 LEFT JOIN crm_payments pay
-           ON pay.plan_id=p2.id AND pay.voided_at IS NULL
-         WHERE p2.organization_id=$1 AND p2.deal_id=$2
-         GROUP BY p2.id
-       ) x
-       WHERE p.id=x.id AND p.organization_id=$1 AND p.deal_id=$2 AND p.status<>'cancelled'`,
-      [organizationId, dealId]
-    );
+    await db.query("SELECT crm_sync_payment_plan_statuses($1,$2)", [organizationId, dealId]);
   }
 
   async function recalculateCustomerStage(db, deal, auth, totals, reason) {
@@ -1646,12 +1633,10 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
   async function financeSummary(db, deal, auth) {
     const totals = await paymentTotals(db, auth.organizationId, deal.id);
     const plans = await db.query(
-      `SELECT p.*, COALESCE(x.paid,0)::bigint AS crm_paid_amount
-       FROM crm_payment_plans p LEFT JOIN (
-         SELECT plan_id,SUM(amount)::bigint AS paid FROM crm_payments
-         WHERE organization_id=$1 AND deal_id=$2 AND voided_at IS NULL AND plan_id IS NOT NULL GROUP BY plan_id
-       ) x ON x.plan_id=p.id
-       WHERE p.organization_id=$1 AND p.deal_id=$2 ORDER BY p.due_at,p.created_at`,
+      `SELECT p.*, COALESCE(x.paid,0)::bigint AS crm_paid_amount,
+         COALESCE(x.effective_status,p.status) AS crm_status
+       FROM crm_payment_plans p LEFT JOIN crm_payment_plan_progress($1,$2) x ON x.plan_id=p.id
+       WHERE p.organization_id=$1 AND p.deal_id=$2 ORDER BY p.due_at,p.created_at,p.id`,
       [auth.organizationId, deal.id]
     );
     const customerPlanDue = plans.rows
@@ -1734,7 +1719,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
         direction: p.direction,
         amount: Number(p.amount),
         dueAt: p.due_at,
-        status: p.status,
+        status: p.crm_status,
         paid: Number(p.crm_paid_amount || 0),
         balance: Math.max(0, Number(p.amount || 0) - Number(p.crm_paid_amount || 0)),
         overpayment: Math.max(0, Number(p.crm_paid_amount || 0) - Number(p.amount)),
@@ -1953,8 +1938,10 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
           JSON.stringify({ planId: id, direction, amount, dueAt: dueAt.toISOString() })
         ]
       );
+      await recalculatePaymentPlans(db, auth.organizationId, dealId);
+      const status = (await db.query("SELECT status FROM crm_payment_plans WHERE id=$1", [id])).rows[0].status;
       await db.query("COMMIT");
-      return send(res, 201, { id, direction, amount, dueAt: dueAt.toISOString(), status: "expected" });
+      return send(res, 201, { id, direction, amount, dueAt: dueAt.toISOString(), status });
     } catch (e) {
       await db.query("ROLLBACK").catch(() => {});
       throw e;
@@ -1970,8 +1957,18 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
       db = await pool.connect();
     try {
       await db.query("BEGIN");
+      // Serialize all plan edits and payments on the same deal before locking its plan rows.
+      // Otherwise a simultaneous payment (deal -> plans) and plan edit could deadlock (plan -> deal).
+      const target = await db.query("SELECT deal_id FROM crm_payment_plans WHERE id=$1 AND organization_id=$2", [
+        planId,
+        auth.organizationId
+      ]);
+      if (!target.rowCount || !(await dealForFinance(db, target.rows[0].deal_id, auth.organizationId, auth))) {
+        await db.query("ROLLBACK");
+        return send(res, 404, { error: "План не найден" });
+      }
       const found = await db.query(
-        "SELECT p.*,d.client_id,d.manager_id FROM crm_payment_plans p JOIN crm_deals d ON d.id=p.deal_id AND d.organization_id=p.organization_id WHERE p.id=$1 AND p.organization_id=$2 FOR UPDATE OF p,d",
+        "SELECT p.*,d.client_id,d.manager_id FROM crm_payment_plans p JOIN crm_deals d ON d.id=p.deal_id AND d.organization_id=p.organization_id WHERE p.id=$1 AND p.organization_id=$2 FOR UPDATE OF p",
         [planId, auth.organizationId]
       );
       if (!found.rowCount) {
@@ -2059,6 +2056,7 @@ function createCrmHandler({ pool, read, write, requireCrmUser, send, body }) {
         p.deal_id,
         auth.organizationId
       ]);
+      await recalculatePaymentPlans(db, auth.organizationId, p.deal_id);
       await db.query("COMMIT");
       return send(res, 200, { id: planId, cancelled: input.cancel === true, version: p.version + 1 });
     } catch (e) {

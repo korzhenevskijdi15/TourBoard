@@ -353,6 +353,18 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     const db = await pool.connect();
     try {
       await db.query("BEGIN");
+      // Finance reconciliation takes the deal lock before changing automatic payment reminders.
+      // Match that order when a manager edits one of those reminders, without changing manual tasks.
+      const paymentReminder = await db.query(
+        "SELECT deal_id FROM crm_tasks WHERE id=$1 AND organization_id=$2 AND source='signal' AND dedupe_key LIKE 'payment-reminder:%'",
+        [taskId, authUser.organizationId]
+      );
+      if (paymentReminder.rows[0]?.deal_id) {
+        await db.query("SELECT id FROM crm_deals WHERE id=$1 AND organization_id=$2 FOR UPDATE", [
+          paymentReminder.rows[0].deal_id,
+          authUser.organizationId
+        ]);
+      }
       const found = await db.query(
         `SELECT t.*,t.due_on::text AS due_on,d.manager_id AS deal_manager_id,d.client_id AS deal_client_id
          FROM crm_tasks t LEFT JOIN crm_deals d ON d.id=t.deal_id AND d.organization_id=t.organization_id
@@ -607,9 +619,10 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
     const financeParams =
       authUser.user.role === "manager" ? [authUser.organizationId, authUser.user.id] : [authUser.organizationId];
     const payments = await pool.query(
-      `SELECT p.id,p.deal_id,p.amount,p.due_at,p.direction,d.manager_id
+      `SELECT p.id,p.deal_id,progress.balance AS amount,p.due_at,p.direction,d.manager_id
        FROM crm_payment_plans p JOIN crm_deals d ON d.id=p.deal_id AND d.organization_id=p.organization_id
-       WHERE p.organization_id=$1 AND p.status IN ('expected','partial') AND p.due_at<=NOW()+INTERVAL '14 days'
+       JOIN crm_payment_plan_progress($1,NULL) progress ON progress.plan_id=p.id
+       WHERE p.organization_id=$1 AND progress.balance>0 AND p.due_at<=NOW()+INTERVAL '14 days'
        ${managerFilter} ORDER BY p.due_at LIMIT 50`,
       financeParams
     );
@@ -1095,19 +1108,14 @@ function createCrmExtendedHandler({ pool, read, write, requireCrmUser, send, bod
       const overdueScope = ownScope ? (overdueParams.push(authUser.user.id), " AND d.manager_id=$2") : "";
       const result = await pool.query(
         [
-          "WITH paid AS (",
-          " SELECT plan_id,COALESCE(SUM(amount),0)::bigint AS paid",
-          " FROM crm_payments WHERE organization_id=$1 AND voided_at IS NULL AND plan_id IS NOT NULL GROUP BY plan_id",
-          ")",
-          " SELECT p.direction,",
+          "SELECT p.direction,",
           "   CASE WHEN NOW()-p.due_at <= INTERVAL '7 days' THEN '1–7 дней'",
           "        WHEN NOW()-p.due_at <= INTERVAL '30 days' THEN '8–30 дней' ELSE 'Более 30 дней' END AS age_bucket,",
           "   COUNT(*)::int AS plans,",
-          "   COALESCE(SUM(GREATEST(0,p.amount-COALESCE(paid.paid,0))),0)::bigint AS amount",
+          "   COALESCE(SUM(progress.balance),0)::bigint AS amount",
           " FROM crm_payment_plans p JOIN crm_deals d ON d.id=p.deal_id AND d.organization_id=p.organization_id",
-          " LEFT JOIN paid ON paid.plan_id=p.id",
-          " WHERE p.organization_id=$1 AND p.status<>'cancelled' AND p.due_at<NOW()",
-          "   AND p.amount>COALESCE(paid.paid,0)" + overdueScope,
+          " JOIN crm_payment_plan_progress($1,NULL) progress ON progress.plan_id=p.id",
+          " WHERE p.organization_id=$1 AND p.due_at<NOW() AND progress.balance>0" + overdueScope,
           " GROUP BY p.direction,age_bucket",
           " ORDER BY p.direction,MIN(p.due_at)"
         ].join("\n"),

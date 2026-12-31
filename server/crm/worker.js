@@ -438,6 +438,49 @@ async function createTask(pool, organizationId, dealId, clientId, assigneeId, ty
   }
 }
 
+// Check a payment reminder again after locking the deal, just like finance writes do.
+// A payment that arrives during the worker pass must not leave a new obsolete task.
+async function createPaymentReminder(pool, organizationId, row) {
+  const db = await pool.connect();
+  try {
+    await db.query("BEGIN");
+    const locked = await db.query(
+      "SELECT id,client_id,manager_id FROM crm_deals WHERE organization_id=$1 AND id=$2 FOR UPDATE",
+      [organizationId, row.deal_id]
+    );
+    if (locked.rowCount) {
+      const due = await db.query(
+        `SELECT p.direction,p.due_at FROM crm_payment_plans p
+        JOIN crm_payment_plan_progress($1,$2) progress ON progress.plan_id=p.id
+        WHERE p.organization_id=$1 AND p.deal_id=$2 AND p.id=$3 AND progress.balance>0
+          AND p.due_at BETWEEN NOW() AND NOW()+INTERVAL '2 days'`,
+        [organizationId, row.deal_id, row.id]
+      );
+      if (due.rowCount) {
+        const plan = due.rows[0],
+          deal = locked.rows[0];
+        await createTask(
+          db,
+          organizationId,
+          deal.id,
+          deal.client_id,
+          deal.manager_id,
+          "payment",
+          plan.direction === "customer_to_agency" ? "Напомнить об оплате туристу" : "Проверить оплату оператору",
+          plan.due_at,
+          "payment-reminder:" + row.id
+        );
+      }
+    }
+    await db.query("COMMIT");
+  } catch (error) {
+    await db.query("ROLLBACK").catch(() => {});
+    console.error("CRM payment reminder creation failed:", row.id, error.message);
+  } finally {
+    db.release();
+  }
+}
+
 // In-app notification for the organization bell (ТЗ: notify about first open and contact click).
 async function notifyOrganization(pool, organizationId, type, title, body, payload) {
   try {
@@ -642,22 +685,12 @@ async function runAutomations(pool, writableOrgIds = null) {
       const paymentDue = await pool.query(
         `SELECT p.id,p.deal_id,p.direction,d.client_id,d.manager_id,p.due_at
        FROM crm_payment_plans p JOIN crm_deals d ON d.id=p.deal_id AND d.organization_id=p.organization_id
-       WHERE p.organization_id=$1 AND p.direction IN ('customer_to_agency','agency_to_operator') AND p.status IN ('expected','partial')
+       JOIN crm_payment_plan_progress($1,NULL) progress ON progress.plan_id=p.id
+       WHERE p.organization_id=$1 AND p.direction IN ('customer_to_agency','agency_to_operator') AND progress.balance>0
          AND p.due_at BETWEEN NOW() AND NOW()+INTERVAL '2 days' LIMIT 100`,
         [orgId]
       );
-      for (const row of paymentDue.rows)
-        await createTask(
-          pool,
-          orgId,
-          row.deal_id,
-          row.client_id,
-          row.manager_id,
-          "payment",
-          row.direction === "customer_to_agency" ? "Напомнить об оплате туристу" : "Проверить оплату оператору",
-          row.due_at,
-          "payment-reminder:" + row.id
-        );
+      for (const row of paymentDue.rows) await createPaymentReminder(pool, orgId, row);
 
       const feedback = await pool.query(
         `SELECT id,client_id,manager_id,date_to FROM crm_deals
