@@ -1,0 +1,206 @@
+/* Public footer: official profiles remain ordinary links with accessible names and tooltips.
+   No layout or scripts are added to the account, collection or CRM pages. */
+.public-site .site-footer .footer-inner {
+  row-gap: 20px;
+}
+.public-social-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.public-social-links .public-social-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: #fff;
+  color: #4b2fb5;
+  border: 1px solid #e4def7;
+  border-radius: 999px;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+.public-social-links .public-social-link img,
+.public-video-link img {
+  display: block;
+  flex: none;
+}
+.public-social-links .public-social-link:hover,
+.public-video-lessons .public-video-link:hover {
+  background: #f9f7ff;
+  border-color: #bca9eb;
+}
+.public-social-link:focus-visible,
+.public-video-link:focus-visible {
+  outline: 2px solid #4b2fb5;
+  outline-offset: 3px;
+}
+/* Two desktop rows: logo, navigation, icon group; then legal links and copyright. */
+@media (min-width: 1021px) {
+  .public-site .site-footer .footer-inner {
+    display: grid;
+    grid-template-columns: 178px minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: 15px 26px;
+  }
+  .site-footer .footer-inner > .brand {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .site-footer .footer-inner > nav {
+    grid-column: 2;
+    grid-row: 1;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: clamp(14px, 1.9vw, 27px);
+  }
+  .site-footer .public-social-links {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .site-footer .public-social-links .public-social-link {
+    width: 39px;
+    height: 39px;
+  }
+  .site-footer .footer-legal {
+    grid-column: 1 / 3;
+    grid-row: 2;
+    flex-wrap: wrap;
+  }
+  .site-footer .footer-inner > small {
+    grid-column: 3;
+    grid-row: 2;
+    text-align: right;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 1020px) {
+  .public-site .site-footer .footer-inner {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .site-footer .footer-inner > nav,
+  .site-footer .footer-legal {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+/* The independent lessons block is rendered in the initial response and retained by the interactive guide. */
+.public-video-lessons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 24px;
+  margin-top: 30px;
+  background: #f5f2ff;
+  border: 1px solid #e9e3fa;
+  border-radius: 24px;
+  min-width: 0;
+}
+.public-video-copy {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.public-video-symbol {
+  width: 50px;
+  height: 50px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: #e8e1ff;
+  color: #4b2fb5;
+  border-radius: 15px;
+}
+.public-video-lessons h2 {
+  color: #202124;
+  font-size: 21px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin: 0 0 5px;
+}
+.public-video-lessons p {
+  color: #5f6368;
+  font-size: 15px;
+  line-height: 1.5;
+  margin: 0;
+}
+.public-video-links {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.public-video-lessons .public-video-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 120px;
+  min-height: 46px;
+  padding: 9px 13px;
+  border: 1px solid #e4def7;
+  border-radius: 999px;
+  background: #fff;
+  color: #4b2fb5;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+@media (max-width: 760px) {
+  .public-video-lessons {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+    margin-top: 24px;
+    padding: 17px;
+    border-radius: 20px;
+  }
+  .public-video-copy {
+    align-items: flex-start;
+    gap: 11px;
+  }
+  .public-video-symbol {
+    width: 42px;
+    height: 42px;
+    border-radius: 13px;
+  }
+  .public-video-symbol svg {
+    width: 23px;
+    height: 23px;
+  }
+  .public-video-lessons h2 {
+    font-size: 19px;
+    margin-bottom: 4px;
+  }
+  .public-video-lessons p {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .public-video-links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .public-video-lessons .public-video-link {
+    min-width: 0;
+    padding: 9px 8px;
+    font-size: 13px;
+  }
+}

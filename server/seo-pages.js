@@ -4,6 +4,7 @@ const tariffMessengers = require("./public/tariff-messenger-display");
 const { PUBLIC_EXAMPLES } = require("./public-examples");
 const { renderLanding, landingFaq } = require("./landing-page");
 const { renderExtensionPage, EXTENSION_STORE_URL } = require("./extension-page");
+const { PUBLIC_SOCIAL_CHANNELS, renderPublicVideoLessons } = require("./public-social");
 const esc = (v) =>
   String(v ?? "").replace(
     /[&<>"']/g,
@@ -175,7 +176,9 @@ function start() {
     ]
   ];
   return (
-    '<section class="page-hero guide-hero"><div class="eyebrow">Руководство пользователя</div><h1>Инструкция по созданию подборок туров</h1><p>Инструкция по подбору тура для клиента: настройка сервиса для турагентства, установка расширения Chrome, добавление предложений, создание и отправка подборки, ведение заявки в CRM.</p></section><article class="guide-article">' +
+    '<section class="page-hero guide-hero"><div class="eyebrow">Руководство пользователя</div><h1>Инструкция по созданию подборок туров</h1><p>Инструкция по подбору тура для клиента: настройка сервиса для турагентства, установка расширения Chrome, добавление предложений, создание и отправка подборки, ведение заявки в CRM.</p></section>' +
+    renderPublicVideoLessons() +
+    '<article class="guide-article">' +
     steps
       .map(
         (s, i) => '<section class="seo-guide-step"><h2>' + (i + 1) + ". " + s[0] + "</h2><p>" + s[1] + "</p></section>"
@@ -782,7 +785,8 @@ function getPublicStructuredData(path, meta, pageData = {}) {
       "@id": organizationId,
       name: "TourBoard",
       url: baseUrl + "/",
-      logo: { "@type": "ImageObject", "url": baseUrl + "/logo/tourboard-logo.png" }
+      logo: { "@type": "ImageObject", "url": baseUrl + "/logo/tourboard-logo.png" },
+      sameAs: PUBLIC_SOCIAL_CHANNELS.map(({ url }) => url)
     },
     {
       "@type": "WebSite",

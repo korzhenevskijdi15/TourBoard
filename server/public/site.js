@@ -518,6 +518,8 @@
     ]
   ];
   function start() {
+    // Keep the crawlable server-rendered video links when replacing the guide content.
+    const videoLessons = content.querySelector(".public-video-lessons");
     const image = (caption, file) => {
       const src = file.startsWith("/") ? file : "/images/getting-started/" + file;
       return (
@@ -712,6 +714,7 @@
         )
         .join("") +
       '</nav><div class="gd-help"><strong>Остались вопросы?</strong><p>Ответы — в разделе <a href="/faq">FAQ</a>.</p></div></aside><article class="gd-article" id="guide-article"></article></section></div>';
+    if (videoLessons) $(".gd-hero").after(videoLessons);
     const nav = $("#guide-nav"),
       toggle = $("#guide-toc-toggle");
     const setOpen = (open) => {
