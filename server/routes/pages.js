@@ -58,19 +58,17 @@ function createPagesRoutes(context) {
     }
     if (readPage && u.pathname === "/privacy") return sendPage(res, "privacy.html", "/privacy");
     if (readPage && u.pathname === "/payment-terms") return sendPage(res, "payment-terms.html", "/payment-terms");
-    if (readPage && u.pathname === "/tariffs") {
+    if (readPage && ["/tariffs", "/faq"].includes(u.pathname)) {
       try {
         return sendPage(res, "site.html", u.pathname, { tariffs: await loadPublicTariffs() });
       } catch (error) {
-        console.error("Public tariff page render error:", error.message);
+        console.error("Public tariff data render error:", error.message);
         return sendPage(res, "site.html", u.pathname, { tariffs: [] });
       }
     }
     if (
       readPage &&
-      ["/features", "/extension", "/start", "/examples", "/faq", "/offer", "/crm-dlya-turagentstva"].includes(
-        u.pathname
-      )
+      ["/features", "/extension", "/start", "/examples", "/offer", "/crm-dlya-turagentstva"].includes(u.pathname)
     )
       return sendPage(
         res,

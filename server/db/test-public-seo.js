@@ -42,6 +42,42 @@ function attribute(tag, name) {
   return match ? match[1] : null;
 }
 
+function faqAnswerMap(html) {
+  const graph = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/i)[1])["@graph"];
+  const faq = graph.find((node) => node["@type"] === "FAQPage" && node.url === "https://tourboard.online/faq");
+  assert.ok(faq, "FAQ contains an indexable FAQPage graph");
+  const text = (value) =>
+    value
+      .replace(/<[^>]*>/g, "")
+      .replace(/&amp;/g, "&")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">");
+  const visible = [
+    ...html.matchAll(
+      /<details class="fq-item"><summary>([\s\S]*?)<\/summary><div class="fq-answer"><p>([\s\S]*?)<\/p><\/div><\/details>/g
+    )
+  ].map((match) => [text(match[1]), text(match[2])]);
+  const structured = faq.mainEntity.map((item) => [item.name, item.acceptedAnswer.text]);
+  assert.deepEqual(visible, structured, "Visible FAQ answers and JSON-LD must be identical");
+  const result = new Map(visible);
+  assert.match(result.get("Есть ли ограничения на количество подборок?"), /45 дней[\s\S]*90 дней[\s\S]*восстановить/);
+  assert.doesNotMatch(result.get("Есть ли ограничения на количество подборок?"), /60 дней/);
+  assert.match(result.get("Нужно ли создавать сделку вручную после сохранения подборки?"), /при сохранении/);
+  assert.match(result.get("Для чего нужно расширение?"), /вручную[\s\S]*без расширения/);
+  assert.match(result.get("Можно ли отправлять подборки с собственной почты?"), /Основной администратор[\s\S]*SMTP/);
+  assert.match(
+    result.get("Можно ли получать уведомления о подборках в мессенджерах?"),
+    /MAX или Telegram[\s\S]*без CRM/
+  );
+  assert.match(result.get("Можно ли сформировать договор и счёт из сделки?"), /договор и счёт/);
+  const [basic, advanced] = result.get("Что входит в базовую и расширенную аналитику?").split("Расширенная");
+  assert.doesNotMatch(basic, /каналам отправки/);
+  assert.match(advanced, /каналам отправки/);
+  return result;
+}
+
 async function main() {
   const server = await startTestServer({ name: "seo" });
   try {
@@ -112,6 +148,12 @@ async function main() {
         assert.equal(count(videos, /target="_blank" rel="noopener noreferrer"/), 2);
       }
     }
+    const emptyFaq = faqAnswerMap((await expectStatus(guest, "GET", "/faq", 200)).text);
+    assert.doesNotMatch(emptyFaq.get("Чем отличаются тарифы?"), /доступно соответственно/);
+    assert.doesNotMatch(emptyFaq.get("Сколько стоит TourBoard?"), /от 460/);
+    const crmPage = (await expectStatus(guest, "GET", "/crm-dlya-turagentstva", 200)).text;
+    assert.match(crmPage, /Вы сохраняете подборку/);
+    assert.doesNotMatch(crmPage, /при отправке CRM сама создаст сделку/);
     const extensionPage = (await expectStatus(guest, "GET", "/extension", 200)).text;
     const extensionMain = extensionPage.slice(extensionPage.search(/<main\b/i), extensionPage.search(/<\/main>/i));
     assert.equal(count(extensionMain, /<h1\b/), 1);
@@ -286,15 +328,26 @@ async function main() {
       { name: "Агентство 2.5", userLimit: 25, crmEnabled: true, maxEnabled: true, telegramEnabled: true },
       { name: "Агентство 5.0", userLimit: 50, crmEnabled: true, maxEnabled: true, telegramEnabled: true }
     ];
-    for (const plan of plans) {
-      await expectStatus(creator, "POST", "/api/tariffs", 201, {
+    const startTemplates = ["detailed", "simple", "cards-scroll", "modern"];
+    const teamTemplates = [...startTemplates, "travel", "journal"];
+    const agencyTemplates = [...teamTemplates, "premium", "route"];
+    const posted = [];
+    for (const [index, plan] of plans.entries()) {
+      const availableTemplates = index < 2 ? startTemplates : index < 4 ? teamTemplates : agencyTemplates;
+      const price = [460, 1050, 1900, 2550, 3750, 6000][index];
+      const input = {
         ...plan,
         publishOnSite: true,
-        periodPrices: { 1: 1000, 3: 3000 },
-        analyticsLevel: "basic",
-        availableTemplates: ["modern"]
-      });
+        periodPrices: { 1: price, 3: price * 3 },
+        analyticsLevel: index < 4 ? "basic" : "advanced",
+        availableTemplates
+      };
+      const created = (await expectStatus(creator, "POST", "/api/tariffs", 201, input)).json;
+      posted.push({ id: (created.tariff || created).id, input });
     }
+    let faqWithTariffs = faqAnswerMap((await expectStatus(guest, "GET", "/faq", 200)).text);
+    assert.match(faqWithTariffs.get("Чем отличаются тарифы?"), /4, 6 и 8 шаблонов/);
+    assert.match(faqWithTariffs.get("Сколько стоит TourBoard?"), /от 460 руб/);
     const pricing = (await expectStatus(guest, "GET", "/tariffs", 200)).text;
     const messengerRow = pricing.match(/<tr><th scope="row">Уведомление в мессенджерах<\/th>([\s\S]*?)<\/tr>/);
     assert.ok(messengerRow, "messenger comparison row is SSR-rendered");
@@ -309,6 +362,23 @@ async function main() {
     assert.doesNotMatch(pricingCards[0][1], /Запрос на бронирование|Повышенная активность по подборке/);
     assert.match(pricingCards[1][1], /Уведомления в MAX \/ Telegram/);
     assert.match(pricingCards[2][1], /Уведомления в MAX \/ Telegram/);
+    assert.match(
+      pricingCards[0][1],
+      /Статистика по каналам отправки, клики «Забронировать» и показатели по отдельным предложениям входят только в расширенную аналитику/
+    );
+    assert.match(pricingCards[2][1], /Также доступны статистика по каналам отправки/);
+    // Change the real creator settings. The FAQ must not preserve old counts/price.
+    for (const [index, plan] of posted.slice(0, 2).entries()) {
+      await expectStatus(creator, "PATCH", "/api/tariffs/" + plan.id, 200, {
+        ...plan.input,
+        availableTemplates: ["detailed", "simple", "modern"],
+        periodPrices: { 1: index ? 1050 : 510, 3: index ? 3150 : 1530 }
+      });
+      faqWithTariffs = faqAnswerMap((await expectStatus(guest, "GET", "/faq", 200)).text);
+      if (index === 0) assert.doesNotMatch(faqWithTariffs.get("Чем отличаются тарифы?"), /доступно соответственно/);
+    }
+    assert.match(faqWithTariffs.get("Чем отличаются тарифы?"), /3, 6 и 8 шаблонов/);
+    assert.match(faqWithTariffs.get("Сколько стоит TourBoard?"), /от 510 руб/);
     const esc = (s) => String(s).replace(/</g, "&lt;").replace(/>/g, "&gt;");
     for (const [plan, expected] of [
       [{ crmEnabled: false, maxEnabled: true, telegramEnabled: true }, "MAX / Telegram"],
