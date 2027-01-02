@@ -4,12 +4,13 @@
 // the public SEO tests keep those crawlable footer links, the lessons and sameAs in sync.
 const PUBLIC_SOCIAL_CHANNELS = Object.freeze([
   Object.freeze({ key: "vk", name: "ВКонтакте", url: "https://vk.ru/tourboard_online" }),
+  Object.freeze({ key: "telegram", name: "Telegram", url: "https://t.me/tourboard" }),
   Object.freeze({ key: "youtube", name: "YouTube", url: "https://youtube.com/@tourboard" }),
   Object.freeze({ key: "rutube", name: "RUTUBE", url: "https://rutube.ru/channel/84455901/" })
 ]);
 
 function renderPublicVideoLessons() {
-  const links = PUBLIC_SOCIAL_CHANNELS.filter(({ key }) => key !== "vk")
+  const links = PUBLIC_SOCIAL_CHANNELS.filter(({ key }) => key === "youtube" || key === "rutube")
     .map(
       ({ key, name, url }) =>
         `<a class="public-video-link" href="${url}" target="_blank" rel="noopener noreferrer"><img src="/images/public-social/${key}.svg" width="22" height="22" alt="" aria-hidden="true"><span>${name}</span></a>`
