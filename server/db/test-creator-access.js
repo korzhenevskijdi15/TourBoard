@@ -8,6 +8,7 @@ const crypto = require("node:crypto");
 const { Client } = require("pg");
 const { startTestServer, session, expectStatus } = require("./server-harness");
 const { startFakeSmtp } = require("./fake-smtp");
+const { assertAccountSetupUsefulLinks } = require("./account-setup-email-assertions");
 
 const ADMIN_USERNAME = "access-admin";
 const ADMIN_PASSWORD = "access-admin-password";
@@ -189,6 +190,7 @@ async function runScenario(server, smtp) {
     smtp.messages.slice(mailsBefore).some((message) => message.to.includes(BUYER_EMAIL)),
     "the password email reaches the buyer"
   );
+  assertAccountSetupUsefulLinks(smtp.messages.slice(mailsBefore).find((message) => message.to.includes(BUYER_EMAIL)));
   const repeated = await expectStatus(creator, "POST", detailPath + "/confirm", 200, {});
   assert.equal(repeated.json.alreadyPaid, true, "a second confirmation changes nothing");
 
@@ -212,6 +214,10 @@ async function runScenario(server, smtp) {
   assert.ok(
     smtp.messages.slice(mailsBeforeResend).some((message) => message.to.includes(BUYER_EMAIL)),
     "the repeated password email reaches the buyer"
+  );
+
+  assertAccountSetupUsefulLinks(
+    smtp.messages.slice(mailsBeforeResend).find((message) => message.to.includes(BUYER_EMAIL))
   );
 
   console.log(

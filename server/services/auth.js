@@ -12,7 +12,8 @@ const { crmAccessState } = require("../crm/access");
 const { createAccountSetupToken } = require("../order-provisioning");
 const { blocksSubscriptionWrite, organizationAccessState } = require("../subscription-access");
 const { PUBLIC_URL } = require("./config");
-const { emailLayout, paragraph, button, noteBox, link, fine } = require("../email-layout");
+const { emailLayout, paragraph, button, noteBox, link, fine, strong } = require("../email-layout");
+const { PUBLIC_SOCIAL_CHANNELS } = require("../public-social");
 const { read } = require("./data-store");
 const { mailFrom, resetMailTransport } = require("./email");
 const { cookie, send } = require("./http");
@@ -28,6 +29,13 @@ async function sendAccountSetupEmail(email, token) {
     transport = resetMailTransport("info"),
     from = mailFrom("info");
   const extensionUrl = "https://chromewebstore.google.com/detail/tourboard/pnhhakielfikginbamegicaednabcbmi";
+  const channels = Object.fromEntries(PUBLIC_SOCIAL_CHANNELS.map(({ key, url }) => [key, url]));
+  const usefulLinks = [
+    ["Инструкция", "https://tourboard.online/start"],
+    ["YouTube", channels.youtube],
+    ["RUTUBE", channels.rutube],
+    ["Поддержка в Telegram", channels.telegram]
+  ];
   const html = emailLayout({
     title: "Добро пожаловать в TourBoard",
     preheader: "Создайте пароль для входа в личный кабинет TourBoard.",
@@ -43,7 +51,9 @@ async function sendAccountSetupEmail(email, token) {
       ) +
       fine(
         "Ссылка действует 24 часа и может быть использована только один раз. Если вы не запрашивали регистрацию, проигнорируйте это письмо."
-      )
+      ) +
+      paragraph(strong("Полезные ссылки:"), { size: 15, margin: "24px 0 6px" }) +
+      paragraph(usefulLinks.map(([label, url]) => link(label, url)).join("<br>"), { size: 15, margin: "0" })
   });
   await transport.sendMail({
     from,
@@ -55,7 +65,8 @@ async function sendAccountSetupEmail(email, token) {
       url +
       "\n\nДля полноценной работы с сервисом TourBoard необходимо установить расширение из интернет-магазина Chrome: " +
       extensionUrl +
-      "\nСсылка действует 24 часа и используется один раз."
+      "\nСсылка действует 24 часа и используется один раз.\n\nПолезные ссылки:\n" +
+      usefulLinks.map(([label, url]) => `${label}: ${url}`).join("\n")
   });
 }
 async function issueAccountSetupToken(client, orderId, userId, { preserveExisting = false } = {}) {
