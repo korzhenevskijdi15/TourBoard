@@ -12,6 +12,12 @@ async function main() {
   const connectionString = process.env.DATABASE_URL;
   assert.ok(connectionString, "DATABASE_URL must point to a disposable test database");
 
+  // Fixtures that describe past/future events are relative to the test run,
+  // while fixed calendar examples continue to exercise date parsing and formatting.
+  const testNow = Date.now();
+  const dayAt = (days) => new Date(testNow + days * 86400000).toISOString().slice(0, 10);
+  const paidDay = dayAt(-2);
+
   const root = __dirname;
   const schemaSql = fs.readFileSync(path.join(root, "schema.sql"), "utf8");
   const migrationsDir = path.join(root, "migrations");
@@ -770,7 +776,7 @@ async function main() {
     const planResponse = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payment-plans", {
       direction: "customer_to_agency",
       amount: 10000,
-      dueAt: "2027-01-15T12:00:00.000Z",
+      dueAt: dayAt(15) + "T12:00:00.000Z",
       comment: "Первый платёж"
     });
     assert.equal(planResponse.statusCode, 201);
@@ -779,7 +785,7 @@ async function main() {
       direction: "customer_to_agency",
       planId,
       amount: 4000,
-      paidAt: "2026-12-13T10:00:00.000Z",
+      paidAt: paidDay + "T10:00:00.000Z",
       method: "card"
     });
     assert.equal(paymentResponse.statusCode, 201);
@@ -807,7 +813,7 @@ async function main() {
     const excessiveRefund = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payments", {
       direction: "agency_to_customer",
       amount: 5000,
-      paidAt: "2026-12-13T10:30:00.000Z",
+      paidAt: paidDay + "T10:30:00.000Z",
       method: "bank",
       reason: "Возврат сверх полученного"
     });
@@ -821,7 +827,7 @@ async function main() {
     const refundResponse = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payments", {
       direction: "agency_to_customer",
       amount: 1000,
-      paidAt: "2026-12-13T11:00:00.000Z",
+      paidAt: paidDay + "T11:00:00.000Z",
       method: "bank",
       reason: "Частичный возврат"
     });
@@ -852,7 +858,7 @@ async function main() {
     const updatedPlan = await invokeCrm("PATCH", "/api/crm/payment-plans/" + planId, {
       version: 1,
       amount: 12000,
-      dueAt: "2027-01-20T12:00:00.000Z",
+      dueAt: dayAt(20) + "T12:00:00.000Z",
       comment: "Изменённый план"
     });
     assert.equal(updatedPlan.statusCode, 200);
@@ -881,13 +887,13 @@ async function main() {
     assert.equal(autoStageDeal.statusCode, 201);
     const autoStageDealId = autoStageDeal.payload.id;
     await bootstrap.query(
-      "UPDATE crm_deals SET stage='booking',sale_amount=10000,date_from='2030-06-01',date_to='2030-06-10' WHERE id=$1 AND organization_id=$2",
+      "UPDATE crm_deals SET stage='booking',sale_amount=10000,date_from=CURRENT_DATE+30,date_to=CURRENT_DATE+39 WHERE id=$1 AND organization_id=$2",
       [autoStageDealId, crmOrg]
     );
     const firstCustomerPayment = await invokeCrm("POST", "/api/crm/deals/" + autoStageDealId + "/payments", {
       direction: "customer_to_agency",
       amount: 4000,
-      paidAt: "2026-12-13T10:00:00.000Z",
+      paidAt: paidDay + "T10:00:00.000Z",
       method: "card"
     });
     assert.equal(firstCustomerPayment.statusCode, 201);
@@ -899,7 +905,7 @@ async function main() {
     const finalCustomerPayment = await invokeCrm("POST", "/api/crm/deals/" + autoStageDealId + "/payments", {
       direction: "customer_to_agency",
       amount: 6000,
-      paidAt: "2026-12-13T11:00:00.000Z",
+      paidAt: paidDay + "T11:00:00.000Z",
       method: "card"
     });
     assert.equal(finalCustomerPayment.statusCode, 201);
@@ -929,13 +935,13 @@ async function main() {
       destination: "Полная оплата сразу"
     });
     await bootstrap.query(
-      "UPDATE crm_deals SET stage='booking',sale_amount=5000,date_from='2030-07-01',date_to='2030-07-05' WHERE id=$1 AND organization_id=$2",
+      "UPDATE crm_deals SET stage='booking',sale_amount=5000,date_from=CURRENT_DATE+60,date_to=CURRENT_DATE+64 WHERE id=$1 AND organization_id=$2",
       [fullAtOnceDeal.payload.id, crmOrg]
     );
     const fullAtOncePayment = await invokeCrm("POST", "/api/crm/deals/" + fullAtOnceDeal.payload.id + "/payments", {
       direction: "customer_to_agency",
       amount: 5000,
-      paidAt: "2026-12-13T12:00:00.000Z",
+      paidAt: paidDay + "T12:00:00.000Z",
       method: "cash"
     });
     assert.equal(
@@ -951,7 +957,7 @@ async function main() {
     });
     const noFlightDealId = noFlightDeal.payload.id;
     await bootstrap.query(
-      "UPDATE crm_deals SET stage='booking',sale_amount=8000,date_from='2030-08-01',date_to='2030-08-10' WHERE id=$1 AND organization_id=$2",
+      "UPDATE crm_deals SET stage='booking',sale_amount=8000,date_from=CURRENT_DATE+90,date_to=CURRENT_DATE+99 WHERE id=$1 AND organization_id=$2",
       [noFlightDealId, crmOrg]
     );
     await bootstrap.query("INSERT INTO crm_deal_tour(id,organization_id,deal_id,snapshot) VALUES($1,$2,$3,$4::jsonb)", [
@@ -963,7 +969,7 @@ async function main() {
     const noFlightFirst = await invokeCrm("POST", "/api/crm/deals/" + noFlightDealId + "/payments", {
       direction: "customer_to_agency",
       amount: 3000,
-      paidAt: "2026-12-13T10:00:00.000Z",
+      paidAt: paidDay + "T10:00:00.000Z",
       method: "card"
     });
     assert.equal(noFlightFirst.payload.stage, "payment");
@@ -977,7 +983,7 @@ async function main() {
     const noFlightFinal = await invokeCrm("POST", "/api/crm/deals/" + noFlightDealId + "/payments", {
       direction: "customer_to_agency",
       amount: 5000,
-      paidAt: "2026-12-13T11:00:00.000Z",
+      paidAt: paidDay + "T11:00:00.000Z",
       method: "card"
     });
     assert.equal(noFlightFinal.payload.stage, "completed", "Full payment must complete a tour without a flight");
@@ -996,7 +1002,7 @@ async function main() {
     const overduePlan = await invokeCrm("POST", "/api/crm/deals/" + autoStageDealId + "/payment-plans", {
       direction: "customer_to_agency",
       amount: 6000,
-      dueAt: "2026-01-01T12:00:00.000Z"
+      dueAt: dayAt(-7) + "T12:00:00.000Z"
     });
     assert.equal(overduePlan.statusCode, 201);
     const overdueFinance = await invokeCrm("GET", "/api/crm/deals/" + autoStageDealId + "/finance");
@@ -1011,7 +1017,7 @@ async function main() {
       direction: "customer_to_agency",
       planId: overduePlan.payload.id,
       amount: 6500,
-      paidAt: "2026-12-13T13:00:00.000Z",
+      paidAt: paidDay + "T13:00:00.000Z",
       method: "card"
     });
     const paidOverdueFinance = await invokeCrm("GET", "/api/crm/deals/" + autoStageDealId + "/finance");
@@ -1193,14 +1199,14 @@ async function main() {
     const operatorPlan = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payment-plans", {
       direction: "agency_to_operator",
       amount: 3000,
-      dueAt: "2027-01-18T12:00:00.000Z"
+      dueAt: dayAt(18) + "T12:00:00.000Z"
     });
     assert.equal(operatorPlan.statusCode, 201);
     const operatorPayment = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payments", {
       direction: "agency_to_operator",
       planId: operatorPlan.payload.id,
       amount: 1000,
-      paidAt: "2026-12-13T12:00:00.000Z",
+      paidAt: paidDay + "T12:00:00.000Z",
       method: "bank"
     });
     assert.equal(operatorPayment.statusCode, 201);
@@ -1235,7 +1241,7 @@ async function main() {
         direction: "agency_to_operator",
         planId: operatorPlan.payload.id,
         amount: 1000,
-        paidAt: "2026-12-13T13:00:00.000Z",
+        paidAt: paidDay + "T13:00:00.000Z",
         method: "bank"
       }
     );
@@ -1248,7 +1254,7 @@ async function main() {
       direction: "agency_to_operator",
       planId: operatorPlan.payload.id,
       amount: 1000,
-      paidAt: "2026-12-13T13:00:00.000Z",
+      paidAt: paidDay + "T13:00:00.000Z",
       method: "bank",
       settlementReopenReason: "Доплата по уточнённому счёту оператора"
     });
@@ -1308,7 +1314,7 @@ async function main() {
     const operatorRefundAfterClose = await invokeCrm("POST", "/api/crm/deals/" + financeDealId + "/payments", {
       direction: "operator_to_agency",
       amount: 500,
-      paidAt: "2026-12-13T14:00:00.000Z",
+      paidAt: paidDay + "T14:00:00.000Z",
       method: "bank",
       reason: "Возврат части оплаты оператором"
     });
@@ -1999,7 +2005,7 @@ async function main() {
     assert.equal(loadedDraft.payload.draft_payload.destination, "Черновик");
     const deletedDraft = await invokeCrm("DELETE", "/api/crm/drafts/" + savedDraft.payload.id);
     assert.equal(deletedDraft.statusCode, 200);
-    const reportsResponse = await invokeCrm("GET", "/api/crm/reports/summary?from=2026-01-01&to=2027-12-31");
+    const reportsResponse = await invokeCrm("GET", "/api/crm/reports/summary?from=" + dayAt(-30) + "&to=" + dayAt(30));
     assert.equal(reportsResponse.statusCode, 200);
     assert.ok(reportsResponse.payload.activity.applications >= 1);
     assert.ok(reportsResponse.payload.sales.deals >= 1);
@@ -2306,11 +2312,11 @@ async function main() {
         dealId: batchPrefix + "1",
         type: "call",
         text: "Дата без времени",
-        dueOn: "2031-02-01"
+        dueOn: dayAt(40)
       });
       assert.equal(dateTask.statusCode, 201);
-      assert.equal(dateTask.payload.dueAt, "2031-02-01T20:59:59.999Z");
-      assert.equal(dateTask.payload.dueOn, "2031-02-01");
+      assert.equal(dateTask.payload.dueAt, dayAt(40) + "T20:59:59.999Z");
+      assert.equal(dateTask.payload.dueOn, dayAt(40));
       const timedTask = await invokeCrm("POST", "/api/crm/tasks", {
         dealId: batchPrefix + "2",
         type: "call",
@@ -2330,10 +2336,10 @@ async function main() {
       assert.equal((await invokeCrm("GET", batchUrl + "&quick=no_tasks")).payload.total, 123);
       const move = await invokeCrm("PATCH", "/api/crm/tasks/" + timedTask.payload.id, {
         version: 1,
-        dueLocal: "2031-02-02T10:00"
+        dueLocal: dayAt(41) + "T10:00"
       });
       assert.equal(move.statusCode, 200);
-      assert.equal(move.payload.dueAt, "2031-02-02T07:00:00.000Z");
+      assert.equal(move.payload.dueAt, dayAt(41) + "T07:00:00.000Z");
       assert.equal((await invokeCrm("GET", batchUrl + "&quick=overdue")).payload.total, 0);
       const movedDeal = (await invokeCrm("GET", "/api/crm/deals/" + batchPrefix + "2")).payload;
       assert.ok(
@@ -2348,20 +2354,20 @@ async function main() {
         version: move.payload.version,
         completed: true,
         result: "Клиент подтвердил дату",
-        followUp: { text: "Проверить ответ", dueOn: "2031-02-03" }
+        followUp: { text: "Проверить ответ", dueOn: dayAt(42) }
       });
       assert.equal(completedTask.statusCode, 200);
       assert.ok(completedTask.payload.followUpId);
       const repeated = await invokeCrm("PATCH", "/api/crm/tasks/" + timedTask.payload.id, {
         version: move.payload.version,
         completed: true,
-        followUp: { text: "Дубликат", dueOn: "2031-02-03" }
+        followUp: { text: "Дубликат", dueOn: dayAt(42) }
       });
       assert.equal(repeated.statusCode, 409);
       const finalTaskDeal = (await invokeCrm("GET", "/api/crm/deals/" + batchPrefix + "2")).payload;
       assert.equal(finalTaskDeal.tasks.length, 2);
       assert.equal(finalTaskDeal.tasks.find((t) => t.id === timedTask.payload.id).result, "Клиент подтвердил дату");
-      assert.equal(finalTaskDeal.tasks.find((t) => t.id === completedTask.payload.followUpId).due_on, "2031-02-03");
+      assert.equal(finalTaskDeal.tasks.find((t) => t.id === completedTask.payload.followUpId).due_on, dayAt(42));
       assert.ok(finalTaskDeal.events.some((e) => e.payload?.result === "Клиент подтвердил дату"));
       // Scope and grouping are tested against >100 tasks, date-only local days,
       // timed overdue work, and an independently paged future group.
@@ -2445,7 +2451,7 @@ async function main() {
       assert.equal(managerGrouped.counts.no_due, managerBeforeGroups.counts.no_due + 110);
       const movedGroupTask = await invokeCrm("PATCH", "/api/crm/tasks/" + taskGroupPrefix + "overdue", {
         version: 1,
-        dueOn: "2031-02-02"
+        dueOn: dayAt(41)
       });
       assert.equal(movedGroupTask.statusCode, 200);
       const afterMove = (await invokeCrm("GET", taskGroupUrl + "&limit=2")).payload;

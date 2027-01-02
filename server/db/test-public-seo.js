@@ -28,6 +28,7 @@ const PAGES = [
 
 const SOCIAL_PROFILES = [
   ["vk", "ВКонтакте", "https://vk.ru/tourboard_online"],
+  ["telegram", "Telegram", "https://t.me/tourboard"],
   ["youtube", "YouTube", "https://youtube.com/@tourboard"],
   ["rutube", "RUTUBE", "https://rutube.ru/channel/84455901/"]
 ];
@@ -103,11 +104,11 @@ async function main() {
         assert.ok(videos, "lessons links are in the initial response, without JavaScript");
         assert.match(videos, /Видеоуроки TourBoard/);
         assert.equal(count(videos, /class="public-video-link"/), 2);
-        for (const [, name, url] of SOCIAL_PROFILES.slice(1)) {
+        for (const [, name, url] of SOCIAL_PROFILES.filter(([key]) => key === "youtube" || key === "rutube")) {
           assert.ok(videos.includes('href="' + url + '"'));
           assert.ok(videos.includes(">" + name + "</span>"));
         }
-        assert.doesNotMatch(videos, /vk\.ru/);
+        assert.doesNotMatch(videos, /vk\.ru|t\.me/);
         assert.equal(count(videos, /target="_blank" rel="noopener noreferrer"/), 2);
       }
     }
@@ -174,15 +175,20 @@ async function main() {
       const footer = html.slice(html.indexOf("<footer"), html.indexOf("</footer>"));
       const profiles = footer.match(/<div class="public-social-links"[\s\S]*?<\/div>/)?.[0];
       assert.ok(profiles, navigationPath + ": all social links are emitted as HTML without JS");
-      assert.equal(count(profiles, /<a\b/), 3);
+      assert.equal(count(profiles, /<a\b/), SOCIAL_PROFILES.length);
+      assert.deepEqual(
+        [...profiles.matchAll(/<a\b[\s\S]*?href="([^"]+)"/g)].map((match) => match[1]),
+        SOCIAL_PROFILES.map((profile) => profile[2]),
+        navigationPath + ": every profile link in the intended order"
+      );
       for (const [key, name, url] of SOCIAL_PROFILES) {
         assert.ok(profiles.includes('href="' + url + '"'), navigationPath + ": official " + name);
         assert.ok(profiles.includes('alt="TourBoard — ' + name + '"'), "accessible icon link name");
         assert.ok(profiles.includes('title="TourBoard — ' + name + '"'), "desktop tooltip");
         assert.ok(profiles.includes('src="/images/public-social/' + key + '.svg"'));
       }
-      assert.equal(count(profiles, /target="_blank"/), 3);
-      assert.equal(count(profiles, /rel="noopener noreferrer"/), 3);
+      assert.equal(count(profiles, /target="_blank"/), SOCIAL_PROFILES.length);
+      assert.equal(count(profiles, /rel="noopener noreferrer"/), SOCIAL_PROFILES.length);
       assert.match(html, /href="\/public-social\.css"/);
       if (commonSocialFooter === null) commonSocialFooter = profiles;
       else assert.equal(profiles, commonSocialFooter, "same official profiles across public templates");
