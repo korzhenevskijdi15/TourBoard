@@ -27,7 +27,8 @@ assert.throws(
       newTariff: oldTariff,
       periodMonths: 1,
       startsAt: "2026-12-01",
-      expiresAt: "2027-01-01"
+      expiresAt: "2027-01-01",
+      now: Date.parse("2026-12-16T00:00:00Z")
     }),
   /более дорогим/
 );
