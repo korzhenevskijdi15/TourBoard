@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
 const { Client } = require("pg");
 const { startTestServer, session, expectStatus } = require("./server-harness");
 const { startFakeSmtp } = require("./fake-smtp");
+const { assertAccountSetupUsefulLinks } = require("./account-setup-email-assertions");
 
 const TRIAL_EMAIL = "trial.visitor@example.com";
 const CREATOR_EMAIL = "creator.notices@example.com";
@@ -97,12 +98,14 @@ async function runScenario(server, smtp) {
   );
   const setupMail = smtp.messages.find((message) => message.to.includes(TRIAL_EMAIL));
   assert.ok(setupMail, "the setup email is sent to the visitor");
+  assertAccountSetupUsefulLinks(setupMail);
   const firstToken = setupTokenFrom(setupMail);
 
   // A repeated link replaces the first one; asking again at once is rate limited.
   await expectStatus(guest, "POST", "/api/public/trial/resend-setup-link", 200, { email: TRIAL_EMAIL });
   await expectStatus(guest, "POST", "/api/public/trial/resend-setup-link", 429, { email: TRIAL_EMAIL });
   const resent = smtp.messages.filter((message) => message.to.includes(TRIAL_EMAIL)).pop();
+  assertAccountSetupUsefulLinks(resent);
   const token = setupTokenFrom(resent);
   assert.notEqual(token, firstToken, "the repeated email carries a new link");
 
